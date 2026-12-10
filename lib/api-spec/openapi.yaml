@@ -10,6 +10,10 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Single-admin session operations
+  - name: settings
+    description: Clinic and doctor settings
 paths:
   /healthz:
     get:
@@ -24,6 +28,109 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /auth/login:
+    post:
+      operationId: loginAdmin
+      tags: [auth]
+      summary: Start an admin session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminCredentials"
+      responses:
+        "200":
+          description: Authenticated admin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSession"
+        "401":
+          description: Email or password is invalid
+        "423":
+          description: Login is temporarily locked
+  /auth/logout:
+    post:
+      operationId: logoutAdmin
+      tags: [auth]
+      summary: End the current admin session
+      responses:
+        "200":
+          description: Session ended
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessMessage"
+  /auth/me:
+    get:
+      operationId: getAdminSession
+      tags: [auth]
+      summary: Read the current admin session
+      responses:
+        "200":
+          description: Current admin identity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSession"
+        "401":
+          description: No valid session
+  /auth/password:
+    put:
+      operationId: changeAdminPassword
+      tags: [auth]
+      summary: Change the admin password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordChangeInput"
+      responses:
+        "200":
+          description: Password changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessMessage"
+        "400":
+          description: Current password or new password is invalid
+        "401":
+          description: No valid session
+  /settings:
+    get:
+      operationId: getClinicSettings
+      tags: [settings]
+      summary: Read clinic settings
+      responses:
+        "200":
+          description: Current clinic settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClinicSettings"
+        "401":
+          description: No valid session
+    put:
+      operationId: updateClinicSettings
+      tags: [settings]
+      summary: Save clinic settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClinicSettingsUpdate"
+      responses:
+        "200":
+          description: Saved clinic settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClinicSettings"
+        "401":
+          description: No valid session
 components:
   schemas:
     HealthStatus:
@@ -33,4 +140,173 @@ components:
           type: string
       required:
         - status
+    SuccessMessage:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+      required: [success, message]
+    AdminCredentials:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 1
+      required: [email, password]
+    AdminSession:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+      required: [email]
+    PasswordChangeInput:
+      type: object
+      properties:
+        currentPassword:
+          type: string
+          minLength: 1
+        newPassword:
+          type: string
+          minLength: 12
+      required: [currentPassword, newPassword]
+    ClinicDetails:
+      type: object
+      properties:
+        name:
+          type: string
+        address:
+          type: string
+        phone:
+          type: string
+        gstin:
+          type: string
+        drugLicenceNumber:
+          type: string
+      required: [name, address, phone, gstin, drugLicenceNumber]
+    DoctorDetails:
+      type: object
+      properties:
+        name:
+          type: string
+        qualification:
+          type: string
+        registrationNumber:
+          type: string
+      required: [name, qualification, registrationNumber]
+    ClinicHours:
+      type: object
+      properties:
+        open:
+          type: string
+        close:
+          type: string
+      required: [open, close]
+    ClinicService:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        feePaise:
+          type: integer
+          minimum: 0
+        gstPercent:
+          type: number
+          minimum: 0
+          maximum: 100
+        active:
+          type: boolean
+      required: [id, name, feePaise, gstPercent, active]
+    PrintPreferences:
+      type: object
+      properties:
+        prescriptionPaper:
+          type: string
+          enum: [A4, A5]
+      required: [prescriptionPaper]
+    ClinicSettings:
+      type: object
+      properties:
+        clinic:
+          $ref: "#/components/schemas/ClinicDetails"
+        doctor:
+          $ref: "#/components/schemas/DoctorDetails"
+        hours:
+          $ref: "#/components/schemas/ClinicHours"
+        slotMinutes:
+          type: integer
+          minimum: 5
+          maximum: 240
+        weeklyOff:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+            maximum: 6
+        holidays:
+          type: array
+          items:
+            type: string
+            format: date
+        services:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClinicService"
+        printPreferences:
+          $ref: "#/components/schemas/PrintPreferences"
+      required:
+        - clinic
+        - doctor
+        - hours
+        - slotMinutes
+        - weeklyOff
+        - holidays
+        - services
+        - printPreferences
+    ClinicSettingsUpdate:
+      type: object
+      properties:
+        clinic:
+          $ref: "#/components/schemas/ClinicDetails"
+        doctor:
+          $ref: "#/components/schemas/DoctorDetails"
+        hours:
+          $ref: "#/components/schemas/ClinicHours"
+        slotMinutes:
+          type: integer
+          minimum: 5
+          maximum: 240
+        weeklyOff:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+            maximum: 6
+        holidays:
+          type: array
+          items:
+            type: string
+            format: date
+        services:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClinicService"
+        printPreferences:
+          $ref: "#/components/schemas/PrintPreferences"
+      required:
+        - clinic
+        - doctor
+        - hours
+        - slotMinutes
+        - weeklyOff
+        - holidays
+        - services
+        - printPreferences
 

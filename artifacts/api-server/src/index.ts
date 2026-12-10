@@ -1,5 +1,7 @@
 import app from "./app";
 import { logger } from "./lib/logger";
+import { connectDatabase, initializeAdmin } from "./lib/database";
+import { getJwtSecret } from "./lib/auth";
 
 const rawPort = process.env["PORT"];
 
@@ -15,11 +17,22 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
-app.listen(port, (err) => {
-  if (err) {
-    logger.error({ err }, "Error listening on port");
-    process.exit(1);
-  }
+async function start(): Promise<void> {
+  getJwtSecret();
+  await connectDatabase();
+  await initializeAdmin();
 
-  logger.info({ port }, "Server listening");
+  app.listen(port, (err) => {
+    if (err) {
+      logger.error({ err }, "Error listening on port");
+      process.exit(1);
+    }
+
+    logger.info({ port }, "Server listening");
+  });
+}
+
+start().catch((err: unknown) => {
+  logger.error({ err }, "Server startup failed");
+  process.exit(1);
 });

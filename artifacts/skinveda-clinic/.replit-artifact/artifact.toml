@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "SkinVeda Clinic Management"
+description = "A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic. Phase 1 provides secure admin access, clinic settings and the shared clinic workspace shell, backed by MongoDB Atlas."
+version = "1.0.0"
+id = "artifacts/skinveda-clinic"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 22268
+
+[services.development]
+run = "pnpm --filter @workspace/skinveda-clinic run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/skinveda-clinic", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/skinveda-clinic/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "22268"
+BASE_PATH = "/"
