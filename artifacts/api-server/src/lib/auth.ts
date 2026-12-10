@@ -13,8 +13,12 @@ export function getJwtSecret(): string {
   return secret;
 }
 
-export function createSessionToken(adminId: string, email: string): string {
-  return jwt.sign({ email }, getJwtSecret(), {
+export function createSessionToken(
+  adminId: string,
+  email: string,
+  sessionVersion: number,
+): string {
+  return jwt.sign({ email, version: sessionVersion }, getJwtSecret(), {
     subject: adminId,
     expiresIn: SESSION_DURATION_SECONDS,
   });
@@ -23,7 +27,7 @@ export function createSessionToken(adminId: string, email: string): string {
 export function sessionCookieOptions() {
   return {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: true,
     sameSite: "lax" as const,
     path: "/",
     maxAge: SESSION_DURATION_SECONDS * 1000,
@@ -33,7 +37,7 @@ export function sessionCookieOptions() {
 export function clearSessionCookieOptions() {
   return {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: true,
     sameSite: "lax" as const,
     path: "/",
   };
@@ -53,8 +57,8 @@ export const requireSession: RequestHandler = async (req, res, next) => {
       return;
     }
 
-    const admin = await AdminModel.findById(payload.sub).select("_id email");
-    if (!admin) {
+    const admin = await AdminModel.findById(payload.sub).select("_id email sessionVersion");
+    if (!admin || payload.version !== admin.sessionVersion) {
       res.status(401).json({ error: "Sign in to continue." });
       return;
     }

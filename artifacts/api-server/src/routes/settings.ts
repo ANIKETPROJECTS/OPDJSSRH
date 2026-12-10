@@ -29,7 +29,7 @@ router.put("/settings", async (req, res): Promise<void> => {
   const settings = await ClinicSettingsModel.findOneAndUpdate(
     { key: "primary" },
     { $set: parsed.data },
-    { new: true, runValidators: true, upsert: true },
+    { returnDocument: "after", runValidators: true, upsert: true },
   ).lean();
   if (!settings) {
     res.status(503).json({ error: "Clinic settings could not be saved." });

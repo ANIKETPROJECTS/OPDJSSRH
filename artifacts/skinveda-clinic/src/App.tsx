@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import { useForm } from 'react-hook-form';
 import {
   Activity, ArrowRight, CalendarDays, Check, Clock3, FileText, KeyRound,
   Eye, EyeOff, LogOut, Mail, MapPin, Plus, Printer, Settings2, ShieldCheck,
@@ -71,26 +72,14 @@ function LoginPage() {
   const queryClient = useQueryClient();
   const session = useGetAdminSession();
   const login = useLoginAdmin();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [validation, setValidation] = useState('');
+  const { register, handleSubmit, formState: { errors } } = useForm<{ email: string; password: string }>();
   useEffect(() => {
     if (session.data) setLocation('/');
   }, [session.data, setLocation]);
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setValidation('');
-    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setValidation('Enter a valid email address.');
-      return;
-    }
-    if (!password) {
-      setValidation('Enter your password.');
-      return;
-    }
-    login.mutate({ data: { email: email.trim(), password } }, {
+  function submit(values: { email: string; password: string }) {
+    login.mutate({ data: { email: values.email.trim(), password: values.password } }, {
       onSuccess: (data) => {
         queryClient.setQueryData(getGetAdminSessionQueryKey(), data);
         setLocation('/');
@@ -125,22 +114,22 @@ function LoginPage() {
               <h2 className="font-display text-2xl font-bold tracking-[-.025em]">Welcome back</h2>
               <p className="mt-2 text-sm text-muted-foreground">Use your clinic administrator credentials.</p>
             </div>
-            <form onSubmit={submit} className="space-y-5" noValidate>
+            <form onSubmit={handleSubmit(submit)} className="space-y-5" noValidate>
               <Field label="Email address" htmlFor="login-email">
                 <div className="relative">
                   <Mail className="field-icon" size={17} />
-                  <input id="login-email" data-testid="input-email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="admin@clinic.in" className="input-control pl-10" />
+                  <input id="login-email" data-testid="input-email" type="email" autoComplete="username" {...register('email', { required: 'Enter your email address.', pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: 'Enter a valid email address.' } })} placeholder="admin@clinic.in" className="input-control pl-10" />
                 </div>
               </Field>
               <Field label="Password" htmlFor="login-password">
                 <div className="relative">
-                  <input id="login-password" data-testid="input-password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" className="input-control pr-11" />
+                  <input id="login-password" data-testid="input-password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" {...register('password', { required: 'Enter your password.' })} placeholder="Enter your password" className="input-control pr-11" />
                   <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword((visible) => !visible)} className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-primary">
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
               </Field>
-              {(validation || login.isError) && <div role="alert" data-testid="status-login-error" className="notice notice-error">{validation || errorText(login.error, 'Sign in could not be completed. Check your details and try again.')}</div>}
+              {(errors.email || errors.password || login.isError) && <div role="alert" data-testid="status-login-error" className="notice notice-error">{errors.email?.message || errors.password?.message || errorText(login.error, 'Sign in could not be completed. Check your details and try again.')}</div>}
               <button data-testid="button-login" type="submit" disabled={login.isPending} className="button-primary w-full">
                 {login.isPending ? <><span className="mini-loader" /> Signing in…</> : <>Sign in <ArrowRight size={17} /></>}
               </button>
@@ -511,8 +500,9 @@ function SectionEyebrow({ icon, label }: { icon: ReactNode; label: string }) {
 
 function HoursSummary({ settings }: { settings: ClinicSettings }) {
   const offDays = useMemo(() => settings.weeklyOff.map((day) => weekDays[day]).join(', '), [settings.weeklyOff]);
+  const hasHours = Boolean(settings.hours.open && settings.hours.close);
   return <div className="space-y-4">
-    <div className="flex items-center justify-between gap-4"><div><p className="text-[11px] text-muted-foreground">Opening hours</p><p className="mt-1 text-sm font-semibold">{settings.hours.open} <span className="px-1 text-muted-foreground">to</span> {settings.hours.close}</p></div><div className="rounded-lg bg-[#f7f6f1] px-3 py-2 text-right"><p className="text-[10px] text-muted-foreground">Slot length</p><p className="mt-0.5 text-xs font-semibold">{settings.slotMinutes} min</p></div></div>
+    <div className="flex items-center justify-between gap-4"><div><p className="text-[11px] text-muted-foreground">Opening hours</p><p className="mt-1 text-sm font-semibold">{hasHours ? <>{settings.hours.open} <span className="px-1 text-muted-foreground">to</span> {settings.hours.close}</> : 'Not set'}</p></div><div className="rounded-lg bg-[#f7f6f1] px-3 py-2 text-right"><p className="text-[10px] text-muted-foreground">Slot length</p><p className="mt-0.5 text-xs font-semibold">{settings.slotMinutes} min</p></div></div>
     <div className="flex items-start justify-between gap-4 border-t border-border pt-4"><p className="text-[11px] text-muted-foreground">Weekly off</p><p className="text-right text-xs font-medium">{offDays || 'Not specified'}</p></div>
     <div className="flex items-start justify-between gap-4"><p className="text-[11px] text-muted-foreground">Holidays recorded</p><p className="text-xs font-medium">{settings.holidays.length}</p></div>
   </div>;

@@ -28,6 +28,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+        "401":
+          description: No valid session
   /auth/login:
     post:
       operationId: loginAdmin

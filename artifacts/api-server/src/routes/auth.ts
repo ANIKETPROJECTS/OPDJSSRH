@@ -1,6 +1,5 @@
 import bcrypt from "bcryptjs";
 import { Router, type IRouter } from "express";
-import jwt from "jsonwebtoken";
 import {
   ChangeAdminPasswordBody,
   GetAdminSessionResponse,
@@ -70,14 +69,22 @@ router.post("/login", async (req, res): Promise<void> => {
   admin.failedAttempts = 0;
   admin.lockedUntil = null;
   await admin.save();
-  const token = createSessionToken(admin.id, admin.email);
+  const token = createSessionToken(
+    admin.id,
+    admin.email,
+    admin.sessionVersion,
+  );
   res.cookie(SESSION_COOKIE, token, sessionCookieOptions());
   res.json(LoginAdminResponse.parse({ email: admin.email }));
 });
 
 router.use(requireSession);
 
-router.post("/logout", (_req, res): void => {
+router.post("/logout", async (req, res): Promise<void> => {
+  await AdminModel.updateOne(
+    { _id: req.admin?.id },
+    { $inc: { sessionVersion: 1 } },
+  );
   res.clearCookie(SESSION_COOKIE, clearSessionCookieOptions());
   res.json(LogoutAdminResponse.parse({ success: true, message: "Signed out." }));
 });
@@ -111,7 +118,13 @@ router.put("/password", async (req, res): Promise<void> => {
   admin.passwordHash = await bcrypt.hash(parsed.data.newPassword, 12);
   admin.failedAttempts = 0;
   admin.lockedUntil = null;
+  admin.sessionVersion += 1;
   await admin.save();
+  res.cookie(
+    SESSION_COOKIE,
+    createSessionToken(admin.id, admin.email, admin.sessionVersion),
+    sessionCookieOptions(),
+  );
   res.json(
     ChangeAdminPasswordResponse.parse({
       success: true,

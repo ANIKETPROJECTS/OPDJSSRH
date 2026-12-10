@@ -33,6 +33,9 @@ async function start(): Promise<void> {
 }
 
 start().catch((err: unknown) => {
-  logger.error({ err }, "Server startup failed");
+  logger.error(
+    { errorName: err instanceof Error ? err.name : "UnknownError" },
+    "Server startup failed. Check secret configuration and Atlas connectivity.",
+  );
   process.exit(1);
 });
