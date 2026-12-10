@@ -39,6 +39,31 @@ const apiErrorHandler: ErrorRequestHandler = (error, req, res, next) => {
     return;
   }
 
+  const statusCode =
+    typeof error === "object" &&
+    error !== null &&
+    "statusCode" in error &&
+    typeof error.statusCode === "number" &&
+    error.statusCode >= 400 &&
+    error.statusCode < 500
+      ? error.statusCode
+      : typeof error === "object" &&
+          error !== null &&
+          "code" in error &&
+          error.code === 11000
+        ? 409
+        : 500;
+  if (statusCode < 500) {
+    req.log.warn({ statusCode }, "API request rejected");
+    const message =
+      statusCode === 409
+        ? "A conflicting record already exists or the data changed. Refresh and retry."
+        : error instanceof Error
+          ? error.message
+          : "The request could not be completed.";
+    res.status(statusCode).json({ error: message });
+    return;
+  }
   req.log.error(
     { errorName: error instanceof Error ? error.name : "UnknownError" },
     "API request failed",

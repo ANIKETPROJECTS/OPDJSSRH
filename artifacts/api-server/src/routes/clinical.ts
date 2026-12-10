@@ -1,0 +1,452 @@
+import { Router, type IRouter, type Response } from "express";
+import mongoose from "mongoose";
+import {
+  AppointmentModel,
+  BillModel,
+  ClinicSettingsModel,
+  PatientModel,
+  PrescriptionModel,
+  TemplateModel,
+} from "../lib/models";
+import {
+  appointmentInput,
+  appointmentStatusInput,
+  patientInput,
+  prescriptionInput,
+  templateInput,
+} from "../lib/clinical-validation";
+import { addDays, clinicDate, nextSequence, serialize } from "../lib/clinic-utils";
+
+const router: IRouter = Router();
+const appointmentStatuses = ["Booked", "Waiting", "In consultation", "Completed", "Cancelled", "No-show"];
+
+function invalid(res: Response, message: string): void {
+  res.status(400).json({ error: message });
+}
+
+function validId(id: string): boolean {
+  return mongoose.isValidObjectId(id);
+}
+
+async function markAppointmentComplete(appointmentId?: string | null): Promise<void> {
+  if (!appointmentId || !validId(appointmentId)) return;
+  await AppointmentModel.updateOne(
+    { _id: appointmentId, status: { $nin: ["Cancelled", "No-show"] } },
+    { $set: { status: "Completed" } },
+  );
+}
+
+async function getSlots(date: string) {
+  const settings = await ClinicSettingsModel.findOne({ key: "primary" }).lean();
+  if (!settings || settings.weeklyOff.includes(new Date(`${date}T12:00:00Z`).getUTCDay()) || settings.holidays.includes(date)) {
+    return [];
+  }
+  const [openHour, openMinute] = settings.hours.open.split(":").map(Number);
+  const [closeHour, closeMinute] = settings.hours.close.split(":").map(Number);
+  if (!Number.isFinite(openHour) || !Number.isFinite(openMinute) || !Number.isFinite(closeHour) || !Number.isFinite(closeMinute)) {
+    return [];
+  }
+  const start = openHour * 60 + openMinute;
+  const close = closeHour * 60 + closeMinute;
+  const slots: string[] = [];
+  for (let minute = start; minute + settings.slotMinutes <= close; minute += settings.slotMinutes) {
+    slots.push(`${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`);
+  }
+  const occupied = await AppointmentModel.find({
+    date,
+    status: { $ne: "Cancelled" },
+    slot: { $in: slots },
+  }).select("slot");
+  const occupiedSet = new Set(occupied.map((appointment) => appointment.slot));
+  return slots.map((slot) => ({ slot, available: !occupiedSet.has(slot) }));
+}
+
+async function validateAndReserveSlot(date: string, slot: string, ignoreId?: string) {
+  const slots = await getSlots(date);
+  if (!slots.some((entry) => entry.slot === slot)) {
+    return "This time is outside clinic hours or falls on a closure date.";
+  }
+  const existing = await AppointmentModel.findOne({
+    date,
+    slot,
+    status: { $ne: "Cancelled" },
+    ...(ignoreId ? { _id: { $ne: ignoreId } } : {}),
+  }).select("_id");
+  return existing ? "This appointment slot is already booked." : null;
+}
+
+router.get("/patients", async (req, res): Promise<void> => {
+  const query = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
+  const includeArchived = req.query.includeArchived === "true";
+  const filter: Record<string, unknown> = includeArchived ? {} : { archived: false };
+  if (query) {
+    const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    filter.$or = [
+      { patientId: new RegExp(escaped, "i") },
+      { name: new RegExp(escaped, "i") },
+      { phone: new RegExp(escaped, "i") },
+    ];
+  }
+  const patients = await PatientModel.find(filter).sort({ createdAt: -1 }).limit(100).lean();
+  res.json({ items: serialize(patients), total: patients.length });
+});
+
+router.post("/patients", async (req, res): Promise<void> => {
+  const parsed = patientInput.safeParse(req.body);
+  if (!parsed.success) {
+    invalid(res, parsed.error.issues[0]?.message ?? "Review the patient details.");
+    return;
+  }
+  const duplicatePhoneWarning = await PatientModel.exists({
+    phone: parsed.data.phone,
+    archived: false,
+  });
+  const sequence = await nextSequence("patient");
+  const patient = await PatientModel.create({
+    ...parsed.data,
+    patientId: `SV-${String(sequence).padStart(4, "0")}`,
+  });
+  res.status(201).json({
+    patient: serialize(patient.toObject()),
+    duplicatePhoneWarning: Boolean(duplicatePhoneWarning),
+  });
+});
+
+router.get("/patients/:id/history", async (req, res): Promise<void> => {
+  const id = req.params.id;
+  if (!validId(id)) {
+    invalid(res, "Patient not found.");
+    return;
+  }
+  const patient = await PatientModel.findById(id).select("_id");
+  if (!patient) {
+    res.status(404).json({ error: "Patient not found." });
+    return;
+  }
+  const [appointments, prescriptions, bills] = await Promise.all([
+    AppointmentModel.find({ patientId: id }).lean(),
+    PrescriptionModel.find({ patientId: id }).lean(),
+    BillModel.find({ patientId: id }).lean(),
+  ]);
+  const entries = [
+    ...appointments.map((entry) => ({ kind: "appointment", date: entry.date, createdAt: entry.createdAt, data: entry })),
+    ...prescriptions.map((entry) => ({ kind: "prescription", date: entry.createdLocalDate, createdAt: entry.createdAt, data: entry })),
+    ...bills.map((entry) => ({ kind: "bill", date: entry.date, createdAt: entry.createdAt, data: entry })),
+  ].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  res.json({ items: serialize(entries), total: entries.length });
+});
+
+router.get("/patients/:id", async (req, res): Promise<void> => {
+  if (!validId(req.params.id)) {
+    res.status(404).json({ error: "Patient not found." });
+    return;
+  }
+  const patient = await PatientModel.findById(req.params.id).lean();
+  if (!patient) {
+    res.status(404).json({ error: "Patient not found." });
+    return;
+  }
+  res.json(serialize(patient));
+});
+
+router.put("/patients/:id", async (req, res): Promise<void> => {
+  const parsed = patientInput.safeParse(req.body);
+  if (!validId(req.params.id) || !parsed.success) {
+    invalid(res, parsed.success ? "Patient not found." : parsed.error.issues[0]?.message ?? "Review the patient details.");
+    return;
+  }
+  const patient = await PatientModel.findByIdAndUpdate(
+    req.params.id,
+    { $set: parsed.data },
+    { returnDocument: "after", runValidators: true },
+  ).lean();
+  if (!patient) {
+    res.status(404).json({ error: "Patient not found." });
+    return;
+  }
+  res.json(serialize(patient));
+});
+
+router.patch("/patients/:id/archive", async (req, res): Promise<void> => {
+  if (!validId(req.params.id)) {
+    res.status(404).json({ error: "Patient not found." });
+    return;
+  }
+  const patient = await PatientModel.findByIdAndUpdate(
+    req.params.id,
+    { $set: { archived: true } },
+    { returnDocument: "after" },
+  ).select("_id");
+  if (!patient) {
+    res.status(404).json({ error: "Patient not found." });
+    return;
+  }
+  res.json({ success: true, message: "Patient archived. Their history remains available." });
+});
+
+router.get("/appointments/slots", async (req, res): Promise<void> => {
+  const date = typeof req.query.date === "string" ? req.query.date : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    invalid(res, "Choose a valid appointment date.");
+    return;
+  }
+  const slots = await getSlots(date);
+  res.json({ items: slots, total: slots.length });
+});
+
+router.get("/appointments", async (req, res): Promise<void> => {
+  const from = typeof req.query.from === "string" ? req.query.from : clinicDate();
+  const to = typeof req.query.to === "string" ? req.query.to : from;
+  const status = typeof req.query.status === "string" ? req.query.status : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+    invalid(res, "Choose a valid date range.");
+    return;
+  }
+  const filter: Record<string, unknown> = { date: { $gte: from, $lte: to } };
+  if (appointmentStatuses.includes(status)) filter.status = status;
+  const appointments = await AppointmentModel.find(filter)
+    .populate("patientId", "patientId name age dob phone allergies archived")
+    .sort({ date: 1, slot: 1, createdAt: 1 })
+    .limit(1000)
+    .lean();
+  res.json({ items: serialize(appointments), total: appointments.length });
+});
+
+router.post("/appointments", async (req, res): Promise<void> => {
+  const parsed = appointmentInput.safeParse(req.body);
+  if (!parsed.success) {
+    invalid(res, parsed.error.issues[0]?.message ?? "Review the appointment details.");
+    return;
+  }
+  const patient = await PatientModel.findById(parsed.data.patientId).select("_id archived");
+  if (!patient || patient.archived) {
+    res.status(404).json({ error: "Choose an active patient." });
+    return;
+  }
+  const isWalkIn = parsed.data.isWalkIn || !parsed.data.slot;
+  if (!isWalkIn) {
+    const conflict = await validateAndReserveSlot(parsed.data.date, parsed.data.slot!);
+    if (conflict) {
+      res.status(409).json({ error: conflict });
+      return;
+    }
+  }
+  const token = isWalkIn
+    ? `W-${String(await nextSequence(`walkin:${parsed.data.date}`)).padStart(3, "0")}`
+    : "";
+  try {
+    const appointment = await AppointmentModel.create({
+      ...parsed.data,
+      slot: isWalkIn ? null : parsed.data.slot,
+      token,
+      isWalkIn,
+    });
+    res.status(201).json(serialize(appointment.toObject()));
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === 11000) {
+      res.status(409).json({ error: "This appointment slot was just booked. Choose another time." });
+      return;
+    }
+    throw error;
+  }
+});
+
+router.put("/appointments/:id", async (req, res): Promise<void> => {
+  const parsed = appointmentInput.safeParse(req.body);
+  if (!validId(req.params.id) || !parsed.success) {
+    invalid(res, parsed.success ? "Appointment not found." : parsed.error.issues[0]?.message ?? "Review the appointment details.");
+    return;
+  }
+  const existing = await AppointmentModel.findById(req.params.id);
+  if (!existing) {
+    res.status(404).json({ error: "Appointment not found." });
+    return;
+  }
+  if (existing.status === "Cancelled" || existing.status === "Completed") {
+    res.status(409).json({ error: "Completed or cancelled appointments cannot be rescheduled." });
+    return;
+  }
+  const patient = await PatientModel.findById(parsed.data.patientId).select("_id archived");
+  if (!patient || patient.archived) {
+    res.status(404).json({ error: "Choose an active patient." });
+    return;
+  }
+  const isWalkIn = parsed.data.isWalkIn || !parsed.data.slot;
+  if (!isWalkIn) {
+    const conflict = await validateAndReserveSlot(parsed.data.date, parsed.data.slot!, req.params.id);
+    if (conflict) {
+      res.status(409).json({ error: conflict });
+      return;
+    }
+  }
+  existing.patientId = new mongoose.Types.ObjectId(parsed.data.patientId);
+  existing.date = parsed.data.date;
+  existing.slot = isWalkIn ? null : parsed.data.slot!;
+  existing.type = parsed.data.type;
+  existing.note = parsed.data.note;
+  existing.isWalkIn = isWalkIn;
+  await existing.save();
+  res.json(serialize(existing.toObject()));
+});
+
+router.patch("/appointments/:id/status", async (req, res): Promise<void> => {
+  const parsed = appointmentStatusInput.safeParse(req.body);
+  if (!validId(req.params.id) || !parsed.success) {
+    invalid(res, parsed.success ? "Appointment not found." : parsed.error.issues[0]?.message ?? "Choose a valid status.");
+    return;
+  }
+  if (parsed.data.status === "Cancelled" && !parsed.data.reason) {
+    invalid(res, "Enter a cancellation reason.");
+    return;
+  }
+  const appointment = await AppointmentModel.findByIdAndUpdate(
+    req.params.id,
+    {
+      $set: {
+        status: parsed.data.status,
+        cancelReason: parsed.data.status === "Cancelled" ? parsed.data.reason : "",
+        ...(parsed.data.status === "Cancelled" ? { slot: null } : {}),
+      },
+    },
+    { returnDocument: "after", runValidators: true },
+  ).lean();
+  if (!appointment) {
+    res.status(404).json({ error: "Appointment not found." });
+    return;
+  }
+  res.json(serialize(appointment));
+});
+
+router.get("/followups", async (_req, res): Promise<void> => {
+  const today = clinicDate();
+  const followups = await PrescriptionModel.find({
+    followUpDate: { $ne: null, $lte: addDays(today, 30) },
+  })
+    .populate("patientId", "patientId name phone allergies")
+    .sort({ followUpDate: 1 })
+    .limit(500)
+    .lean();
+  res.json({ items: serialize(followups), total: followups.length });
+});
+
+router.get("/prescriptions", async (req, res): Promise<void> => {
+  const patientId = typeof req.query.patientId === "string" ? req.query.patientId : "";
+  const filter = patientId && validId(patientId) ? { patientId } : {};
+  const prescriptions = await PrescriptionModel.find(filter)
+    .populate("patientId", "patientId name phone allergies")
+    .sort({ createdAt: -1 })
+    .limit(500)
+    .lean();
+  res.json({ items: serialize(prescriptions), total: prescriptions.length });
+});
+
+router.post("/prescriptions", async (req, res): Promise<void> => {
+  const parsed = prescriptionInput.safeParse(req.body);
+  if (!parsed.success) {
+    invalid(res, parsed.error.issues[0]?.message ?? "Review the prescription.");
+    return;
+  }
+  const patient = await PatientModel.findById(parsed.data.patientId).select("_id archived");
+  if (!patient || patient.archived) {
+    res.status(404).json({ error: "Choose an active patient." });
+    return;
+  }
+  const prescription = await PrescriptionModel.create({
+    ...parsed.data,
+    createdLocalDate: clinicDate(),
+    version: 1,
+  });
+  await markAppointmentComplete(parsed.data.appointmentId);
+  res.status(201).json(serialize(prescription.toObject()));
+});
+
+router.get("/prescriptions/:id", async (req, res): Promise<void> => {
+  if (!validId(req.params.id)) {
+    res.status(404).json({ error: "Prescription not found." });
+    return;
+  }
+  const prescription = await PrescriptionModel.findById(req.params.id).lean();
+  if (!prescription) {
+    res.status(404).json({ error: "Prescription not found." });
+    return;
+  }
+  res.json(serialize(prescription));
+});
+
+router.put("/prescriptions/:id", async (req, res): Promise<void> => {
+  const parsed = prescriptionInput.safeParse(req.body);
+  if (!validId(req.params.id) || !parsed.success) {
+    invalid(res, parsed.success ? "Prescription not found." : parsed.error.issues[0]?.message ?? "Review the prescription.");
+    return;
+  }
+  const existing = await PrescriptionModel.findById(req.params.id);
+  if (!existing) {
+    res.status(404).json({ error: "Prescription not found." });
+    return;
+  }
+  const sameDay = existing.createdLocalDate === clinicDate();
+  if (sameDay) {
+    existing.set(parsed.data);
+    await existing.save();
+    await markAppointmentComplete(parsed.data.appointmentId);
+    res.json(serialize(existing.toObject()));
+    return;
+  }
+  const version = await PrescriptionModel.create({
+    ...parsed.data,
+    createdLocalDate: clinicDate(),
+    version: existing.version + 1,
+    previousId: existing._id,
+    isDemo: existing.isDemo,
+  });
+  await markAppointmentComplete(parsed.data.appointmentId);
+  res.json(serialize(version.toObject()));
+});
+
+router.get("/templates", async (_req, res): Promise<void> => {
+  const templates = await TemplateModel.find().sort({ name: 1 }).lean();
+  res.json({ items: serialize(templates), total: templates.length });
+});
+
+router.post("/templates", async (req, res): Promise<void> => {
+  const parsed = templateInput.safeParse(req.body);
+  if (!parsed.success) {
+    invalid(res, parsed.error.issues[0]?.message ?? "Review the template.");
+    return;
+  }
+  const template = await TemplateModel.create(parsed.data);
+  res.status(201).json(serialize(template.toObject()));
+});
+
+router.put("/templates/:id", async (req, res): Promise<void> => {
+  const parsed = templateInput.safeParse(req.body);
+  if (!validId(req.params.id) || !parsed.success) {
+    invalid(res, parsed.success ? "Template not found." : parsed.error.issues[0]?.message ?? "Review the template.");
+    return;
+  }
+  const template = await TemplateModel.findByIdAndUpdate(
+    req.params.id,
+    { $set: parsed.data },
+    { returnDocument: "after", runValidators: true },
+  ).lean();
+  if (!template) {
+    res.status(404).json({ error: "Template not found." });
+    return;
+  }
+  res.json(serialize(template));
+});
+
+router.delete("/templates/:id", async (req, res): Promise<void> => {
+  if (!validId(req.params.id)) {
+    res.status(404).json({ error: "Template not found." });
+    return;
+  }
+  const template = await TemplateModel.findByIdAndDelete(req.params.id).select("_id");
+  if (!template) {
+    res.status(404).json({ error: "Template not found." });
+    return;
+  }
+  res.json({ success: true, message: "Prescription template deleted." });
+});
+
+export default router;

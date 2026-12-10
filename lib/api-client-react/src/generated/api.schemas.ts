@@ -14,6 +14,259 @@ export interface SuccessMessage {
   message: string;
 }
 
+export interface JsonRecord { [key: string]: unknown }
+
+export interface RecordResponse { [key: string]: unknown }
+
+export interface CollectionResponse {
+  items: JsonRecord[];
+  total: number;
+}
+
+export type PatientInputGender = typeof PatientInputGender[keyof typeof PatientInputGender];
+
+
+export const PatientInputGender = {
+  Female: 'Female',
+  Male: 'Male',
+  Other: 'Other',
+} as const;
+
+export interface PatientInput {
+  /** @minLength 1 */
+  name: string;
+  /** @minLength 1 */
+  phone: string;
+  gender: PatientInputGender;
+  /**
+     * @minimum 0
+     * @maximum 125
+     * @nullable
+     */
+  age?: number | null;
+  /** @nullable */
+  dob?: string | null;
+  address?: string;
+  email?: string;
+  bloodGroup?: string;
+  allergies?: string[];
+  medicalHistory?: string;
+  currentMedicines?: string;
+  skinType?: string;
+  referralSource?: string;
+  notes?: string;
+}
+
+export type AppointmentInputType = typeof AppointmentInputType[keyof typeof AppointmentInputType];
+
+
+export const AppointmentInputType = {
+  New_consultation: 'New consultation',
+  'Follow-up': 'Follow-up',
+  Procedure: 'Procedure',
+  Laser_session: 'Laser session',
+} as const;
+
+export interface AppointmentInput {
+  patientId: string;
+  date: string;
+  /** @nullable */
+  slot?: string | null;
+  type: AppointmentInputType;
+  note?: string;
+  isWalkIn?: boolean;
+}
+
+export type AppointmentStatusInputStatus = typeof AppointmentStatusInputStatus[keyof typeof AppointmentStatusInputStatus];
+
+
+export const AppointmentStatusInputStatus = {
+  Booked: 'Booked',
+  Waiting: 'Waiting',
+  In_consultation: 'In consultation',
+  Completed: 'Completed',
+  Cancelled: 'Cancelled',
+  'No-show': 'No-show',
+} as const;
+
+export interface AppointmentStatusInput {
+  status: AppointmentStatusInputStatus;
+  reason?: string;
+}
+
+export interface PrescriptionInput {
+  patientId: string;
+  /** @nullable */
+  appointmentId?: string | null;
+  complaints?: string;
+  findings?: string;
+  diagnosis?: string;
+  vitals?: JsonRecord;
+  procedures?: string;
+  investigations?: string;
+  advice?: string;
+  /** @nullable */
+  followUpDate?: string | null;
+  items: JsonRecord[];
+  [key: string]: unknown;
+ }
+
+export interface TemplateInput {
+  /** @minLength 1 */
+  name: string;
+  diagnosis?: string;
+  advice?: string;
+  items: JsonRecord[];
+}
+
+export type MedicineInputCategory = typeof MedicineInputCategory[keyof typeof MedicineInputCategory];
+
+
+export const MedicineInputCategory = {
+  tablet: 'tablet',
+  capsule: 'capsule',
+  cream: 'cream',
+  lotion: 'lotion',
+  serum: 'serum',
+  shampoo: 'shampoo',
+  injection: 'injection',
+  other: 'other',
+} as const;
+
+export type MedicineInputSchedule = typeof MedicineInputSchedule[keyof typeof MedicineInputSchedule];
+
+
+export const MedicineInputSchedule = {
+  none: 'none',
+  H: 'H',
+  H1: 'H1',
+} as const;
+
+export interface MedicineInput {
+  /** @minLength 1 */
+  name: string;
+  genericName?: string;
+  manufacturer?: string;
+  category: MedicineInputCategory;
+  unit: string;
+  /** @minimum 1 */
+  packSize: number;
+  hsn?: string;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  gstPercent?: number;
+  schedule?: MedicineInputSchedule;
+  rack?: string;
+  /** @minimum 0 */
+  reorderLevel?: number;
+  active?: boolean;
+}
+
+export interface CsvImportInput {
+  /** @minLength 1 */
+  csv: string;
+}
+
+export interface SupplierInput {
+  /** @minLength 1 */
+  name: string;
+  contactPerson?: string;
+  phone?: string;
+  gstin?: string;
+  drugLicence?: string;
+  address?: string;
+}
+
+export type PaymentLineMode = typeof PaymentLineMode[keyof typeof PaymentLineMode];
+
+
+export const PaymentLineMode = {
+  Cash: 'Cash',
+  UPI: 'UPI',
+  Card: 'Card',
+} as const;
+
+export interface PaymentLine {
+  mode: PaymentLineMode;
+  /** @minimum 1 */
+  amountPaise: number;
+}
+
+export interface PurchaseInput {
+  supplierId: string;
+  invoiceNo: string;
+  date: string;
+  items: JsonRecord[];
+  /** @minimum 0 */
+  discountPaise?: number;
+  payments?: PaymentLine[];
+  [key: string]: unknown;
+ }
+
+export interface PaymentInput {
+  payments: PaymentLine[];
+}
+
+export interface ReturnItem {
+  batchId: string;
+  /** @minimum 1 */
+  quantity: number;
+}
+
+export interface ReturnInput {
+  items: ReturnItem[];
+  /** @minLength 1 */
+  reason: string;
+}
+
+export interface StockAdjustmentInput {
+  batchId: string;
+  quantityChange: number;
+  /** @minLength 1 */
+  reason: string;
+}
+
+export type BillLineInputType = typeof BillLineInputType[keyof typeof BillLineInputType];
+
+
+export const BillLineInputType = {
+  medicine: 'medicine',
+  service: 'service',
+} as const;
+
+export interface BillLineInput {
+  type: BillLineInputType;
+  /** @nullable */
+  medicineId?: string | null;
+  /** @nullable */
+  serviceId?: string | null;
+  /** @nullable */
+  batchId?: string | null;
+  /** @minimum 1 */
+  quantity: number;
+  /** @minimum 0 */
+  discountPaise?: number;
+}
+
+export interface BillInput {
+  /** @nullable */
+  patientId?: string | null;
+  walkInName?: string;
+  /** @nullable */
+  prescriptionId?: string | null;
+  /** @minimum 0 */
+  discountPaise?: number;
+  lines: BillLineInput[];
+  payments?: PaymentLine[];
+}
+
+export interface ReasonInput {
+  /** @minLength 1 */
+  reason: string;
+}
+
 export interface AdminCredentials {
   email: string;
   /** @minLength 1 */
@@ -112,4 +365,40 @@ export interface ClinicSettingsUpdate {
   services: ClinicService[];
   printPreferences: PrintPreferences;
 }
+
+export type ListPatientsParams = {
+  q?: string;
+  includeArchived?: boolean;
+};
+
+export type ListAppointmentsParams = {
+  from?: string;
+  to?: string;
+  status?: string;
+};
+
+export type GetAppointmentSlotsParams = {
+  date: string;
+};
+
+export type ListPrescriptionsParams = {
+  patientId?: string;
+};
+
+export type ListMedicinesParams = {
+  q?: string;
+  includeInactive?: boolean;
+};
+
+export type ListBillsParams = {
+  from?: string;
+  to?: string;
+  patientId?: string;
+};
+
+export type GetReportParams = {
+  type: string;
+  from: string;
+  to: string;
+};
 

@@ -214,3 +214,756 @@ export const UpdateClinicSettingsResponse = zod.object({
 })
 
 
+/**
+ * @summary Search and list patients
+ */
+export const ListPatientsQueryParams = zod.object({
+  "q": zod.coerce.string().optional(),
+  "includeArchived": zod.coerce.boolean().optional()
+})
+
+export const ListPatientsResponse = zod.object({
+  "items": zod.array(zod.record(zod.string(), zod.unknown())),
+  "total": zod.int()
+})
+
+
+/**
+ * @summary Register a patient
+ */
+export const createPatientBodyNameMin = 1;
+
+export const createPatientBodyPhoneMin = 1;
+
+export const createPatientBodyAgeMin = 0;
+export const createPatientBodyAgeMax = 125;
+
+
+
+export const CreatePatientBody = zod.object({
+  "name": zod.string().min(createPatientBodyNameMin),
+  "phone": zod.string().min(createPatientBodyPhoneMin),
+  "gender": zod.enum(['Female', 'Male', 'Other']),
+  "age": zod.int().min(createPatientBodyAgeMin).max(createPatientBodyAgeMax).nullish(),
+  "dob": zod.coerce.date().nullish(),
+  "address": zod.string().optional(),
+  "email": zod.string().optional(),
+  "bloodGroup": zod.string().optional(),
+  "allergies": zod.array(zod.string()).optional(),
+  "medicalHistory": zod.string().optional(),
+  "currentMedicines": zod.string().optional(),
+  "skinType": zod.string().optional(),
+  "referralSource": zod.string().optional(),
+  "notes": zod.string().optional()
+})
+
+export const CreatePatientResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Read a patient
+ */
+export const GetPatientParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const GetPatientResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Update a patient
+ */
+export const UpdatePatientParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const updatePatientBodyNameMin = 1;
+
+export const updatePatientBodyPhoneMin = 1;
+
+export const updatePatientBodyAgeMin = 0;
+export const updatePatientBodyAgeMax = 125;
+
+
+
+export const UpdatePatientBody = zod.object({
+  "name": zod.string().min(updatePatientBodyNameMin),
+  "phone": zod.string().min(updatePatientBodyPhoneMin),
+  "gender": zod.enum(['Female', 'Male', 'Other']),
+  "age": zod.int().min(updatePatientBodyAgeMin).max(updatePatientBodyAgeMax).nullish(),
+  "dob": zod.coerce.date().nullish(),
+  "address": zod.string().optional(),
+  "email": zod.string().optional(),
+  "bloodGroup": zod.string().optional(),
+  "allergies": zod.array(zod.string()).optional(),
+  "medicalHistory": zod.string().optional(),
+  "currentMedicines": zod.string().optional(),
+  "skinType": zod.string().optional(),
+  "referralSource": zod.string().optional(),
+  "notes": zod.string().optional()
+})
+
+export const UpdatePatientResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Archive a patient
+ */
+export const ArchivePatientParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const ArchivePatientResponse = zod.object({
+  "success": zod.boolean(),
+  "message": zod.string()
+})
+
+
+/**
+ * @summary Read a patient timeline
+ */
+export const GetPatientHistoryParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const GetPatientHistoryResponse = zod.object({
+  "items": zod.array(zod.record(zod.string(), zod.unknown())),
+  "total": zod.int()
+})
+
+
+/**
+ * @summary List appointments by date range
+ */
+export const ListAppointmentsQueryParams = zod.object({
+  "from": zod.date().optional(),
+  "to": zod.date().optional(),
+  "status": zod.coerce.string().optional()
+})
+
+export const ListAppointmentsResponse = zod.object({
+  "items": zod.array(zod.record(zod.string(), zod.unknown())),
+  "total": zod.int()
+})
+
+
+/**
+ * @summary Book or add a walk-in appointment
+ */
+export const CreateAppointmentBody = zod.object({
+  "patientId": zod.string(),
+  "date": zod.coerce.date(),
+  "slot": zod.string().nullish(),
+  "type": zod.enum(['New consultation', 'Follow-up', 'Procedure', 'Laser session']),
+  "note": zod.string().optional(),
+  "isWalkIn": zod.boolean().optional()
+})
+
+export const CreateAppointmentResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary List available appointment slots
+ */
+export const GetAppointmentSlotsQueryParams = zod.object({
+  "date": zod.date()
+})
+
+export const GetAppointmentSlotsResponse = zod.object({
+  "items": zod.array(zod.record(zod.string(), zod.unknown())),
+  "total": zod.int()
+})
+
+
+/**
+ * @summary Reschedule an appointment
+ */
+export const UpdateAppointmentParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const UpdateAppointmentBody = zod.object({
+  "patientId": zod.string(),
+  "date": zod.coerce.date(),
+  "slot": zod.string().nullish(),
+  "type": zod.enum(['New consultation', 'Follow-up', 'Procedure', 'Laser session']),
+  "note": zod.string().optional(),
+  "isWalkIn": zod.boolean().optional()
+})
+
+export const UpdateAppointmentResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Change appointment status
+ */
+export const UpdateAppointmentStatusParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const UpdateAppointmentStatusBody = zod.object({
+  "status": zod.enum(['Booked', 'Waiting', 'In consultation', 'Completed', 'Cancelled', 'No-show']),
+  "reason": zod.string().optional()
+})
+
+export const UpdateAppointmentStatusResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary List follow-ups due
+ */
+export const ListFollowupsResponse = zod.object({
+  "items": zod.array(zod.record(zod.string(), zod.unknown())),
+  "total": zod.int()
+})
+
+
+/**
+ * @summary List prescriptions
+ */
+export const ListPrescriptionsQueryParams = zod.object({
+  "patientId": zod.coerce.string().optional()
+})
+
+export const ListPrescriptionsResponse = zod.object({
+  "items": zod.array(zod.record(zod.string(), zod.unknown())),
+  "total": zod.int()
+})
+
+
+/**
+ * @summary Save a prescription
+ */
+export const CreatePrescriptionBody = zod.looseObject({
+  "patientId": zod.string(),
+  "appointmentId": zod.string().nullish(),
+  "complaints": zod.string().optional(),
+  "findings": zod.string().optional(),
+  "diagnosis": zod.string().optional(),
+  "vitals": zod.record(zod.string(), zod.unknown()).optional(),
+  "procedures": zod.string().optional(),
+  "investigations": zod.string().optional(),
+  "advice": zod.string().optional(),
+  "followUpDate": zod.coerce.date().nullish(),
+  "items": zod.array(zod.record(zod.string(), zod.unknown()))
+})
+
+export const CreatePrescriptionResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Read a prescription
+ */
+export const GetPrescriptionParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const GetPrescriptionResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Edit a same-day prescription or create a new version
+ */
+export const UpdatePrescriptionParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const UpdatePrescriptionBody = zod.looseObject({
+  "patientId": zod.string(),
+  "appointmentId": zod.string().nullish(),
+  "complaints": zod.string().optional(),
+  "findings": zod.string().optional(),
+  "diagnosis": zod.string().optional(),
+  "vitals": zod.record(zod.string(), zod.unknown()).optional(),
+  "procedures": zod.string().optional(),
+  "investigations": zod.string().optional(),
+  "advice": zod.string().optional(),
+  "followUpDate": zod.coerce.date().nullish(),
+  "items": zod.array(zod.record(zod.string(), zod.unknown()))
+})
+
+export const UpdatePrescriptionResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary List prescription templates
+ */
+export const ListTemplatesResponse = zod.object({
+  "items": zod.array(zod.record(zod.string(), zod.unknown())),
+  "total": zod.int()
+})
+
+
+/**
+ * @summary Save a prescription template
+ */
+export const createTemplateBodyNameMin = 1;
+
+
+
+export const CreateTemplateBody = zod.object({
+  "name": zod.string().min(createTemplateBodyNameMin),
+  "diagnosis": zod.string().optional(),
+  "advice": zod.string().optional(),
+  "items": zod.array(zod.record(zod.string(), zod.unknown()))
+})
+
+export const CreateTemplateResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Update a prescription template
+ */
+export const UpdateTemplateParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const updateTemplateBodyNameMin = 1;
+
+
+
+export const UpdateTemplateBody = zod.object({
+  "name": zod.string().min(updateTemplateBodyNameMin),
+  "diagnosis": zod.string().optional(),
+  "advice": zod.string().optional(),
+  "items": zod.array(zod.record(zod.string(), zod.unknown()))
+})
+
+export const UpdateTemplateResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Delete a prescription template
+ */
+export const DeleteTemplateParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const DeleteTemplateResponse = zod.object({
+  "success": zod.boolean(),
+  "message": zod.string()
+})
+
+
+/**
+ * @summary Search medicines and current stock
+ */
+export const ListMedicinesQueryParams = zod.object({
+  "q": zod.coerce.string().optional(),
+  "includeInactive": zod.coerce.boolean().optional()
+})
+
+export const ListMedicinesResponse = zod.object({
+  "items": zod.array(zod.record(zod.string(), zod.unknown())),
+  "total": zod.int()
+})
+
+
+/**
+ * @summary Add a medicine
+ */
+export const createMedicineBodyNameMin = 1;
+
+export const createMedicineBodyPackSizeMin = 1;
+
+export const createMedicineBodyGstPercentMin = 0;
+export const createMedicineBodyGstPercentMax = 100;
+
+export const createMedicineBodyReorderLevelMin = 0;
+
+
+
+export const CreateMedicineBody = zod.object({
+  "name": zod.string().min(createMedicineBodyNameMin),
+  "genericName": zod.string().optional(),
+  "manufacturer": zod.string().optional(),
+  "category": zod.enum(['tablet', 'capsule', 'cream', 'lotion', 'serum', 'shampoo', 'injection', 'other']),
+  "unit": zod.string(),
+  "packSize": zod.int().min(createMedicineBodyPackSizeMin),
+  "hsn": zod.string().optional(),
+  "gstPercent": zod.number().min(createMedicineBodyGstPercentMin).max(createMedicineBodyGstPercentMax).optional(),
+  "schedule": zod.enum(['none', 'H', 'H1']).optional(),
+  "rack": zod.string().optional(),
+  "reorderLevel": zod.int().min(createMedicineBodyReorderLevelMin).optional(),
+  "active": zod.boolean().optional()
+})
+
+export const CreateMedicineResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Update or deactivate a medicine
+ */
+export const UpdateMedicineParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const updateMedicineBodyNameMin = 1;
+
+export const updateMedicineBodyPackSizeMin = 1;
+
+export const updateMedicineBodyGstPercentMin = 0;
+export const updateMedicineBodyGstPercentMax = 100;
+
+export const updateMedicineBodyReorderLevelMin = 0;
+
+
+
+export const UpdateMedicineBody = zod.object({
+  "name": zod.string().min(updateMedicineBodyNameMin),
+  "genericName": zod.string().optional(),
+  "manufacturer": zod.string().optional(),
+  "category": zod.enum(['tablet', 'capsule', 'cream', 'lotion', 'serum', 'shampoo', 'injection', 'other']),
+  "unit": zod.string(),
+  "packSize": zod.int().min(updateMedicineBodyPackSizeMin),
+  "hsn": zod.string().optional(),
+  "gstPercent": zod.number().min(updateMedicineBodyGstPercentMin).max(updateMedicineBodyGstPercentMax).optional(),
+  "schedule": zod.enum(['none', 'H', 'H1']).optional(),
+  "rack": zod.string().optional(),
+  "reorderLevel": zod.int().min(updateMedicineBodyReorderLevelMin).optional(),
+  "active": zod.boolean().optional()
+})
+
+export const UpdateMedicineResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Import medicines from CSV
+ */
+export const importMedicinesBodyCsvMin = 1;
+
+
+
+export const ImportMedicinesBody = zod.object({
+  "csv": zod.string().min(importMedicinesBodyCsvMin)
+})
+
+export const ImportMedicinesResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary List suppliers
+ */
+export const ListSuppliersResponse = zod.object({
+  "items": zod.array(zod.record(zod.string(), zod.unknown())),
+  "total": zod.int()
+})
+
+
+/**
+ * @summary Add a supplier
+ */
+export const createSupplierBodyNameMin = 1;
+
+
+
+export const CreateSupplierBody = zod.object({
+  "name": zod.string().min(createSupplierBodyNameMin),
+  "contactPerson": zod.string().optional(),
+  "phone": zod.string().optional(),
+  "gstin": zod.string().optional(),
+  "drugLicence": zod.string().optional(),
+  "address": zod.string().optional()
+})
+
+export const CreateSupplierResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Update a supplier
+ */
+export const UpdateSupplierParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const updateSupplierBodyNameMin = 1;
+
+
+
+export const UpdateSupplierBody = zod.object({
+  "name": zod.string().min(updateSupplierBodyNameMin),
+  "contactPerson": zod.string().optional(),
+  "phone": zod.string().optional(),
+  "gstin": zod.string().optional(),
+  "drugLicence": zod.string().optional(),
+  "address": zod.string().optional()
+})
+
+export const UpdateSupplierResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary List purchases
+ */
+export const ListPurchasesResponse = zod.object({
+  "items": zod.array(zod.record(zod.string(), zod.unknown())),
+  "total": zod.int()
+})
+
+
+/**
+ * @summary Record a supplier purchase
+ */
+export const createPurchaseBodyDiscountPaiseMin = 0;
+
+export const createPurchaseBodyPaymentsItemAmountPaiseMin = 1;
+
+
+
+export const CreatePurchaseBody = zod.looseObject({
+  "supplierId": zod.string(),
+  "invoiceNo": zod.string(),
+  "date": zod.coerce.date(),
+  "items": zod.array(zod.record(zod.string(), zod.unknown())),
+  "discountPaise": zod.int().min(createPurchaseBodyDiscountPaiseMin).optional(),
+  "payments": zod.array(zod.object({
+  "mode": zod.enum(['Cash', 'UPI', 'Card']),
+  "amountPaise": zod.int().min(createPurchaseBodyPaymentsItemAmountPaiseMin)
+})).optional()
+})
+
+export const CreatePurchaseResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Record a supplier payment
+ */
+export const AddPurchasePaymentParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const addPurchasePaymentBodyPaymentsItemAmountPaiseMin = 1;
+
+
+
+export const AddPurchasePaymentBody = zod.object({
+  "payments": zod.array(zod.object({
+  "mode": zod.enum(['Cash', 'UPI', 'Card']),
+  "amountPaise": zod.int().min(addPurchasePaymentBodyPaymentsItemAmountPaiseMin)
+}))
+})
+
+export const AddPurchasePaymentResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Return a purchase to its supplier
+ */
+export const ReturnPurchaseParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const returnPurchaseBodyItemsItemQuantityMin = 1;
+
+export const returnPurchaseBodyReasonMin = 1;
+
+
+
+export const ReturnPurchaseBody = zod.object({
+  "items": zod.array(zod.object({
+  "batchId": zod.string(),
+  "quantity": zod.int().min(returnPurchaseBodyItemsItemQuantityMin)
+})),
+  "reason": zod.string().min(returnPurchaseBodyReasonMin)
+})
+
+export const ReturnPurchaseResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Read stock by medicine and batch
+ */
+export const GetStockResponse = zod.object({
+  "items": zod.array(zod.record(zod.string(), zod.unknown())),
+  "total": zod.int()
+})
+
+
+/**
+ * @summary Read low, out, expiring, and expired stock alerts
+ */
+export const GetStockAlertsResponse = zod.object({
+  "items": zod.array(zod.record(zod.string(), zod.unknown())),
+  "total": zod.int()
+})
+
+
+/**
+ * @summary Adjust a batch with a reason
+ */
+export const adjustStockBodyReasonMin = 1;
+
+
+
+export const AdjustStockBody = zod.object({
+  "batchId": zod.string(),
+  "quantityChange": zod.int(),
+  "reason": zod.string().min(adjustStockBodyReasonMin)
+})
+
+export const AdjustStockResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Read stock movements for a medicine
+ */
+export const GetStockLedgerParams = zod.object({
+  "medicineId": zod.coerce.string()
+})
+
+export const GetStockLedgerResponse = zod.object({
+  "items": zod.array(zod.record(zod.string(), zod.unknown())),
+  "total": zod.int()
+})
+
+
+/**
+ * @summary List bills
+ */
+export const ListBillsQueryParams = zod.object({
+  "from": zod.date().optional(),
+  "to": zod.date().optional(),
+  "patientId": zod.coerce.string().optional()
+})
+
+export const ListBillsResponse = zod.object({
+  "items": zod.array(zod.record(zod.string(), zod.unknown())),
+  "total": zod.int()
+})
+
+
+/**
+ * @summary Create a bill and deduct FEFO stock
+ */
+export const createBillBodyDiscountPaiseMin = 0;
+
+export const createBillBodyLinesItemQuantityMin = 1;
+
+export const createBillBodyLinesItemDiscountPaiseMin = 0;
+
+export const createBillBodyPaymentsItemAmountPaiseMin = 1;
+
+
+
+export const CreateBillBody = zod.object({
+  "patientId": zod.string().nullish(),
+  "walkInName": zod.string().optional(),
+  "prescriptionId": zod.string().nullish(),
+  "discountPaise": zod.int().min(createBillBodyDiscountPaiseMin).optional(),
+  "lines": zod.array(zod.object({
+  "type": zod.enum(['medicine', 'service']),
+  "medicineId": zod.string().nullish(),
+  "serviceId": zod.string().nullish(),
+  "batchId": zod.string().nullish(),
+  "quantity": zod.int().min(createBillBodyLinesItemQuantityMin),
+  "discountPaise": zod.int().min(createBillBodyLinesItemDiscountPaiseMin).optional()
+})),
+  "payments": zod.array(zod.object({
+  "mode": zod.enum(['Cash', 'UPI', 'Card']),
+  "amountPaise": zod.int().min(createBillBodyPaymentsItemAmountPaiseMin)
+})).optional()
+})
+
+export const CreateBillResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Read a bill
+ */
+export const GetBillParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const GetBillResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Add a bill payment
+ */
+export const AddBillPaymentParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const addBillPaymentBodyPaymentsItemAmountPaiseMin = 1;
+
+
+
+export const AddBillPaymentBody = zod.object({
+  "payments": zod.array(zod.object({
+  "mode": zod.enum(['Cash', 'UPI', 'Card']),
+  "amountPaise": zod.int().min(addBillPaymentBodyPaymentsItemAmountPaiseMin)
+}))
+})
+
+export const AddBillPaymentResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Return items from a bill
+ */
+export const ReturnBillParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const returnBillBodyItemsItemQuantityMin = 1;
+
+export const returnBillBodyReasonMin = 1;
+
+
+
+export const ReturnBillBody = zod.object({
+  "items": zod.array(zod.object({
+  "batchId": zod.string(),
+  "quantity": zod.int().min(returnBillBodyItemsItemQuantityMin)
+})),
+  "reason": zod.string().min(returnBillBodyReasonMin)
+})
+
+export const ReturnBillResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Cancel a bill and restore stock
+ */
+export const CancelBillParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const cancelBillBodyReasonMin = 1;
+
+
+
+export const CancelBillBody = zod.object({
+  "reason": zod.string().min(cancelBillBodyReasonMin)
+})
+
+export const CancelBillResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Read today's clinic summary
+ */
+export const GetDashboardResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Generate a date-range report
+ */
+export const GetReportQueryParams = zod.object({
+  "type": zod.coerce.string(),
+  "from": zod.date(),
+  "to": zod.date()
+})
+
+export const GetReportResponse = zod.object({
+  "items": zod.array(zod.record(zod.string(), zod.unknown())),
+  "total": zod.int()
+})
+
+
+/**
+ * @summary Export clinic data as JSON
+ */
+export const ExportClinicDataResponse = zod.record(zod.string(), zod.unknown())
+
+

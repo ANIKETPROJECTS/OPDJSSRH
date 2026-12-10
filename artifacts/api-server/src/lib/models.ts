@@ -53,8 +53,304 @@ const settingsSchema = new Schema(
   { timestamps: true, minimize: false },
 );
 
+const patientSchema = new Schema(
+  {
+    patientId: { type: String, required: true, unique: true },
+    name: { type: String, required: true, trim: true },
+    phone: { type: String, required: true, trim: true, index: true },
+    gender: { type: String, enum: ["Female", "Male", "Other"], required: true },
+    age: { type: Number, min: 0, max: 125, default: null },
+    dob: { type: String, default: null },
+    address: { type: String, default: "" },
+    email: { type: String, default: "" },
+    bloodGroup: { type: String, default: "" },
+    allergies: { type: [String], default: [] },
+    medicalHistory: { type: String, default: "" },
+    currentMedicines: { type: String, default: "" },
+    skinType: { type: String, default: "" },
+    referralSource: { type: String, default: "" },
+    notes: { type: String, default: "" },
+    archived: { type: Boolean, default: false },
+    isDemo: { type: Boolean, default: false },
+  },
+  { timestamps: true },
+);
+patientSchema.index({ name: "text", phone: "text", patientId: "text" });
+
+const appointmentSchema = new Schema(
+  {
+    patientId: { type: Schema.Types.ObjectId, ref: "Patient", required: true },
+    date: { type: String, required: true, index: true },
+    slot: { type: String, default: null },
+    token: { type: String, required: true },
+    type: {
+      type: String,
+      enum: ["New consultation", "Follow-up", "Procedure", "Laser session"],
+      required: true,
+    },
+    status: {
+      type: String,
+      enum: ["Booked", "Waiting", "In consultation", "Completed", "Cancelled", "No-show"],
+      required: true,
+      default: "Booked",
+    },
+    note: { type: String, default: "" },
+    cancelReason: { type: String, default: "" },
+    isWalkIn: { type: Boolean, default: false },
+    isDemo: { type: Boolean, default: false },
+  },
+  { timestamps: true },
+);
+appointmentSchema.index(
+  { date: 1, slot: 1 },
+  { unique: true, partialFilterExpression: { slot: { $type: "string" } } },
+);
+
+const prescriptionItemSchema = new Schema(
+  {
+    medicineId: { type: Schema.Types.ObjectId, ref: "Medicine", default: null },
+    medicineName: { type: String, required: true },
+    dose: { type: String, default: "" },
+    frequency: { type: String, default: "" },
+    timing: { type: String, default: "" },
+    duration: { type: String, default: "" },
+    quantity: { type: Number, required: true, min: 1 },
+    instructions: { type: String, default: "" },
+  },
+  { _id: false },
+);
+
+const prescriptionSchema = new Schema(
+  {
+    patientId: { type: Schema.Types.ObjectId, ref: "Patient", required: true, index: true },
+    appointmentId: { type: Schema.Types.ObjectId, ref: "Appointment", default: null },
+    complaints: { type: String, default: "" },
+    findings: { type: String, default: "" },
+    diagnosis: { type: String, default: "" },
+    vitals: { type: Schema.Types.Mixed, default: {} },
+    procedures: { type: String, default: "" },
+    investigations: { type: String, default: "" },
+    advice: { type: String, default: "" },
+    followUpDate: { type: String, default: null, index: true },
+    items: { type: [prescriptionItemSchema], default: [] },
+    version: { type: Number, required: true, default: 1 },
+    previousId: { type: Schema.Types.ObjectId, ref: "Prescription", default: null },
+    createdLocalDate: { type: String, required: true },
+    isDemo: { type: Boolean, default: false },
+  },
+  { timestamps: true },
+);
+
+const templateSchema = new Schema(
+  {
+    name: { type: String, required: true, trim: true, unique: true },
+    diagnosis: { type: String, default: "" },
+    items: { type: [prescriptionItemSchema], default: [] },
+    advice: { type: String, default: "" },
+    isDemo: { type: Boolean, default: false },
+  },
+  { timestamps: true },
+);
+
+const medicineSchema = new Schema(
+  {
+    name: { type: String, required: true, trim: true },
+    genericName: { type: String, default: "" },
+    manufacturer: { type: String, default: "" },
+    category: {
+      type: String,
+      enum: ["tablet", "capsule", "cream", "lotion", "serum", "shampoo", "injection", "other"],
+      required: true,
+    },
+    unit: { type: String, required: true },
+    packSize: { type: Number, required: true, min: 1 },
+    hsn: { type: String, default: "" },
+    gstPercent: { type: Number, min: 0, max: 100, default: 0 },
+    schedule: { type: String, enum: ["none", "H", "H1"], default: "none" },
+    rack: { type: String, default: "" },
+    reorderLevel: { type: Number, min: 0, default: 0 },
+    active: { type: Boolean, default: true },
+    isDemo: { type: Boolean, default: false },
+  },
+  { timestamps: true },
+);
+medicineSchema.index({ name: "text", genericName: "text" });
+
+const batchSchema = new Schema(
+  {
+    medicineId: { type: Schema.Types.ObjectId, ref: "Medicine", required: true, index: true },
+    batchNo: { type: String, required: true },
+    expiry: { type: String, required: true, index: true },
+    quantity: { type: Number, required: true, min: 0 },
+    purchaseRatePaise: { type: Number, required: true, min: 0 },
+    mrpPaise: { type: Number, required: true, min: 0 },
+    sellingPricePaise: { type: Number, required: true, min: 0 },
+    isDemo: { type: Boolean, default: false },
+  },
+  { timestamps: true },
+);
+batchSchema.index({ medicineId: 1, batchNo: 1 }, { unique: true });
+
+const supplierSchema = new Schema(
+  {
+    name: { type: String, required: true, trim: true },
+    contactPerson: { type: String, default: "" },
+    phone: { type: String, default: "" },
+    gstin: { type: String, default: "" },
+    drugLicence: { type: String, default: "" },
+    address: { type: String, default: "" },
+    isDemo: { type: Boolean, default: false },
+  },
+  { timestamps: true },
+);
+
+const paymentSchema = new Schema(
+  {
+    mode: { type: String, enum: ["Cash", "UPI", "Card"], required: true },
+    amountPaise: { type: Number, required: true, min: 1 },
+    paidAt: { type: Date, default: Date.now },
+  },
+  { _id: false },
+);
+
+const purchaseLineSchema = new Schema(
+  {
+    medicineId: { type: Schema.Types.ObjectId, ref: "Medicine", required: true },
+    batchNo: { type: String, required: true },
+    expiry: { type: String, required: true },
+    quantity: { type: Number, required: true, min: 1 },
+    freeQuantity: { type: Number, min: 0, default: 0 },
+    purchaseRatePaise: { type: Number, required: true, min: 0 },
+    mrpPaise: { type: Number, required: true, min: 0 },
+    sellingPricePaise: { type: Number, required: true, min: 0 },
+    discountPaise: { type: Number, min: 0, default: 0 },
+    gstPercent: { type: Number, min: 0, max: 100, default: 0 },
+    totalPaise: { type: Number, required: true, min: 0 },
+  },
+  { _id: false },
+);
+
+const purchaseSchema = new Schema(
+  {
+    supplierId: { type: Schema.Types.ObjectId, ref: "Supplier", required: true, index: true },
+    invoiceNo: { type: String, required: true },
+    date: { type: String, required: true, index: true },
+    items: { type: [purchaseLineSchema], required: true },
+    subtotalPaise: { type: Number, required: true, min: 0 },
+    discountPaise: { type: Number, required: true, min: 0 },
+    gstPaise: { type: Number, required: true, min: 0 },
+    totalPaise: { type: Number, required: true, min: 0 },
+    payments: { type: [paymentSchema], default: [] },
+    status: { type: String, enum: ["Paid", "Partial", "Unpaid"], required: true },
+    isDemo: { type: Boolean, default: false },
+  },
+  { timestamps: true },
+);
+
+const billLineSchema = new Schema(
+  {
+    type: { type: String, enum: ["medicine", "service"], required: true },
+    medicineId: { type: Schema.Types.ObjectId, ref: "Medicine", default: null },
+    batchId: { type: Schema.Types.ObjectId, ref: "Batch", default: null },
+    serviceId: { type: String, default: "" },
+    name: { type: String, required: true },
+    quantity: { type: Number, required: true, min: 1 },
+    unitPricePaise: { type: Number, required: true, min: 0 },
+    discountPaise: { type: Number, required: true, min: 0 },
+    gstPercent: { type: Number, required: true, min: 0, max: 100 },
+    gstPaise: { type: Number, required: true, min: 0 },
+    totalPaise: { type: Number, required: true, min: 0 },
+  },
+  { _id: false },
+);
+
+const billSchema = new Schema(
+  {
+    invoiceNo: { type: String, required: true, unique: true },
+    financialYear: { type: String, required: true, index: true },
+    patientId: { type: Schema.Types.ObjectId, ref: "Patient", default: null, index: true },
+    walkInName: { type: String, default: "" },
+    prescriptionId: { type: Schema.Types.ObjectId, ref: "Prescription", default: null },
+    date: { type: String, required: true, index: true },
+    lines: { type: [billLineSchema], required: true },
+    discountPaise: { type: Number, required: true, min: 0 },
+    gstPaise: { type: Number, required: true, min: 0 },
+    totalPaise: { type: Number, required: true, min: 0 },
+    payments: { type: [paymentSchema], default: [] },
+    paidPaise: { type: Number, required: true, min: 0 },
+    duePaise: { type: Number, required: true, min: 0 },
+    status: { type: String, enum: ["Paid", "Partial", "Due", "Cancelled", "Returned"], required: true },
+    cancelledAt: { type: Date, default: null },
+    cancelReason: { type: String, default: "" },
+    isDemo: { type: Boolean, default: false },
+  },
+  { timestamps: true },
+);
+
+const returnSchema = new Schema(
+  {
+    type: { type: String, enum: ["sale", "purchase"], required: true },
+    referenceId: { type: Schema.Types.ObjectId, required: true, index: true },
+    items: {
+      type: [
+        new Schema(
+          {
+            batchId: { type: Schema.Types.ObjectId, ref: "Batch", required: true },
+            quantity: { type: Number, required: true, min: 1 },
+            amountPaise: { type: Number, required: true, min: 0 },
+          },
+          { _id: false },
+        ),
+      ],
+      required: true,
+    },
+    amountPaise: { type: Number, required: true, min: 0 },
+    reason: { type: String, required: true },
+    isDemo: { type: Boolean, default: false },
+  },
+  { timestamps: true },
+);
+
+const stockMovementSchema = new Schema(
+  {
+    medicineId: { type: Schema.Types.ObjectId, ref: "Medicine", required: true, index: true },
+    batchId: { type: Schema.Types.ObjectId, ref: "Batch", required: true, index: true },
+    type: {
+      type: String,
+      enum: ["purchase", "sale", "sale_return", "purchase_return", "adjustment"],
+      required: true,
+    },
+    quantityChange: { type: Number, required: true },
+    referenceId: { type: Schema.Types.ObjectId, default: null },
+    reason: { type: String, default: "" },
+    isDemo: { type: Boolean, default: false },
+  },
+  { timestamps: true },
+);
+stockMovementSchema.index({ medicineId:  1, createdAt: -1 });
+
+const counterSchema = new Schema(
+  { key: { type: String, required: true, unique: true }, sequence: { type: Number, default: 0 } },
+  { timestamps: true },
+);
+
 export const AdminModel =
   mongoose.models.Admin ?? mongoose.model("Admin", adminSchema);
 export const ClinicSettingsModel =
   mongoose.models.ClinicSettings ??
   mongoose.model("ClinicSettings", settingsSchema);
+export const PatientModel = mongoose.models.Patient ?? mongoose.model("Patient", patientSchema);
+export const AppointmentModel =
+  mongoose.models.Appointment ?? mongoose.model("Appointment", appointmentSchema);
+export const PrescriptionModel =
+  mongoose.models.Prescription ?? mongoose.model("Prescription", prescriptionSchema);
+export const TemplateModel = mongoose.models.Template ?? mongoose.model("Template", templateSchema);
+export const MedicineModel = mongoose.models.Medicine ?? mongoose.model("Medicine", medicineSchema);
+export const BatchModel = mongoose.models.Batch ?? mongoose.model("Batch", batchSchema);
+export const SupplierModel = mongoose.models.Supplier ?? mongoose.model("Supplier", supplierSchema);
+export const PurchaseModel = mongoose.models.Purchase ?? mongoose.model("Purchase", purchaseSchema);
+export const BillModel = mongoose.models.Bill ?? mongoose.model("Bill", billSchema);
+export const ReturnModel = mongoose.models.Return ?? mongoose.model("Return", returnSchema);
+export const StockMovementModel =
+  mongoose.models.StockMovement ?? mongoose.model("StockMovement", stockMovementSchema);
+export const CounterModel = mongoose.models.Counter ?? mongoose.model("Counter", counterSchema);

@@ -1,0 +1,167 @@
+import { z } from "zod/v4";
+
+const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const optionalText = z.string().trim().max(3000).optional().default("");
+
+export const patientInput = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    phone: z.string().trim().min(1).max(30),
+    gender: z.enum(["Female", "Male", "Other"]),
+    age: z.number().int().min(0).max(125).nullable().optional(),
+    dob: dateString.nullable().optional(),
+    address: optionalText,
+    email: z.string().trim().max(254).optional().default(""),
+    bloodGroup: z.string().trim().max(8).optional().default(""),
+    allergies: z.array(z.string().trim().min(1).max(160)).max(100).optional().default([]),
+    medicalHistory: optionalText,
+    currentMedicines: optionalText,
+    skinType: z.string().trim().max(120).optional().default(""),
+    referralSource: z.string().trim().max(120).optional().default(""),
+    notes: optionalText,
+  })
+  .refine((value) => value.age !== null && value.age !== undefined || Boolean(value.dob), {
+    message: "Enter an age or date of birth.",
+  });
+
+export const appointmentInput = z.object({
+  patientId: z.string().min(1),
+  date: dateString,
+  slot: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),
+  type: z.enum(["New consultation", "Follow-up", "Procedure", "Laser session"]),
+  note: z.string().trim().max(1000).optional().default(""),
+  isWalkIn: z.boolean().optional().default(false),
+});
+
+export const appointmentStatusInput = z.object({
+  status: z.enum(["Booked", "Waiting", "In consultation", "Completed", "Cancelled", "No-show"]),
+  reason: z.string().trim().max(500).optional().default(""),
+});
+
+export const prescriptionItemInput = z.object({
+  medicineId: z.string().nullable().optional(),
+  medicineName: z.string().trim().min(1).max(200),
+  dose: z.string().trim().max(120).optional().default(""),
+  frequency: z.string().trim().max(120).optional().default(""),
+  timing: z.string().trim().max(120).optional().default(""),
+  duration: z.string().trim().max(120).optional().default(""),
+  quantity: z.number().int().min(1).max(10000),
+  instructions: z.string().trim().max(500).optional().default(""),
+});
+
+export const prescriptionInput = z.object({
+  patientId: z.string().min(1),
+  appointmentId: z.string().nullable().optional(),
+  complaints: optionalText,
+  findings: optionalText,
+  diagnosis: optionalText,
+  vitals: z.record(z.string(), z.union([z.string(), z.number()])).optional().default({}),
+  procedures: optionalText,
+  investigations: optionalText,
+  advice: optionalText,
+  followUpDate: dateString.nullable().optional(),
+  items: z.array(prescriptionItemInput).max(100).optional().default([]),
+});
+
+export const templateInput = z.object({
+  name: z.string().trim().min(1).max(100),
+  diagnosis: optionalText,
+  advice: optionalText,
+  items: z.array(prescriptionItemInput).max(100).default([]),
+});
+
+export const medicineInput = z.object({
+  name: z.string().trim().min(1).max(200),
+  genericName: z.string().trim().max(200).optional().default(""),
+  manufacturer: z.string().trim().max(200).optional().default(""),
+  category: z.enum(["tablet", "capsule", "cream", "lotion", "serum", "shampoo", "injection", "other"]),
+  unit: z.string().trim().min(1).max(40),
+  packSize: z.number().int().min(1).max(100000),
+  hsn: z.string().trim().max(20).optional().default(""),
+  gstPercent: z.number().min(0).max(100).optional().default(0),
+  schedule: z.enum(["none", "H", "H1"]).optional().default("none"),
+  rack: z.string().trim().max(80).optional().default(""),
+  reorderLevel: z.number().int().min(0).optional().default(0),
+  active: z.boolean().optional().default(true),
+});
+
+export const supplierInput = z.object({
+  name: z.string().trim().min(1).max(160),
+  contactPerson: z.string().trim().max(120).optional().default(""),
+  phone: z.string().trim().max(30).optional().default(""),
+  gstin: z.string().trim().max(20).optional().default(""),
+  drugLicence: z.string().trim().max(50).optional().default(""),
+  address: z.string().trim().max(1000).optional().default(""),
+});
+
+export const paymentLineInput = z.object({
+  mode: z.enum(["Cash", "UPI", "Card"]),
+  amountPaise: z.number().int().positive(),
+});
+
+const purchaseItemInput = z.object({
+  medicineId: z.string().min(1),
+  batchNo: z.string().trim().min(1).max(80),
+  expiry: dateString,
+  quantity: z.number().int().positive(),
+  freeQuantity: z.number().int().min(0).optional().default(0),
+  purchaseRatePaise: z.number().int().min(0),
+  mrpPaise: z.number().int().min(0),
+  sellingPricePaise: z.number().int().min(0),
+  discountPaise: z.number().int().min(0).optional().default(0),
+  gstPercent: z.number().min(0).max(100).optional().default(0),
+});
+
+export const purchaseInput = z.object({
+  supplierId: z.string().min(1),
+  invoiceNo: z.string().trim().min(1).max(80),
+  date: dateString,
+  items: z.array(purchaseItemInput).min(1).max(200),
+  discountPaise: z.number().int().min(0).optional().default(0),
+  payments: z.array(paymentLineInput).optional().default([]),
+});
+
+export const paymentInput = z.object({
+  payments: z.array(paymentLineInput).min(1).max(3),
+});
+
+export const returnInput = z.object({
+  items: z.array(z.object({
+    batchId: z.string().min(1),
+    quantity: z.number().int().positive(),
+  })).min(1).max(100),
+  reason: z.string().trim().min(1).max(500),
+});
+
+export const stockAdjustmentInput = z.object({
+  batchId: z.string().min(1),
+  quantityChange: z.number().int().refine((value) => value !== 0, "Adjustment cannot be zero."),
+  reason: z.string().trim().min(1).max(500),
+});
+
+export const billLineInput = z.object({
+  type: z.enum(["medicine", "service"]),
+  medicineId: z.string().nullable().optional(),
+  serviceId: z.string().nullable().optional(),
+  batchId: z.string().nullable().optional(),
+  quantity: z.number().int().positive().max(10000),
+  discountPaise: z.number().int().min(0).optional().default(0),
+});
+
+export const billInput = z.object({
+  patientId: z.string().nullable().optional(),
+  walkInName: z.string().trim().max(120).optional().default(""),
+  prescriptionId: z.string().nullable().optional(),
+  discountPaise: z.number().int().min(0).optional().default(0),
+  lines: z.array(billLineInput).min(1).max(200),
+  payments: z.array(paymentLineInput).optional().default([]),
+});
+
+export const reasonInput = z.object({
+  reason: z.string().trim().min(1).max(500),
+});
+
+export const csvImportInput = z.object({
+  csv: z.string().min(1).max(2_000_000),
+});
+

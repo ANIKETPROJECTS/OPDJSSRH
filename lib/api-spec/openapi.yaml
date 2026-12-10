@@ -14,6 +14,16 @@ tags:
     description: Single-admin session operations
   - name: settings
     description: Clinic and doctor settings
+  - name: patients
+    description: Patient records and history
+  - name: appointments
+    description: Daily queue and follow-ups
+  - name: prescriptions
+    description: Digital prescriptions and templates
+  - name: pharmacy
+    description: Medicines, suppliers, purchases, stock, and billing
+  - name: reports
+    description: Dashboard, reports, and data export
 paths:
   /healthz:
     get:
@@ -133,6 +143,725 @@ paths:
                 $ref: "#/components/schemas/ClinicSettings"
         "401":
           description: No valid session
+  /patients:
+    get:
+      operationId: listPatients
+      tags: [patients]
+      summary: Search and list patients
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+        - in: query
+          name: includeArchived
+          schema: { type: boolean }
+      responses:
+        "200":
+          description: Patient records
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectionResponse" }
+    post:
+      operationId: createPatient
+      tags: [patients]
+      summary: Register a patient
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PatientInput" }
+      responses:
+        "201":
+          description: Registered patient
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /patients/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getPatient
+      tags: [patients]
+      summary: Read a patient
+      responses:
+        "200":
+          description: Patient record
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+    put:
+      operationId: updatePatient
+      tags: [patients]
+      summary: Update a patient
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PatientInput" }
+      responses:
+        "200":
+          description: Updated patient
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /patients/{id}/archive:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    patch:
+      operationId: archivePatient
+      tags: [patients]
+      summary: Archive a patient
+      responses:
+        "200":
+          description: Patient archived
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SuccessMessage" }
+  /patients/{id}/history:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getPatientHistory
+      tags: [patients]
+      summary: Read a patient timeline
+      responses:
+        "200":
+          description: Timeline entries
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectionResponse" }
+  /appointments:
+    get:
+      operationId: listAppointments
+      tags: [appointments]
+      summary: List appointments by date range
+      parameters:
+        - in: query
+          name: from
+          schema: { type: string, format: date }
+        - in: query
+          name: to
+          schema: { type: string, format: date }
+        - in: query
+          name: status
+          schema: { type: string }
+      responses:
+        "200":
+          description: Appointment records
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectionResponse" }
+    post:
+      operationId: createAppointment
+      tags: [appointments]
+      summary: Book or add a walk-in appointment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AppointmentInput" }
+      responses:
+        "201":
+          description: Appointment added to the queue
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /appointments/slots:
+    get:
+      operationId: getAppointmentSlots
+      tags: [appointments]
+      summary: List available appointment slots
+      parameters:
+        - in: query
+          name: date
+          required: true
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: Available and occupied slots
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectionResponse" }
+  /appointments/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    put:
+      operationId: updateAppointment
+      tags: [appointments]
+      summary: Reschedule an appointment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AppointmentInput" }
+      responses:
+        "200":
+          description: Updated appointment
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /appointments/{id}/status:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    patch:
+      operationId: updateAppointmentStatus
+      tags: [appointments]
+      summary: Change appointment status
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AppointmentStatusInput" }
+      responses:
+        "200":
+          description: Updated appointment
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /followups:
+    get:
+      operationId: listFollowups
+      tags: [appointments]
+      summary: List follow-ups due
+      responses:
+        "200":
+          description: Follow-up prescriptions due
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectionResponse" }
+  /prescriptions:
+    get:
+      operationId: listPrescriptions
+      tags: [prescriptions]
+      summary: List prescriptions
+      parameters:
+        - in: query
+          name: patientId
+          schema: { type: string }
+      responses:
+        "200":
+          description: Prescription records
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectionResponse" }
+    post:
+      operationId: createPrescription
+      tags: [prescriptions]
+      summary: Save a prescription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PrescriptionInput" }
+      responses:
+        "201":
+          description: Saved prescription
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /prescriptions/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getPrescription
+      tags: [prescriptions]
+      summary: Read a prescription
+      responses:
+        "200":
+          description: Prescription record
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+    put:
+      operationId: updatePrescription
+      tags: [prescriptions]
+      summary: Edit a same-day prescription or create a new version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PrescriptionInput" }
+      responses:
+        "200":
+          description: Saved prescription version
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /templates:
+    get:
+      operationId: listTemplates
+      tags: [prescriptions]
+      summary: List prescription templates
+      responses:
+        "200":
+          description: Template records
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectionResponse" }
+    post:
+      operationId: createTemplate
+      tags: [prescriptions]
+      summary: Save a prescription template
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TemplateInput" }
+      responses:
+        "201":
+          description: Saved template
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /templates/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    put:
+      operationId: updateTemplate
+      tags: [prescriptions]
+      summary: Update a prescription template
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TemplateInput" }
+      responses:
+        "200":
+          description: Updated template
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+    delete:
+      operationId: deleteTemplate
+      tags: [prescriptions]
+      summary: Delete a prescription template
+      responses:
+        "200":
+          description: Template deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SuccessMessage" }
+  /medicines:
+    get:
+      operationId: listMedicines
+      tags: [pharmacy]
+      summary: Search medicines and current stock
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+        - in: query
+          name: includeInactive
+          schema: { type: boolean }
+      responses:
+        "200":
+          description: Medicine records with stock totals
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectionResponse" }
+    post:
+      operationId: createMedicine
+      tags: [pharmacy]
+      summary: Add a medicine
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MedicineInput" }
+      responses:
+        "201":
+          description: Medicine created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /medicines/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    put:
+      operationId: updateMedicine
+      tags: [pharmacy]
+      summary: Update or deactivate a medicine
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MedicineInput" }
+      responses:
+        "200":
+          description: Updated medicine
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /medicines/import:
+    post:
+      operationId: importMedicines
+      tags: [pharmacy]
+      summary: Import medicines from CSV
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CsvImportInput" }
+      responses:
+        "200":
+          description: Import results
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /suppliers:
+    get:
+      operationId: listSuppliers
+      tags: [pharmacy]
+      summary: List suppliers
+      responses:
+        "200":
+          description: Supplier records
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectionResponse" }
+    post:
+      operationId: createSupplier
+      tags: [pharmacy]
+      summary: Add a supplier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SupplierInput" }
+      responses:
+        "201":
+          description: Supplier created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /suppliers/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    put:
+      operationId: updateSupplier
+      tags: [pharmacy]
+      summary: Update a supplier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SupplierInput" }
+      responses:
+        "200":
+          description: Updated supplier
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /purchases:
+    get:
+      operationId: listPurchases
+      tags: [pharmacy]
+      summary: List purchases
+      responses:
+        "200":
+          description: Purchase records
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectionResponse" }
+    post:
+      operationId: createPurchase
+      tags: [pharmacy]
+      summary: Record a supplier purchase
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PurchaseInput" }
+      responses:
+        "201":
+          description: Purchase recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /purchases/{id}/payments:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    post:
+      operationId: addPurchasePayment
+      tags: [pharmacy]
+      summary: Record a supplier payment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PaymentInput" }
+      responses:
+        "200":
+          description: Updated purchase balance
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /purchases/{id}/return:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    post:
+      operationId: returnPurchase
+      tags: [pharmacy]
+      summary: Return a purchase to its supplier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReturnInput" }
+      responses:
+        "201":
+          description: Purchase return recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /stock:
+    get:
+      operationId: getStock
+      tags: [pharmacy]
+      summary: Read stock by medicine and batch
+      responses:
+        "200":
+          description: Stock records
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectionResponse" }
+  /stock/alerts:
+    get:
+      operationId: getStockAlerts
+      tags: [pharmacy]
+      summary: Read low, out, expiring, and expired stock alerts
+      responses:
+        "200":
+          description: Stock alerts
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectionResponse" }
+  /stock/adjust:
+    post:
+      operationId: adjustStock
+      tags: [pharmacy]
+      summary: Adjust a batch with a reason
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StockAdjustmentInput" }
+      responses:
+        "201":
+          description: Adjustment recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /stock/{medicineId}/ledger:
+    parameters:
+      - in: path
+        name: medicineId
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getStockLedger
+      tags: [pharmacy]
+      summary: Read stock movements for a medicine
+      responses:
+        "200":
+          description: Stock movement ledger
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectionResponse" }
+  /bills:
+    get:
+      operationId: listBills
+      tags: [pharmacy]
+      summary: List bills
+      parameters:
+        - in: query
+          name: from
+          schema: { type: string, format: date }
+        - in: query
+          name: to
+          schema: { type: string, format: date }
+        - in: query
+          name: patientId
+          schema: { type: string }
+      responses:
+        "200":
+          description: Bill records
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectionResponse" }
+    post:
+      operationId: createBill
+      tags: [pharmacy]
+      summary: Create a bill and deduct FEFO stock
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BillInput" }
+      responses:
+        "201":
+          description: Bill recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /bills/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getBill
+      tags: [pharmacy]
+      summary: Read a bill
+      responses:
+        "200":
+          description: Bill record
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /bills/{id}/payments:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    post:
+      operationId: addBillPayment
+      tags: [pharmacy]
+      summary: Add a bill payment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PaymentInput" }
+      responses:
+        "200":
+          description: Updated bill balance
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /bills/{id}/return:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    post:
+      operationId: returnBill
+      tags: [pharmacy]
+      summary: Return items from a bill
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReturnInput" }
+      responses:
+        "201":
+          description: Sale return recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /bills/{id}/cancel:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    post:
+      operationId: cancelBill
+      tags: [pharmacy]
+      summary: Cancel a bill and restore stock
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReasonInput" }
+      responses:
+        "200":
+          description: Bill cancelled
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /dashboard:
+    get:
+      operationId: getDashboard
+      tags: [reports]
+      summary: Read today's clinic summary
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /reports:
+    get:
+      operationId: getReport
+      tags: [reports]
+      summary: Generate a date-range report
+      parameters:
+        - in: query
+          name: type
+          required: true
+          schema: { type: string }
+        - in: query
+          name: from
+          required: true
+          schema: { type: string, format: date }
+        - in: query
+          name: to
+          required: true
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: Report rows
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectionResponse" }
+  /export:
+    get:
+      operationId: exportClinicData
+      tags: [reports]
+      summary: Export clinic data as JSON
+      responses:
+        "200":
+          description: Complete clinic data export
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
 components:
   schemas:
     HealthStatus:
@@ -150,6 +879,198 @@ components:
         message:
           type: string
       required: [success, message]
+    JsonRecord:
+      type: object
+      additionalProperties: true
+    RecordResponse:
+      type: object
+      additionalProperties: true
+    CollectionResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/JsonRecord" }
+        total:
+          type: integer
+      required: [items, total]
+    PatientInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 1 }
+        phone: { type: string, minLength: 1 }
+        gender: { type: string, enum: [Female, Male, Other] }
+        age: { type: ["integer", "null"], minimum: 0, maximum: 125 }
+        dob: { type: ["string", "null"], format: date }
+        address: { type: string }
+        email: { type: string }
+        bloodGroup: { type: string }
+        allergies: { type: array, items: { type: string } }
+        medicalHistory: { type: string }
+        currentMedicines: { type: string }
+        skinType: { type: string }
+        referralSource: { type: string }
+        notes: { type: string }
+      required: [name, phone, gender]
+    AppointmentInput:
+      type: object
+      properties:
+        patientId: { type: string }
+        date: { type: string, format: date }
+        slot: { type: ["string", "null"] }
+        type:
+          type: string
+          enum: [New consultation, Follow-up, Procedure, Laser session]
+        note: { type: string }
+        isWalkIn: { type: boolean }
+      required: [patientId, date, type]
+    AppointmentStatusInput:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [Booked, Waiting, In consultation, Completed, Cancelled, No-show]
+        reason: { type: string }
+      required: [status]
+    PrescriptionInput:
+      type: object
+      additionalProperties: true
+      properties:
+        patientId: { type: string }
+        appointmentId: { type: ["string", "null"] }
+        complaints: { type: string }
+        findings: { type: string }
+        diagnosis: { type: string }
+        vitals: { $ref: "#/components/schemas/JsonRecord" }
+        procedures: { type: string }
+        investigations: { type: string }
+        advice: { type: string }
+        followUpDate: { type: ["string", "null"], format: date }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/JsonRecord" }
+      required: [patientId, items]
+    TemplateInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 1 }
+        diagnosis: { type: string }
+        advice: { type: string }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/JsonRecord" }
+      required: [name, items]
+    MedicineInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 1 }
+        genericName: { type: string }
+        manufacturer: { type: string }
+        category:
+          type: string
+          enum: [tablet, capsule, cream, lotion, serum, shampoo, injection, other]
+        unit: { type: string }
+        packSize: { type: integer, minimum: 1 }
+        hsn: { type: string }
+        gstPercent: { type: number, minimum: 0, maximum: 100 }
+        schedule: { type: string, enum: [none, H, H1] }
+        rack: { type: string }
+        reorderLevel: { type: integer, minimum: 0 }
+        active: { type: boolean }
+      required: [name, category, unit, packSize]
+    CsvImportInput:
+      type: object
+      properties:
+        csv: { type: string, minLength: 1 }
+      required: [csv]
+    SupplierInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 1 }
+        contactPerson: { type: string }
+        phone: { type: string }
+        gstin: { type: string }
+        drugLicence: { type: string }
+        address: { type: string }
+      required: [name]
+    PurchaseInput:
+      type: object
+      additionalProperties: true
+      properties:
+        supplierId: { type: string }
+        invoiceNo: { type: string }
+        date: { type: string, format: date }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/JsonRecord" }
+        discountPaise: { type: integer, minimum: 0 }
+        payments:
+          type: array
+          items: { $ref: "#/components/schemas/PaymentLine" }
+      required: [supplierId, invoiceNo, date, items]
+    PaymentLine:
+      type: object
+      properties:
+        mode: { type: string, enum: [Cash, UPI, Card] }
+        amountPaise: { type: integer, minimum: 1 }
+      required: [mode, amountPaise]
+    PaymentInput:
+      type: object
+      properties:
+        payments:
+          type: array
+          items: { $ref: "#/components/schemas/PaymentLine" }
+      required: [payments]
+    ReturnItem:
+      type: object
+      properties:
+        batchId: { type: string }
+        quantity: { type: integer, minimum: 1 }
+      required: [batchId, quantity]
+    ReturnInput:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ReturnItem" }
+        reason: { type: string, minLength: 1 }
+      required: [items, reason]
+    StockAdjustmentInput:
+      type: object
+      properties:
+        batchId: { type: string }
+        quantityChange: { type: integer }
+        reason: { type: string, minLength: 1 }
+      required: [batchId, quantityChange, reason]
+    BillLineInput:
+      type: object
+      properties:
+        type: { type: string, enum: [medicine, service] }
+        medicineId: { type: ["string", "null"] }
+        serviceId: { type: ["string", "null"] }
+        batchId: { type: ["string", "null"] }
+        quantity: { type: integer, minimum: 1 }
+        discountPaise: { type: integer, minimum: 0 }
+      required: [type, quantity]
+    BillInput:
+      type: object
+      properties:
+        patientId: { type: ["string", "null"] }
+        walkInName: { type: string }
+        prescriptionId: { type: ["string", "null"] }
+        discountPaise: { type: integer, minimum: 0 }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/BillLineInput" }
+        payments:
+          type: array
+          items: { $ref: "#/components/schemas/PaymentLine" }
+      required: [lines]
+    ReasonInput:
+      type: object
+      properties:
+        reason: { type: string, minLength: 1 }
+      required: [reason]
     AdminCredentials:
       type: object
       properties:
