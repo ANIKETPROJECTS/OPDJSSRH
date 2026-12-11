@@ -243,6 +243,7 @@ function AppShell({ email, children }: { email: string; children: ReactNode }) {
           <div className="flex items-center gap-2 text-sm text-muted-foreground"><span>SkinVeda</span><span className="text-border">/</span><span className="font-medium text-foreground">{activeLink?.label || 'Workspace'}</span></div>
           {location === '/patients' && <Link href="/patients/new" className="button-primary"><Users size={16} />Register patient</Link>}
           {location === '/appointments' && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-appointment'))}><CalendarDays size={16} />New appointment</button>}
+          {location === '/prescriptions' && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-prescription'))}><ClipboardPlus size={16} />New prescription</button>}
         </header>
         {children}
       </main>

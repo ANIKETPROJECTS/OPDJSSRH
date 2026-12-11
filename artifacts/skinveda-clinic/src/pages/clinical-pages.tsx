@@ -460,6 +460,9 @@ export function PrescriptionsPage() {
   const queryClient = useQueryClient();
   const [patientId, setPatientId] = useState(() => new URLSearchParams(window.location.search).get("patientId") ?? "");
   const [appointmentId, setAppointmentId] = useState(() => new URLSearchParams(window.location.search).get("appointmentId") ?? "");
+  const [filterPatientId, setFilterPatientId] = useState("");
+  const [formOpen, setFormOpen] = useState(() => Boolean(new URLSearchParams(window.location.search).get("appointmentId")));
+  const [viewedPrescription, setViewedPrescription] = useState<ApiRow | null>(null);
   const [editingId, setEditingId] = useState("");
   const [selectedPrescription, setSelectedPrescription] = useState<ApiRow | null>(null);
   const [items, setItems] = useState<RxItemDraft[]>([emptyRxItem()]);
@@ -473,7 +476,8 @@ export function PrescriptionsPage() {
   const [templateName, setTemplateName] = useState("");
   const [templateError, setTemplateError] = useState("");
   const patientsQuery = useListPatients({});
-  const prescriptionsQuery = useListPrescriptions(patientId ? { patientId } : {});
+  const prescriptionsQuery = useListPrescriptions(filterPatientId ? { patientId: filterPatientId } : {});
+  const patientPrescriptionsQuery = useListPrescriptions({ patientId }, { query: { enabled: formOpen && Boolean(patientId) } });
   const templatesQuery = useListTemplates();
   const medicinesQuery = useListMedicines({});
   const settingsQuery = useGetClinicSettings();
@@ -483,6 +487,18 @@ export function PrescriptionsPage() {
   const prescriptions = rows(prescriptionsQuery.data);
   const medicines = rows(medicinesQuery.data);
   const templates = rows(templatesQuery.data);
+
+  useEffect(() => {
+    const open = () => {
+      resetForm();
+      setPatientId("");
+      setError("");
+      setSaved("");
+      setFormOpen(true);
+    };
+    window.addEventListener("skinveda:new-prescription", open);
+    return () => window.removeEventListener("skinveda:new-prescription", open);
+  }, []);
 
   function quantityFrom(frequency: string, duration: string): number {
     const weeks = duration.match(/(\d+)\s*weeks?/i);
@@ -514,7 +530,7 @@ export function PrescriptionsPage() {
   function applyPrescription(source: ApiRow, id = "") {
     setEditingId(id);
     setPatientId(text(record(source.patientId)._id, text(source.patientId)));
-    setAppointmentId(text(source.appointmentId));
+    setAppointmentId(text(record(source.appointmentId)._id, text(source.appointmentId)));
     setComplaints(text(source.complaints));
     setFindings(text(source.findings));
     setDiagnosis(text(source.diagnosis));
@@ -531,12 +547,12 @@ export function PrescriptionsPage() {
       quantity: number(item.quantity, 1),
       instructions: text(item.instructions),
     })) : [emptyRxItem()]);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setViewedPrescription(null);
+    setFormOpen(true);
   }
   function useTemplate(id: string) {
     const template = templates.find((item) => text(item._id) === id);
     if (!template) return;
-    setEditingId("");
     setDiagnosis(text(template.diagnosis));
     setAdvice(text(template.advice));
     const templateItems: ApiRow[] = Array.isArray(template.items) ? (template.items as unknown[]).map((value) => record(value)) : [];
@@ -553,9 +569,11 @@ export function PrescriptionsPage() {
     setSaved(`Loaded ${text(template.name)}.`);
   }
   function repeatLast() {
-    const latest = prescriptions[0];
+    if (!patientId) return setError("Choose a patient before repeating their last prescription.");
+    const latest = rows(patientPrescriptionsQuery.data)[0];
     if (!latest) return setError("No previous prescription is available for this patient.");
     applyPrescription(latest);
+    setAppointmentId(appointmentId);
     setEditingId("");
     setSaved("Copied the latest prescription into a new draft.");
   }
@@ -587,6 +605,7 @@ export function PrescriptionsPage() {
         setSelectedPrescription(savedPrescription);
         setSaved("Prescription saved. A later edit is retained as a new version.");
         resetForm();
+        setFormOpen(false);
         void queryClient.invalidateQueries();
       },
       onError: (mutationError) => setError(errorMessage(mutationError, "Prescription could not be saved.")),
@@ -608,17 +627,18 @@ export function PrescriptionsPage() {
 
   return pageFrame(
     <>
-      <PageTitle eyebrow="Phase 3 · Clinical notes" title="Prescriptions" detail="Write digital prescriptions, reuse templates, calculate quantities and print a clinic copy." action={<Button type="button" onClick={() => repeatLast()}><ClipboardPlus size={15} />Repeat last</Button>} />
-      {saved && <div className="mb-4"><Notice type="success">{saved}</Notice></div>}
-      <div className="grid items-start gap-5 xl:grid-cols-[1fr_.9fr]">
-        <Panel title={editingId ? "Edit prescription" : "New prescription"} detail="Prescription changes saved after today create a new version; the earlier version stays in the record.">
+      {saved && !formOpen && <div className="mb-4"><Notice type="success">{saved}</Notice></div>}
+      {formOpen && <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4" onClick={(event) => { if (event.target === event.currentTarget) setFormOpen(false); }}>
+        <section role="dialog" aria-modal="true" aria-labelledby="prescription-form-title" className="my-6 w-full max-w-4xl rounded-xl bg-white p-6 shadow-xl">
+          <div className="mb-6 flex items-start justify-between gap-3"><div><h2 id="prescription-form-title" className="text-xl font-semibold">{editingId ? "Edit prescription" : "New prescription"}</h2><p className="mt-1 text-sm text-muted-foreground">Later edits create a new version and retain the earlier record.</p></div><button type="button" className="icon-button text-xl" aria-label="Close" onClick={() => setFormOpen(false)}>×</button></div>
           <form onSubmit={submit} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Patient"><Select value={patientId} onChange={setPatientId}><option value="">Choose a patient</option>{rows(patientsQuery.data).filter((patient) => patient.archived !== true).map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}{patient.isDemo ? " · DEMO" : ""}</option>)}</Select></Field>
               <Field label="Prescription template"><Select value="" onChange={useTemplate}><option value="">Choose a template</option>{templates.map((template) => <option key={text(template._id)} value={text(template._id)}>{text(template.name)}</option>)}</Select></Field>
-              <Field label="Appointment ID (optional)"><input className="input-control" value={appointmentId} onChange={(event) => setAppointmentId(event.target.value)} placeholder="Paste appointment ID to complete it" /></Field>
               <Field label="Follow-up date"><input className="input-control" type="date" value={followUpDate} onChange={(event) => setFollowUpDate(event.target.value)} /></Field>
             </div>
+            {appointmentId && <p className="text-sm text-muted-foreground">Linked to the selected appointment.</p>}
+            <Button type="button" onClick={repeatLast} disabled={patientPrescriptionsQuery.isLoading}><ClipboardPlus size={15} />Repeat last prescription</Button>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Complaints"><textarea className="input-control min-h-[64px] resize-y py-3" value={complaints} onChange={(event) => setComplaints(event.target.value)} /></Field>
               <Field label="Findings"><textarea className="input-control min-h-[64px] resize-y py-3" value={findings} onChange={(event) => setFindings(event.target.value)} /></Field>
@@ -628,8 +648,8 @@ export function PrescriptionsPage() {
               <Field label="Advice"><input className="input-control" value={advice} onChange={(event) => setAdvice(event.target.value)} /></Field>
             </div>
             <div className="space-y-3">
-              <div className="flex items-center justify-between"><h3 className="text-xs font-bold">Medicines</h3><Button type="button" onClick={() => setItems((current) => [...current, emptyRxItem()])}><Plus size={14} />Add medicine</Button></div>
-              {items.map((item, index) => <div key={index} className="rounded-xl border border-border bg-[#fbfaf7] p-3">
+              <div className="flex items-center justify-between"><h3 className="text-base font-semibold">Medicines</h3><Button type="button" onClick={() => setItems((current) => [...current, emptyRxItem()])}><Plus size={14} />Add medicine</Button></div>
+              {items.map((item, index) => <div key={index} className="border-t border-border pt-4">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Field label="Medicine or free text"><Select value={item.medicineId ?? ""} onChange={(value) => {
                     const medicine = medicines.find((entry) => text(entry._id) === value);
@@ -644,30 +664,23 @@ export function PrescriptionsPage() {
                   <Field label="Calculated quantity"><input className="input-control" type="number" min="1" value={item.quantity} readOnly /></Field>
                   <Field label="Instructions"><input className="input-control" value={item.instructions} onChange={(event) => updateItem(index, "instructions", event.target.value)} /></Field>
                 </div>
-                {items.length > 1 && <button type="button" className="mt-2 text-[11px] font-semibold text-destructive" onClick={() => setItems((current) => current.filter((_, itemIndex) => itemIndex !== index))}>Remove medicine</button>}
+                {items.length > 1 && <button type="button" className="mt-2 text-sm font-semibold text-destructive" onClick={() => setItems((current) => current.filter((_, itemIndex) => itemIndex !== index))}>Remove medicine</button>}
               </div>)}
             </div>
             {error && <ErrorNotice error={error} fallback="Prescription could not be saved." />}
-            <div className="flex flex-wrap gap-2"><Button variant="primary" type="submit" disabled={createPrescription.isPending || updatePrescription.isPending}><ClipboardPlus size={15} />{editingId ? "Save version" : "Save prescription"}</Button>{editingId && <Button type="button" onClick={resetForm}>Cancel edit</Button>}</div>
+            {saved && <Notice type="success">{saved}</Notice>}
+            <div className="flex flex-wrap gap-2"><Button variant="primary" type="submit" disabled={createPrescription.isPending || updatePrescription.isPending}><ClipboardPlus size={15} />{editingId ? "Save version" : "Save prescription"}</Button><Button type="button" onClick={() => { resetForm(); setFormOpen(false); }}>Cancel</Button></div>
           </form>
           <div className="mt-5 border-t border-border pt-4">
-            <details><summary className="cursor-pointer text-xs font-bold">Save current details as a reusable template</summary><div className="mt-3 flex flex-wrap gap-2"><input className="input-control max-w-sm" placeholder="Template name" value={templateName} onChange={(event) => setTemplateName(event.target.value)} /><Button type="button" onClick={saveAsTemplate} disabled={createTemplate.isPending}>Save template</Button></div>{templateError && <p className="mt-2 text-xs text-destructive">{templateError}</p>}</details>
+            <details><summary className="cursor-pointer text-sm font-semibold">Save current details as a reusable template</summary><div className="mt-3 flex flex-wrap gap-2"><input className="input-control max-w-sm" placeholder="Template name" value={templateName} onChange={(event) => setTemplateName(event.target.value)} /><Button type="button" onClick={saveAsTemplate} disabled={createTemplate.isPending}>Save template</Button></div>{templateError && <p className="mt-2 text-sm text-destructive">{templateError}</p>}</details>
           </div>
-        </Panel>
-        <Panel title="Prescription history" detail="Open a record to review, edit or print it.">
-          <div className="mb-4"><Field label="Filter by patient"><Select value={patientId} onChange={setPatientId}><option value="">All patients</option>{rows(patientsQuery.data).map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}</option>)}</Select></Field></div>
-          {prescriptionsQuery.isLoading ? <LoadingBlock /> : rows(prescriptionsQuery.data).length === 0 ? <EmptyState title="No prescriptions yet" detail="Saved prescriptions appear here with their version history." /> : <div className="space-y-2">{prescriptions.map((prescription) => {
+        </section></div>}
+      <div className="mb-5 flex flex-wrap items-end gap-3"><div className="w-full max-w-sm"><Field label="Filter by patient"><Select value={filterPatientId} onChange={setFilterPatientId}><option value="">All patients</option>{rows(patientsQuery.data).map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}</option>)}</Select></Field></div></div>
+          {prescriptionsQuery.isLoading ? <LoadingBlock /> : prescriptionsQuery.isError ? <ErrorNotice error={prescriptionsQuery.error} fallback="Prescriptions could not be loaded." /> : prescriptions.length === 0 ? <EmptyState title="No prescriptions found" detail="Saved prescriptions appear here." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Date</th><th>Patient</th><th>Diagnosis</th><th>Follow-up</th><th>Version</th><th>Actions</th></tr></thead><tbody>{prescriptions.map((prescription) => {
             const patient = record(prescription.patientId);
-            return <div key={text(prescription._id)} className="rounded-xl border border-border bg-white p-3">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div><p className="text-xs font-bold">{text(patient.name, "Patient")} · {text(prescription.diagnosis, "Prescription")} <DemoTag value={prescription.isDemo || patient.isDemo} /></p><p className="mt-1 text-[10px] text-muted-foreground">{displayDate(prescription.createdLocalDate)} · Version {number(prescription.version, 1)} · Follow-up {displayDate(prescription.followUpDate)}</p></div>
-                <div className="flex gap-1"><Button type="button" onClick={() => applyPrescription(prescription, text(prescription._id))}>Edit</Button><Button type="button" onClick={() => printPrescription(prescription)}><Printer size={13} />Print</Button></div>
-              </div>
-              <p className="mt-2 text-[11px] text-muted-foreground">{Array.isArray(prescription.items) ? `${prescription.items.length} medicine${prescription.items.length === 1 ? "" : "s"}` : "No medicines"}</p>
-            </div>;
-          })}</div>}
-        </Panel>
-      </div>
+            return <tr key={text(prescription._id)}><td>{displayDate(prescription.createdLocalDate)}</td><td className="font-semibold">{text(patient.name, "Patient")} <DemoTag value={prescription.isDemo || patient.isDemo} /></td><td>{text(prescription.diagnosis) || "—"}</td><td>{displayDate(prescription.followUpDate)}</td><td>{number(prescription.version, 1)}</td><td><div className="flex flex-wrap gap-2"><Button type="button" onClick={() => setViewedPrescription(prescription)}>View</Button><Button type="button" onClick={() => { setError(""); applyPrescription(prescription, text(prescription._id)); }}>Edit</Button><Button type="button" onClick={() => printPrescription(prescription)}><Printer size={15} />Print</Button></div></td></tr>;
+          })}</tbody></table></div>}
+      {viewedPrescription && <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4" onClick={(event) => { if (event.target === event.currentTarget) setViewedPrescription(null); }}><section role="dialog" aria-modal="true" aria-labelledby="prescription-view-title" className="my-6 w-full max-w-2xl rounded-xl bg-white p-6 shadow-xl"><div className="flex items-start justify-between gap-3"><div><h2 id="prescription-view-title" className="text-xl font-semibold">Prescription details</h2><p className="mt-1 text-sm text-muted-foreground">{text(record(viewedPrescription.patientId).name, "Patient")} · {displayDate(viewedPrescription.createdLocalDate)} · Version {number(viewedPrescription.version, 1)}</p></div><button type="button" className="icon-button text-xl" aria-label="Close" onClick={() => setViewedPrescription(null)}>×</button></div><div className="mt-6 grid gap-4 sm:grid-cols-2">{[["Complaints", viewedPrescription.complaints], ["Findings", viewedPrescription.findings], ["Diagnosis", viewedPrescription.diagnosis], ["Advice", viewedPrescription.advice], ["Follow-up", displayDate(viewedPrescription.followUpDate)]].map(([label, value]) => <div key={String(label)}><p className="text-xs font-semibold uppercase text-muted-foreground">{String(label)}</p><p className="mt-1 whitespace-pre-wrap text-sm">{text(value) || "—"}</p></div>)}</div><h3 className="mt-6 text-base font-semibold">Medicines</h3><div className="mt-2 space-y-2">{(Array.isArray(viewedPrescription.items) ? viewedPrescription.items as ApiRow[] : []).map((item, index) => <div key={index} className="border-b border-border py-2 text-sm"><strong>{text(item.medicineName)}</strong><p className="mt-1 text-muted-foreground">{[text(item.dose), text(item.frequency), text(item.timing), text(item.duration), `Qty ${number(item.quantity)}`, text(item.instructions)].filter(Boolean).join(" · ")}</p></div>)}</div><div className="mt-6 flex flex-wrap gap-2"><Button type="button" onClick={() => applyPrescription(viewedPrescription, text(viewedPrescription._id))}>Edit</Button><Button type="button" onClick={() => printPrescription(viewedPrescription)}><Printer size={15} />Print</Button><Button type="button" onClick={() => setViewedPrescription(null)}>Close</Button></div></section></div>}
       {selectedPrescription && <div className={`print-only prescription-paper ${text(record(settingsQuery.data).printPreferences && record(record(settingsQuery.data).printPreferences).prescriptionPaper) === "A5" ? "paper-a5" : ""}`}>
         <header className="mb-8 flex justify-between border-b pb-4"><div><h1 className="text-2xl font-bold">{text(record(settingsQuery.data).clinic && record(record(settingsQuery.data).clinic).name, "SkinVeda Clinic")}</h1><p>{text(record(record(settingsQuery.data).clinic).address)}</p><p>{text(record(record(settingsQuery.data).clinic).phone)}</p></div><div className="text-right"><p className="font-semibold">{text(record(record(settingsQuery.data).doctor).name)}</p><p>{text(record(record(settingsQuery.data).doctor).qualification)}</p><p>{text(record(record(settingsQuery.data).doctor).registrationNumber)}</p></div></header>
         <h2 className="mb-2 text-xl font-bold">Prescription</h2>
