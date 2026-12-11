@@ -24,6 +24,15 @@ import { HandwrittenPrescriptionsPage } from '@/pages/handwritten-prescriptions-
 import { DashboardPage } from '@/pages/dashboard-page';
 import clinicIllustration from '@assets/watermark-removed-Gemini_Generated_Image_gelmzhgelmzhgelm_1796998219920.png';
 import skinVedaLogo from '@assets/image_1796997899164.png';
+import deskNavIcon from '@assets/dashboard_1796999572589.png';
+import patientsNavIcon from '@assets/user_(4)_1796999633419.png';
+import appointmentsNavIcon from '@assets/appointment_1796999893237.png';
+import prescriptionsNavIcon from '@assets/prescription_1796999977906.png';
+import handwrittenNavIcon from '@assets/edit-tablet_1797000101791.png';
+import pharmacyNavIcon from '@assets/drugs_1797000128901.png';
+import billingNavIcon from '@assets/invoice_1797000148213.png';
+import reportsNavIcon from '@assets/statisctics_1797000216866.png';
+import settingsNavIcon from '@assets/settings_1797000242180.png';
 import emailIcon from '@assets/mail_1796998740142.png';
 import passwordIcon from '@assets/padlock_1796998762807.png';
 import './index.css';
@@ -194,15 +203,15 @@ function AppShell({ email, children }: { email: string; children: ReactNode }) {
   const queryClient = useQueryClient();
   const logout = useLogoutAdmin();
   const links = [
-    { href: '/', label: 'Desk', icon: <Activity size={17} /> },
-    { href: '/patients', label: 'Patients', icon: <Users size={17} /> },
-    { href: '/appointments', label: 'Appointments', icon: <CalendarDays size={17} /> },
-    { href: '/prescriptions', label: 'Prescriptions', icon: <ClipboardPlus size={17} /> },
-    { href: '/handwritten-prescriptions', label: 'Handwritten Rx', icon: <PenLine size={17} /> },
-    { href: '/pharmacy', label: 'Pharmacy', icon: <Package2 size={17} /> },
-    { href: '/billing', label: 'Billing', icon: <ReceiptText size={17} /> },
-    { href: '/reports', label: 'Reports', icon: <BarChart3 size={17} /> },
-    { href: '/settings', label: 'Clinic settings', icon: <Settings2 size={17} /> },
+    { href: '/', label: 'Desk', icon: deskNavIcon },
+    { href: '/patients', label: 'Patients', icon: patientsNavIcon },
+    { href: '/appointments', label: 'Appointments', icon: appointmentsNavIcon },
+    { href: '/prescriptions', label: 'Prescriptions', icon: prescriptionsNavIcon },
+    { href: '/handwritten-prescriptions', label: 'Handwritten Rx', icon: handwrittenNavIcon },
+    { href: '/pharmacy', label: 'Pharmacy', icon: pharmacyNavIcon },
+    { href: '/billing', label: 'Billing', icon: billingNavIcon },
+    { href: '/reports', label: 'Reports', icon: reportsNavIcon },
+    { href: '/settings', label: 'Clinic settings', icon: settingsNavIcon },
   ];
   const activeLink = links.find((item) => item.href === location || (item.href !== '/' && location.startsWith(item.href + '/')));
   function signOut() {
@@ -216,21 +225,21 @@ function AppShell({ email, children }: { email: string; children: ReactNode }) {
   }
   return (
     <div className="app-frame bg-white md:flex">
-      <aside className="flex w-full flex-col border-b border-border bg-white md:fixed md:inset-y-0 md:w-[256px] md:border-b-0 md:border-r">
-        <div className="px-6 py-6"><Brand /></div>
-        <nav className="flex w-max min-w-full gap-1 overflow-x-auto px-3 md:w-auto md:flex-col md:overflow-visible" aria-label="Primary navigation">
-          {links.map((item) => <Link key={item.href} href={item.href} data-testid={`link-${item.href === '/' ? 'desk' : item.href.slice(1)}`} className={`nav-item md:w-full ${location === item.href || (item.href !== '/' && location.startsWith(item.href + '/')) ? 'nav-item-active' : ''}`}>{item.icon}<span>{item.label}</span></Link>)}
+      <aside className="clinic-sidebar">
+        <div className="clinic-sidebar-brand"><img src={skinVedaLogo} alt="SkinVeda Skin, Hair, Laser Clinic" /></div>
+        <nav className="clinic-sidebar-nav" aria-label="Primary navigation">
+          {links.map((item) => <Link key={item.href} href={item.href} data-testid={`link-${item.href === '/' ? 'desk' : item.href.slice(1)}`} aria-label={item.label} title={item.label} aria-current={location === item.href || (item.href !== '/' && location.startsWith(item.href + '/')) ? 'page' : undefined} className={`nav-item clinic-nav-item ${location === item.href || (item.href !== '/' && location.startsWith(item.href + '/')) ? 'nav-item-active' : ''}`}><img className="clinic-nav-icon" src={item.icon} alt="" aria-hidden="true" /><span>{item.label}</span></Link>)}
         </nav>
-        <div className="mt-auto border-t border-border p-4">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#e7efeb] text-sm font-semibold text-primary">{(email[0] || 'A').toUpperCase()}</div>
-            <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-foreground" data-testid="text-admin-email">{email}</p><p className="text-xs text-muted-foreground">Administrator</p></div>
-            <button type="button" data-testid="button-logout" onClick={signOut} disabled={logout.isPending} className="icon-button" aria-label="Sign out" title="Sign out"><LogOut size={18} /></button>
+        <div className="clinic-sidebar-account">
+          <div className="clinic-sidebar-user">
+            <div className="clinic-sidebar-avatar">{(email[0] || 'A').toUpperCase()}</div>
+            <div className="clinic-sidebar-user-copy"><p className="truncate text-sm font-medium text-foreground" data-testid="text-admin-email">{email}</p><p className="text-xs text-muted-foreground">Administrator</p></div>
+            <button type="button" data-testid="button-logout" onClick={signOut} disabled={logout.isPending} className="icon-button clinic-signout" aria-label="Sign out" title="Sign out"><LogOut size={18} /></button>
           </div>
           {logout.isError && <p role="alert" className="mt-2 text-xs text-destructive">Could not sign out. Please retry.</p>}
         </div>
       </aside>
-      <main className="min-w-0 flex-1 bg-white md:ml-[256px]">
+      <main className="clinic-main min-w-0 flex-1 bg-white">
         <header className="sticky top-0 z-10 flex h-[60px] items-center justify-between border-b border-border bg-white px-6 md:px-10">
           <div className="flex items-center gap-2 text-sm text-muted-foreground"><span>SkinVeda</span><span className="text-border">/</span><span className="font-medium text-foreground">{activeLink?.label || 'Workspace'}</span></div>
           {location === '/patients' && <Link href="/patients/new" className="button-primary"><Users size={16} />Register patient</Link>}
