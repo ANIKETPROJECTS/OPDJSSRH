@@ -430,6 +430,11 @@ export const UpdateAppointmentStatusResponse = zod.record(zod.string(), zod.unkn
 /**
  * @summary List follow-ups due
  */
+export const ListFollowupsQueryParams = zod.object({
+  "from": zod.date().optional(),
+  "to": zod.date().optional()
+})
+
 export const ListFollowupsResponse = zod.object({
   "items": zod.array(zod.record(zod.string(), zod.unknown())),
   "total": zod.int()

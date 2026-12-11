@@ -34,7 +34,7 @@ async function markAppointmentComplete(appointmentId?: string | null): Promise<v
   if (!appointmentId || !validId(appointmentId)) return;
   await AppointmentModel.updateOne(
     { _id: appointmentId, status: { $nin: ["Cancelled", "No-show"] } },
-    { $set: { status: "Completed" } },
+    { $set: { status: "Completed" }, $push: { history: { action: "Status changed", status: "Completed", at: new Date() } } },
   );
 }
 
@@ -90,9 +90,11 @@ async function isClinicClosed(date: string): Promise<boolean> {
 }
 
 async function validateAndReserveSlot(date: string, slot: string, ignoreId?: string) {
-  const slots = await getSlots(date);
-  if (!slots.some((entry) => entry.slot === slot)) {
-    return "This time is outside clinic hours or falls on a closure date.";
+  const settings = await ClinicSettingsModel.findOne({ key: "primary" }).lean();
+  const open = settings?.hours?.open;
+  const close = settings?.hours?.close;
+  if (open && close && (slot < open || slot >= close)) {
+    return "This time is outside the clinic's configured hours.";
   }
   const existing = await AppointmentModel.findOne({
     date,
@@ -322,6 +324,8 @@ router.post("/appointments", async (req, res): Promise<void> => {
     const appointment = await AppointmentModel.create({
       ...parsed.data,
       slot: isWalkIn ? null : parsed.data.slot,
+      scheduledSlot: isWalkIn ? null : parsed.data.slot,
+      history: [{ action: "Booked", status: "Booked", date: parsed.data.date, slot: isWalkIn ? null : parsed.data.slot, at: new Date() }],
       token,
       isWalkIn,
     });
@@ -367,12 +371,17 @@ router.put("/appointments/:id", async (req, res): Promise<void> => {
       return;
     }
   }
+  if (!existing.history.length) {
+    existing.history.push({ action: "Schedule before rescheduling", status: existing.status, date: existing.date, slot: existing.slot, at: new Date() });
+  }
   existing.patientId = new mongoose.Types.ObjectId(parsed.data.patientId);
   existing.date = parsed.data.date;
   existing.slot = isWalkIn ? null : parsed.data.slot!;
+  existing.scheduledSlot = isWalkIn ? null : parsed.data.slot!;
   existing.type = parsed.data.type;
   existing.note = parsed.data.note;
   existing.isWalkIn = isWalkIn;
+  existing.history.push({ action: "Rescheduled", status: existing.status, date: parsed.data.date, slot: isWalkIn ? null : parsed.data.slot, at: new Date() });
   existing.token = isWalkIn
     ? `W-${String(await nextSequence(`walkin:${parsed.data.date}`)).padStart(3, "0")}`
     : "";
@@ -390,14 +399,20 @@ router.patch("/appointments/:id/status", async (req, res): Promise<void> => {
     invalid(res, "Enter a cancellation reason.");
     return;
   }
-  const appointment = await AppointmentModel.findByIdAndUpdate(
-    req.params.id,
+  const current = await AppointmentModel.findById(req.params.id).lean();
+  if (current && current.status === "Cancelled" && parsed.data.status !== "Cancelled") {
+    res.status(409).json({ error: "A cancelled appointment cannot be reopened. Book a new appointment instead." });
+    return;
+  }
+  const appointment = current && await AppointmentModel.findOneAndUpdate(
+    { _id: current._id, status: current.status },
     {
       $set: {
         status: parsed.data.status,
         cancelReason: parsed.data.status === "Cancelled" ? parsed.data.reason : "",
-        ...(parsed.data.status === "Cancelled" ? { slot: null } : {}),
+        ...(parsed.data.status === "Cancelled" ? { scheduledSlot: current.slot ?? current.scheduledSlot, slot: null } : {}),
       },
+      $push: { history: { action: "Status changed", status: parsed.data.status, date: current.date, slot: current.slot ?? current.scheduledSlot, reason: parsed.data.reason, at: new Date() } },
     },
     { returnDocument: "after", runValidators: true },
   ).lean();
@@ -408,14 +423,19 @@ router.patch("/appointments/:id/status", async (req, res): Promise<void> => {
   res.json(serialize(appointment));
 });
 
-router.get("/followups", async (_req, res): Promise<void> => {
+router.get("/followups", async (req, res): Promise<void> => {
   const today = clinicDate();
+  const from = typeof req.query.from === "string" ? req.query.from : today;
+  const to = typeof req.query.to === "string" ? req.query.to : addDays(today, 30);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) {
+    invalid(res, "Choose a valid follow-up date range.");
+    return;
+  }
   const followups = await PrescriptionModel.find({
-    followUpDate: { $gte: today, $lte: addDays(today, 30) },
+    followUpDate: { $gte: from, $lte: to },
   })
     .populate("patientId", "patientId name phone allergies")
     .sort({ followUpDate: 1 })
-    .limit(500)
     .lean();
   res.json({ items: serialize(followups), total: followups.length });
 });

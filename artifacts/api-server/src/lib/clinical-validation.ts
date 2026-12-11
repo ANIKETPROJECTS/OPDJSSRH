@@ -24,7 +24,7 @@ export const patientInput = z
 export const appointmentInput = z.object({
   patientId: z.string().min(1),
   date: dateString,
-  slot: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),
+  slot: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().optional(),
   type: z.enum(["New consultation", "Follow-up", "Procedure", "Laser session"]),
   note: z.string().trim().max(1000).optional().default(""),
   isWalkIn: z.boolean().optional().default(false),

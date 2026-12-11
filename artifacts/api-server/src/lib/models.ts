@@ -82,6 +82,15 @@ const appointmentSchema = new Schema(
     patientId: { type: Schema.Types.ObjectId, ref: "Patient", required: true },
     date: { type: String, required: true, index: true },
     slot: { type: String, default: null },
+    scheduledSlot: { type: String, default: null },
+    history: { type: [new Schema({
+      action: { type: String, required: true },
+      status: { type: String, required: true },
+      date: { type: String, default: "" },
+      slot: { type: String, default: null },
+      reason: { type: String, default: "" },
+      at: { type: Date, default: Date.now },
+    }, { _id: false })], default: [] },
     token: { type: String, required: true },
     type: {
       type: String,

@@ -7,7 +7,6 @@ import {
   useCreatePatient,
   useCreatePrescription,
   useCreateTemplate,
-  useGetAppointmentSlots,
   useGetClinicSettings,
   useGetPatient,
   useGetPatientHistory,
@@ -255,7 +254,7 @@ export function PatientRecordPage({ id }: { id: string }) {
               const data = record(event.data);
               const kind = text(event.kind);
               const label = kind === "appointment" ? `${text(data.type)} · ${text(data.status)}` : kind === "prescription" ? `Prescription · ${text(data.diagnosis)}` : `Invoice · ${text(data.invoiceNo)}`;
-              return <div key={`${kind}-${index}`} className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-3"><span className="text-base font-medium">{label} <DemoTag value={data.isDemo} /></span><span className="text-sm text-muted-foreground">{displayDate(event.date)}</span></div>;
+              return <div key={`${kind}-${index}`} className="border-b border-border py-3"><div className="flex flex-wrap items-center justify-between gap-2"><span className="text-base font-medium">{label} <DemoTag value={data.isDemo} /></span><span className="text-sm text-muted-foreground">{displayDate(event.date)}{kind === "appointment" && (text(data.slot) || text(data.scheduledSlot)) ? ` · ${text(data.slot) || text(data.scheduledSlot)}` : ""}</span></div>{kind === "appointment" && Boolean(data.cancelReason) && <p className="mt-1 text-sm text-muted-foreground">Cancellation reason: {text(data.cancelReason)}</p>}{kind === "appointment" && Array.isArray(data.history) && data.history.length > 0 && <div className="mt-2 space-y-1 border-l-2 border-border pl-3">{(data.history as ApiRow[]).map((change, changeIndex) => <p key={changeIndex} className="text-sm text-muted-foreground">{text(change.action)} · {text(change.status)}{text(change.date) ? ` · ${displayDate(change.date)}` : ""}{text(change.slot) ? ` ${text(change.slot)}` : ""}{text(change.reason) ? ` · ${text(change.reason)}` : ""}{text(change.at) ? ` (${new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }).format(new Date(text(change.at)))})` : ""}</p>)}</div>}</div>;
             })}</div>}
           </div>
         </div>
@@ -287,19 +286,26 @@ export function AppointmentsPage() {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   const [statusError, setStatusError] = useState("");
+  const [followupDate, setFollowupDate] = useState(todayString());
+  const [followupView, setFollowupView] = useState<"day" | "week" | "month">("month");
+  const followupMonthStart = `${followupDate.slice(0, 7)}-01`;
+  const nextMonth = new Date(`${followupMonthStart}T12:00:00Z`);
+  nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
+  nextMonth.setUTCDate(0);
+  const followupRange = followupView === "month"
+    ? { from: followupMonthStart, to: nextMonth.toISOString().slice(0, 10) }
+    : dateRange(followupDate, followupView === "week" ? 7 : 1);
   const monthStart = `${date.slice(0, 7)}-01`;
   const gridStart = dateRange(monthStart, 7).from;
   const range = view === "month" ? dateRange(gridStart, 42) : dateRange(date, view === "day" ? 1 : 7);
   const appointmentsQuery = useListAppointments(range);
   const patientsQuery = useListPatients({});
-  const followupsQuery = useListFollowups();
-  const slotsQuery = useGetAppointmentSlots({ date: form.date }, { query: { enabled: Boolean(form.date) } });
+  const followupsQuery = useListFollowups(followupRange);
   const createAppointment = useCreateAppointment();
   const createPatient = useCreatePatient();
   const updateAppointment = useUpdateAppointment();
   const updateStatus = useUpdateAppointmentStatus();
   const activePatients = rows(patientsQuery.data).filter((patient) => patient.archived !== true);
-  const slots = rows(slotsQuery.data);
 
   useEffect(() => {
     const open = () => {
@@ -392,10 +398,10 @@ export function AppointmentsPage() {
             {patientMode === "new" && !editingId ? <><Field label="Patient name"><input className="input-control" required value={newName} onChange={(event) => setNewName(event.target.value)} /></Field><Field label="Phone number"><input className="input-control" required type="tel" value={newPhone} onChange={(event) => setNewPhone(event.target.value)} /></Field></> : <Field label="Patient"><Select value={form.patientId} onChange={(value) => setForm((current) => ({ ...current, patientId: value }))}><option value="">Choose a patient</option>{activePatients.map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)} · {text(patient.phone)}{patient.isDemo ? " · DEMO" : ""}</option>)}</Select></Field>}
             <Field label="Appointment type"><Select value={form.type} onChange={(value) => setForm((current) => ({ ...current, type: value as AppointmentInput["type"] }))}><option>New consultation</option><option>Follow-up</option><option>Procedure</option><option>Laser session</option></Select></Field>
             <Field label="Date"><input className="input-control" type="date" required value={form.date} onChange={(event) => setForm((current) => ({ ...current, date: event.target.value, slot: null }))} /></Field>
-            <Field label="Time"><Select required value={form.slot ?? ""} onChange={(value) => setForm((current) => ({ ...current, slot: value || null }))}><option value="">{slotsQuery.isLoading ? "Loading available times…" : slots.length ? "Choose an available time" : "No slots available for this date"}</option>{slots.map((slot) => <option key={text(slot.slot)} value={text(slot.slot)} disabled={slot.available !== true && text(slot.slot) !== form.slot}>{text(slot.slot)}{slot.available !== true && text(slot.slot) !== form.slot ? " · booked" : ""}</option>)}</Select></Field>
+            <Field label="Time"><input className="input-control" type="time" required value={form.slot ?? ""} onChange={(event) => setForm((current) => ({ ...current, slot: event.target.value || null }))} /></Field>
           </div>
           {patientsQuery.isError && <ErrorNotice error={patientsQuery.error} fallback="Patients could not be loaded." />}
-          {slotsQuery.isError && <ErrorNotice error={slotsQuery.error} fallback="Available times could not be loaded." />}
+          <p className="text-sm text-muted-foreground">Choose a time within configured clinic hours. The system checks for an existing booking at that time.</p>
           {patientMode === "new" && <p className="text-sm text-muted-foreground">The patient will be added to the directory. Other details can be completed later.</p>}
           <Field label="Appointment note"><textarea className="input-control min-h-[90px] resize-y py-3" value={form.note} onChange={(event) => setForm((current) => ({ ...current, note: event.target.value }))} /></Field>
           {error && <ErrorNotice error={error} fallback="Appointment could not be saved." />}
@@ -405,7 +411,7 @@ export function AppointmentsPage() {
       {section === "schedule" && <section>
         <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
           <div><h2 className="text-xl font-semibold">Schedule</h2><p className="mt-1 text-sm text-muted-foreground">{displayDate(range.from)}{range.to !== range.from ? ` – ${displayDate(range.to)}` : ""} · India time</p></div>
-          <div className="flex flex-wrap items-end gap-2"><Field label="Go to date"><input type="date" aria-label="Go to date" className="input-control" value={date} onChange={(event) => { if (event.target.value) setDate(event.target.value); }} /></Field><Button type="button" aria-label={`Previous ${view}`} onClick={() => moveCalendar(-1)}>‹</Button><Button type="button" aria-label={`Next ${view}`} onClick={() => moveCalendar(1)}>›</Button><Button type="button" onClick={() => { setView("day"); setDate(todayString()); }}><CalendarDays size={16} />Today</Button>{(["day", "week", "month"] as const).map((option) => <Button key={option} type="button" variant={view === option ? "primary" : "secondary"} aria-pressed={view === option} onClick={() => setView(option)}>{option[0]!.toUpperCase() + option.slice(1)}</Button>)}<Button type="button" onClick={() => window.print()}><Printer size={16} />Print</Button></div>
+          <div className="flex flex-wrap items-center gap-2"><input type="date" aria-label="Go to date" className="input-control !w-auto" value={date} onChange={(event) => { if (event.target.value) setDate(event.target.value); }} /><Button className="!min-h-[46px]" type="button" aria-label={`Previous ${view}`} onClick={() => moveCalendar(-1)}>‹</Button><Button className="!min-h-[46px]" type="button" aria-label={`Next ${view}`} onClick={() => moveCalendar(1)}>›</Button><Button className="!min-h-[46px]" type="button" onClick={() => { setView("day"); setDate(todayString()); }}><CalendarDays size={16} />Today</Button>{(["day", "week", "month"] as const).map((option) => <Button className="!min-h-[46px]" key={option} type="button" variant={view === option ? "primary" : "secondary"} aria-pressed={view === option} onClick={() => setView(option)}>{option[0]!.toUpperCase() + option.slice(1)}</Button>)}<Button className="!min-h-[46px]" type="button" onClick={() => window.print()}><Printer size={16} />Print</Button></div>
         </div>
         {saved && <div className="mb-4"><Notice type="success">{saved}</Notice></div>}
         {statusError && <div className="mb-4"><ErrorNotice error={statusError} fallback="Status could not be changed." /></div>}
@@ -423,8 +429,8 @@ export function AppointmentsPage() {
           {rows(appointmentsQuery.data).map((appointment) => {
             const patient = record(appointment.patientId);
             return <tr key={text(appointment._id)}>
-              <td>{displayDate(appointment.date)}<div className="mt-1 text-sm text-muted-foreground">{text(appointment.slot) || text(appointment.token, "Walk-in")}</div></td>
-              <td><span className="font-semibold">{text(patient.name, "Unknown patient")}</span> <DemoTag value={patient.isDemo || appointment.isDemo} /><div className="mt-1 text-sm text-muted-foreground">{text(patient.patientId)}</div>{Array.isArray(patient.allergies) && patient.allergies.length > 0 && <div className="mt-1 text-sm font-semibold text-destructive">Allergies: {(patient.allergies as string[]).join(", ")}</div>}</td>
+              <td>{displayDate(appointment.date)}<div className="mt-1 text-sm text-muted-foreground">{text(appointment.slot) || text(appointment.scheduledSlot) || text(appointment.token, "Walk-in")}</div></td>
+              <td><Link href={`/patients/${text(patient._id)}`} className="font-semibold hover:text-primary">{text(patient.name, "Unknown patient")}</Link> <DemoTag value={patient.isDemo || appointment.isDemo} /><div className="mt-1 text-sm text-muted-foreground">{text(patient.patientId)}</div>{Array.isArray(patient.allergies) && patient.allergies.length > 0 && <div className="mt-1 text-sm font-semibold text-destructive">Allergies: {(patient.allergies as string[]).join(", ")}</div>}</td>
               <td>{text(appointment.type)}{Boolean(appointment.note) && <div className="mt-1 max-w-[220px] text-sm text-muted-foreground">{text(appointment.note)}</div>}</td>
               <td><Select aria-label={`Status for ${text(patient.name, "patient")}`} className="!w-auto" value={text(appointment.status)} onChange={(value) => changeStatus(text(appointment._id), value as AppointmentStatusInput["status"])} disabled={updateStatus.isPending}><option>Booked</option><option>Waiting</option><option>In consultation</option><option>Completed</option><option>Cancelled</option><option>No-show</option></Select></td>
               <td><div className="flex flex-wrap gap-2"><Link className="button-secondary" href={`/prescriptions?patientId=${encodeURIComponent(text(patient._id, text(appointment.patientId)))}&appointmentId=${encodeURIComponent(text(appointment._id))}`}>Prescription</Link><Button type="button" onClick={() => reschedule(appointment)} disabled={["Completed", "Cancelled"].includes(text(appointment.status))}>Reschedule</Button></div></td>
@@ -433,8 +439,8 @@ export function AppointmentsPage() {
         </tbody></table></div>}
       </section>}
       {section === "followups" && <section>
-        <h2 className="text-xl font-semibold">Follow-ups due</h2><p className="mb-5 mt-1 text-sm text-muted-foreground">Patients due for a follow-up in the next 30 days.</p>
-        {followupsQuery.isLoading ? <LoadingBlock /> : followupsQuery.isError ? <ErrorNotice error={followupsQuery.error} fallback="Follow-ups could not be loaded." /> : rows(followupsQuery.data).length === 0 ? <EmptyState title="No follow-ups due" detail="There are no follow-ups due in the next 30 days." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Patient</th><th>Phone</th><th>Follow-up date</th><th>Action</th></tr></thead><tbody>{rows(followupsQuery.data).map((followup) => {
+        <div className="mb-5 flex flex-wrap items-center gap-2"><input type="date" aria-label="Follow-up date" className="input-control !w-auto" value={followupDate} onChange={(event) => { if (event.target.value) setFollowupDate(event.target.value); }} />{(["day", "week", "month"] as const).map((option) => <Button key={option} className="!min-h-[46px]" type="button" variant={followupView === option ? "primary" : "secondary"} aria-pressed={followupView === option} onClick={() => setFollowupView(option)}>{option[0]!.toUpperCase() + option.slice(1)}</Button>)}<span className="text-sm text-muted-foreground">{displayDate(followupRange.from)}{followupRange.from !== followupRange.to ? ` – ${displayDate(followupRange.to)}` : ""}</span></div>
+        {followupsQuery.isLoading ? <LoadingBlock /> : followupsQuery.isError ? <ErrorNotice error={followupsQuery.error} fallback="Follow-ups could not be loaded." /> : rows(followupsQuery.data).length === 0 ? <EmptyState title="No follow-ups found" detail="Choose another date or range." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Patient</th><th>Phone</th><th>Follow-up date</th><th>Action</th></tr></thead><tbody>{rows(followupsQuery.data).map((followup) => {
           const patient = record(followup.patientId);
           return <tr key={text(followup._id)}><td className="font-semibold">{text(patient.name)} <DemoTag value={followup.isDemo || patient.isDemo} /></td><td>{text(patient.phone)}</td><td>{displayDate(followup.followUpDate)}</td><td><Button type="button" onClick={() => { setEditingId(""); setError(""); setPatientMode("existing"); setForm({ ...blankAppointment(), patientId: text(patient._id), type: "Follow-up", date: text(followup.followUpDate, todayString()), isWalkIn: false }); setFormOpen(true); }}>Book follow-up</Button></td></tr>;
         })}</tbody></table></div>}

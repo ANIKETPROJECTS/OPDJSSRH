@@ -29,6 +29,7 @@ export * from './healthStatus';
 export * from './jsonRecord';
 export * from './listAppointmentsParams';
 export * from './listBillsParams';
+export * from './listFollowupsParams';
 export * from './listMedicinesParams';
 export * from './listPatientsParams';
 export * from './listPrescriptionsParams';

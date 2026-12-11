@@ -390,6 +390,11 @@ export type GetAppointmentSlotsParams = {
   date: string;
 };
 
+export type ListFollowupsParams = {
+  from?: string;
+  to?: string;
+};
+
 export type ListPrescriptionsParams = {
   patientId?: string;
 };

@@ -363,6 +363,13 @@ paths:
       operationId: listFollowups
       tags: [appointments]
       summary: List follow-ups due
+      parameters:
+        - in: query
+          name: from
+          schema: { type: string, format: date }
+        - in: query
+          name: to
+          schema: { type: string, format: date }
       responses:
         "200":
           description: Follow-up prescriptions due
