@@ -18,7 +18,7 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
-import { AppointmentsPage, PatientsPage, PrescriptionsPage } from '@/pages/clinical-pages';
+import { AppointmentsPage, PatientFormPage, PatientRecordPage, PatientsPage, PrescriptionsPage } from '@/pages/clinical-pages';
 import { PharmacyPage } from '@/pages/pharmacy-page';
 import { BillingPage, ReportsPage } from '@/pages/billing-reports-page';
 import { DemoTag, StatusPill, money, number, record, rows, text } from '@/components/clinic-ui';
@@ -63,6 +63,9 @@ function AppRoutes() {
         <Route path="/" component={DeskRoute} />
         <Route path="/settings" component={SettingsRoute} />
         <Route path="/patients" component={PatientsRoute} />
+        <Route path="/patients/new" component={PatientNewRoute} />
+        <Route path="/patients/:id/edit">{(params) => <ProtectedRoute><PatientFormPage id={params.id} /></ProtectedRoute>}</Route>
+        <Route path="/patients/:id">{(params) => <ProtectedRoute><PatientRecordPage id={params.id} /></ProtectedRoute>}</Route>
         <Route path="/appointments" component={AppointmentsRoute} />
         <Route path="/prescriptions" component={PrescriptionsRoute} />
         <Route path="/pharmacy" component={PharmacyRoute} />
@@ -187,6 +190,7 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
   return <AppShell email={session.data.email}>{children}</AppShell>;
 }
 
+function PatientNewRoute() { return <ProtectedRoute><PatientFormPage /></ProtectedRoute>; }
 function PatientsRoute() { return <ProtectedRoute><PatientsPage /></ProtectedRoute>; }
 function AppointmentsRoute() { return <ProtectedRoute><AppointmentsPage /></ProtectedRoute>; }
 function PrescriptionsRoute() { return <ProtectedRoute><PrescriptionsPage /></ProtectedRoute>; }
@@ -208,7 +212,7 @@ function AppShell({ email, children }: { email: string; children: ReactNode }) {
     { href: '/reports', label: 'Reports', icon: <BarChart3 size={17} /> },
     { href: '/settings', label: 'Clinic settings', icon: <Settings2 size={17} /> },
   ];
-  const activeLink = links.find((item) => item.href === location);
+  const activeLink = links.find((item) => item.href === location || (item.href !== '/' && location.startsWith(item.href + '/')));
   function signOut() {
     logout.mutate(undefined, {
       onSuccess: () => {
@@ -224,7 +228,7 @@ function AppShell({ email, children }: { email: string; children: ReactNode }) {
         <div className="px-6 py-6"><Brand /></div>
         <div className="px-4 pb-3 pt-1 text-[10px] font-bold uppercase tracking-[.16em] text-muted-foreground">Workspace</div>
         <nav className="flex w-max min-w-full gap-1 overflow-x-auto px-3 md:w-auto md:flex-col md:overflow-visible" aria-label="Primary navigation">
-          {links.map((item) => <Link key={item.href} href={item.href} data-testid={`link-${item.href === '/' ? 'desk' : item.href.slice(1)}`} className={`nav-item md:w-full ${location === item.href ? 'nav-item-active' : ''}`}>{item.icon}<span>{item.label}</span></Link>)}
+          {links.map((item) => <Link key={item.href} href={item.href} data-testid={`link-${item.href === '/' ? 'desk' : item.href.slice(1)}`} className={`nav-item md:w-full ${location === item.href || (item.href !== '/' && location.startsWith(item.href + '/')) ? 'nav-item-active' : ''}`}>{item.icon}<span>{item.label}</span></Link>)}
         </nav>
         <div className="mt-auto hidden p-4 md:block">
           <div className="rounded-xl border border-border bg-white p-4">
@@ -304,7 +308,7 @@ function DeskPage() {
                 <div className="mt-4 flex flex-wrap gap-2">
                   <Link href="/appointments" className="button-secondary"><CalendarDays size={14} />Open schedule</Link>
                   <Link href="/billing" className="button-secondary"><ReceiptText size={14} />Create a bill</Link>
-                  <Link href="/patients" className="button-secondary"><Users size={14} />Register patient</Link>
+                  <Link href="/patients/new" className="button-secondary"><Users size={14} />Register patient</Link>
                 </div>
               </>}
             </section>
