@@ -23,7 +23,10 @@ export interface CollectionResponse {
   total: number;
 }
 
-export type PatientInputGender = typeof PatientInputGender[keyof typeof PatientInputGender];
+/**
+ * @nullable
+ */
+export type PatientInputGender = typeof PatientInputGender[keyof typeof PatientInputGender] | null;
 
 
 export const PatientInputGender = {
@@ -37,7 +40,8 @@ export interface PatientInput {
   name: string;
   /** @minLength 1 */
   phone: string;
-  gender: PatientInputGender;
+  /** @nullable */
+  gender?: PatientInputGender;
   /**
      * @minimum 0
      * @maximum 125

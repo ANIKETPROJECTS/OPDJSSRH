@@ -7,7 +7,7 @@ export const patientInput = z
   .object({
     name: z.string().trim().min(1).max(120),
     phone: z.string().trim().min(1).max(30),
-    gender: z.enum(["Female", "Male", "Other"]),
+    gender: z.enum(["Female", "Male", "Other"]).nullable().optional().default(null),
     age: z.number().int().min(0).max(125).nullable().optional(),
     dob: dateString.nullable().optional(),
     address: optionalText,
@@ -19,9 +19,6 @@ export const patientInput = z
     skinType: z.string().trim().max(120).optional().default(""),
     referralSource: z.string().trim().max(120).optional().default(""),
     notes: optionalText,
-  })
-  .refine((value) => value.age !== null && value.age !== undefined || Boolean(value.dob), {
-    message: "Enter an age or date of birth.",
   });
 
 export const appointmentInput = z.object({

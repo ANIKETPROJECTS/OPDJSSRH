@@ -6,7 +6,10 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type PatientInputGender = typeof PatientInputGender[keyof typeof PatientInputGender];
+/**
+ * @nullable
+ */
+export type PatientInputGender = typeof PatientInputGender[keyof typeof PatientInputGender] | null;
 
 
 export const PatientInputGender = {

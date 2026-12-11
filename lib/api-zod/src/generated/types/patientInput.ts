@@ -12,7 +12,8 @@ export interface PatientInput {
   name: string;
   /** @minLength 1 */
   phone: string;
-  gender: PatientInputGender;
+  /** @nullable */
+  gender?: PatientInputGender;
   /**
      * @minimum 0
      * @maximum 125
