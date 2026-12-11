@@ -219,7 +219,12 @@ export const UpdateClinicSettingsResponse = zod.object({
  */
 export const ListPatientsQueryParams = zod.object({
   "q": zod.coerce.string().optional(),
-  "includeArchived": zod.coerce.boolean().optional()
+  "includeArchived": zod.coerce.boolean().optional(),
+  "gender": zod.coerce.string().optional(),
+  "minAge": zod.coerce.number().int().optional(),
+  "maxAge": zod.coerce.number().int().optional(),
+  "registeredFrom": zod.coerce.string().optional(),
+  "registeredTo": zod.coerce.string().optional()
 })
 
 export const ListPatientsResponse = zod.object({
@@ -304,6 +309,19 @@ export const UpdatePatientBody = zod.object({
 })
 
 export const UpdatePatientResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Permanently delete a patient and linked history
+ */
+export const DeletePatientParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const DeletePatientResponse = zod.object({
+  "success": zod.boolean(),
+  "message": zod.string()
+})
 
 
 /**

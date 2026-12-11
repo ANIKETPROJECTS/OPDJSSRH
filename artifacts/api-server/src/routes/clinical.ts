@@ -6,6 +6,8 @@ import {
   ClinicSettingsModel,
   PatientModel,
   PrescriptionModel,
+  ReturnModel,
+  StockMovementModel,
   TemplateModel,
 } from "../lib/models";
 import {
@@ -113,7 +115,27 @@ router.get("/patients", async (req, res): Promise<void> => {
       { phone: new RegExp(escaped, "i") },
     ];
   }
-  const patients = await PatientModel.find(filter).sort({ createdAt: -1 }).limit(100).lean();
+  const gender = typeof req.query.gender === "string" ? req.query.gender : "";
+  if (["Female", "Male", "Other"].includes(gender)) filter.gender = gender;
+  const age: Record<string, number> = {};
+  for (const [key, operator] of [["minAge", "$gte"], ["maxAge", "$lte"]] as const) {
+    const raw = req.query[key];
+    if (typeof raw === "string" && /^\d+$/.test(raw)) age[operator] = Number(raw);
+  }
+  if (Object.keys(age).length) filter.age = age;
+  const dates: Record<string, Date> = {};
+  for (const [key, operator] of [["registeredFrom", "$gte"], ["registeredTo", "$lt"]] as const) {
+    const raw = req.query[key];
+    if (typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+      const date = new Date(`${raw}T00:00:00+05:30`);
+      if (!Number.isNaN(date.getTime())) {
+        if (key === "registeredTo") date.setUTCDate(date.getUTCDate() + 1);
+        dates[operator] = date;
+      }
+    }
+  }
+  if (Object.keys(dates).length) filter.createdAt = dates;
+  const patients = await PatientModel.find(filter).sort({ createdAt: -1 }).lean();
   res.json({ items: serialize(patients), total: patients.length });
 });
 
@@ -191,6 +213,38 @@ router.put("/patients/:id", async (req, res): Promise<void> => {
     return;
   }
   res.json(serialize(patient));
+});
+
+router.delete("/patients/:id", async (req, res): Promise<void> => {
+  if (!validId(req.params.id)) {
+    res.status(404).json({ error: "Patient not found." });
+    return;
+  }
+  const session = await mongoose.startSession();
+  try {
+    let found = false;
+    await session.withTransaction(async () => {
+      const patient = await PatientModel.findById(req.params.id).session(session);
+      if (!patient) return;
+      found = true;
+      const bills = await BillModel.find({ patientId: patient._id }).select("_id").session(session).lean();
+      const billIds = bills.map((bill) => bill._id);
+      await ReturnModel.deleteMany({ type: "sale", referenceId: { $in: billIds } }, { session });
+      // Keep inventory movements for stock reconciliation without retaining a link to deleted bills.
+      await StockMovementModel.updateMany({ referenceId: { $in: billIds } }, { $set: { referenceId: null, reason: "" } }, { session });
+      await BillModel.deleteMany({ patientId: patient._id }, { session });
+      await PrescriptionModel.deleteMany({ patientId: patient._id }, { session });
+      await AppointmentModel.deleteMany({ patientId: patient._id }, { session });
+      await PatientModel.deleteOne({ _id: patient._id }, { session });
+    });
+    if (!found) {
+      res.status(404).json({ error: "Patient not found." });
+      return;
+    }
+    res.json({ success: true, message: "Patient and linked history permanently deleted." });
+  } finally {
+    await session.endSession();
+  }
 });
 
 router.patch("/patients/:id/archive", async (req, res): Promise<void> => {

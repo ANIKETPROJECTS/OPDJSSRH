@@ -155,6 +155,21 @@ paths:
         - in: query
           name: includeArchived
           schema: { type: boolean }
+        - in: query
+          name: gender
+          schema: { type: string }
+        - in: query
+          name: minAge
+          schema: { type: integer }
+        - in: query
+          name: maxAge
+          schema: { type: integer }
+        - in: query
+          name: registeredFrom
+          schema: { type: string }
+        - in: query
+          name: registeredTo
+          schema: { type: string }
       responses:
         "200":
           description: Patient records
@@ -207,6 +222,16 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RecordResponse" }
+    delete:
+      operationId: deletePatient
+      tags: [patients]
+      summary: Permanently delete a patient and linked history
+      responses:
+        "200":
+          description: Patient and linked history deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SuccessMessage" }
   /patients/{id}/archive:
     parameters:
       - in: path

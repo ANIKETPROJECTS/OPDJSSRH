@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import {
-  useArchivePatient,
+  useDeletePatient,
   useCreateAppointment,
   useCreatePatient,
   useCreatePrescription,
@@ -29,7 +29,7 @@ import type {
   PrescriptionInput,
   TemplateInput,
 } from "@workspace/api-client-react";
-import { CalendarDays, ClipboardPlus, History, Plus, Printer, Search, ShieldAlert, UserPlus } from "lucide-react";
+import { CalendarDays, ClipboardPlus, History, Plus, Printer, Search, ShieldAlert, SlidersHorizontal, UserPlus } from "lucide-react";
 import {
   Button,
   type ApiRow,
@@ -105,29 +105,52 @@ function patientDraftFrom(patient: Record<string, unknown>): PatientInput {
 export function PatientsPage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
-  const [includeArchived, setIncludeArchived] = useState(false);
-  const patientsQuery = useListPatients({ q: search, includeArchived });
-  const archivePatient = useArchivePatient();
+  const [showFilters, setShowFilters] = useState(false);
+  const [gender, setGender] = useState("");
+  const [minAge, setMinAge] = useState("");
+  const [maxAge, setMaxAge] = useState("");
+  const [registeredFrom, setRegisteredFrom] = useState("");
+  const [registeredTo, setRegisteredTo] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const patientsQuery = useListPatients({
+    q: search, gender: gender || undefined,
+    minAge: minAge === "" ? undefined : Number(minAge),
+    maxAge: maxAge === "" ? undefined : Number(maxAge),
+    registeredFrom: registeredFrom || undefined, registeredTo: registeredTo || undefined,
+  });
+  const deletePatient = useDeletePatient();
   const patientRows = rows(patientsQuery.data);
 
-  function archive(id: string) {
-    if (!window.confirm("Archive this patient? Their history stays in the system and can be reviewed later.")) return;
-    archivePatient.mutate({ id }, { onSuccess: () => void queryClient.invalidateQueries() });
+  function removePatient(id: string, name: string) {
+    if (!window.confirm(`Permanently delete ${name} and all linked appointments, prescriptions, invoices and returns? This cannot be undone and will remove these invoices from reports. Stock quantities will not be changed.`)) return;
+    setDeleteError("");
+    deletePatient.mutate({ id }, {
+      onSuccess: () => void queryClient.invalidateQueries(),
+      onError: (error) => setDeleteError(errorMessage(error, "Patient could not be deleted.")),
+    });
   }
 
   return pageFrame(
     <>
-      <PageTitle title="Patients" action={<Link href="/patients/new" className="button-primary"><UserPlus size={18} />Register new patient</Link>} />
       <div className="mb-5 flex flex-wrap items-center gap-4">
-        <div className="relative flex-1 min-w-[260px]"><Search size={18} className="field-icon" /><input className="input-control pl-11" placeholder="Search by patient ID, name or phone number" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
-        <label className="flex items-center gap-2 text-sm text-muted-foreground"><input type="checkbox" className="h-4 w-4" checked={includeArchived} onChange={(event) => setIncludeArchived(event.target.checked)} />Include archived</label>
+        <div className="relative min-w-0 flex-1"><Search size={18} className="field-icon" /><input aria-label="Search patients" className="input-control" style={{ paddingLeft: "44px" }} placeholder="Search by patient ID, name or phone number" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
+        <Button type="button" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}><SlidersHorizontal size={17} /> Advanced filters</Button>
       </div>
+      {showFilters && <div className="mb-6 grid gap-4 rounded-lg border border-border p-4 sm:grid-cols-2 lg:grid-cols-5">
+        <Field label="Gender"><Select value={gender} onChange={setGender}><option value="">All genders</option><option>Female</option><option>Male</option><option>Other</option></Select></Field>
+        <Field label="Minimum age"><input className="input-control" type="number" min="0" max="125" value={minAge} onChange={(e) => setMinAge(e.target.value)} /></Field>
+        <Field label="Maximum age"><input className="input-control" type="number" min="0" max="125" value={maxAge} onChange={(e) => setMaxAge(e.target.value)} /></Field>
+        <Field label="Registered from"><input className="input-control" type="date" value={registeredFrom} onChange={(e) => setRegisteredFrom(e.target.value)} /></Field>
+        <Field label="Registered to"><input className="input-control" type="date" value={registeredTo} onChange={(e) => setRegisteredTo(e.target.value)} /></Field>
+        <button type="button" className="text-left text-sm font-medium text-primary" onClick={() => { setGender(""); setMinAge(""); setMaxAge(""); setRegisteredFrom(""); setRegisteredTo(""); }}>Clear filters</button>
+      </div>}
+      {deleteError && <div className="mb-4"><ErrorNotice error={deleteError} fallback="Patient could not be deleted." /></div>}
       {patientsQuery.isLoading ? <LoadingBlock /> : patientsQuery.isError ? <ErrorNotice error={patientsQuery.error} fallback="Patients could not be loaded." /> : patientRows.length === 0 ? <EmptyState title="No matching patients" detail="Register a new patient or adjust the search." /> : (
-        <div className="table-scroll"><table className="data-table"><thead><tr><th>Patient</th><th>Phone</th><th>Age</th><th>Gender</th><th></th></tr></thead><tbody>
+        <div className="table-scroll"><table className="data-table"><thead><tr><th>Patient ID</th><th>Name</th><th>Number</th><th>Age</th><th>Gender</th><th>Actions</th></tr></thead><tbody>
           {patientRows.map((patient) => <tr key={text(patient._id)}>
-            <td><Link href={`/patients/${text(patient._id)}`} className="text-left font-semibold text-foreground hover:text-primary">{text(patient.patientId)} · {text(patient.name)} <DemoTag value={patient.isDemo} /></Link>{patient.archived === true && <div className="mt-1"><StatusPill value="Archived" /></div>}</td>
+            <td>{text(patient.patientId)}</td><td><Link href={`/patients/${text(patient._id)}`} className="font-semibold hover:text-primary">{text(patient.name)}</Link> <DemoTag value={patient.isDemo} /></td>
             <td>{text(patient.phone)}</td><td>{patient.age == null ? "—" : text(String(patient.age))}</td><td>{text(patient.gender)}</td>
-            <td><div className="flex justify-end gap-2"><Link href={`/patients/${text(patient._id)}`} className="button-secondary">History</Link><Link href={`/patients/${text(patient._id)}/edit`} className="button-secondary">Edit</Link>{patient.archived !== true && <Button type="button" onClick={() => archive(text(patient._id))}>Archive</Button>}</div></td>
+            <td><div className="flex items-center gap-2">{[["view", `/patients/${text(patient._id)}`, "View"], ["edit", `/patients/${text(patient._id)}/edit`, "Edit"]].map(([icon, href, label]) => <Link key={icon} href={href!} className="icon-button" aria-label={`${label} ${text(patient.name)}`} title={label}><img src={`${import.meta.env.BASE_URL}icons/patient-${icon}.png`} className="h-5 w-5 object-contain" alt="" /></Link>)}<button type="button" className="icon-button" aria-label={`Delete ${text(patient.name)}`} title="Delete" disabled={deletePatient.isPending} onClick={() => removePatient(text(patient._id), text(patient.name))}><img src={`${import.meta.env.BASE_URL}icons/patient-delete.png`} className="h-5 w-5 object-contain" alt="" /></button></div></td>
           </tr>)}
         </tbody></table></div>
       )}
@@ -225,10 +248,11 @@ export function PatientRecordPage({ id }: { id: string }) {
             <div><p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Medical history</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6">{text(activePatient.medicalHistory) || "No history recorded."}</p></div>
             <div><p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Current medicines</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6">{text(activePatient.currentMedicines) || "No medicines recorded."}</p></div>
             <div><p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Notes</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6">{text(activePatient.notes) || "No notes."}</p></div>
+            <div><p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Registered on</p><p className="mt-1 text-sm">{text(activePatient.createdAt) ? new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }).format(new Date(text(activePatient.createdAt))) : "Not available"}</p></div>
           </div>
           <div className="border-t border-border pt-6">
             <div className="mb-4 flex items-center gap-2"><History size={18} className="text-primary" /><h2 className="text-lg font-semibold">Visit history</h2></div>
-            {historyQuery.isLoading ? <LoadingBlock /> : rows(historyQuery.data).length === 0 ? <p className="text-sm text-muted-foreground">No appointments, prescriptions or bills yet.</p> : <div className="space-y-2">{rows(historyQuery.data).map((event, index) => {
+            {historyQuery.isLoading ? <LoadingBlock /> : historyQuery.isError ? <ErrorNotice error={historyQuery.error} fallback="Patient history could not be loaded." /> : rows(historyQuery.data).length === 0 ? <p className="text-sm text-muted-foreground">No appointments, prescriptions or bills yet.</p> : <div className="space-y-2">{rows(historyQuery.data).map((event, index) => {
               const data = record(event.data);
               const kind = text(event.kind);
               const label = kind === "appointment" ? `${text(data.type)} · ${text(data.status)}` : kind === "prescription" ? `Prescription · ${text(data.diagnosis)}` : `Invoice · ${text(data.invoiceNo)}`;
