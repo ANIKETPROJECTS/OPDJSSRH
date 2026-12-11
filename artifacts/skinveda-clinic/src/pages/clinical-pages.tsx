@@ -280,7 +280,7 @@ export function AppointmentsPage() {
   const queryClient = useQueryClient();
   const [date, setDate] = useState(todayString());
   const [view, setView] = useState<"day" | "week" | "month">("day");
-  const [section, setSection] = useState<"schedule" | "followups">("schedule");
+  const [section, setSection] = useState<"schedule" | "followups">(() => new URLSearchParams(window.location.search).get("section") === "followups" ? "followups" : "schedule");
   const [formOpen, setFormOpen] = useState(false);
   const [patientMode, setPatientMode] = useState<"existing" | "new">("existing");
   const [newName, setNewName] = useState("");
@@ -291,14 +291,14 @@ export function AppointmentsPage() {
   const [saved, setSaved] = useState("");
   const [statusError, setStatusError] = useState("");
   const [followupDate, setFollowupDate] = useState(todayString());
-  const [followupView, setFollowupView] = useState<"day" | "week" | "month">("month");
+  const [followupView, setFollowupView] = useState<"day" | "week" | "month" | "next30">(() => new URLSearchParams(window.location.search).get("range") === "next30" ? "next30" : "month");
   const followupMonthStart = `${followupDate.slice(0, 7)}-01`;
   const nextMonth = new Date(`${followupMonthStart}T12:00:00Z`);
   nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
   nextMonth.setUTCDate(0);
   const followupRange = followupView === "month"
     ? { from: followupMonthStart, to: nextMonth.toISOString().slice(0, 10) }
-    : dateRange(followupDate, followupView === "week" ? 7 : 1);
+    : dateRange(followupDate, followupView === "week" ? 7 : followupView === "next30" ? 31 : 1);
   const monthStart = `${date.slice(0, 7)}-01`;
   const gridStart = dateRange(monthStart, 7).from;
   const range = view === "month" ? dateRange(gridStart, 42) : dateRange(date, view === "day" ? 1 : 7);
@@ -443,7 +443,7 @@ export function AppointmentsPage() {
         </tbody></table></div>}
       </section>}
       {section === "followups" && <section>
-        <div className="mb-5 flex flex-wrap items-center gap-2"><input type="date" aria-label="Follow-up date" className="input-control !w-auto" value={followupDate} onChange={(event) => { if (event.target.value) setFollowupDate(event.target.value); }} />{(["day", "week", "month"] as const).map((option) => <Button key={option} className="!min-h-[46px]" type="button" variant={followupView === option ? "primary" : "secondary"} aria-pressed={followupView === option} onClick={() => setFollowupView(option)}>{option[0]!.toUpperCase() + option.slice(1)}</Button>)}<span className="text-sm text-muted-foreground">{displayDate(followupRange.from)}{followupRange.from !== followupRange.to ? ` – ${displayDate(followupRange.to)}` : ""}</span></div>
+        <div className="mb-5 flex flex-wrap items-center gap-2"><input type="date" aria-label="Follow-up date" className="input-control !w-auto" value={followupDate} onChange={(event) => { if (event.target.value) setFollowupDate(event.target.value); }} />{(["day", "week", "month", "next30"] as const).map((option) => <Button key={option} className="!min-h-[46px]" type="button" variant={followupView === option ? "primary" : "secondary"} aria-pressed={followupView === option} onClick={() => setFollowupView(option)}>{option === "next30" ? "Next 30 days" : option[0]!.toUpperCase() + option.slice(1)}</Button>)}<span className="text-sm text-muted-foreground">{displayDate(followupRange.from)}{followupRange.from !== followupRange.to ? ` – ${displayDate(followupRange.to)}` : ""}</span></div>
         {followupsQuery.isLoading ? <LoadingBlock /> : followupsQuery.isError ? <ErrorNotice error={followupsQuery.error} fallback="Follow-ups could not be loaded." /> : rows(followupsQuery.data).length === 0 ? <EmptyState title="No follow-ups found" detail="Choose another date or range." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Patient</th><th>Phone</th><th>Follow-up date</th><th>Action</th></tr></thead><tbody>{rows(followupsQuery.data).map((followup) => {
           const patient = record(followup.patientId);
           return <tr key={text(followup._id)}><td className="font-semibold">{text(patient.name)} <DemoTag value={followup.isDemo || patient.isDemo} /></td><td>{text(patient.phone)}</td><td>{displayDate(followup.followUpDate)}</td><td><Button type="button" onClick={() => { setEditingId(""); setError(""); setPatientMode("existing"); setForm({ ...blankAppointment(), patientId: text(patient._id), type: "Follow-up", date: text(followup.followUpDate, todayString()), isWalkIn: false }); setFormOpen(true); }}>Book follow-up</Button></td></tr>;

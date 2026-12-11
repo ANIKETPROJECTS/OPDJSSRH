@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import {
@@ -13,7 +13,6 @@ import {
   useUpdateClinicSettings,
 } from '@workspace/api-client-react';
 import type { ClinicSettings, ClinicService } from '@workspace/api-client-react';
-import { useGetDashboard } from '@workspace/api-client-react';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -22,7 +21,7 @@ import { AppointmentsPage, PatientFormPage, PatientRecordPage, PatientsPage, Pre
 import { PharmacyPage } from '@/pages/pharmacy-page';
 import { BillingPage, ReportsPage } from '@/pages/billing-reports-page';
 import { HandwrittenPrescriptionsPage } from '@/pages/handwritten-prescriptions-page';
-import { DemoTag, StatusPill, money, number, record, rows, text } from '@/components/clinic-ui';
+import { DashboardPage } from '@/pages/dashboard-page';
 import './index.css';
 
 const queryClient = new QueryClient({
@@ -167,7 +166,7 @@ function DeskRoute() {
   }, [session.isLoading, session.data, setLocation]);
   if (session.isLoading) return <LoadingPage label="Opening your desk" />;
   if (!session.data) return <LoadingPage label="Taking you to sign in" />;
-  return <AppShell email={session.data.email}><DeskPage /></AppShell>;
+  return <AppShell email={session.data.email}><DashboardPage /></AppShell>;
 }
 
 function SettingsRoute() {
@@ -253,82 +252,6 @@ function AppShell({ email, children }: { email: string; children: ReactNode }) {
         </header>
         {children}
       </main>
-    </div>
-  );
-}
-
-function DeskPage() {
-  const settingsQuery = useGetClinicSettings();
-  const dashboardQuery = useGetDashboard();
-  const settings = settingsQuery.data;
-  const dashboard = record(dashboardQuery.data);
-  const clinicName = settings?.clinic?.name?.trim();
-  return (
-    <div className="w-full px-6 pb-12 pt-6 md:px-10">
-      <div className="mb-8 flex flex-wrap items-end justify-between gap-5 rise-in">
-        <div>
-          <p className="mb-2 text-xs font-bold uppercase tracking-[.16em] text-primary">Clinic desk</p>
-          <h1 className="font-display text-3xl font-bold tracking-[-.04em] text-foreground md:text-[38px]">Good day{clinicName ? `, ${clinicName}` : ''}.</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Your workspace is ready. Keep the essentials close.</p>
-        </div>
-        <Link href="/settings" data-testid="link-configure-clinic" className="button-secondary"><Settings2 size={16} /> {clinicName ? 'Review clinic setup' : 'Set up your clinic'} <ArrowRight size={15} /></Link>
-      </div>
-      {settingsQuery.isLoading ? <DeskSkeleton /> : settingsQuery.isError ? (
-        <section className="panel px-6 py-8">
-          <ErrorState title="Clinic details aren’t available yet" message="We couldn’t load your clinic workspace. Your session is still active." onRetry={() => settingsQuery.refetch()} />
-        </section>
-      ) : (
-        <>
-          <section className="desk-intro panel relative mb-6 overflow-hidden p-6 md:p-8">
-            <div className="relative z-[1] grid gap-7 md:grid-cols-[1.3fr_.7fr] md:items-end">
-              <div>
-                <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#d6e4df] bg-white/80 px-3 py-1.5 text-[11px] font-semibold text-primary"><span className="h-1.5 w-1.5 rounded-full bg-primary" /> Full clinic workspace</div>
-                <h2 className="font-display max-w-lg text-2xl font-bold leading-tight tracking-[-.03em] md:text-[29px]">Your clinic day, from first visit to final bill.</h2>
-                <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">Patient records, appointments, prescriptions, stock, billing and reports are ready in one protected admin workspace.</p>
-              </div>
-              <div className="flex items-center gap-3 rounded-xl border border-white bg-white/75 p-4">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent text-primary"><Stethoscope size={19} /></div>
-                <div><p className="text-xs font-bold">{clinicName || 'Clinic profile'}</p><p className="mt-1 text-[11px] text-muted-foreground">{clinicName ? 'Clinic configuration' : 'Not configured yet'}</p></div>
-                <Link href="/settings" aria-label="Open clinic settings" className="ml-auto rounded-lg p-2 text-muted-foreground transition hover:bg-accent hover:text-primary"><ArrowRight size={17} /></Link>
-              </div>
-            </div>
-          </section>
-          <div className="grid gap-5 lg:grid-cols-[1.12fr_.88fr]">
-            <section className="panel p-6 md:p-7">
-              <SectionEyebrow icon={<CalendarDays size={16} />} label="Today at the desk" />
-              <h2 className="mt-4 font-display text-xl font-bold tracking-[-.025em]">Today at the desk</h2>
-              {dashboardQuery.isLoading ? <div className="mt-5 grid grid-cols-2 gap-3">{[1, 2, 3, 4].map((item) => <div key={item} className="skeleton h-20 rounded-xl" />)}</div> : dashboardQuery.isError ? <div className="mt-4"><ErrorState title="Dashboard data isn’t available" message="Retry to reload the clinic summary." onRetry={() => dashboardQuery.refetch()} /></div> : <>
-                <div className="mt-5 grid grid-cols-2 gap-3">
-                  <DashboardMetric label="Appointments" value={number(dashboard.appointmentCount)} hint={`${number(dashboard.waitingCount)} waiting`} />
-                  <DashboardMetric label="Collected today" value={money(number(dashboard.collectionPaise))} hint="Payments recorded" />
-                  <DashboardMetric label="Low stock" value={number(dashboard.lowStockCount)} hint="At or below reorder level" />
-                  <DashboardMetric label="Expiring soon" value={number(dashboard.expiringCount)} hint={`${number(dashboard.expiredCount)} expired batches`} />
-                </div>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <Link href="/appointments" className="button-secondary"><CalendarDays size={14} />Open schedule</Link>
-                  <Link href="/billing" className="button-secondary"><ReceiptText size={14} />Create a bill</Link>
-                  <Link href="/patients/new" className="button-secondary"><Users size={14} />Register patient</Link>
-                </div>
-              </>}
-            </section>
-            <section className="panel p-6 md:p-7">
-              <SectionEyebrow icon={<Clock3 size={16} />} label="Clinic rhythm" />
-              <div className="mt-5">
-                {settings ? <HoursSummary settings={settings} /> : <EmptySummary title="Hours not set" detail="Add operating hours in clinic settings." />}
-              </div>
-              <div className="my-5 border-t border-border" />
-              {settings ? <CompactDoctor settings={settings} /> : <EmptySummary title="Doctor details not set" detail="Add the primary doctor in clinic settings." />}
-            </section>
-          </div>
-          <section className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-            <QuickLink href="/patients" icon={<Users size={17} />} label="Patients" text="Search, register and review history" />
-            <QuickLink href="/prescriptions" icon={<ClipboardPlus size={17} />} label="Prescriptions" text="Write, reuse and print prescriptions" />
-            <QuickLink href="/pharmacy" icon={<Package2 size={17} />} label="Pharmacy" text="Track batches, purchases and stock" />
-            <QuickLink href="/reports" icon={<FileText size={17} />} label="Reports & export" text="Review clinic activity and totals" />
-            <QuickLink href="/settings" icon={<Printer size={17} />} label="Clinic settings" text={`Prescription paper · ${settings?.printPreferences?.prescriptionPaper || 'A4'}`} />
-          </section>
-        </>
-      )}
     </div>
   );
 }
@@ -549,48 +472,8 @@ function PanelHeading({ number, icon, title, description }: { number: string; ic
   return <div className="flex gap-3"><span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent text-primary">{icon}</span><div className="min-w-0 flex-1"><div className="flex items-center gap-2"><span className="text-[10px] font-bold tracking-[.14em] text-primary">{number}</span><h2 className="font-display text-lg font-bold tracking-[-.025em]">{title}</h2></div><p className="mt-1 text-xs leading-5 text-muted-foreground">{description}</p></div></div>;
 }
 
-function SectionEyebrow({ icon, label }: { icon: ReactNode; label: string }) {
-  return <div className="flex items-center gap-2 text-primary">{icon}<span className="text-[10px] font-bold uppercase tracking-[.15em]">{label}</span></div>;
-}
-
-function HoursSummary({ settings }: { settings: ClinicSettings }) {
-  const offDays = useMemo(() => settings.weeklyOff.map((day) => weekDays[day]).join(', '), [settings.weeklyOff]);
-  const hasHours = Boolean(settings.hours.open && settings.hours.close);
-  return <div className="space-y-4">
-    <div className="flex items-center justify-between gap-4"><div><p className="text-[11px] text-muted-foreground">Opening hours</p><p className="mt-1 text-sm font-semibold">{hasHours ? <>{settings.hours.open} <span className="px-1 text-muted-foreground">to</span> {settings.hours.close}</> : 'Not set'}</p></div><div className="rounded-lg bg-[#f7f6f1] px-3 py-2 text-right"><p className="text-[10px] text-muted-foreground">Slot length</p><p className="mt-0.5 text-xs font-semibold">{settings.slotMinutes} min</p></div></div>
-    <div className="flex items-start justify-between gap-4 border-t border-border pt-4"><p className="text-[11px] text-muted-foreground">Weekly off</p><p className="text-right text-xs font-medium">{offDays || 'Not specified'}</p></div>
-    <div className="flex items-start justify-between gap-4"><p className="text-[11px] text-muted-foreground">Holidays recorded</p><p className="text-xs font-medium">{settings.holidays.length}</p></div>
-  </div>;
-}
-
-function CompactDoctor({ settings }: { settings: ClinicSettings }) {
-  return <div className="flex items-center gap-3">
-    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f0eee7] text-primary"><UserRound size={17} /></div>
-    <div className="min-w-0"><p className="truncate text-xs font-semibold">{settings.doctor.name || 'Doctor details not set'}</p><p className="mt-1 truncate text-[11px] text-muted-foreground">{settings.doctor.qualification || 'Add qualification in settings'}</p></div>
-    <Link href="/settings" className="ml-auto text-[11px] font-semibold text-primary hover:underline">Edit</Link>
-  </div>;
-}
-
-function EmptySummary({ title, detail }: { title: string; detail: string }) {
-  return <div className="rounded-lg bg-[#fbfaf7] p-4"><p className="text-xs font-semibold">{title}</p><p className="mt-1 text-[11px] leading-5 text-muted-foreground">{detail}</p></div>;
-}
-
-function DashboardMetric({ label, value, hint }: { label: string; value: string | number; hint: string }) {
-  return <div className="metric-card"><span>{label}</span><strong>{value}</strong><small>{hint}</small></div>;
-}
-
-function QuickLink({ href, icon, label, text }: { href: string; icon: ReactNode; label: string; text: string }) {
-  return <Link href={href} className="group flex items-center gap-3 rounded-xl border border-border bg-white p-4 transition hover:border-[#b8d0c9] hover:shadow-sm">
-    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent text-primary">{icon}</span><span className="min-w-0 flex-1"><b className="block text-xs">{label}</b><small className="mt-1 block truncate text-[11px] text-muted-foreground">{text}</small></span><ArrowRight size={15} className="text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-primary" />
-  </Link>;
-}
-
 function LoadingPage({ label }: { label: string }) {
   return <div className="app-frame flex items-center justify-center p-8"><div className="w-full max-w-sm rounded-2xl border border-border bg-white p-6 shadow-sm"><div className="mb-5 flex items-center gap-3"><span className="skeleton h-10 w-10 rounded-xl" /><span className="skeleton h-4 w-32 rounded" /></div><div className="skeleton h-6 w-3/4 rounded" /><div className="skeleton mt-3 h-3 w-full rounded" /><p className="mt-5 text-xs text-muted-foreground">{label}…</p></div></div>;
-}
-
-function DeskSkeleton() {
-  return <div className="space-y-5"><div className="panel p-8"><div className="skeleton h-4 w-32 rounded" /><div className="skeleton mt-5 h-8 max-w-lg rounded" /><div className="skeleton mt-3 h-4 max-w-xl rounded" /></div><div className="grid gap-5 lg:grid-cols-2"><div className="panel h-64 p-6"><div className="skeleton h-4 w-32 rounded" /><div className="skeleton mt-8 h-32 rounded-lg" /></div><div className="panel h-64 p-6"><div className="skeleton h-4 w-32 rounded" /><div className="skeleton mt-8 h-24 rounded-lg" /></div></div></div>;
 }
 
 function SettingsSkeleton() {
