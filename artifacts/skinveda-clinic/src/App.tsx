@@ -85,7 +85,7 @@ function RoutedErrorBoundary({ children, resetKey }: { children: ReactNode; rese
 function LoginPage() {
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
-  const session = useGetAdminSession();
+  const session = useGetAdminSession({ query: { retry: false } });
   const login = useLoginAdmin();
   const [showPassword, setShowPassword] = useState(false);
   const { register, handleSubmit, formState: { errors } } = useForm<{ email: string; password: string }>();
@@ -159,7 +159,7 @@ function LoginPage() {
 }
 
 function DeskRoute() {
-  const session = useGetAdminSession();
+  const session = useGetAdminSession({ query: { retry: false } });
   const [, setLocation] = useLocation();
   useEffect(() => {
     if (!session.isLoading && !session.data) setLocation('/login');
@@ -170,7 +170,7 @@ function DeskRoute() {
 }
 
 function SettingsRoute() {
-  const session = useGetAdminSession();
+  const session = useGetAdminSession({ query: { retry: false } });
   const [, setLocation] = useLocation();
   useEffect(() => {
     if (!session.isLoading && !session.data) setLocation('/login');
@@ -181,7 +181,7 @@ function SettingsRoute() {
 }
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
-  const session = useGetAdminSession();
+  const session = useGetAdminSession({ query: { retry: false } });
   const [, setLocation] = useLocation();
   useEffect(() => {
     if (!session.isLoading && !session.data) setLocation('/login');

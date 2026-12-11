@@ -9,9 +9,9 @@ import { requireSession } from "../lib/auth";
 
 const router: IRouter = Router();
 
+router.use(healthRouter);
 router.use("/auth", authRouter);
 router.use(requireSession);
-router.use(healthRouter);
 router.use(settingsRouter);
 router.use(clinicalRouter);
 router.use(pharmacyRouter);
