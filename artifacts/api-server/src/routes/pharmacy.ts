@@ -606,7 +606,14 @@ router.get("/bills", async (req, res): Promise<void> => {
     .sort({ date: -1, createdAt: -1 })
     .limit(1000)
     .lean();
-  res.json({ items: serialize(bills), total: bills.length });
+  const returns = await ReturnModel.find({ type: "sale", referenceId: { $in: bills.map((bill) => bill._id) } }).select("referenceId amountPaise").lean();
+  const returned = new Map<string, number>();
+  for (const entry of returns) returned.set(String(entry.referenceId), (returned.get(String(entry.referenceId)) ?? 0) + entry.amountPaise);
+  const items = bills.map((bill) => {
+    const returnedPaise = returned.get(String(bill._id)) ?? 0;
+    return { ...bill, returnedPaise, refundDuePaise: bill.status === "Cancelled" ? bill.paidPaise : Math.max(0, bill.paidPaise - Math.max(0, bill.totalPaise - returnedPaise)) };
+  });
+  res.json({ items: serialize(items), total: items.length });
 });
 
 router.post("/bills", async (req, res): Promise<void> => {
@@ -626,10 +633,12 @@ router.post("/bills", async (req, res): Promise<void> => {
     }
     if (parsed.data.prescriptionId) {
       if (!validId(parsed.data.prescriptionId)) throw Object.assign(new Error("Choose a valid prescription."), { statusCode: 400 });
-      const prescription = await PrescriptionModel.findById(parsed.data.prescriptionId).session(session);
+      const prescription = await PrescriptionModel.findByIdAndUpdate(parsed.data.prescriptionId, { $inc: { billingRevision: 1 } }, { returnDocument: "after", session });
       if (!prescription || String(prescription.patientId) !== String(parsed.data.patientId)) {
         throw Object.assign(new Error("The selected prescription does not belong to this patient."), { statusCode: 400 });
       }
+      const existingBill = await BillModel.exists({ prescriptionId: prescription._id, status: { $nin: ["Cancelled", "Returned"] } }).session(session);
+      if (existingBill) throw Object.assign(new Error("An active invoice already exists for this prescription."), { statusCode: 409 });
     }
     const settings = await ClinicSettingsModel.findOne({ key: "primary" }).session(session).lean();
     if (!settings) throw new Error("Clinic settings are not available.");
@@ -825,7 +834,7 @@ router.post("/bills/:id/payments", async (req, res): Promise<void> => {
     bill.payments.push(...parsed.data.payments);
     bill.paidPaise += additional;
     bill.duePaise -= additional;
-    bill.status = balanceStatus(bill.totalPaise, bill.paidPaise);
+    bill.status = bill.duePaise === 0 ? "Paid" : bill.paidPaise > 0 ? "Partial" : "Due";
     await bill.save({ session });
     return serialize(bill.toObject());
   });
@@ -843,10 +852,12 @@ router.post("/bills/:id/return", async (req, res): Promise<void> => {
     if (!bill || bill.status === "Cancelled") throw Object.assign(new Error("Bill not found or cancelled."), { statusCode: 404 });
     const prior = await ReturnModel.find({ type: "sale", referenceId: bill._id }).session(session);
     const previouslyReturned = new Map<string, number>();
+    const previousCredits = new Map<string, number>();
     for (const record of prior) {
       for (const item of record.items) {
         const key = String(item.batchId);
         previouslyReturned.set(key, (previouslyReturned.get(key) ?? 0) + item.quantity);
+        previousCredits.set(key, (previousCredits.get(key) ?? 0) + item.amountPaise);
       }
     }
     const items: Array<{ batchId: mongoose.Types.ObjectId; quantity: number; amountPaise: number }> = [];
@@ -854,14 +865,20 @@ router.post("/bills/:id/return", async (req, res): Promise<void> => {
     for (const requested of parsed.data.items) {
       const batch = await BatchModel.findById(requested.batchId).session(session);
       if (!batch) throw Object.assign(new Error("Returned batch not found."), { statusCode: 404 });
-      const line = (bill.lines as Array<{ type: string; batchId?: unknown; quantity: number; unitPricePaise: number; totalPaise: number }>).find(
+      const lines = (bill.lines as Array<{ type: string; batchId?: unknown; quantity: number; totalPaise: number }>).filter(
         (entry) => entry.type === "medicine" && String(entry.batchId) === String(batch._id),
       );
-      const priorQuantity = previouslyReturned.get(String(batch._id)) ?? 0;
-      if (!line || requested.quantity > line.quantity - priorQuantity) {
+      const key = String(batch._id);
+      const priorQuantity = previouslyReturned.get(key) ?? 0;
+      const sold = lines.reduce((sum, line) => sum + line.quantity, 0);
+      const lineTotal = lines.reduce((sum, line) => sum + line.totalPaise, 0);
+      if (!sold || requested.quantity > sold - priorQuantity) {
         throw Object.assign(new Error("Return quantity exceeds the billed quantity for this batch."), { statusCode: 409 });
       }
-      const amount = Math.round((line.totalPaise * requested.quantity) / line.quantity);
+      const priorCredit = previousCredits.get(key) ?? 0;
+      const amount = purchaseReturnCredit(lineTotal, sold, priorQuantity, priorCredit, requested.quantity);
+      previouslyReturned.set(key, priorQuantity + requested.quantity);
+      previousCredits.set(key, priorCredit + amount);
       amountPaise += amount;
       items.push({ batchId: batch._id, quantity: requested.quantity, amountPaise: amount });
       batch.quantity += requested.quantity;
@@ -913,7 +930,10 @@ router.post("/bills/:id/cancel", async (req, res): Promise<void> => {
     }
     for (const line of bill.lines) {
       if (line.type !== "medicine" || !line.batchId || !line.medicineId) continue;
-      const remainingQuantity = line.quantity - (returnedByBatch.get(String(line.batchId)) ?? 0);
+      const key = String(line.batchId);
+      const returnedQuantity = Math.min(line.quantity, returnedByBatch.get(key) ?? 0);
+      const remainingQuantity = line.quantity - returnedQuantity;
+      returnedByBatch.set(key, (returnedByBatch.get(key) ?? 0) - returnedQuantity);
       if (remainingQuantity <= 0) continue;
       const batch = await BatchModel.findByIdAndUpdate(
         line.batchId,

@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useAddBillPayment,
@@ -26,7 +26,6 @@ import {
   Field,
   LoadingBlock,
   Notice,
-  PageTitle,
   Panel,
   Select,
   StatusPill,
@@ -77,7 +76,7 @@ function downloadCsv(data: unknown, fileName: string) {
   const result = record(data);
   const items = Array.isArray(result.items) ? result.items.map((value) => record(value)) : [];
   const headers = [...new Set(items.flatMap((item) => Object.keys(item).filter((key) => typeof item[key] !== "object")))];
-  const quote = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
+  const quote = (value: unknown) => { const raw = String(value ?? ""); const safe = typeof value === "string" && /^[\s]*[=+\-@]/.test(raw) ? `'${raw}` : raw; return `"${safe.replaceAll('"', '""')}"`; };
   const csv = [headers.map(quote).join(","), ...items.map((item) => headers.map((header) => quote(item[header])).join(","))].join("\r\n");
   downloadFile(fileName, csv, "text/csv;charset=utf-8");
 }
@@ -90,10 +89,17 @@ export function BillingPage() {
   const [payments, setPayments] = useState<PaymentDraft[]>([blankPayment()]);
   const [billDiscount, setBillDiscount] = useState("");
   const [selectedBill, setSelectedBill] = useState<ApiRow | null>(null);
+  const [screen, setScreen] = useState<"list" | "create" | "view" | "action">("list");
+  const [action, setAction] = useState<{ type: "payment" | "return" | "cancel"; bill: ApiRow; line?: ApiRow } | null>(null);
+  const [actionAmount, setActionAmount] = useState("");
+  const [actionReason, setActionReason] = useState("");
+  const [actionMode, setActionMode] = useState<"Cash" | "UPI" | "Card">("Cash");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [prescriptionId, setPrescriptionId] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [billRange, setBillRange] = useState({ from: todayString(), to: todayString() });
+  const [billRange, setBillRange] = useState({ from: `${todayString().slice(0, 7)}-01`, to: todayString() });
   const patientsQuery = useListPatients({});
   const prescriptionsQuery = useListPrescriptions({});
   const medicinesQuery = useListMedicines({});
@@ -111,6 +117,16 @@ export function BillingPage() {
   const settings = record(settingsQuery.data);
   const serviceRows = Array.isArray(settings.services) ? settings.services.map((value) => record(value)).filter((service) => service.active !== false) : [];
   const flatBatches = useMemo(() => stockRows.flatMap((entry) => Array.isArray(entry.batches) ? entry.batches as ApiRow[] : []), [stockRows]);
+  const filteredBills = rows(billsQuery.data).filter((bill) => {
+    const patient = record(bill.patientId);
+    const query = search.trim().toLowerCase();
+    return (!query || [bill.invoiceNo, patient.name, patient.patientId, patient.phone, bill.walkInName].some((value) => text(value).toLowerCase().includes(query))) && (statusFilter === "all" || text(bill.status) === statusFilter);
+  });
+  useEffect(() => {
+    const open = () => { setScreen("create"); setPatientId(""); setWalkInName(""); setPrescriptionId(""); setLines([emptyLine()]); setPayments([blankPayment()]); setBillDiscount(""); setError(""); setSuccess(""); };
+    window.addEventListener("skinveda:new-invoice", open);
+    return () => window.removeEventListener("skinveda:new-invoice", open);
+  }, []);
 
   function updateLine(index: number, patch: Partial<LineDraft>) {
     setLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, ...patch } : line));
@@ -180,67 +196,76 @@ export function BillingPage() {
         setBillDiscount("");
         setPrescriptionId("");
         setWalkInName("");
+        setScreen("view");
         void queryClient.invalidateQueries();
       },
       onError: (mutationError) => setError(errorMessage(mutationError, "Bill could not be saved.")),
     });
   }
   function addBillPayment(bill: ApiRow) {
-    const due = number(bill.duePaise);
-    const amount = Number(window.prompt(`Outstanding balance ${money(due)}. Enter payment in rupees:`));
-    if (!Number.isFinite(amount) || amount <= 0) return;
-    const mode = window.prompt("Payment mode: Cash, UPI, or Card", "UPI");
-    if (!["Cash", "UPI", "Card"].includes(mode ?? "")) return;
-    addPayment.mutate({ id: text(bill._id), data: { payments: [{ mode: mode as "Cash" | "UPI" | "Card", amountPaise: Math.round(amount * 100) }] } }, {
-      onSuccess: () => { setSuccess("Bill payment recorded."); void queryClient.invalidateQueries(); },
-      onError: (mutationError) => setError(errorMessage(mutationError, "Bill payment could not be saved.")),
-    });
+    setAction({ type: "payment", bill }); setActionAmount(""); setActionReason(""); setError(""); setScreen("action");
   }
   function recordReturn(bill: ApiRow, targetLine?: ApiRow) {
     const saleLines = Array.isArray(bill.lines) ? (bill.lines as ApiRow[]).filter((line) => line.type === "medicine" && line.batchId) : [];
     const line = targetLine ?? saleLines[0];
     if (!line) return setError("This bill has no medicine batch that can be returned.");
-    const quantity = Number(window.prompt(`Return quantity for ${text(line.name)} (billed: ${number(line.quantity)}):`, "1"));
-    if (!Number.isInteger(quantity) || quantity <= 0) return;
-    const reason = window.prompt("Enter the sale return reason:");
-    if (!reason?.trim()) return;
-    returnBill.mutate({ id: text(bill._id), data: { items: [{ batchId: text(line.batchId), quantity }], reason: reason.trim() } }, {
-      onSuccess: () => { setSuccess("Sale return recorded and stock restored."); void queryClient.invalidateQueries(); },
-      onError: (mutationError) => setError(errorMessage(mutationError, "Sale return could not be saved.")),
-    });
+    setAction({ type: "return", bill, line }); setActionAmount(""); setActionReason(""); setError(""); setScreen("action");
   }
   function cancel(bill: ApiRow) {
-    if (!window.confirm(`Cancel invoice ${text(bill.invoiceNo)}? Its medicine stock will be restored and the original invoice retained.`)) return;
-    const reason = window.prompt("Enter a cancellation reason:");
-    if (!reason?.trim()) return;
-    cancelBill.mutate({ id: text(bill._id), data: { reason: reason.trim() } }, {
-      onSuccess: () => { setSuccess("Bill cancelled; stock restored and the original invoice retained."); void queryClient.invalidateQueries(); },
-      onError: (mutationError) => setError(errorMessage(mutationError, "Bill could not be cancelled.")),
-    });
+    setAction({ type: "cancel", bill }); setActionAmount(""); setActionReason(""); setError(""); setScreen("action");
+  }
+  function submitAction(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!action) return;
+    setError("");
+    const amount = Number(actionAmount);
+    if (action.type !== "cancel" && (!Number.isFinite(amount) || amount <= 0 || (action.type === "return" && !Number.isInteger(amount)))) return setError("Enter a valid positive amount.");
+    if (action.type !== "payment" && !actionReason.trim()) return setError("Enter a reason.");
+    const done = (message: string) => { setSuccess(message); setScreen("list"); setAction(null); setSelectedBill(null); void queryClient.invalidateQueries(); };
+    const fail = (failure: unknown) => setError(errorMessage(failure, "Billing action could not be completed."));
+    if (action.type === "payment") {
+      if (Math.round(amount * 100) > number(action.bill.duePaise)) return setError("Payment exceeds the outstanding balance.");
+      addPayment.mutate({ id: text(action.bill._id), data: { payments: [{ mode: actionMode, amountPaise: Math.round(amount * 100) }] } }, { onSuccess: () => done("Payment recorded."), onError: fail });
+    } else if (action.type === "return") {
+      returnBill.mutate({ id: text(action.bill._id), data: { items: [{ batchId: text(action.line?.batchId), quantity: amount }], reason: actionReason.trim() } }, { onSuccess: () => done("Return recorded and stock restored. Any refund due is shown in the register."), onError: fail });
+    } else {
+      cancelBill.mutate({ id: text(action.bill._id), data: { reason: actionReason.trim() } }, { onSuccess: () => done("Invoice cancelled and remaining medicine stock restored. Handle any refund separately."), onError: fail });
+    }
   }
 
-  const calculateEstimate = () => lines.reduce((total, line) => {
-    if (line.type === "medicine") {
+  const calculateEstimate = () => {
+    const bases = lines.map((line) => {
       const medicine = medicineRows.find((item) => text(item._id) === line.medicineId);
-      const batch = flatBatches.find((item) => text(item._id) === line.batchId) ?? flatBatches.find((item) => text(item.medicineId) === line.medicineId && text(item.expiry) >= todayString());
-      const gross = number(batch?.sellingPricePaise) * line.quantity;
-      return total + gross - line.discountPaise + Math.round((gross - line.discountPaise) * number(medicine?.gstPercent) / 100);
-    }
-    const service = serviceRows.find((item) => text(item.id) === line.serviceId);
-    const gross = number(service?.feePaise) * line.quantity;
-    return total + gross - line.discountPaise + Math.round((gross - line.discountPaise) * number(service?.gstPercent) / 100);
-  }, 0) - Math.round(Number(billDiscount || 0) * 100);
+      const service = serviceRows.find((item) => text(item.id) === line.serviceId);
+      const batch = line.batchId ? flatBatches.find((item) => text(item._id) === line.batchId) : flatBatches.filter((item) => text(item.medicineId) === line.medicineId && text(item.expiry) >= todayString() && number(item.quantity) >= line.quantity).sort((a, b) => text(a.expiry).localeCompare(text(b.expiry)))[0];
+      const gross = (line.type === "medicine" ? number(batch?.sellingPricePaise) : number(service?.feePaise)) * line.quantity;
+      return { base: Math.max(0, gross - Math.min(gross, line.discountPaise)), gst: line.type === "medicine" ? number(medicine?.gstPercent) : number(service?.gstPercent) };
+    });
+    const baseTotal = bases.reduce((sum, line) => sum + line.base, 0);
+    const discount = Math.min(baseTotal, Math.max(0, Math.round(Number(billDiscount || 0) * 100)));
+    const allocations = bases.map((line) => baseTotal ? Math.floor(discount * line.base / baseTotal) : 0);
+    let remaining = discount - allocations.reduce((sum, amount) => sum + amount, 0);
+    for (let i = 0; i < bases.length && remaining > 0; i++) { const extra = Math.min(bases[i].base - allocations[i], remaining); allocations[i] += extra; remaining -= extra; }
+    return bases.reduce((sum, line, index) => { const taxable = line.base - allocations[index]; return sum + taxable + Math.round(taxable * line.gst / 100); }, 0);
+  };
 
   return pageFrame(
     <>
-      <PageTitle eyebrow="Phase 5 · Checkout" title="Billing" detail="Create sequential invoices, accept split payments, record returns and keep cancelled bills for audit." action={<Button type="button" onClick={() => window.print()} disabled={!selectedBill}><Printer size={15} />Print selected bill</Button>} />
       {error && <div className="mb-4"><ErrorNotice error={error} fallback="Billing action could not be completed." /></div>}
       {success && <div className="mb-4"><Notice type="success">{success}</Notice></div>}
-      <div className="grid items-start gap-5 xl:grid-cols-[.95fr_1.05fr]">
-        <Panel title="Create invoice" detail="The server recalculates discounts, GST and totals, checks expiry and deducts stock atomically.">
+      {screen === "action" && action && <Panel title={action.type === "payment" ? "Record payment" : action.type === "return" ? "Return medicine" : "Cancel invoice"} detail={`Invoice ${text(action.bill.invoiceNo)}`} action={<Button type="button" onClick={() => { setScreen("list"); setAction(null); setError(""); }}>Back to invoices</Button>}>
+        {action.type === "cancel" && <div className="mb-4"><Notice type="warning">Cancelling restores remaining stock. Payments are not refunded automatically; arrange any refund separately.</Notice></div>}
+        {action.type === "return" && <div className="mb-4"><Notice type="warning">Returning {text(action.line?.name)} restores stock. Any refund is handled separately.</Notice></div>}
+        <form onSubmit={submitAction} className="max-w-xl space-y-4">
+          {action.type !== "cancel" && <Field label={action.type === "payment" ? `Payment amount (₹), due ${money(number(action.bill.duePaise))}` : `Return quantity, billed ${number(action.line?.quantity)}`}><input className="input-control" type="number" required min={action.type === "payment" ? "0.01" : "1"} step={action.type === "payment" ? "0.01" : "1"} value={actionAmount} onChange={(event) => setActionAmount(event.target.value)} /></Field>}
+          {action.type === "payment" ? <Field label="Payment method"><Select value={actionMode} onChange={(value) => setActionMode(value as typeof actionMode)}><option>Cash</option><option>UPI</option><option>Card</option></Select></Field> : <Field label="Reason"><textarea className="input-control min-h-[80px] py-3" required value={actionReason} onChange={(event) => setActionReason(event.target.value)} /></Field>}
+          <Button type="submit" variant={action.type === "cancel" ? "danger" : "primary"} disabled={addPayment.isPending || returnBill.isPending || cancelBill.isPending}>Confirm {action.type}</Button>
+        </form>
+      </Panel>}
+      {screen === "create" && <Panel title="Create invoice" detail="Saving an invoice deducts medicine stock and records the payment." action={<Button type="button" onClick={() => { setScreen("list"); setError(""); }}>Back to invoices</Button>}>
           <form onSubmit={submit} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Patient"><Select value={patientId} onChange={setPatientId}><option value="">Walk-in / no patient selected</option>{patientRows.map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}{patient.isDemo ? " · DEMO" : ""}</option>)}</Select></Field>
+              <Field label="Patient"><Select value={patientId} onChange={(value) => { setPatientId(value); setPrescriptionId(""); }}><option value="">Walk-in / no patient selected</option>{patientRows.map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}{patient.isDemo ? " · DEMO" : ""}</option>)}</Select></Field>
               {!patientId && <Field label="Walk-in customer name"><input className="input-control" value={walkInName} onChange={(event) => setWalkInName(event.target.value)} /></Field>}
             </div>
             <Field label="Send prescription to pharmacy (optional)"><Select value={prescriptionId} onChange={loadPrescription}><option value="">Choose a prescription to load its medicines</option>{prescriptionRows.map((prescription) => <option key={text(prescription._id)} value={text(prescription._id)}>{text(record(prescription.patientId).name, "Patient")} · {displayDate(prescription.createdLocalDate)} · {text(prescription.diagnosis, "Prescription")}</option>)}</Select></Field>
@@ -271,18 +296,18 @@ export function BillingPage() {
             </div>
             <Button type="submit" variant="primary" disabled={createBill.isPending}><ReceiptText size={15} />Create invoice</Button>
           </form>
-        </Panel>
-        <Panel title="Invoice register" detail="Saved invoices cannot be edited; record payments, returns or cancellations instead.">
-          <div className="mb-4 grid gap-3 sm:grid-cols-2"><Field label="From"><input className="input-control" type="date" value={billRange.from} onChange={(event) => setBillRange((current) => ({ ...current, from: event.target.value }))} /></Field><Field label="To"><input className="input-control" type="date" value={billRange.to} onChange={(event) => setBillRange((current) => ({ ...current, to: event.target.value }))} /></Field></div>
-          {billsQuery.isLoading ? <LoadingBlock /> : billsQuery.isError ? <ErrorNotice error={billsQuery.error} fallback="Bills could not be loaded." /> : rows(billsQuery.data).length === 0 ? <EmptyState title="No bills in this date range" detail="Create an invoice to begin the register." /> : <div className="space-y-2">{rows(billsQuery.data).map((bill) => {
+        </Panel>}
+      {screen === "view" && selectedBill && <Panel title={`Invoice ${text(selectedBill.invoiceNo)}`} detail={`${displayDate(selectedBill.date)} · ${text(record(selectedBill.patientId).name, text(selectedBill.walkInName, "Walk-in"))}`} action={<div className="flex gap-2"><Button type="button" onClick={() => window.print()}><Printer size={15} />Print</Button><Button type="button" onClick={() => setScreen("list")}>Back to invoices</Button></div>}>
+        <div className="table-scroll"><table className="data-table"><thead><tr><th>Item</th><th>Quantity</th><th>Rate</th><th>GST</th><th>Amount</th></tr></thead><tbody>{(Array.isArray(selectedBill.lines) ? selectedBill.lines as ApiRow[] : []).map((line, index) => <tr key={index}><td>{text(line.name)}</td><td>{number(line.quantity)}</td><td>{money(number(line.unitPricePaise))}</td><td>{money(number(line.gstPaise))}</td><td>{money(number(line.totalPaise))}</td></tr>)}</tbody></table></div>
+        <div className="mt-5 flex flex-wrap gap-x-8 gap-y-2 text-sm"><span>Total: <strong>{money(number(selectedBill.totalPaise))}</strong></span><span>Paid: <strong>{money(number(selectedBill.paidPaise))}</strong></span><span>Due: <strong>{money(number(selectedBill.duePaise))}</strong></span><span>Status: <strong>{text(selectedBill.status)}</strong></span></div>
+      </Panel>}
+      {screen === "list" && <Panel title="Invoice register" detail="Search invoices and record payments, returns or cancellations.">
+          <div className="mb-4 grid gap-3 md:grid-cols-4"><Field label="Search"><input className="input-control" placeholder="Invoice, patient or phone" value={search} onChange={(event) => setSearch(event.target.value)} /></Field><Field label="Status"><Select value={statusFilter} onChange={setStatusFilter}><option value="all">All statuses</option><option>Paid</option><option>Partial</option><option>Due</option><option>Cancelled</option><option>Returned</option></Select></Field><Field label="From"><input className="input-control" type="date" value={billRange.from} onChange={(event) => setBillRange((current) => ({ ...current, from: event.target.value }))} /></Field><Field label="To"><input className="input-control" type="date" value={billRange.to} onChange={(event) => setBillRange((current) => ({ ...current, to: event.target.value }))} /></Field></div>
+          {billsQuery.isLoading ? <LoadingBlock /> : billsQuery.isError ? <ErrorNotice error={billsQuery.error} fallback="Bills could not be loaded." /> : filteredBills.length === 0 ? <EmptyState title="No matching invoices" detail="Change the filters or create an invoice." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Invoice / date</th><th>Patient</th><th>Total</th><th>Due / refund</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filteredBills.map((bill) => {
             const patient = record(bill.patientId);
-            return <div key={text(bill._id)} className={`rounded-xl border p-3 ${selectedBill?._id === bill._id ? "border-primary/50 bg-[#f5faf6]" : "border-border bg-white"}`}>
-              <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold">{text(bill.invoiceNo)} <DemoTag value={bill.isDemo || patient.isDemo} /></p><p className="mt-1 text-[10px] text-muted-foreground">{displayDate(bill.date)} · {text(patient.name, text(bill.walkInName, "Walk-in"))}</p></div><div className="text-right"><p className="text-sm font-bold">{money(number(bill.totalPaise))}</p><StatusPill value={text(bill.status)} /></div></div>
-              <div className="mt-3 flex flex-wrap gap-1"><Button type="button" onClick={() => setSelectedBill(bill)}><FileText size={13} />View / print</Button>{bill.status !== "Cancelled" && bill.status !== "Returned" && number(bill.duePaise) > 0 && <Button type="button" onClick={() => addBillPayment(bill)}>Record payment</Button>}{bill.status !== "Cancelled" && bill.status !== "Returned" && (Array.isArray(bill.lines) ? (bill.lines as ApiRow[]).filter((line) => line.type === "medicine").map((line, index) => <Button key={index} type="button" onClick={() => recordReturn(bill, line)}><RotateCcw size={13} />Return {text(line.name, "medicine")}</Button>) : null)}{bill.status !== "Cancelled" && <Button type="button" onClick={() => cancel(bill)}>Cancel bill</Button>}</div>
-            </div>;
-          })}</div>}
-        </Panel>
-      </div>
+            return <tr key={text(bill._id)}><td><strong>{text(bill.invoiceNo)}</strong><div className="text-sm text-muted-foreground">{displayDate(bill.date)}</div></td><td>{text(patient.name, text(bill.walkInName, "Walk-in"))} <DemoTag value={bill.isDemo || patient.isDemo} /></td><td>{money(number(bill.totalPaise))}</td><td>{bill.status !== "Cancelled" ? money(number(bill.duePaise)) : "—"}{number(bill.refundDuePaise) > 0 && <div className="text-sm text-destructive">Refund to handle: {money(number(bill.refundDuePaise))}</div>}</td><td><StatusPill value={text(bill.status)} /></td><td><div className="flex flex-wrap gap-1"><Button type="button" onClick={() => { setSelectedBill(bill); setScreen("view"); }}><FileText size={13} />View</Button>{bill.status !== "Cancelled" && bill.status !== "Returned" && number(bill.duePaise) > 0 && <Button type="button" onClick={() => addBillPayment(bill)}>Payment</Button>}{bill.status !== "Cancelled" && bill.status !== "Returned" && (Array.isArray(bill.lines) ? (bill.lines as ApiRow[]).filter((line) => line.type === "medicine").map((line, index) => <Button key={index} type="button" onClick={() => recordReturn(bill, line)}><RotateCcw size={13} />Return {text(line.name, "medicine")}</Button>) : null)}{bill.status !== "Cancelled" && <Button type="button" onClick={() => cancel(bill)}>Cancel</Button>}</div></td></tr>;
+          })}</tbody></table></div>}
+        </Panel>}
       {selectedBill && <div className="print-only invoice-paper">
         <header className="mb-7 flex justify-between border-b pb-4"><div><h1 className="text-2xl font-bold">{text(record(settings.clinic).name, "SkinVeda Clinic")}</h1><p>{text(record(settings.clinic).address)}</p><p>{text(record(settings.clinic).phone)}</p><p>GSTIN: {text(record(settings.clinic).gstin)}</p></div><div className="text-right"><h2 className="text-xl font-semibold">Tax Invoice</h2><p>Invoice {text(selectedBill.invoiceNo)}</p><p>Date {displayDate(selectedBill.date)}</p></div></header>
         <p className="mb-5"><strong>Bill to:</strong> {text(record(selectedBill.patientId).name, text(selectedBill.walkInName, "Walk-in"))} · {text(record(selectedBill.patientId).phone)}</p>
@@ -298,13 +323,15 @@ export function ReportsPage() {
   const [type, setType] = useState<GetReportParams["type"]>("collections");
   const [from, setFrom] = useState(todayString());
   const [to, setTo] = useState(todayString());
-  const [enabled, setEnabled] = useState(false);
-  const params: GetReportParams = { type, from, to };
-  const reportQuery = useGetReport(params, { query: { enabled } });
+  const [applied, setApplied] = useState<GetReportParams | null>(null);
+  const [filterError, setFilterError] = useState("");
+  const params: GetReportParams = applied ?? { type, from, to };
+  const reportQuery = useGetReport(params, { query: { enabled: Boolean(applied) } });
   const exportQuery = useExportClinicData({ query: { enabled: false } });
   const settingsQuery = useGetClinicSettings();
   const settings = record(settingsQuery.data);
   function exportData() {
+    if (!window.confirm("This download contains sensitive patient, prescription and billing data. Download it only to an approved device. Continue?")) return;
     void exportQuery.refetch().then((result) => {
       if (!result.data) return;
       downloadFile(`skinveda-clinic-export-${todayString()}.json`, JSON.stringify(result.data, null, 2), "application/json");
@@ -312,35 +339,46 @@ export function ReportsPage() {
   }
   const reportData = record(reportQuery.data);
   const reportRows = rows(reportQuery.data);
-  const label = reportTypes.find(([id]) => id === type)?.[1] ?? "Report";
+  const label = reportTypes.find(([id]) => id === applied?.type)?.[1] ?? "Report";
+  const columns = [...new Set(reportRows.flatMap((row) => Object.keys(row).filter((key) => row[key] == null || typeof row[key] !== "object")))];
+  const valueFor = (key: string, value: unknown) => typeof value === "number" && key.toLowerCase().includes("paise") ? money(value) : String(value ?? "—");
+  function runReport() {
+    if (!from || !to || from > to) return setFilterError("Choose a valid date range.");
+    setFilterError("");
+    if (applied && applied.type === type && applied.from === from && applied.to === to) void reportQuery.refetch();
+    else setApplied({ type, from, to });
+  }
 
   return pageFrame(
     <>
-      <PageTitle eyebrow="Phase 6 · Insights" title="Reports & export" detail="Review collections, GST, stock valuation, scheduled medicine sales, dues and appointment activity." action={<Button type="button" onClick={exportData} disabled={exportQuery.isFetching}><Download size={15} />Export all clinic data</Button>} />
-      <Panel title="Report filters" detail="Choose a report and India-local date range, then export the visible rows as CSV.">
-        <div className="grid gap-3 md:grid-cols-[1.2fr_1fr_1fr_auto_auto] md:items-end">
+      <Panel title="Report filters" detail="Choose a report and India-local date range.">
+        <div className="grid gap-3 md:grid-cols-[1.2fr_1fr_1fr_auto] md:items-end">
           <Field label="Report"><Select value={type} onChange={setType}>{reportTypes.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</Select></Field>
           <Field label="From"><input className="input-control" type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></Field>
           <Field label="To"><input className="input-control" type="date" value={to} onChange={(event) => setTo(event.target.value)} /></Field>
-          <Button type="button" variant="primary" onClick={() => { setEnabled(true); void reportQuery.refetch(); }}>Run report</Button>
-          <Button type="button" onClick={() => downloadCsv(reportQuery.data, `skinveda-${type}-${from}-to-${to}.csv`)} disabled={!reportQuery.data}><Download size={14} />CSV</Button>
+          <Button type="button" variant="primary" onClick={runReport} disabled={reportQuery.isFetching}>Run report</Button>
         </div>
+        <div className="mt-3 flex flex-wrap gap-2"><Button type="button" onClick={() => { setFrom(todayString()); setTo(todayString()); }}>Today</Button><Button type="button" onClick={() => { setFrom(`${todayString().slice(0, 7)}-01`); setTo(todayString()); }}>This month</Button></div>
+        {filterError && <div className="mt-3"><ErrorNotice error={filterError} fallback="Choose a valid date range." /></div>}
         {reportQuery.isError && <div className="mt-4"><ErrorNotice error={reportQuery.error} fallback="Report could not be generated." /></div>}
       </Panel>
-      <Panel className="mt-5" title={label} detail={enabled ? `${displayDate(from)} – ${displayDate(to)}` : "Run a report to load results."}>
-        {!enabled ? <EmptyState title="Choose report filters" detail="Reports are generated from saved clinic records and date filters." /> : reportQuery.isLoading ? <LoadingBlock /> : reportRows.length === 0 ? <EmptyState title="No rows for this report" detail="Try a wider date range or another report type." /> : <>
+      <Panel className="mt-7 border-t pt-5" title={label} detail={applied ? (["stock", "dues"].includes(applied.type) ? "Current snapshot; date filters do not apply." : `${displayDate(applied.from)} – ${displayDate(applied.to)}`) : "Run a report to load results."} action={applied && reportQuery.data ? <div className="flex flex-wrap gap-2"><Button type="button" onClick={() => downloadCsv(reportQuery.data, `skinveda-${applied.type}-${applied.from}-to-${applied.to}.csv`)}><Download size={14} />CSV</Button><Button type="button" onClick={() => window.print()}><Printer size={14} />Print</Button></div> : undefined}>
+        {applied?.type === "collections" && <p className="mb-3 text-sm text-muted-foreground">Payments are grouped by payment date. Cancelled invoices are excluded; refunds are not recorded by this system.</p>}
+        {applied?.type === "sales-purchases-gst" && <p className="mb-3 text-sm text-muted-foreground">Returns are shown separately by return date. Return GST is not separated.</p>}
+        {applied?.type === "schedule-sales" && <p className="mb-3 text-sm text-muted-foreground">Gross scheduled medicine sales; returns are not deducted from these rows.</p>}
+        {!applied ? <EmptyState title="Choose report filters" detail="Reports are generated from saved clinic records." /> : reportQuery.isLoading || reportQuery.isFetching ? <LoadingBlock /> : reportQuery.isError ? <EmptyState title="Report unavailable" detail="Check the error above and try again." /> : reportRows.length === 0 ? <EmptyState title="No rows for this report" detail="Try a wider date range or another report type." /> : <>
           {reportData.collectedPaise !== undefined && <div className="mb-4 grid gap-3 sm:grid-cols-3"><div className="metric-card"><span>Collected</span><strong>{money(number(reportData.collectedPaise))}</strong></div><div className="metric-card"><span>Medicines</span><strong>{money(number(reportData.medicinesPaise))}</strong></div><div className="metric-card"><span>Services</span><strong>{money(number(reportData.servicesPaise))}</strong></div></div>}
-          <div className="table-scroll"><table className="data-table"><thead><tr>{Object.keys(reportRows[0] ?? {}).filter((key) => typeof reportRows[0]?.[key] !== "object").map((key) => <th key={key}>{key.replaceAll(/([A-Z])/g, " $1").replaceAll("_", " ")}</th>)}</tr></thead><tbody>{reportRows.map((item, index) => <tr key={String(item._id ?? item.invoiceNo ?? index)}>{Object.entries(item).filter(([, value]) => typeof value !== "object").map(([key, value]) => <td key={key}>{typeof value === "number" && key.toLowerCase().includes("paise") ? money(value) : String(value ?? "—")}</td>)}</tr>)}</tbody></table></div>
+          <div className="table-scroll"><table className="data-table"><thead><tr>{columns.map((key) => <th key={key}>{key.replaceAll(/([A-Z])/g, " $1").replaceAll("_", " ")}</th>)}</tr></thead><tbody>{reportRows.map((item, index) => <tr key={String(item._id ?? item.invoiceNo ?? index)}>{columns.map((key) => <td key={key}>{valueFor(key, item[key])}</td>)}</tr>)}</tbody></table></div>
         </>}
       </Panel>
-      <Panel className="mt-5" title="Data protection" detail="The export includes patient records, prescriptions, invoices and inventory. Store the downloaded file securely.">
+      <Panel className="mt-7 border-t pt-5" title="Clinic data export" detail="Download a full copy of the clinic's stored records." action={<Button type="button" onClick={exportData} disabled={exportQuery.isFetching}><Download size={15} />Export clinic data</Button>}>
         <Notice type="warning">The JSON export contains sensitive clinic and patient data. Only download it to an approved, access-controlled device.</Notice>
         {exportQuery.isError && <div className="mt-3"><ErrorNotice error={exportQuery.error} fallback="Data export could not be downloaded." /></div>}
       </Panel>
-      {enabled && <div className="print-only report-paper">
+      {applied && <div className="print-only report-paper">
         <h1 className="mb-2 text-2xl font-bold">{text(record(settings.clinic).name, "SkinVeda Clinic")}</h1>
-        <p className="mb-5">{label} · {displayDate(from)} – {displayDate(to)}</p>
-        <table className="w-full border-collapse text-sm"><thead><tr className="border-b text-left">{Object.keys(reportRows[0] ?? {}).filter((key) => typeof reportRows[0]?.[key] !== "object").map((key) => <th key={key} className="py-2">{key}</th>)}</tr></thead><tbody>{reportRows.map((item, index) => <tr key={String(item._id ?? item.invoiceNo ?? index)} className="border-b">{Object.entries(item).filter(([, value]) => typeof value !== "object").map(([key, value]) => <td key={key} className="py-2">{typeof value === "number" && key.toLowerCase().includes("paise") ? money(value) : String(value ?? "—")}</td>)}</tr>)}</tbody></table>
+        <p className="mb-5">{label} · {["stock", "dues"].includes(applied.type) ? "Current snapshot" : `${displayDate(applied.from)} – ${displayDate(applied.to)}`}</p>
+        <table className="w-full border-collapse text-sm"><thead><tr className="border-b text-left">{columns.map((key) => <th key={key} className="py-2">{key}</th>)}</tr></thead><tbody>{reportRows.map((item, index) => <tr key={String(item._id ?? item.invoiceNo ?? index)} className="border-b">{columns.map((key) => <td key={key} className="py-2">{valueFor(key, item[key])}</td>)}</tr>)}</tbody></table>
       </div>}
     </>,
   );

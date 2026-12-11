@@ -144,6 +144,7 @@ const prescriptionSchema = new Schema(
     items: { type: [prescriptionItemSchema], default: [] },
     version: { type: Number, required: true, default: 1 },
     previousId: { type: Schema.Types.ObjectId, ref: "Prescription", default: null },
+    billingRevision: { type: Number, default: 0 },
     createdLocalDate: { type: String, required: true },
     isDemo: { type: Boolean, default: false },
   },

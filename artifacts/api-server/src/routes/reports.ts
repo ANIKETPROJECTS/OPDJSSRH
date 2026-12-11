@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
 import mongoose from "mongoose";
+import { paymentsInRange, type TimedPayment } from "../lib/collection-period";
 import {
   AppointmentModel,
   BatchModel,
@@ -27,7 +28,7 @@ router.get("/dashboard", async (_req, res): Promise<void> => {
   const in90Days = addDays(today, 90);
   const [appointments, bills, medicines, batches, followups] = await Promise.all([
     AppointmentModel.find({ date: today }).select("status").lean(),
-    BillModel.find({ date: today, status: { $ne: "Cancelled" } }).select("payments").lean(),
+    BillModel.find({ status: { $ne: "Cancelled" }, "payments.paidAt": { $gte: new Date(`${today}T00:00:00+05:30`), $lte: new Date(`${today}T23:59:59.999+05:30`) } }).select("payments").lean(),
     MedicineModel.find({ active: true }).select("name reorderLevel").lean(),
     BatchModel.find({ quantity: { $gt: 0 }, expiry: { $lte: in90Days } }).select("quantity expiry").lean(),
     PrescriptionModel.countDocuments({ followUpDate: { $gte: today, $lte: addDays(today, 30) } }),
@@ -42,7 +43,7 @@ router.get("/dashboard", async (_req, res): Promise<void> => {
     return quantity <= medicine.reorderLevel;
   }).length;
   const collectionPaise = bills.reduce(
-    (total, bill) => total + sumPayments(bill.payments),
+    (total, bill) => total + sumPayments(paymentsInRange(bill.payments as TimedPayment[], today, today)),
     0,
   );
   const count = (status: string) => appointments.filter((item) => item.status === status).length;
@@ -73,8 +74,8 @@ router.get("/reports", async (req, res): Promise<void> => {
 
   if (type === "collections") {
     const bills = await BillModel.find({
-      date: { $gte: from, $lte: to },
       status: { $ne: "Cancelled" },
+      "payments.paidAt": { $gte: new Date(`${from}T00:00:00+05:30`), $lte: new Date(`${to}T23:59:59.999+05:30`) },
     }).lean();
     const byMode = new Map<string, number>();
     let medicinesPaise = 0;
@@ -89,13 +90,14 @@ router.get("/reports", async (req, res): Promise<void> => {
         .filter((line) => line.type === "service")
         .reduce((sum, line) => sum + line.totalPaise, 0);
       const billLinesTotal = medicineAmount + serviceAmount;
-      const paid = sumPayments(bill.payments);
+      const rangePayments = paymentsInRange(bill.payments as TimedPayment[], from, to);
+      const paid = sumPayments(rangePayments);
       collectedPaise += paid;
       if (billLinesTotal > 0) {
         medicinesPaise += Math.round(paid * medicineAmount / billLinesTotal);
-        servicesPaise += Math.round(paid * serviceAmount / billLinesTotal);
+        servicesPaise += paid - Math.round(paid * medicineAmount / billLinesTotal);
       }
-      for (const payment of bill.payments) {
+      for (const payment of rangePayments) {
         byMode.set(payment.mode, (byMode.get(payment.mode) ?? 0) + payment.amountPaise);
       }
     }
@@ -119,9 +121,9 @@ router.get("/reports", async (req, res): Promise<void> => {
     const purchaseReturnsPaise = returns.filter((entry) => entry.type === "purchase").reduce((sum, entry) => sum + entry.amountPaise, 0);
     const items = [
       { label: "Sales", amountPaise: salesPaise, gstPaise: salesGstPaise },
-      { label: "Sales returns", amountPaise: salesReturnsPaise, gstPaise: 0 },
+      { label: "Sales returns (GST not separated)", amountPaise: salesReturnsPaise, gstPaise: null },
       { label: "Purchases", amountPaise: purchasesPaise, gstPaise: purchaseGstPaise },
-      { label: "Purchase returns", amountPaise: purchaseReturnsPaise, gstPaise: 0 },
+      { label: "Purchase returns (GST not separated)", amountPaise: purchaseReturnsPaise, gstPaise: null },
     ];
     res.json({ items, total: items.length });
     return;
