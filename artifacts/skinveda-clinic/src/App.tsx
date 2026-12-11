@@ -22,6 +22,8 @@ import { PharmacyPage } from '@/pages/pharmacy-page';
 import { BillingPage, ReportsPage } from '@/pages/billing-reports-page';
 import { HandwrittenPrescriptionsPage } from '@/pages/handwritten-prescriptions-page';
 import { DashboardPage } from '@/pages/dashboard-page';
+import clinicIllustration from '@assets/watermark-removed-Gemini_Generated_Image_gelmzhgelmzhgelm_1796998219920.png';
+import skinVedaLogo from '@assets/image_1796997899164.png';
 import './index.css';
 
 const queryClient = new QueryClient({
@@ -103,31 +105,17 @@ function LoginPage() {
   }
 
   return (
-    <main className="app-frame relative flex items-center justify-center px-5 py-10">
-      <div className="absolute left-0 top-0 h-2 w-full bg-primary" />
-      <section className="grid w-full max-w-[980px] overflow-hidden rounded-2xl border border-border bg-white shadow-lg md:grid-cols-[1fr_0.86fr] fade-in">
-        <div className="flex flex-col justify-between bg-[#f6f5ef] p-8 md:p-12">
-          <Brand />
-          <div className="my-14 max-w-md">
-            <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-primary shadow-sm">
-              <Stethoscope size={25} strokeWidth={1.7} />
-            </div>
-            <p className="mb-3 text-xs font-bold uppercase tracking-[.18em] text-primary">Clinic administration</p>
-            <h1 className="font-display text-4xl font-bold leading-[1.15] tracking-[-.04em] text-foreground md:text-[46px]">
-              A steadier start to every clinic day.
-            </h1>
-            <p className="mt-5 max-w-sm text-[15px] leading-7 text-muted-foreground">
-              Your essential clinic details, ready at the desk. Sign in to continue to SkinVeda.
-            </p>
-          </div>
-          <p className="text-xs text-muted-foreground">SkinVeda Clinic Management <span className="mx-2">·</span> Phases 1–6</p>
+    <main className="login-page">
+      <section className="login-layout fade-in" aria-label="SkinVeda administrator sign in">
+        <div className="login-artwork" aria-hidden="true">
+          <img src={clinicIllustration} alt="" />
         </div>
-        <div className="flex items-center p-8 md:p-12">
-          <div className="w-full max-w-sm">
-            <div className="mb-8">
-              <div className="mb-2 flex items-center gap-2 text-primary"><ShieldCheck size={17} /><span className="text-xs font-bold uppercase tracking-[.14em]">Secure admin access</span></div>
-              <h2 className="font-display text-2xl font-bold tracking-[-.025em]">Welcome back</h2>
-              <p className="mt-2 text-sm text-muted-foreground">Use your clinic administrator credentials.</p>
+        <div className="login-form-side">
+          <div className="login-form-wrap">
+            <img className="login-brand-image" src={skinVedaLogo} alt="SkinVeda Skin, Hair, Laser Clinic" />
+            <div className="login-heading">
+              <p className="login-eyebrow">Administrator access</p>
+              <h1>Sign in</h1>
             </div>
             <form onSubmit={handleSubmit(submit)} className="space-y-5" noValidate>
               <Field label="Email address" htmlFor="login-email">
@@ -148,7 +136,6 @@ function LoginPage() {
               <button data-testid="button-login" type="submit" disabled={login.isPending} className="button-primary w-full">
                 {login.isPending ? <><span className="mini-loader" /> Signing in…</> : <>Sign in <ArrowRight size={17} /></>}
               </button>
-              <p className="pt-1 text-center text-xs leading-5 text-muted-foreground">Your session is protected by a secure browser cookie.</p>
             </form>
             {session.isLoading && <div className="mt-5 h-1 animate-pulse rounded bg-secondary" aria-label="Checking session" />}
           </div>
