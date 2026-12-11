@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/reac
 import { useForm } from 'react-hook-form';
 import {
   Activity, ArrowRight, BarChart3, CalendarDays, Check, Clock3, FileText, KeyRound,
-  Eye, EyeOff, LogOut, MapPin, PenLine, Plus, Printer, Settings2, ShieldCheck,
+  Eye, EyeOff, MapPin, PenLine, Plus, Printer, Settings2, ShieldCheck,
   Stethoscope, Trash2, UserRound, Users, ClipboardPlus, Package2, ReceiptText, X,
 } from 'lucide-react';
 import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
@@ -33,6 +33,7 @@ import pharmacyNavIcon from '@assets/drugs_1797000128901.png';
 import billingNavIcon from '@assets/invoice_1797000148213.png';
 import reportsNavIcon from '@assets/statisctics_1797000216866.png';
 import settingsNavIcon from '@assets/settings_1797000242180.png';
+import powerOffIcon from '@assets/power-off_1797000574054.png';
 import emailIcon from '@assets/mail_1796998740142.png';
 import passwordIcon from '@assets/padlock_1796998762807.png';
 import './index.css';
@@ -234,9 +235,7 @@ function AppShell({ email, children }: { email: string; children: ReactNode }) {
           <div className="clinic-sidebar-user">
             <div className="clinic-sidebar-avatar">{(email[0] || 'A').toUpperCase()}</div>
             <div className="clinic-sidebar-user-copy"><p className="truncate text-sm font-medium text-foreground" data-testid="text-admin-email">{email}</p><p className="text-xs text-muted-foreground">Administrator</p></div>
-            <button type="button" data-testid="button-logout" onClick={signOut} disabled={logout.isPending} className="icon-button clinic-signout" aria-label="Sign out" title="Sign out"><LogOut size={18} /></button>
           </div>
-          {logout.isError && <p role="alert" className="mt-2 text-xs text-destructive">Could not sign out. Please retry.</p>}
         </div>
       </aside>
       <main className="clinic-main min-w-0 flex-1 bg-white">
@@ -247,7 +246,9 @@ function AppShell({ email, children }: { email: string; children: ReactNode }) {
           {location === '/prescriptions' && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-prescription'))}><ClipboardPlus size={16} />New prescription</button>}
           {location === '/pharmacy' && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-medicine'))}><Plus size={16} />Add medicine</button>}
           {location === '/billing' && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-invoice'))}><Plus size={16} />New invoice</button>}
+          {location === '/settings' && <button type="button" data-testid="button-logout" onClick={signOut} disabled={logout.isPending} className="button-secondary settings-signout"><img src={powerOffIcon} alt="" aria-hidden="true" />{logout.isPending ? 'Signing out…' : 'Sign out'}</button>}
         </header>
+        {location === '/settings' && logout.isError && <div className="settings-logout-error" role="alert">Could not sign out. Please retry.</div>}
         {children}
       </main>
     </div>
