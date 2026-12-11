@@ -175,7 +175,7 @@ router.get("/patients/:id/history", async (req, res): Promise<void> => {
   }
   const [appointments, prescriptions, bills] = await Promise.all([
     AppointmentModel.find({ patientId: id }).lean(),
-    PrescriptionModel.find({ patientId: id }).lean(),
+    PrescriptionModel.find({ patientId: id }).select("-handwriting").lean(),
     BillModel.find({ patientId: id }).lean(),
   ]);
   const entries = [
@@ -444,6 +444,7 @@ router.get("/prescriptions", async (req, res): Promise<void> => {
   const patientId = typeof req.query.patientId === "string" ? req.query.patientId : "";
   const filter = patientId && validId(patientId) ? { patientId } : {};
   const prescriptions = await PrescriptionModel.find(filter)
+    .select("-handwriting")
     .populate("patientId", "patientId name phone allergies")
     .sort({ createdAt: -1 })
     .limit(500)
@@ -521,6 +522,7 @@ router.put("/prescriptions/:id", async (req, res): Promise<void> => {
   }
   const prescriptionData = {
     ...parsed.data,
+    handwriting: parsed.data.handwriting ?? existing.handwriting ?? [],
     items: parsed.data.items.map((item) => ({ ...item, quantity: calculatedQuantity(item) })),
   };
   const sameDay = existing.createdLocalDate === clinicDate();

@@ -457,6 +457,25 @@ export const ListPrescriptionsResponse = zod.object({
 /**
  * @summary Save a prescription
  */
+export const createPrescriptionBodyHandwritingItemWidthMin = 1;
+export const createPrescriptionBodyHandwritingItemWidthMax = 12;
+
+export const createPrescriptionBodyHandwritingItemPointsItemXMin = 0;
+export const createPrescriptionBodyHandwritingItemPointsItemXMax = 10000;
+
+export const createPrescriptionBodyHandwritingItemPointsItemYMin = 0;
+export const createPrescriptionBodyHandwritingItemPointsItemYMax = 10000;
+
+export const createPrescriptionBodyHandwritingItemPointsItemPressureMin = 0;
+export const createPrescriptionBodyHandwritingItemPointsItemPressureMax = 1000;
+
+export const createPrescriptionBodyHandwritingItemPointsMin = 1;
+export const createPrescriptionBodyHandwritingItemPointsMax = 1500;
+
+export const createPrescriptionBodyHandwritingMax = 600;
+
+
+
 export const CreatePrescriptionBody = zod.looseObject({
   "patientId": zod.string(),
   "appointmentId": zod.string().nullish(),
@@ -468,6 +487,14 @@ export const CreatePrescriptionBody = zod.looseObject({
   "investigations": zod.string().optional(),
   "advice": zod.string().optional(),
   "followUpDate": zod.coerce.date().nullish(),
+  "handwriting": zod.array(zod.object({
+  "width": zod.int().min(createPrescriptionBodyHandwritingItemWidthMin).max(createPrescriptionBodyHandwritingItemWidthMax),
+  "points": zod.array(zod.object({
+  "x": zod.int().min(createPrescriptionBodyHandwritingItemPointsItemXMin).max(createPrescriptionBodyHandwritingItemPointsItemXMax),
+  "y": zod.int().min(createPrescriptionBodyHandwritingItemPointsItemYMin).max(createPrescriptionBodyHandwritingItemPointsItemYMax),
+  "pressure": zod.int().min(createPrescriptionBodyHandwritingItemPointsItemPressureMin).max(createPrescriptionBodyHandwritingItemPointsItemPressureMax)
+})).min(createPrescriptionBodyHandwritingItemPointsMin).max(createPrescriptionBodyHandwritingItemPointsMax)
+})).max(createPrescriptionBodyHandwritingMax).optional(),
   "items": zod.array(zod.record(zod.string(), zod.unknown()))
 })
 
@@ -491,6 +518,25 @@ export const UpdatePrescriptionParams = zod.object({
   "id": zod.coerce.string()
 })
 
+export const updatePrescriptionBodyHandwritingItemWidthMin = 1;
+export const updatePrescriptionBodyHandwritingItemWidthMax = 12;
+
+export const updatePrescriptionBodyHandwritingItemPointsItemXMin = 0;
+export const updatePrescriptionBodyHandwritingItemPointsItemXMax = 10000;
+
+export const updatePrescriptionBodyHandwritingItemPointsItemYMin = 0;
+export const updatePrescriptionBodyHandwritingItemPointsItemYMax = 10000;
+
+export const updatePrescriptionBodyHandwritingItemPointsItemPressureMin = 0;
+export const updatePrescriptionBodyHandwritingItemPointsItemPressureMax = 1000;
+
+export const updatePrescriptionBodyHandwritingItemPointsMin = 1;
+export const updatePrescriptionBodyHandwritingItemPointsMax = 1500;
+
+export const updatePrescriptionBodyHandwritingMax = 600;
+
+
+
 export const UpdatePrescriptionBody = zod.looseObject({
   "patientId": zod.string(),
   "appointmentId": zod.string().nullish(),
@@ -502,6 +548,14 @@ export const UpdatePrescriptionBody = zod.looseObject({
   "investigations": zod.string().optional(),
   "advice": zod.string().optional(),
   "followUpDate": zod.coerce.date().nullish(),
+  "handwriting": zod.array(zod.object({
+  "width": zod.int().min(updatePrescriptionBodyHandwritingItemWidthMin).max(updatePrescriptionBodyHandwritingItemWidthMax),
+  "points": zod.array(zod.object({
+  "x": zod.int().min(updatePrescriptionBodyHandwritingItemPointsItemXMin).max(updatePrescriptionBodyHandwritingItemPointsItemXMax),
+  "y": zod.int().min(updatePrescriptionBodyHandwritingItemPointsItemYMin).max(updatePrescriptionBodyHandwritingItemPointsItemYMax),
+  "pressure": zod.int().min(updatePrescriptionBodyHandwritingItemPointsItemPressureMin).max(updatePrescriptionBodyHandwritingItemPointsItemPressureMax)
+})).min(updatePrescriptionBodyHandwritingItemPointsMin).max(updatePrescriptionBodyHandwritingItemPointsMax)
+})).max(updatePrescriptionBodyHandwritingMax).optional(),
   "items": zod.array(zod.record(zod.string(), zod.unknown()))
 })
 

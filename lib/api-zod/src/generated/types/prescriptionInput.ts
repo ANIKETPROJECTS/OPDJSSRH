@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { HandwritingStroke } from './handwritingStroke';
 import type { JsonRecord } from './jsonRecord';
 
 export interface PrescriptionInput {
@@ -20,6 +21,8 @@ export interface PrescriptionInput {
   advice?: string;
   /** @nullable */
   followUpDate?: Date | null;
+  /** @maxItems 600 */
+  handwriting?: HandwritingStroke[];
   items: JsonRecord[];
   [key: string]: unknown;
  }

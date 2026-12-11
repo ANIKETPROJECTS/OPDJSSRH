@@ -25,6 +25,8 @@ export * from './csvImportInput';
 export * from './doctorDetails';
 export * from './getAppointmentSlotsParams';
 export * from './getReportParams';
+export * from './handwritingPoint';
+export * from './handwritingStroke';
 export * from './healthStatus';
 export * from './jsonRecord';
 export * from './listAppointmentsParams';

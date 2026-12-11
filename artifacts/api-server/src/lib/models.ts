@@ -139,6 +139,7 @@ const prescriptionSchema = new Schema(
     vitals: { type: Schema.Types.Mixed, default: {} },
     procedures: { type: String, default: "" },
     investigations: { type: String, default: "" },
+    handwriting: { type: [Schema.Types.Mixed], default: [] },
     advice: { type: String, default: "" },
     followUpDate: { type: String, default: null, index: true },
     items: { type: [prescriptionItemSchema], default: [] },

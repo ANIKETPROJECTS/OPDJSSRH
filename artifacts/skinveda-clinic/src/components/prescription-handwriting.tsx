@@ -1,0 +1,211 @@
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Eraser, PenLine, Redo2, Trash2, Undo2 } from "lucide-react";
+import type { HandwritingPoint, HandwritingStroke } from "@workspace/api-client-react";
+import { Button } from "./clinic-ui";
+
+const PAGE_WIDTH = 1000;
+const PAGE_HEIGHT = 1414;
+const MAX_POINTS = 8000;
+const MAX_STROKES = 600;
+const MAX_STROKE_POINTS = 1500;
+const inkPoint = (point: HandwritingPoint) => ({ x: point.x * PAGE_WIDTH / 10000, y: point.y * PAGE_HEIGHT / 10000 });
+const mid = (a: number, b: number) => (a + b) / 2;
+const lineWidth = (stroke: HandwritingStroke, point: HandwritingPoint) => stroke.width * (0.65 + point.pressure / 1000 * 0.7);
+
+type Segment = { x: number; y: number; cx: number; cy: number; ex: number; ey: number; width: number };
+function segments(stroke: HandwritingStroke): Segment[] {
+  const points = stroke.points.map(inkPoint);
+  const result: Segment[] = [];
+  for (let i = 1; i < points.length; i++) {
+    const before = points[i - 1];
+    const current = points[i];
+    const start = i === 1 ? before : { x: mid(points[i - 2].x, before.x), y: mid(points[i - 2].y, before.y) };
+    result.push({ x: start.x, y: start.y, cx: before.x, cy: before.y, ex: mid(before.x, current.x), ey: mid(before.y, current.y), width: lineWidth(stroke, stroke.points[i - 1]) });
+  }
+  if (points.length > 1) {
+    const last = points[points.length - 1];
+    const prev = points[points.length - 2];
+    result.push({ x: mid(prev.x, last.x), y: mid(prev.y, last.y), cx: last.x, cy: last.y, ex: last.x, ey: last.y, width: lineWidth(stroke, stroke.points[points.length - 1]) });
+  }
+  return result;
+}
+
+function paintStroke(ctx: CanvasRenderingContext2D, stroke: HandwritingStroke) {
+  if (!stroke.points.length) return;
+  ctx.strokeStyle = "#152b30";
+  ctx.fillStyle = "#152b30";
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  if (stroke.points.length === 1) {
+    const point = inkPoint(stroke.points[0]);
+    ctx.beginPath(); ctx.arc(point.x, point.y, lineWidth(stroke, stroke.points[0]) / 2, 0, Math.PI * 2); ctx.fill();
+    return;
+  }
+  for (const segment of segments(stroke)) {
+    ctx.beginPath(); ctx.lineWidth = segment.width;
+    ctx.moveTo(segment.x, segment.y); ctx.quadraticCurveTo(segment.cx, segment.cy, segment.ex, segment.ey); ctx.stroke();
+  }
+}
+
+function isNearStroke(stroke: HandwritingStroke, point: HandwritingPoint) {
+  const target = inkPoint(point);
+  const pts = stroke.points.map(inkPoint);
+  return pts.some((end, index) => {
+    const start = pts[Math.max(0, index - 1)];
+    const dx = end.x - start.x, dy = end.y - start.y;
+    const length = dx * dx + dy * dy;
+    const t = length ? Math.max(0, Math.min(1, ((target.x - start.x) * dx + (target.y - start.y) * dy) / length)) : 0;
+    return Math.hypot(target.x - (start.x + t * dx), target.y - (start.y + t * dy)) < 16 + stroke.width;
+  });
+}
+
+export function HandwritingPreview({ strokes, className = "" }: { strokes: HandwritingStroke[]; className?: string }) {
+  if (!strokes.length) return null;
+  return <svg viewBox={`0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}`} role="img" aria-label="Handwritten prescription" className={`w-full bg-white ${className}`} xmlns="http://www.w3.org/2000/svg">
+    {strokes.map((stroke, index) => stroke.points.length === 1
+      ? <circle key={index} cx={inkPoint(stroke.points[0]).x} cy={inkPoint(stroke.points[0]).y} r={lineWidth(stroke, stroke.points[0]) / 2} fill="#152b30" />
+      : <g key={index} fill="none" stroke="#152b30" strokeLinecap="round" strokeLinejoin="round">{segments(stroke).map((part, i) => <path key={i} strokeWidth={part.width} d={`M ${part.x} ${part.y} Q ${part.cx} ${part.cy} ${part.ex} ${part.ey}`} />)}</g>)}
+  </svg>;
+}
+
+export function PrescriptionHandwriting({ value, onChange, disabled = false }: { value: HandwritingStroke[]; onChange: (value: HandwritingStroke[]) => void; disabled?: boolean }) {
+  const baseRef = useRef<HTMLCanvasElement>(null);
+  const liveRef = useRef<HTMLCanvasElement>(null);
+  const valueRef = useRef(value);
+  const active = useRef<{ pointerId: number; stroke: HandwritingStroke; before: HandwritingStroke[]; working: HandwritingStroke[]; erased: boolean } | null>(null);
+  const history = useRef<HandwritingStroke[][]>([]);
+  const future = useRef<HandwritingStroke[][]>([]);
+  const raf = useRef(0);
+  const [tool, setTool] = useState<"pen" | "eraser">("pen");
+  const [width, setWidth] = useState(3);
+  const [touchEnabled, setTouchEnabled] = useState(false);
+  const [historyVersion, setHistoryVersion] = useState(0);
+  const [warning, setWarning] = useState("");
+  valueRef.current = value;
+
+  function render(canvas: HTMLCanvasElement | null, strokes: HandwritingStroke[]) {
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(canvas.width / PAGE_WIDTH, 0, 0, canvas.height / PAGE_HEIGHT, 0, 0);
+    strokes.forEach((stroke) => paintStroke(ctx, stroke));
+  }
+  function scheduleLive() {
+    if (raf.current) return;
+    raf.current = requestAnimationFrame(() => {
+      raf.current = 0;
+      render(liveRef.current, active.current?.stroke.points.length ? [active.current.stroke] : []);
+    });
+  }
+  useLayoutEffect(() => {
+    const base = baseRef.current;
+    if (!base) return;
+    const resize = () => {
+      const size = base.getBoundingClientRect();
+      const ratio = Math.min(window.devicePixelRatio || 1, 2.5);
+      for (const canvas of [baseRef.current, liveRef.current]) {
+        if (!canvas) continue;
+        canvas.width = Math.max(1, Math.round(size.width * ratio));
+        canvas.height = Math.max(1, Math.round(size.height * ratio));
+      }
+      render(baseRef.current, active.current?.working ?? valueRef.current);
+      render(liveRef.current, active.current?.stroke.points.length ? [active.current.stroke] : []);
+    };
+    const observer = new ResizeObserver(resize);
+    observer.observe(base); resize();
+    return () => { observer.disconnect(); if (raf.current) cancelAnimationFrame(raf.current); };
+  }, []);
+  useEffect(() => { if (!active.current) render(baseRef.current, value); }, [value]);
+
+  function pointFrom(event: PointerEvent | ReactPointerEvent<HTMLCanvasElement>): HandwritingPoint {
+    const box = liveRef.current!.getBoundingClientRect();
+    return {
+      x: Math.round(Math.max(0, Math.min(1, (event.clientX - box.left) / box.width)) * 10000),
+      y: Math.round(Math.max(0, Math.min(1, (event.clientY - box.top) / box.height)) * 10000),
+      pressure: Math.round((event.pointerType === "pen" && event.pressure > 0 ? event.pressure : 0.5) * 1000),
+    };
+  }
+  function commit(next: HandwritingStroke[], before: HandwritingStroke[]) {
+    history.current = [...history.current.slice(-49), before]; future.current = [];
+    valueRef.current = next; onChange(next); setHistoryVersion((v) => v + 1);
+  }
+  function pointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
+    if (disabled || active.current || (event.pointerType === "touch" && !touchEnabled) || (event.pointerType === "mouse" && event.button !== 0)) return;
+    event.preventDefault();
+    const count = valueRef.current.reduce((sum, stroke) => sum + stroke.points.length, 0);
+    if (tool === "pen" && (count >= MAX_POINTS || valueRef.current.length >= MAX_STROKES)) { setWarning("This page is full. Save it before starting another prescription."); return; }
+    setWarning("");
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const point = pointFrom(event);
+    const working = valueRef.current;
+    active.current = { pointerId: event.pointerId, stroke: { width, points: tool === "pen" ? [point] : [] }, before: working, working, erased: false };
+    if (tool === "eraser") eraseAt(point); else scheduleLive();
+  }
+  function eraseAt(point: HandwritingPoint) {
+    const current = active.current;
+    if (!current) return;
+    const next = current.working.filter((stroke) => !isNearStroke(stroke, point));
+    if (next.length !== current.working.length) { current.working = next; current.erased = true; render(baseRef.current, next); }
+  }
+  function pointerMove(event: ReactPointerEvent<HTMLCanvasElement>) {
+    const current = active.current;
+    if (!current || current.pointerId !== event.pointerId) return;
+    event.preventDefault();
+    const events = event.nativeEvent.getCoalescedEvents?.() ?? [event.nativeEvent];
+    for (const sample of events.length ? events : [event.nativeEvent]) {
+      const point = pointFrom(sample);
+      if (tool === "eraser") { eraseAt(point); continue; }
+      const last = current.stroke.points[current.stroke.points.length - 1];
+      const total = current.before.reduce((sum, stroke) => sum + stroke.points.length, 0) + current.stroke.points.length;
+      if (total >= MAX_POINTS || current.stroke.points.length >= MAX_STROKE_POINTS) { setWarning(total >= MAX_POINTS ? "Page limit reached. Save the prescription to keep this writing." : "Lift the stylus and start a new stroke to continue."); break; }
+      if (Math.hypot(point.x - last.x, point.y - last.y) >= 3) current.stroke.points.push(point);
+    }
+    if (tool === "pen") scheduleLive();
+  }
+  function pointerEnd(event: ReactPointerEvent<HTMLCanvasElement>) {
+    const current = active.current;
+    if (!current || current.pointerId !== event.pointerId) return;
+    active.current = null;
+    if (tool === "pen" && current.stroke.points.length) {
+      const next = [...current.before, current.stroke];
+      render(baseRef.current, next); render(liveRef.current, []); commit(next, current.before);
+    } else if (current.erased) commit(current.working, current.before);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  }
+  function undo() {
+    if (active.current) return;
+    const previous = history.current.pop();
+    if (!previous) return;
+    future.current.push(valueRef.current); valueRef.current = previous; onChange(previous); setHistoryVersion((v) => v + 1);
+  }
+  function redo() {
+    if (active.current) return;
+    const next = future.current.pop();
+    if (!next) return;
+    history.current.push(valueRef.current); valueRef.current = next; onChange(next); setHistoryVersion((v) => v + 1);
+  }
+  function clearPage() {
+    if (!value.length || !window.confirm("Clear all handwriting on this page? You can undo this until you leave the editor.")) return;
+    commit([], value);
+  }
+  void historyVersion;
+
+  return <section className="border-t pt-5" aria-label="Handwritten prescription" data-ink-tool-controls>
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-lg font-semibold">Handwritten prescription</h3><p className="mt-1 text-sm text-muted-foreground">Write on the page with a stylus. Save the prescription to keep your handwriting.</p></div></div>
+    <fieldset disabled={disabled}>
+    <div className="my-4 flex flex-wrap items-center gap-2" role="toolbar" aria-label="Handwriting tools">
+      <Button type="button" variant={tool === "pen" ? "primary" : "secondary"} aria-pressed={tool === "pen"} onClick={() => setTool("pen")}><PenLine size={16} />Pen</Button>
+      <Button type="button" variant={tool === "eraser" ? "primary" : "secondary"} aria-pressed={tool === "eraser"} onClick={() => setTool("eraser")}><Eraser size={16} />Erase stroke</Button>
+      <label className="flex items-center gap-2 text-sm">Pen size <select className="input-control !w-auto" value={width} onChange={(event) => setWidth(Number(event.target.value))}><option value={2}>Fine</option><option value={3}>Medium</option><option value={5}>Bold</option></select></label>
+      <Button type="button" onClick={undo} disabled={!history.current.length}><Undo2 size={16} />Undo</Button><Button type="button" onClick={redo} disabled={!future.current.length}><Redo2 size={16} />Redo</Button><Button type="button" onClick={clearPage} disabled={!value.length}><Trash2 size={16} />Clear</Button>
+    </div>
+    <label className="mb-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={touchEnabled} onChange={(event) => setTouchEnabled(event.target.checked)} />Allow finger drawing <span className="text-muted-foreground">(off helps prevent palm marks)</span></label>
+    {warning && <p role="alert" className="mb-2 text-sm text-destructive">{warning}</p>}
+    <div className="relative w-full max-w-[850px] overflow-hidden rounded-lg border border-slate-300 bg-white" style={{ aspectRatio: `${PAGE_WIDTH} / ${PAGE_HEIGHT}` }}>
+      <canvas ref={baseRef} className="absolute inset-0 h-full w-full" aria-hidden="true" />
+      <canvas ref={liveRef} className="absolute inset-0 h-full w-full touch-none" aria-label="Handwriting canvas. Use a stylus or enable finger drawing." onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerEnd} />
+    </div>
+    <p className="mt-2 text-sm text-muted-foreground">Scroll beside the page. Mouse drawing is supported; the eraser removes whole strokes. Handwriting is not converted into medicine or billing entries.</p>
+    </fieldset>
+  </section>;
+}

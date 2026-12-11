@@ -98,6 +98,37 @@ export interface AppointmentStatusInput {
   reason?: string;
 }
 
+export interface HandwritingPoint {
+  /**
+     * @minimum 0
+     * @maximum 10000
+     */
+  x: number;
+  /**
+     * @minimum 0
+     * @maximum 10000
+     */
+  y: number;
+  /**
+     * @minimum 0
+     * @maximum 1000
+     */
+  pressure: number;
+}
+
+export interface HandwritingStroke {
+  /**
+     * @minimum 1
+     * @maximum 12
+     */
+  width: number;
+  /**
+     * @minItems 1
+     * @maxItems 1500
+     */
+  points: HandwritingPoint[];
+}
+
 export interface PrescriptionInput {
   patientId: string;
   /** @nullable */
@@ -111,6 +142,8 @@ export interface PrescriptionInput {
   advice?: string;
   /** @nullable */
   followUpDate?: string | null;
+  /** @maxItems 600 */
+  handwriting?: HandwritingStroke[];
   items: JsonRecord[];
   [key: string]: unknown;
  }

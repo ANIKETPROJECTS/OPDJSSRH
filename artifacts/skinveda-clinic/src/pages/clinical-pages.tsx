@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import {
   useDeletePatient,
+  getPrescription,
   useCreateAppointment,
   useCreatePatient,
   useCreatePrescription,
@@ -26,10 +27,12 @@ import type {
   AppointmentStatusInput,
   PatientInput,
   PrescriptionInput,
+  HandwritingStroke,
   TemplateInput,
 } from "@workspace/api-client-react";
 import { CalendarDays, ClipboardPlus, History, Plus, Printer, Search, ShieldAlert, SlidersHorizontal, UserPlus } from "lucide-react";
 import { PrescriptionBilling } from "../components/prescription-billing";
+import { HandwritingPreview, PrescriptionHandwriting } from "../components/prescription-handwriting";
 import {
   Button,
   type ApiRow,
@@ -250,7 +253,7 @@ export function PatientRecordPage({ id }: { id: string }) {
             <div><p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Registered on</p><p className="mt-1 text-sm">{text(activePatient.createdAt) ? new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }).format(new Date(text(activePatient.createdAt))) : "Not available"}</p></div>
           </div>
           <div className="border-t border-border pt-6">
-            <div className="mb-4 flex items-center gap-2"><History size={18} className="text-primary" /><h2 className="text-lg font-semibold">Visit history</h2></div>
+            <div className="mb-4 flex flex-wrap items-center gap-2"><History size={18} className="text-primary" /><h2 className="text-lg font-semibold">Visit history</h2><Link href={`/prescriptions?patientId=${encodeURIComponent(id)}`} className="button-secondary ml-auto">View prescriptions</Link></div>
             {historyQuery.isLoading ? <LoadingBlock /> : historyQuery.isError ? <ErrorNotice error={historyQuery.error} fallback="Patient history could not be loaded." /> : rows(historyQuery.data).length === 0 ? <p className="text-sm text-muted-foreground">No appointments, prescriptions or bills yet.</p> : <div className="space-y-2">{rows(historyQuery.data).map((event, index) => {
               const data = record(event.data);
               const kind = text(event.kind);
@@ -461,7 +464,7 @@ export function PrescriptionsPage() {
   const queryClient = useQueryClient();
   const [patientId, setPatientId] = useState(() => new URLSearchParams(window.location.search).get("patientId") ?? "");
   const [appointmentId, setAppointmentId] = useState(() => new URLSearchParams(window.location.search).get("appointmentId") ?? "");
-  const [filterPatientId, setFilterPatientId] = useState("");
+  const [filterPatientId, setFilterPatientId] = useState(() => new URLSearchParams(window.location.search).get("patientId") ?? "");
   const [searchPrescription, setSearchPrescription] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -471,6 +474,11 @@ export function PrescriptionsPage() {
   const [editingId, setEditingId] = useState("");
   const [selectedPrescription, setSelectedPrescription] = useState<ApiRow | null>(null);
   const [items, setItems] = useState<RxItemDraft[]>([emptyRxItem()]);
+  const [handwriting, setHandwriting] = useState<HandwritingStroke[]>([]);
+  const [showHandwriting, setShowHandwriting] = useState(false);
+  const [inkSession, setInkSession] = useState(0);
+  const [inkDirty, setInkDirty] = useState(false);
+  const [loadingPrescriptionId, setLoadingPrescriptionId] = useState("");
   const [complaints, setComplaints] = useState("");
   const [findings, setFindings] = useState("");
   const [vitals, setVitals] = useState({ bloodPressure: "", pulse: "", temperature: "", weight: "" });
@@ -504,6 +512,7 @@ export function PrescriptionsPage() {
 
   useEffect(() => {
     const open = () => {
+      if (inkDirty && !window.confirm("Discard unsaved handwriting and start a new prescription?")) return;
       resetForm();
       setPatientId("");
       setError("");
@@ -512,7 +521,28 @@ export function PrescriptionsPage() {
     };
     window.addEventListener("skinveda:new-prescription", open);
     return () => window.removeEventListener("skinveda:new-prescription", open);
-  }, []);
+  }, [inkDirty]);
+
+  useEffect(() => {
+    if (!inkDirty) return;
+    const beforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    const protectNavigation = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (!(link instanceof HTMLAnchorElement) || link.origin !== window.location.origin || link.pathname === window.location.pathname) return;
+      if (!window.confirm("You have unsaved handwriting. Leave this prescription without saving?")) {
+        event.preventDefault(); event.stopPropagation();
+      }
+    };
+    window.addEventListener("beforeunload", beforeUnload);
+    document.addEventListener("click", protectNavigation, true);
+    return () => { window.removeEventListener("beforeunload", beforeUnload); document.removeEventListener("click", protectNavigation, true); };
+  }, [inkDirty]);
+
+  function leaveForm() {
+    if (inkDirty && !window.confirm("Discard unsaved handwriting?")) return;
+    resetForm();
+    setFormOpen(false);
+  }
 
   function quantityFrom(frequency: string, duration: string): number {
     const weeks = duration.match(/(\d+)\s*weeks?/i);
@@ -546,8 +576,13 @@ export function PrescriptionsPage() {
     setAdvice("");
     setFollowUpDate("");
     setItems([emptyRxItem()]);
+    setHandwriting([]);
+    setShowHandwriting(false);
+    setInkSession((current) => current + 1);
+    setInkDirty(false);
   }
   function applyPrescription(source: ApiRow, id = "") {
+    if (inkDirty && !window.confirm("Replace the unsaved handwriting in this draft?")) return false;
     setEditingId(id);
     setPatientId(text(record(source.patientId)._id, text(source.patientId)));
     setAppointmentId(text(record(source.appointmentId)._id, text(source.appointmentId)));
@@ -557,6 +592,11 @@ export function PrescriptionsPage() {
     setVitals({ ...sourceVitals, bloodPressure: text(sourceVitals.bloodPressure), pulse: text(sourceVitals.pulse), temperature: text(sourceVitals.temperature), weight: text(sourceVitals.weight) });
     setProcedures(text(source.procedures));
     setInvestigations(text(source.investigations));
+    const savedInk = Array.isArray(source.handwriting) ? source.handwriting as HandwritingStroke[] : [];
+    setHandwriting(savedInk);
+    setShowHandwriting(savedInk.length > 0);
+    setInkSession((current) => current + 1);
+    setInkDirty(false);
     setSavedPrescriptionId(id);
     setDiagnosis(text(source.diagnosis));
     setAdvice(text(source.advice));
@@ -574,6 +614,7 @@ export function PrescriptionsPage() {
     })) : [emptyRxItem()]);
     setViewedPrescription(null);
     setFormOpen(true);
+    return true;
   }
   function useTemplate(id: string) {
     const template = templates.find((item) => text(item._id) === id);
@@ -598,7 +639,9 @@ export function PrescriptionsPage() {
     if (!patientId) return setError("Choose a patient before repeating their last prescription.");
     const latest = rows(patientPrescriptionsQuery.data)[0];
     if (!latest) return setError("No previous prescription is available for this patient.");
-    applyPrescription(latest);
+    if (!applyPrescription(latest)) return;
+    setHandwriting([]);
+    setShowHandwriting(false);
     setAppointmentId(appointmentId);
     setEditingId("");
     setSaved("Copied the latest prescription into a new draft.");
@@ -610,7 +653,7 @@ export function PrescriptionsPage() {
     const cleanItems = items.filter((item) => item.medicineName.trim()).map((item) => ({ ...item, quantity: quantityFrom(item.frequency, item.duration) }));
     if (!patientId) return setError("Choose a patient.");
     if (items.some((item) => !item.medicineName.trim() && (item.dose.trim() || item.timing.trim() || item.instructions.trim()))) return setError("Enter a medicine name for each completed medicine row.");
-    if (!diagnosis.trim() && !complaints.trim() && cleanItems.length === 0) return setError("Add a diagnosis, complaint or medicine.");
+    if (!diagnosis.trim() && !complaints.trim() && cleanItems.length === 0 && handwriting.length === 0) return setError("Add a diagnosis, complaint, medicine or handwriting.");
     const data: PrescriptionInput = {
       patientId,
       appointmentId: appointmentId || null,
@@ -620,6 +663,7 @@ export function PrescriptionsPage() {
       vitals,
       procedures,
       investigations,
+      handwriting,
       advice,
       followUpDate: followUpDate || null,
       items: cleanItems,
@@ -630,6 +674,7 @@ export function PrescriptionsPage() {
         const savedPrescription = record(result);
         setSelectedPrescription(savedPrescription);
         setSavedPrescriptionId(text(savedPrescription._id));
+        setInkDirty(false);
         setEditingId(text(savedPrescription._id));
         setSaved("Prescription saved. Review and confirm the invoice below.");
         void queryClient.invalidateQueries();
@@ -650,16 +695,34 @@ export function PrescriptionsPage() {
     setSelectedPrescription(value);
     window.setTimeout(() => window.print(), 50);
   }
+  async function openPrescription(source: ApiRow, action: "view" | "edit" | "print") {
+    const id = text(source._id);
+    if (!id || loadingPrescriptionId) return;
+    setLoadingPrescriptionId(id);
+    setError("");
+    try {
+      const detail = record(await getPrescription(id));
+      const full = { ...detail, patientId: source.patientId ?? detail.patientId };
+      if (action === "view") setViewedPrescription(full);
+      else if (action === "edit") applyPrescription(full, id);
+      else printPrescription(full);
+    } catch (failure) {
+      setError(errorMessage(failure, "Prescription details could not be loaded."));
+    } finally {
+      setLoadingPrescriptionId("");
+    }
+  }
   const printPatientRef = selectedPrescription?.patientId;
   const printPatient = rows(patientsQuery.data).find((patient) => text(patient._id) === text(record(printPatientRef)._id, text(printPatientRef))) ?? record(printPatientRef);
 
   return pageFrame(
     <>
       {saved && !formOpen && <div className="mb-4"><Notice type="success">{saved}</Notice></div>}
+      {error && !formOpen && <div className="mb-4"><ErrorNotice error={error} fallback="Prescription details could not be loaded." /></div>}
       {formOpen && <div>
         <section aria-labelledby="prescription-form-title" className="w-full bg-white">
-          <div className="mb-6 flex items-start justify-between gap-3 border-b pb-4"><div><h2 id="prescription-form-title" className="text-xl font-semibold">{editingId ? "Edit prescription" : "New prescription"}</h2><p className="mt-1 text-sm text-muted-foreground">Record the consultation, medicines and follow-up, then review billing below.</p></div><Button type="button" onClick={() => { resetForm(); setFormOpen(false); }}>Back to prescriptions</Button></div>
-          <form onSubmit={submit} onChangeCapture={() => setSavedPrescriptionId("")} className="space-y-4">
+          <div className="mb-6 flex items-start justify-between gap-3 border-b pb-4"><div><h2 id="prescription-form-title" className="text-xl font-semibold">{editingId ? "Edit prescription" : "New prescription"}</h2><p className="mt-1 text-sm text-muted-foreground">Record the consultation, medicines and follow-up, then review billing below.</p></div><Button type="button" onClick={leaveForm}>Back to prescriptions</Button></div>
+          <form onSubmit={submit} onChangeCapture={(event) => { if (!(event.target instanceof Element) || !event.target.closest("[data-ink-tool-controls]")) setSavedPrescriptionId(""); }} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Patient"><Select value={patientId} onChange={setPatientId} disabled={Boolean(editingId || appointmentId)}><option value="">Choose a patient</option>{rows(patientsQuery.data).filter((patient) => patient.archived !== true).map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}{patient.isDemo ? " · DEMO" : ""}</option>)}</Select></Field>
               <Field label="Prescription template"><Select value="" onChange={useTemplate}><option value="">Choose a template</option>{templates.map((template) => <option key={text(template._id)} value={text(template._id)}>{text(template.name)}</option>)}</Select></Field>
@@ -667,7 +730,9 @@ export function PrescriptionsPage() {
             </div>
             {appointmentId && <p className="text-sm text-muted-foreground">Linked to the selected appointment.</p>}
             <Button type="button" onClick={repeatLast} disabled={patientPrescriptionsQuery.isLoading}><ClipboardPlus size={15} />Repeat last prescription</Button>
-            {patientId && <details className="border-y py-3"><summary className="cursor-pointer font-semibold">Previous prescriptions ({rows(patientPrescriptionsQuery.data).length})</summary><div className="mt-3 space-y-2">{rows(patientPrescriptionsQuery.data).length === 0 ? <p className="text-sm text-muted-foreground">No previous prescriptions for this patient.</p> : rows(patientPrescriptionsQuery.data).map((previous) => <div className="flex flex-wrap items-center justify-between gap-2 border-b py-2" key={text(previous._id)}><span>{displayDate(previous.createdLocalDate)} · {text(previous.diagnosis, "No diagnosis")} · Version {number(previous.version, 1)}</span><Button type="button" onClick={() => setViewedPrescription(previous)}>View</Button></div>)}</div></details>}
+            {patientId && <details className="border-y py-3"><summary className="cursor-pointer font-semibold">Previous prescriptions ({rows(patientPrescriptionsQuery.data).length})</summary><div className="mt-3 space-y-2">{patientPrescriptionsQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading history…</p> : patientPrescriptionsQuery.isError ? <ErrorNotice error={patientPrescriptionsQuery.error} fallback="Prescription history could not be loaded." /> : rows(patientPrescriptionsQuery.data).length === 0 ? <p className="text-sm text-muted-foreground">No previous prescriptions for this patient.</p> : rows(patientPrescriptionsQuery.data).map((previous) => <div className="flex flex-wrap items-center justify-between gap-2 border-b py-2" key={text(previous._id)}><span>{displayDate(previous.createdLocalDate)} · {text(previous.diagnosis, "No diagnosis")} · Version {number(previous.version, 1)}</span><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(previous, "view")}>{loadingPrescriptionId === text(previous._id) ? "Loading…" : "View"}</Button></div>)}</div></details>}
+            <div className="flex flex-wrap items-center gap-3"><Button type="button" variant={showHandwriting ? "primary" : "secondary"} aria-expanded={showHandwriting} onClick={() => setShowHandwriting((current) => !current)}>{showHandwriting ? "Hide writing page" : "Open handwriting page"}</Button><span className="text-sm text-muted-foreground">{handwriting.length ? "Handwriting added" : "Optional stylus writing"}</span></div>
+            <div hidden={!showHandwriting}><PrescriptionHandwriting key={inkSession} value={handwriting} disabled={createPrescription.isPending || updatePrescription.isPending} onChange={(next) => { setHandwriting(next); setInkDirty(true); setSavedPrescriptionId(""); setSaved(""); }} /></div>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Complaints"><textarea className="input-control min-h-[64px] resize-y py-3" value={complaints} onChange={(event) => setComplaints(event.target.value)} /></Field>
               <Field label="Findings"><textarea className="input-control min-h-[64px] resize-y py-3" value={findings} onChange={(event) => setFindings(event.target.value)} /></Field>
@@ -703,7 +768,7 @@ export function PrescriptionsPage() {
             </div>
             {error && <ErrorNotice error={error} fallback="Prescription could not be saved." />}
             {saved && <Notice type="success">{saved}</Notice>}
-            <div className="flex flex-wrap gap-2"><Button variant="primary" type="submit" disabled={createPrescription.isPending || updatePrescription.isPending}><ClipboardPlus size={15} />{editingId ? "Save version" : "Save prescription"}</Button><Button type="button" onClick={() => { resetForm(); setFormOpen(false); }}>Cancel</Button></div>
+            <div className="flex flex-wrap gap-2"><Button variant="primary" type="submit" disabled={createPrescription.isPending || updatePrescription.isPending}><ClipboardPlus size={15} />{editingId ? "Save version" : "Save prescription"}</Button><Button type="button" onClick={leaveForm}>Cancel</Button></div>
           </form>
           <div className="mt-5 border-t border-border pt-4">
             <details><summary className="cursor-pointer text-sm font-semibold">Save current details as a reusable template</summary><div className="mt-3 flex flex-wrap gap-2"><input className="input-control max-w-sm" placeholder="Template name" value={templateName} onChange={(event) => setTemplateName(event.target.value)} /><Button type="button" onClick={saveAsTemplate} disabled={createTemplate.isPending}>Save template</Button></div>{templateError && <p className="mt-2 text-sm text-destructive">{templateError}</p>}</details>
@@ -713,9 +778,17 @@ export function PrescriptionsPage() {
       {!formOpen && <><div className="mb-5 grid gap-3 md:grid-cols-4"><Field label="Search"><input className="input-control" placeholder="Name, patient ID, phone or diagnosis" value={searchPrescription} onChange={(event) => setSearchPrescription(event.target.value)} /></Field><Field label="Patient"><Select value={filterPatientId} onChange={setFilterPatientId}><option value="">All patients</option>{rows(patientsQuery.data).map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}</option>)}</Select></Field><Field label="From date"><input className="input-control" type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></Field><Field label="To date"><input className="input-control" type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></Field></div>
           {prescriptionsQuery.isLoading ? <LoadingBlock /> : prescriptionsQuery.isError ? <ErrorNotice error={prescriptionsQuery.error} fallback="Prescriptions could not be loaded." /> : prescriptions.length === 0 ? <EmptyState title="No prescriptions found" detail="Saved prescriptions appear here." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Date</th><th>Patient</th><th>Diagnosis</th><th>Follow-up</th><th>Version</th><th>Actions</th></tr></thead><tbody>{prescriptions.map((prescription) => {
             const patient = record(prescription.patientId);
-            return <tr key={text(prescription._id)}><td>{displayDate(prescription.createdLocalDate)}</td><td className="font-semibold">{text(patient.name, "Patient")} <DemoTag value={prescription.isDemo || patient.isDemo} /></td><td>{text(prescription.diagnosis) || "—"}</td><td>{displayDate(prescription.followUpDate)}</td><td>{number(prescription.version, 1)}</td><td><div className="flex flex-wrap gap-2"><Button type="button" onClick={() => setViewedPrescription(prescription)}>View</Button><Button type="button" onClick={() => { setError(""); applyPrescription(prescription, text(prescription._id)); }}>Edit</Button><Button type="button" onClick={() => printPrescription(prescription)}><Printer size={15} />Print</Button></div></td></tr>;
+            return <tr key={text(prescription._id)}><td>{displayDate(prescription.createdLocalDate)}</td><td className="font-semibold">{text(patient.name, "Patient")} <DemoTag value={prescription.isDemo || patient.isDemo} /></td><td>{text(prescription.diagnosis) || "—"}</td><td>{displayDate(prescription.followUpDate)}</td><td>{number(prescription.version, 1)}</td><td><div className="flex flex-wrap gap-2"><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(prescription, "view")}>{loadingPrescriptionId === text(prescription._id) ? "Loading…" : "View"}</Button><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(prescription, "edit")}>Edit</Button><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(prescription, "print")}><Printer size={15} />Print</Button></div></td></tr>;
           })}</tbody></table></div>}</>}
-      {viewedPrescription && <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4" onClick={(event) => { if (event.target === event.currentTarget) setViewedPrescription(null); }}><section role="dialog" aria-modal="true" aria-labelledby="prescription-view-title" className="my-6 w-full max-w-2xl rounded-xl bg-white p-6 shadow-xl"><div className="flex items-start justify-between gap-3"><div><h2 id="prescription-view-title" className="text-xl font-semibold">Prescription details</h2><p className="mt-1 text-sm text-muted-foreground">{text(record(viewedPrescription.patientId).name, "Patient")} · {displayDate(viewedPrescription.createdLocalDate)} · Version {number(viewedPrescription.version, 1)}</p></div><button type="button" className="icon-button text-xl" aria-label="Close" onClick={() => setViewedPrescription(null)}>×</button></div><div className="mt-6 grid gap-4 sm:grid-cols-2">{[["Complaints", viewedPrescription.complaints], ["Findings", viewedPrescription.findings], ["Diagnosis", viewedPrescription.diagnosis], ["Advice", viewedPrescription.advice], ["Follow-up", displayDate(viewedPrescription.followUpDate)]].map(([label, value]) => <div key={String(label)}><p className="text-xs font-semibold uppercase text-muted-foreground">{String(label)}</p><p className="mt-1 whitespace-pre-wrap text-sm">{text(value) || "—"}</p></div>)}</div><h3 className="mt-6 text-base font-semibold">Medicines</h3><div className="mt-2 space-y-2">{(Array.isArray(viewedPrescription.items) ? viewedPrescription.items as ApiRow[] : []).map((item, index) => <div key={index} className="border-b border-border py-2 text-sm"><strong>{text(item.medicineName)}</strong><p className="mt-1 text-muted-foreground">{[text(item.dose), text(item.frequency), text(item.timing), text(item.duration), `Qty ${number(item.quantity)}`, text(item.instructions)].filter(Boolean).join(" · ")}</p></div>)}</div><div className="mt-6 flex flex-wrap gap-2"><Button type="button" onClick={() => applyPrescription(viewedPrescription, text(viewedPrescription._id))}>Edit</Button><Button type="button" onClick={() => printPrescription(viewedPrescription)}><Printer size={15} />Print</Button><Button type="button" onClick={() => setViewedPrescription(null)}>Close</Button></div></section></div>}
+      {viewedPrescription && <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4" onClick={(event) => { if (event.target === event.currentTarget) setViewedPrescription(null); }}>
+        <section role="dialog" aria-modal="true" aria-labelledby="prescription-view-title" className="my-6 w-full max-w-2xl rounded-xl bg-white p-6 shadow-xl">
+          <div className="flex items-start justify-between gap-3"><div><h2 id="prescription-view-title" className="text-xl font-semibold">Prescription details</h2><p className="mt-1 text-sm text-muted-foreground">{text(record(viewedPrescription.patientId).name, "Patient")} · {displayDate(viewedPrescription.createdLocalDate)} · Version {number(viewedPrescription.version, 1)}</p></div><button type="button" className="icon-button text-xl" aria-label="Close" onClick={() => setViewedPrescription(null)}>×</button></div>
+          <div className="mt-6 grid gap-4 sm:grid-cols-2">{[["Complaints", viewedPrescription.complaints], ["Findings", viewedPrescription.findings], ["Diagnosis", viewedPrescription.diagnosis], ["Advice", viewedPrescription.advice], ["Follow-up", displayDate(viewedPrescription.followUpDate)]].map(([label, value]) => <div key={String(label)}><p className="text-xs font-semibold uppercase text-muted-foreground">{String(label)}</p><p className="mt-1 whitespace-pre-wrap text-sm">{text(value) || "—"}</p></div>)}</div>
+          {Array.isArray(viewedPrescription.handwriting) && viewedPrescription.handwriting.length > 0 && <div className="mt-6"><h3 className="mb-2 text-base font-semibold">Handwritten prescription</h3><HandwritingPreview strokes={viewedPrescription.handwriting as HandwritingStroke[]} className="rounded border border-border" /></div>}
+          <h3 className="mt-6 text-base font-semibold">Medicines</h3><div className="mt-2 space-y-2">{(Array.isArray(viewedPrescription.items) ? viewedPrescription.items as ApiRow[] : []).map((item, index) => <div key={index} className="border-b border-border py-2 text-sm"><strong>{text(item.medicineName)}</strong><p className="mt-1 text-muted-foreground">{[text(item.dose), text(item.frequency), text(item.timing), text(item.duration), `Qty ${number(item.quantity)}`, text(item.instructions)].filter(Boolean).join(" · ")}</p></div>)}</div>
+          <div className="mt-6 flex flex-wrap gap-2"><Button type="button" onClick={() => applyPrescription(viewedPrescription, text(viewedPrescription._id))}>Edit</Button><Button type="button" onClick={() => printPrescription(viewedPrescription)}><Printer size={15} />Print</Button><Button type="button" onClick={() => setViewedPrescription(null)}>Close</Button></div>
+        </section>
+      </div>}
       {selectedPrescription && <div className={`print-only prescription-paper ${text(record(settingsQuery.data).printPreferences && record(record(settingsQuery.data).printPreferences).prescriptionPaper) === "A5" ? "paper-a5" : ""}`}>
         <header className="mb-8 flex justify-between border-b pb-4"><div><h1 className="text-2xl font-bold">{text(record(settingsQuery.data).clinic && record(record(settingsQuery.data).clinic).name, "SkinVeda Clinic")}</h1><p>{text(record(record(settingsQuery.data).clinic).address)}</p><p>{text(record(record(settingsQuery.data).clinic).phone)}</p></div><div className="text-right"><p className="font-semibold">{text(record(record(settingsQuery.data).doctor).name)}</p><p>{text(record(record(settingsQuery.data).doctor).qualification)}</p><p>{text(record(record(settingsQuery.data).doctor).registrationNumber)}</p></div></header>
         <h2 className="mb-2 text-xl font-bold">Prescription</h2>
@@ -727,6 +800,7 @@ export function PrescriptionsPage() {
         {Object.values(record(selectedPrescription.vitals)).some(Boolean) && <p>Vitals: {Object.entries(record(selectedPrescription.vitals)).filter(([, value]) => Boolean(value)).map(([key, value]) => `${key}: ${text(value)}`).join(" · ")}</p>}
         {Boolean(selectedPrescription.procedures) && <p>Procedures: {text(selectedPrescription.procedures)}</p>}
         {Boolean(selectedPrescription.investigations) && <p>Investigations: {text(selectedPrescription.investigations)}</p>}
+        {Array.isArray(selectedPrescription.handwriting) && selectedPrescription.handwriting.length > 0 && <div className="mt-4" style={{ breakInside: "avoid" }}><p className="font-semibold">Handwritten prescription</p><HandwritingPreview strokes={selectedPrescription.handwriting as HandwritingStroke[]} className="handwriting-print" /></div>}
         <div className="my-5 space-y-3">{(Array.isArray(selectedPrescription.items) ? selectedPrescription.items as unknown[] : []).map((value: unknown, index: number) => { const item = record(value); return <div key={index} className="border-b pb-2"><strong>{index + 1}. {text(item.medicineName)}</strong><p>{[text(item.dose), text(item.frequency), text(item.timing), text(item.duration), `Qty ${number(item.quantity)}`].filter(Boolean).join(" · ")}</p><p>{text(item.instructions)}</p></div>; })}</div>
         <p>{text(selectedPrescription.advice)}</p><p className="mt-3">Follow-up: {displayDate(selectedPrescription.followUpDate)}</p><footer className="mt-20 border-t pt-4 text-right">Doctor signature</footer>
       </div>}

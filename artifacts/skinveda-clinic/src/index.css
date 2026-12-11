@@ -263,4 +263,5 @@
   .print-only { display: block !important; position: absolute; inset: 0 auto auto 0; width: 100%; color: #111; background: white; font-family: Arial, sans-serif; font-size: 11pt; }
   .prescription-paper, .invoice-paper { padding: 0; }
   .prescription-paper.paper-a5 { width: 148mm; }
+  .handwriting-print { display: block; width: auto; max-width: 100%; height: auto; max-height: 190mm; }
 }

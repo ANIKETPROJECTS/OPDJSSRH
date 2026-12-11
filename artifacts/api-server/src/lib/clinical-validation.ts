@@ -57,6 +57,14 @@ export const prescriptionInput = z.object({
   investigations: optionalText,
   advice: optionalText,
   followUpDate: dateString.nullable().optional(),
+  handwriting: z.array(z.object({
+    width: z.number().int().min(1).max(12),
+    points: z.array(z.object({
+      x: z.number().int().min(0).max(10000),
+      y: z.number().int().min(0).max(10000),
+      pressure: z.number().int().min(0).max(1000),
+    })).min(1).max(1500),
+  })).max(600).refine((strokes) => strokes.reduce((sum, stroke) => sum + stroke.points.length, 0) <= 8000, "Handwriting exceeds the page limit.").optional(),
   items: z.array(prescriptionItemInput).max(100).optional().default([]),
 });
 
