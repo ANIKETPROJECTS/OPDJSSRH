@@ -72,6 +72,8 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
   const [zoom, setZoom] = useState(1);
   const baseRef = useRef<HTMLCanvasElement>(null);
   const liveRef = useRef<HTMLCanvasElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const panDrag = useRef<{ pointerId: number; x: number; y: number; left: number; top: number } | null>(null);
   const valueRef = useRef(value);
   const active = useRef<{ pointerId: number; stroke: HandwritingStroke; before: HandwritingStroke[]; working: HandwritingStroke[]; erased: boolean } | null>(null);
   const history = useRef<HandwritingStroke[][]>([]);
@@ -131,7 +133,15 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
     valueRef.current = next; onChange(next); setHistoryVersion((v) => v + 1);
   }
   function pointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
-    if (disabled || tool === "pan" || active.current || (event.pointerType === "touch" && !touchEnabled) || (event.pointerType === "mouse" && event.button !== 0)) return;
+    if (disabled || active.current || (event.pointerType === "touch" && !touchEnabled && tool !== "pan") || (event.pointerType === "mouse" && event.button !== 0)) return;
+    if (tool === "pan") {
+      if (event.pointerType === "mouse" && scrollerRef.current) {
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        panDrag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, left: scrollerRef.current.scrollLeft, top: scrollerRef.current.scrollTop };
+      }
+      return;
+    }
     event.preventDefault();
     const count = valueRef.current.reduce((sum, stroke) => sum + stroke.points.length, 0);
     if (tool === "pen" && (count >= MAX_POINTS || valueRef.current.length >= MAX_STROKES)) { setWarning("This page is full. Save it before starting another prescription."); return; }
@@ -149,6 +159,11 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
     if (next.length !== current.working.length) { current.working = next; current.erased = true; render(baseRef.current, next); }
   }
   function pointerMove(event: ReactPointerEvent<HTMLCanvasElement>) {
+    if (panDrag.current?.pointerId === event.pointerId && scrollerRef.current) {
+      scrollerRef.current.scrollLeft = panDrag.current.left - (event.clientX - panDrag.current.x);
+      scrollerRef.current.scrollTop = panDrag.current.top - (event.clientY - panDrag.current.y);
+      return;
+    }
     const current = active.current;
     if (!current || current.pointerId !== event.pointerId) return;
     event.preventDefault();
@@ -164,6 +179,11 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
     if (tool === "pen") scheduleLive();
   }
   function pointerEnd(event: ReactPointerEvent<HTMLCanvasElement>) {
+    if (panDrag.current?.pointerId === event.pointerId) {
+      panDrag.current = null;
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+      return;
+    }
     const current = active.current;
     if (!current || current.pointerId !== event.pointerId) return;
     active.current = null;
@@ -191,29 +211,44 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
   }
   void historyVersion;
 
-  return <section className="border-t pt-5" aria-label="Handwritten prescription" data-ink-tool-controls>
-    <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-lg font-semibold">{title}</h3><p className="mt-1 text-sm text-muted-foreground">{description}</p></div></div>
+  return <section aria-label="Handwritten prescription" data-ink-tool-controls>
+    <h2 className="sr-only">{title}</h2><p className="sr-only">{description}</p>
     <fieldset disabled={disabled}>
-    <div className="my-4 flex flex-wrap items-center gap-2" role="toolbar" aria-label="Handwriting tools">
-      <Button type="button" variant={tool === "pen" ? "primary" : "secondary"} aria-pressed={tool === "pen"} onClick={() => setTool("pen")}><PenLine size={16} />Pen</Button>
-      <Button type="button" variant={tool === "eraser" ? "primary" : "secondary"} aria-pressed={tool === "eraser"} onClick={() => setTool("eraser")}><Eraser size={16} />Erase stroke</Button>
-      {showZoom && <Button type="button" variant={tool === "pan" ? "primary" : "secondary"} aria-pressed={tool === "pan"} onClick={() => setTool("pan")}><Hand size={16} />Move page</Button>}
-      <label className="flex items-center gap-2 text-sm">Pen size <select className="input-control !w-auto" value={width} onChange={(event) => setWidth(Number(event.target.value))}><option value={2}>Fine</option><option value={3}>Medium</option><option value={5}>Bold</option></select></label>
-      <Button type="button" onClick={undo} disabled={!history.current.length}><Undo2 size={16} />Undo</Button><Button type="button" onClick={redo} disabled={!future.current.length}><Redo2 size={16} />Redo</Button><Button type="button" onClick={clearPage} disabled={!value.length}><Trash2 size={16} />Clear</Button>
-      {showZoom && <div className="flex items-center gap-1" role="group" aria-label="Page zoom"><Button type="button" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.2).toFixed(1)))} disabled={zoom <= 0.6}><Minus size={16} /></Button><span className="min-w-14 text-center text-sm font-semibold tabular-nums" aria-live="polite">{Math.round(zoom * 100)}%</span><Button type="button" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(2, +(z + 0.2).toFixed(1)))} disabled={zoom >= 2}><Plus size={16} /></Button><Button type="button" onClick={() => setZoom(1)} disabled={zoom === 1}><Scan size={16} />Fit</Button></div>}
+    <div className="mb-2 flex flex-wrap items-center gap-2" role="toolbar" aria-label="Handwriting tools">
+      <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#f1f5f2] p-1" role="group" aria-label="Writing mode">
+        <Button type="button" className="min-h-11" variant={tool === "pen" ? "primary" : "secondary"} aria-pressed={tool === "pen"} onClick={() => setTool("pen")}><PenLine size={16} />Pen</Button>
+        <Button type="button" className="min-h-11" variant={tool === "eraser" ? "primary" : "secondary"} aria-pressed={tool === "eraser"} onClick={() => setTool("eraser")}><Eraser size={16} />Erase</Button>
+        {showZoom && <Button type="button" className="min-h-11" variant={tool === "pan" ? "primary" : "secondary"} aria-pressed={tool === "pan"} onClick={() => setTool("pan")}><Hand size={16} />Move</Button>}
+      </div>
+      <div className="flex items-center gap-1" role="group" aria-label="Undo and redo">
+        <Button type="button" className="min-h-11 min-w-11 !px-3" aria-label="Undo last stroke" title="Undo" onClick={undo} disabled={!history.current.length}><Undo2 size={18} /></Button>
+        <Button type="button" className="min-h-11 min-w-11 !px-3" aria-label="Redo last stroke" title="Redo" onClick={redo} disabled={!future.current.length}><Redo2 size={18} /></Button>
+      </div>
+      {showZoom && <div className="flex items-center gap-1" role="group" aria-label="Page zoom"><Button type="button" className="min-h-11 min-w-11 !px-3" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.2).toFixed(1)))} disabled={zoom <= 0.6}><Minus size={16} /></Button><span className="min-w-12 text-center text-sm font-semibold tabular-nums" aria-live="polite">{Math.round(zoom * 100)}%</span><Button type="button" className="min-h-11 min-w-11 !px-3" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(2, +(z + 0.2).toFixed(1)))} disabled={zoom >= 2}><Plus size={16} /></Button><Button type="button" className="min-h-11" onClick={() => setZoom(1)} disabled={zoom === 1}><Scan size={16} />Fit</Button></div>}
     </div>
-    <label className="mb-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={touchEnabled} onChange={(event) => setTouchEnabled(event.target.checked)} />Allow finger drawing <span className="text-muted-foreground">(off helps prevent palm marks)</span></label>
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+      <p className="text-muted-foreground" aria-live="polite">{tool === "pan" ? "Move mode: drag to navigate the page." : tool === "eraser" ? "Eraser removes a whole stroke." : "Write with your stylus. Select Move to scroll."}</p>
+      <details className="relative">
+        <summary className="cursor-pointer rounded-md px-2 py-1 font-semibold text-primary hover:bg-[#f1f5f2]">More options</summary>
+        <div className="mt-2 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-white p-3">
+          <label className="flex items-center gap-2 text-sm">Pen size <select className="input-control !w-auto" value={width} onChange={(event) => setWidth(Number(event.target.value))}><option value={2}>Fine</option><option value={3}>Medium</option><option value={5}>Bold</option></select></label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={touchEnabled} onChange={(event) => setTouchEnabled(event.target.checked)} />Allow finger drawing</label>
+          <Button type="button" onClick={clearPage} disabled={!value.length}><Trash2 size={16} />Clear page</Button>
+          <p className="w-full text-xs text-muted-foreground">Keep finger drawing off to help prevent palm marks.</p>
+        </div>
+      </details>
+    </div>
     {warning && <p role="alert" className="mb-2 text-sm text-destructive">{warning}</p>}
-    <div className={showZoom ? "max-h-[80dvh] overflow-auto rounded-lg border border-slate-200 bg-[#eef1ec] p-3" : ""} data-testid="handwriting-scroller">
+    <div ref={scrollerRef} tabIndex={showZoom ? 0 : undefined} aria-label={showZoom ? "Prescription page scroll area" : undefined} className={showZoom ? "max-h-[70dvh] min-h-[300px] overflow-auto rounded-lg border border-slate-200 bg-[#eef1ec] p-2 sm:p-3" : ""} data-testid="handwriting-scroller">
     <div className={`relative mx-auto overflow-hidden rounded-lg border border-slate-300 bg-white ${showZoom ? "" : "w-full"} ${large ? "max-w-none" : "max-w-[850px]"}`} style={showZoom ? { width: `${zoom * 100}%`, maxWidth: large ? undefined : `${850 * zoom}px` } : undefined}>
       {sheetHeader}
       <div className="relative w-full overflow-hidden bg-white" style={{ aspectRatio: `${PAGE_WIDTH} / ${PAGE_HEIGHT}` }}>
       <canvas ref={baseRef} className="absolute inset-0 h-full w-full" aria-hidden="true" />
-      <canvas ref={liveRef} className="absolute inset-0 h-full w-full" style={{ touchAction: tool === "pan" ? "pan-x pan-y" : "none" }} aria-label="Handwriting canvas. Use a stylus or enable finger drawing." onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerEnd} />
+      <canvas ref={liveRef} className="absolute inset-0 h-full w-full" style={{ touchAction: tool === "pan" ? "pan-x pan-y" : "none", cursor: tool === "pan" ? "grab" : "crosshair" }} aria-label="Handwriting canvas. Use a stylus or enable finger drawing." onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerEnd} />
     </div>
     </div>
     </div>
-    <p className="mt-2 text-sm text-muted-foreground">Scroll beside the page. Mouse drawing is supported; the eraser removes whole strokes. Handwriting is not converted into medicine or billing entries.</p>
+    <p className="mt-2 text-xs text-muted-foreground">Handwriting is not converted into medicine or billing entries.</p>
     </fieldset>
   </section>;
 }

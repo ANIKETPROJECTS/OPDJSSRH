@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "wouter";
-import { FilePlus2, FolderOpen, PenLine, Printer, Save, Search, X } from "lucide-react";
+import { ArrowLeft, FilePlus2, FolderOpen, PenLine, Printer, Save, Search } from "lucide-react";
 import {
   getPatient, getPrescription, getListPrescriptionsQueryKey, updatePrescriptionHandwriting, useCreatePrescription, useGetClinicSettings,
   useListPatients, useListPrescriptions,
@@ -39,28 +39,28 @@ function SheetHeader({ info, editor, print = false }: { info: ReturnType<typeof 
   const mark = (f: { value: string; demo: boolean }) => <span className={f.demo ? "italic text-[#8a6a14]" : ""}>{f.value}{f.demo && " [DEMO]"}</span>;
   const p = editor.patient;
   return <div className={print ? "" : "select-none border-b border-[#cfdcd6] bg-[#fbfcfa]"} data-testid="sheet-header" style={print ? { borderBottom: "1.5px solid #222", paddingBottom: "4mm", marginBottom: "3mm" } : undefined}>
-    {info.anyDemo && <div className={print ? "" : "bg-[#fff1c7] px-5 py-1.5 text-center text-xs font-bold uppercase tracking-[.16em] text-[#6d5410]"} style={print ? { border: "1.5px dashed #000", textAlign: "center", fontWeight: 700, padding: "1.5mm", marginBottom: "3mm", letterSpacing: ".1em" } : undefined} data-testid="text-demo-warning">Demo details - not valid credentials. Configure clinic settings before clinical use.</div>}
+    {info.anyDemo && <div className={print ? "" : "bg-[#fff1c7] px-4 py-2 text-center text-xs font-semibold text-[#6d5410]"} style={print ? { border: "1.5px dashed #000", textAlign: "center", fontWeight: 700, padding: "1.5mm", marginBottom: "3mm", letterSpacing: ".1em" } : undefined} data-testid="text-demo-warning">Demo details — not valid credentials. Update Clinic settings before clinical use.</div>}
     <div className={print ? "" : "px-5 pt-4 md:px-8"} style={print ? { display: "flex", justifyContent: "space-between", gap: "6mm" } : undefined}>
-      <div className={print ? "" : "flex flex-wrap items-start justify-between gap-4"} style={print ? { display: "contents" } : undefined}>
+      <div className={print ? "" : "grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-5"} style={print ? { display: "contents" } : undefined}>
         <div>
           <p className={print ? "" : "font-display text-xl font-bold tracking-tight text-primary md:text-2xl"} style={print ? { fontSize: "16pt", fontWeight: 700 } : undefined} data-testid="text-sheet-clinic">{mark(info.clinic)}</p>
           <p className={print ? "" : "mt-0.5 text-xs text-muted-foreground md:text-sm"}>{mark(info.address)} · Ph {mark(info.phone)}</p>
         </div>
-        <div className={print ? "" : "text-right"} style={print ? { textAlign: "right" } : undefined}>
+        <div className={print ? "" : "sm:text-right"} style={print ? { textAlign: "right" } : undefined}>
           <p className={print ? "" : "font-semibold"} style={print ? { fontWeight: 700 } : undefined} data-testid="text-sheet-doctor">{mark(info.doctor)}</p>
           <p className={print ? "" : "text-xs text-muted-foreground md:text-sm"}>{mark(info.qualification)}</p>
           <p className={print ? "" : "text-xs text-muted-foreground md:text-sm"}>Reg. no. {mark(info.registration)}</p>
         </div>
       </div>
     </div>
-    <div className={print ? "" : "mx-5 mb-3 mt-3 grid grid-cols-2 gap-x-6 gap-y-1 rounded-lg border border-[#dfe7e2] bg-white px-4 py-2.5 text-sm md:mx-8 md:grid-cols-4"} style={print ? { display: "flex", flexWrap: "wrap", gap: "2mm 8mm", marginTop: "3mm", fontSize: "10pt" } : undefined} data-testid="sheet-patient">
+    <div className={print ? "" : "mx-5 mb-2 mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-[#dfe7e2] pt-2 text-sm md:mx-8"} style={print ? { display: "flex", flexWrap: "wrap", gap: "2mm 8mm", marginTop: "3mm", fontSize: "10pt" } : undefined} data-testid="sheet-patient">
       <span><b>Patient:</b> {p.name}</span>
       <span><b>ID:</b> {p.code || "-"}</span>
       <span><b>Age / Sex:</b> {p.age || "-"} / {p.gender || "-"}</span>
       <span><b>Date:</b> {displayDate(editor.date)}</span>
-      {p.phone && <span className={print ? "" : "col-span-2"}><b>Phone:</b> {p.phone}</span>}
+      {p.phone && <span><b>Phone:</b> {p.phone}</span>}
     </div>
-    {!print && <p className="px-5 pb-2 font-display text-3xl font-bold italic text-primary/70 md:px-8" aria-hidden="true">Rx</p>}
+    {!print && <p className="px-5 pb-1 font-display text-2xl font-bold italic text-primary/70 md:px-8" aria-hidden="true">Rx</p>}
   </div>;
 }
 
@@ -151,11 +151,11 @@ export function HandwrittenPrescriptionsPage() {
     finally { setSaving(false); }
   }
 
-  return <div className="w-full px-4 pb-14 pt-6 md:px-8">
-    <PageTitle title="Handwritten prescriptions" detail="Write with a stylus on a clinic sheet. Handwriting is not converted into medicine or billing entries." />
+  return <div className="w-full px-3 pb-10 pt-4 sm:px-5 md:px-8">
+    {!editor && <PageTitle title="Handwritten prescriptions" detail="Choose a patient to start writing, or open a saved sheet." />}
     {message && <div className="mb-4"><Notice type={message.type}>{message.text}</Notice></div>}
-    <div className="grid gap-6 xl:grid-cols-[320px_1fr]">
-      <aside className="space-y-5 xl:sticky xl:top-[76px] xl:self-start">
+    <div className="min-w-0">
+      <aside className={editor ? "hidden" : "grid items-start gap-4 lg:grid-cols-[minmax(260px,340px)_minmax(0,1fr)]"}>
         <section className="rounded-xl border border-border bg-[#f6f8f4] p-4">
           <h2 className="mb-3 flex items-center gap-2 font-semibold"><FilePlus2 size={17} className="text-primary" />New sheet</h2>
           {patientsQuery.isLoading ? <div className="skeleton h-12 rounded-lg" /> : patientsQuery.isError ? <div className="space-y-2"><ErrorNotice error={patientsQuery.error} fallback="Patients could not be loaded." /><Button type="button" onClick={() => patientsQuery.refetch()}>Retry</Button></div> : patients.length === 0 ? <EmptyState title="No patients yet" detail="Register a patient before writing a prescription." /> : <>
@@ -170,12 +170,12 @@ export function HandwrittenPrescriptionsPage() {
         </section>
       </aside>
       <section className="min-w-0">
-        {!editor ? opening ? <div className="skeleton aspect-[1000/1414] max-h-[70dvh] rounded-xl" /> : <EmptyState title="No sheet open" detail="Choose a patient to start a new sheet, or open a saved one from the list." /> : <>
-          <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-white p-3">
-            <div className="mr-auto"><p className="font-semibold" data-testid="text-editor-patient">{editor.patient.name}</p><p className="text-sm text-muted-foreground">{editor.id ? `Saved sheet · version ${editor.version}` : "New sheet"}{dirty ? " · Unsaved changes" : ""}</p></div>
+        {!editor ? opening ? <p role="status" className="mt-4 text-sm text-muted-foreground">Opening prescription…</p> : null : <>
+          <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-border pb-3">
+            <Button type="button" data-testid="button-close" disabled={saving} onClick={closeEditor}><ArrowLeft size={16} />All sheets</Button>
+            <div className="mr-auto min-w-0 px-1"><p className="truncate font-semibold" data-testid="text-editor-patient">{editor.patient.name}</p><p className="text-xs text-muted-foreground">{editor.id ? `Saved · version ${editor.version}` : "New sheet"}{dirty ? " · Unsaved changes" : ""}</p></div>
             <Button type="button" variant="primary" data-testid="button-save" disabled={saving || !dirty} onClick={() => void save()}>{saving ? <><span className="mini-loader" />Saving</> : <><Save size={16} />Save</>}</Button>
             <Button type="button" data-testid="button-print" disabled={saving || !strokes.length} onClick={() => window.print()}><Printer size={16} />Print{dirty ? " draft" : ""}</Button>
-            <Button type="button" data-testid="button-close" disabled={saving} onClick={closeEditor}><X size={16} />Close</Button>
           </div>
           {settingsQuery.isError && <div className="mb-3"><Notice type="warning">Clinic settings could not be loaded; demo placeholders are shown.</Notice></div>}
           <PrescriptionHandwriting key={editorSession} value={strokes} onChange={(next) => { setStrokes(next); setDirty(true); }} disabled={saving} showZoom large title="Prescription sheet" description="Stylus writes, finger drawing is off by default. Use zoom for fine detail and scroll around the page." sheetHeader={<SheetHeader info={info} editor={editor} />} />
