@@ -5,6 +5,8 @@ import {
   BillModel,
   ClinicSettingsModel,
   MedicineModel,
+  PatientModel,
+  PrescriptionModel,
   PurchaseModel,
   ReturnModel,
   StockMovementModel,
@@ -98,14 +100,6 @@ function purchaseBalanceStatus(totalPaise: number, paidPaise: number): "Paid" | 
   return paidPaise > 0 ? "Partial" : "Unpaid";
 }
 
-async function currentStock(medicineId: string): Promise<number> {
-  const result = await BatchModel.aggregate([
-    { $match: { medicineId: new mongoose.Types.ObjectId(medicineId) } },
-    { $group: { _id: null, quantity: { $sum: "$quantity" } } },
-  ]);
-  return result[0]?.quantity ?? 0;
-}
-
 router.get("/medicines", async (req, res): Promise<void> => {
   const query = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
   const includeInactive = req.query.includeInactive === "true";
@@ -119,7 +113,9 @@ router.get("/medicines", async (req, res): Promise<void> => {
     ];
   }
   const medicines = await MedicineModel.find(filter).sort({ name: 1 }).limit(500).lean();
+  const today = clinicDate();
   const stock = await BatchModel.aggregate([
+    { $match: { expiry: { $gte: today } } },
     { $group: { _id: "$medicineId", quantity: { $sum: "$quantity" } } },
   ]);
   const stockByMedicine = new Map(stock.map((entry) => [String(entry._id), entry.quantity]));
@@ -216,15 +212,22 @@ router.post("/medicines/import", async (req, res): Promise<void> => {
 });
 
 router.get("/suppliers", async (_req, res): Promise<void> => {
-  const [suppliers, purchases] = await Promise.all([
+  const [suppliers, purchases, purchaseReturns] = await Promise.all([
     SupplierModel.find().sort({ name: 1 }).lean(),
     PurchaseModel.find().select("supplierId totalPaise payments").lean(),
+    ReturnModel.find({ type: "purchase" }).select("referenceId amountPaise").lean(),
   ]);
+  const returnedByPurchase = new Map<string, number>();
+  for (const entry of purchaseReturns) {
+    const key = String(entry.referenceId);
+    returnedByPurchase.set(key, (returnedByPurchase.get(key) ?? 0) + entry.amountPaise);
+  }
   const dueBySupplier = new Map<string, number>();
   for (const purchase of purchases) {
     const paid = paymentTotal(purchase.payments);
     const key = String(purchase.supplierId);
-    dueBySupplier.set(key, (dueBySupplier.get(key) ?? 0) + Math.max(0, purchase.totalPaise - paid));
+    const returned = returnedByPurchase.get(String(purchase._id)) ?? 0;
+    dueBySupplier.set(key, (dueBySupplier.get(key) ?? 0) + Math.max(0, purchase.totalPaise - paid - returned));
   }
   const items = suppliers.map((supplier) => ({
     ...supplier,
@@ -279,21 +282,58 @@ router.post("/purchases", async (req, res): Promise<void> => {
   const result = await transaction(async (session) => {
     const supplier = await SupplierModel.findById(parsed.data.supplierId).session(session);
     if (!supplier) throw Object.assign(new Error("Choose a valid supplier."), { statusCode: 400 });
-    const lines: Array<Record<string, unknown>> = [];
+    const lines: Array<{
+      medicineId: mongoose.Types.ObjectId;
+      batchNo: string;
+      expiry: string;
+      quantity: number;
+      freeQuantity: number;
+      purchaseRatePaise: number;
+      mrpPaise: number;
+      sellingPricePaise: number;
+      discountPaise: number;
+      gstPercent: number;
+      totalPaise: number;
+    }> = [];
     let subtotalPaise = 0;
     let lineDiscountPaise = 0;
-    let gstPaise = 0;
     for (const item of parsed.data.items) {
       const medicine = await MedicineModel.findById(item.medicineId).session(session);
       if (!medicine) throw Object.assign(new Error("A purchase medicine was not found."), { statusCode: 400 });
       const gross = item.purchaseRatePaise * item.quantity;
-      const tax = calculateTaxable(gross, item.discountPaise, item.gstPercent);
+      const appliedDiscount = Math.min(gross, item.discountPaise);
       subtotalPaise += gross;
-      lineDiscountPaise += Math.min(gross, item.discountPaise);
-      gstPaise += tax.gstPaise;
-      lines.push({ ...item, totalPaise: tax.totalPaise });
+      lineDiscountPaise += appliedDiscount;
+      lines.push({
+        ...item,
+        medicineId: new mongoose.Types.ObjectId(item.medicineId),
+        discountPaise: appliedDiscount,
+        totalPaise: 0,
+      });
     }
-    const totalPaise = Math.max(0, subtotalPaise - lineDiscountPaise - parsed.data.discountPaise + gstPaise);
+    const billDiscountPaise = Math.min(parsed.data.discountPaise, Math.max(0, subtotalPaise - lineDiscountPaise));
+    const lineBases = lines.map((line) => line.purchaseRatePaise * line.quantity - line.discountPaise);
+    const baseTotalPaise = lineBases.reduce((sum, amount) => sum + amount, 0);
+    const allocations = lineBases.map((base) => baseTotalPaise > 0 ? Math.floor(billDiscountPaise * base / baseTotalPaise) : 0);
+    let discountLeft = billDiscountPaise - allocations.reduce((sum, amount) => sum + amount, 0);
+    for (let index = 0; index < allocations.length && discountLeft > 0; index += 1) {
+      const room = (lineBases[index] ?? 0) - (allocations[index] ?? 0);
+      const extra = Math.min(room, discountLeft);
+      allocations[index] = (allocations[index] ?? 0) + extra;
+      discountLeft -= extra;
+    }
+    let gstPaise = 0;
+    const adjustedLines = lines.map((line, index) => {
+      const taxablePaise = Math.max(0, (lineBases[index] ?? 0) - (allocations[index] ?? 0));
+      const lineGst = Math.round(taxablePaise * line.gstPercent / 100);
+      gstPaise += lineGst;
+      return {
+        ...line,
+        discountPaise: line.discountPaise + (allocations[index] ?? 0),
+        totalPaise: taxablePaise + lineGst,
+      };
+    });
+    const totalPaise = adjustedLines.reduce((sum, line) => sum + line.totalPaise, 0);
     const paid = paymentTotal(parsed.data.payments);
     if (paid > totalPaise) throw Object.assign(new Error("Payments cannot exceed the purchase total."), { statusCode: 400 });
     const purchase = await PurchaseModel.create(
@@ -301,9 +341,9 @@ router.post("/purchases", async (req, res): Promise<void> => {
         supplierId: supplier._id,
         invoiceNo: parsed.data.invoiceNo,
         date: parsed.data.date,
-        items: lines,
+         items: adjustedLines,
         subtotalPaise,
-        discountPaise: lineDiscountPaise + parsed.data.discountPaise,
+         discountPaise: lineDiscountPaise + billDiscountPaise,
         gstPaise,
         totalPaise,
         payments: parsed.data.payments,
@@ -396,7 +436,7 @@ router.post("/purchases/:id/return", async (req, res): Promise<void> => {
     for (const item of parsed.data.items) {
       const batch = await BatchModel.findById(item.batchId).session(session);
       if (!batch) throw Object.assign(new Error("A returned batch was not found."), { statusCode: 404 });
-      const line = (purchase.items as Array<{ medicineId: unknown; batchNo: string; quantity: number; freeQuantity: number; purchaseRatePaise: number }>).find(
+      const line = (purchase.items as Array<{ medicineId: unknown; batchNo: string; quantity: number; freeQuantity: number; purchaseRatePaise: number; gstPercent: number }>).find(
         (entry) => String(entry.medicineId) === String(batch.medicineId) && entry.batchNo === batch.batchNo,
       );
       const previously = alreadyReturned.get(String(batch._id)) ?? 0;
@@ -405,7 +445,7 @@ router.post("/purchases/:id/return", async (req, res): Promise<void> => {
         throw Object.assign(new Error("Return quantity exceeds the remaining purchased stock."), { statusCode: 409 });
       }
       const rate = line?.purchaseRatePaise ?? batch.purchaseRatePaise;
-      const amount = rate * item.quantity;
+      const amount = Math.round(rate * item.quantity * (1 + (line?.gstPercent ?? 0) / 100));
       amountPaise += amount;
       returnedItems.push({ batchId: batch._id, quantity: item.quantity, amountPaise: amount });
       batch.quantity -= item.quantity;
@@ -449,7 +489,8 @@ router.get("/stock", async (_req, res): Promise<void> => {
     const medicineBatches = grouped.get(String(medicine._id)) ?? [];
     return {
       medicine: serialize(medicine),
-      quantity: medicineBatches.reduce((sum, batch) => sum + batch.quantity, 0),
+      quantity: medicineBatches.filter((batch) => batch.expiry >= clinicDate()).reduce((sum, batch) => sum + batch.quantity, 0),
+      physicalQuantity: medicineBatches.reduce((sum, batch) => sum + batch.quantity, 0),
       batches: serialize(medicineBatches),
     };
   });
@@ -468,7 +509,7 @@ router.get("/stock/alerts", async (_req, res): Promise<void> => {
   const stockByMedicine = new Map<string, number>();
   for (const batch of batches) {
     const id = String((batch.medicineId as unknown as { _id: mongoose.Types.ObjectId })._id ?? batch.medicineId);
-    stockByMedicine.set(id, (stockByMedicine.get(id) ?? 0) + batch.quantity);
+    if (batch.expiry >= today) stockByMedicine.set(id, (stockByMedicine.get(id) ?? 0) + batch.quantity);
   }
   const alerts: Array<Record<string, unknown>> = [];
   for (const medicine of medicines) {
@@ -478,8 +519,8 @@ router.get("/stock/alerts", async (_req, res): Promise<void> => {
   }
   for (const batch of batches) {
     const medicine = batch.medicineId as unknown as { _id: mongoose.Types.ObjectId; name: string };
-    if (batch.expiry < today) alerts.push({ type: "expired", batch, medicineName: medicine.name });
-    else if (batch.expiry <= expiryLimit) {
+    if (batch.quantity > 0 && batch.expiry < today) alerts.push({ type: "expired", batch, medicineName: medicine.name });
+    else if (batch.quantity > 0 && batch.expiry <= expiryLimit) {
       const days = Math.ceil((new Date(`${batch.expiry}T12:00:00Z`).getTime() - new Date(`${today}T12:00:00Z`).getTime()) / 86400000);
       const window = days <= 30 ? 30 : days <= 60 ? 60 : 90;
       alerts.push({ type: `expiring_${window}`, days, batch, medicineName: medicine.name });
@@ -556,13 +597,32 @@ router.post("/bills", async (req, res): Promise<void> => {
   }
   const result = await transaction(async (session) => {
     if (parsed.data.patientId) {
-      const patient = await mongoose.model("Patient").findById(parsed.data.patientId).session(session);
+      const patient = await PatientModel.findById(parsed.data.patientId).session(session);
       if (!patient || patient.archived) throw Object.assign(new Error("Choose an active patient."), { statusCode: 404 });
+    }
+    if (parsed.data.prescriptionId) {
+      if (!validId(parsed.data.prescriptionId)) throw Object.assign(new Error("Choose a valid prescription."), { statusCode: 400 });
+      const prescription = await PrescriptionModel.findById(parsed.data.prescriptionId).session(session);
+      if (!prescription || String(prescription.patientId) !== String(parsed.data.patientId)) {
+        throw Object.assign(new Error("The selected prescription does not belong to this patient."), { statusCode: 400 });
+      }
     }
     const settings = await ClinicSettingsModel.findOne({ key: "primary" }).session(session).lean();
     if (!settings) throw new Error("Clinic settings are not available.");
     const today = clinicDate();
-    const lines: Array<Record<string, unknown>> = [];
+    const lines: Array<{
+      type: "medicine" | "service";
+      medicineId?: mongoose.Types.ObjectId;
+      serviceId?: string;
+      batchId?: mongoose.Types.ObjectId;
+      name: string;
+      quantity: number;
+      unitPricePaise: number;
+      discountPaise: number;
+      gstPercent: number;
+      gstPaise: number;
+      totalPaise: number;
+    }> = [];
     let subtotalPaise = 0;
     let lineDiscountPaise = 0;
     let gstPaise = 0;
@@ -642,7 +702,34 @@ router.post("/bills", async (req, res): Promise<void> => {
       parsed.data.discountPaise,
       Math.max(0, subtotalPaise - lineDiscountPaise),
     );
-    const totalPaise = Math.max(0, subtotalPaise - lineDiscountPaise - remainingDiscount + gstPaise);
+    const taxableBasePaise = lines.map((line) =>
+      Math.max(0, Number(line.unitPricePaise) * Number(line.quantity) - Number(line.discountPaise)),
+    );
+    const taxableTotalPaise = taxableBasePaise.reduce((sum, value) => sum + value, 0);
+    const allocations = taxableBasePaise.map((base) =>
+      taxableTotalPaise > 0 ? Math.floor((remainingDiscount * base) / taxableTotalPaise) : 0,
+    );
+    let discountLeft = remainingDiscount - allocations.reduce((sum, value) => sum + value, 0);
+    for (let index = 0; index < allocations.length && discountLeft > 0; index += 1) {
+      const room = taxableBasePaise[index] - allocations[index];
+      const extra = Math.min(room, discountLeft);
+      allocations[index] += extra;
+      discountLeft -= extra;
+    }
+    let adjustedGstPaise = 0;
+    const adjustedLines = lines.map((line, index) => {
+      const additionalDiscount = allocations[index] ?? 0;
+      const taxablePaise = Math.max(0, (taxableBasePaise[index] ?? 0) - additionalDiscount);
+      const lineGstPaise = Math.round(taxablePaise * Number(line.gstPercent) / 100);
+      adjustedGstPaise += lineGstPaise;
+      return {
+        ...line,
+        discountPaise: Number(line.discountPaise) + additionalDiscount,
+        gstPaise: lineGstPaise,
+        totalPaise: taxablePaise + lineGstPaise,
+      };
+    });
+    const totalPaise = adjustedLines.reduce((sum, line) => sum + Number(line.totalPaise), 0);
     const paidPaise = paymentTotal(parsed.data.payments);
     if (paidPaise > totalPaise) throw Object.assign(new Error("Payments cannot exceed the bill total."), { statusCode: 400 });
     const year = financialYear(today);
@@ -656,9 +743,9 @@ router.post("/bills", async (req, res): Promise<void> => {
         walkInName: parsed.data.patientId ? "" : parsed.data.walkInName,
         prescriptionId: parsed.data.prescriptionId ?? null,
         date: today,
-        lines,
+        lines: adjustedLines,
         discountPaise: lineDiscountPaise + remainingDiscount,
-        gstPaise,
+        gstPaise: adjustedGstPaise,
         totalPaise,
         payments: parsed.data.payments,
         paidPaise,
@@ -667,7 +754,7 @@ router.post("/bills", async (req, res): Promise<void> => {
       }],
       { session },
     );
-    for (const line of lines) {
+    for (const line of adjustedLines) {
       if (line.type !== "medicine" || !line.medicineId || !line.batchId) continue;
       await StockMovementModel.create(
         [{
@@ -743,14 +830,14 @@ router.post("/bills/:id/return", async (req, res): Promise<void> => {
     for (const requested of parsed.data.items) {
       const batch = await BatchModel.findById(requested.batchId).session(session);
       if (!batch) throw Object.assign(new Error("Returned batch not found."), { statusCode: 404 });
-      const line = (bill.lines as Array<{ type: string; batchId?: unknown; quantity: number; unitPricePaise: number }>).find(
+      const line = (bill.lines as Array<{ type: string; batchId?: unknown; quantity: number; unitPricePaise: number; totalPaise: number }>).find(
         (entry) => entry.type === "medicine" && String(entry.batchId) === String(batch._id),
       );
       const priorQuantity = previouslyReturned.get(String(batch._id)) ?? 0;
       if (!line || requested.quantity > line.quantity - priorQuantity) {
         throw Object.assign(new Error("Return quantity exceeds the billed quantity for this batch."), { statusCode: 409 });
       }
-      const amount = line.unitPricePaise * requested.quantity;
+      const amount = Math.round((line.totalPaise * requested.quantity) / line.quantity);
       amountPaise += amount;
       items.push({ batchId: batch._id, quantity: requested.quantity, amountPaise: amount });
       batch.quantity += requested.quantity;
@@ -772,7 +859,10 @@ router.post("/bills/:id/return", async (req, res): Promise<void> => {
       { session },
     );
     const returned = prior.reduce((sum, entry) => sum + entry.amountPaise, 0) + amountPaise;
+    bill.duePaise = Math.max(0, bill.totalPaise - bill.paidPaise - returned);
     if (returned >= bill.totalPaise) bill.status = "Returned";
+    else if (bill.duePaise === 0) bill.status = "Paid";
+    else bill.status = bill.paidPaise > 0 ? "Partial" : "Due";
     await bill.save({ session });
     return serialize(record.toObject());
   });
@@ -789,11 +879,21 @@ router.post("/bills/:id/cancel", async (req, res): Promise<void> => {
     const bill = await BillModel.findById(req.params.id).session(session);
     if (!bill) throw Object.assign(new Error("Bill not found."), { statusCode: 404 });
     if (bill.status === "Cancelled") throw Object.assign(new Error("This bill is already cancelled."), { statusCode: 409 });
+    const priorReturns = await ReturnModel.find({ type: "sale", referenceId: bill._id }).session(session);
+    const returnedByBatch = new Map<string, number>();
+    for (const record of priorReturns) {
+      for (const item of record.items) {
+        const key = String(item.batchId);
+        returnedByBatch.set(key, (returnedByBatch.get(key) ?? 0) + item.quantity);
+      }
+    }
     for (const line of bill.lines) {
       if (line.type !== "medicine" || !line.batchId || !line.medicineId) continue;
+      const remainingQuantity = line.quantity - (returnedByBatch.get(String(line.batchId)) ?? 0);
+      if (remainingQuantity <= 0) continue;
       const batch = await BatchModel.findByIdAndUpdate(
         line.batchId,
-        { $inc: { quantity: line.quantity } },
+        { $inc: { quantity: remainingQuantity } },
         { returnDocument: "after", session },
       );
       if (!batch) throw Object.assign(new Error("A billed stock batch could not be restored."), { statusCode: 409 });
@@ -802,7 +902,7 @@ router.post("/bills/:id/cancel", async (req, res): Promise<void> => {
           medicineId: line.medicineId,
           batchId: line.batchId,
           type: "sale_return",
-          quantityChange: line.quantity,
+          quantityChange: remainingQuantity,
           referenceId: bill._id,
           reason: `Bill cancelled: ${parsed.data.reason}`,
         }],

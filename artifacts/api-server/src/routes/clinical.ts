@@ -36,6 +36,25 @@ async function markAppointmentComplete(appointmentId?: string | null): Promise<v
   );
 }
 
+function calculatedQuantity(item: { frequency: string; duration: string; quantity: number }): number {
+  const weeks = item.duration.match(/(\d+)\s*weeks?/i);
+  const months = item.duration.match(/(\d+)\s*months?/i);
+  const rawDays = item.duration.match(/(\d+)/)?.[1];
+  const days = weeks ? Number(weeks[1]) * 7 : months ? Number(months[1]) * 30 : Number(rawDays ?? 0);
+  const schedule = item.frequency.match(/(\d+)\s*-\s*(\d+)\s*-\s*(\d+)/);
+  const times = schedule
+    ? Number(schedule[1]) + Number(schedule[2]) + Number(schedule[3])
+    : /three|3 times/i.test(item.frequency)
+      ? 3
+      : /twice|2 times/i.test(item.frequency)
+        ? 2
+        : /once|daily|1 time/i.test(item.frequency)
+          ? 1
+          : 0;
+  if (days <= 0 || times <= 0) return item.quantity;
+  return Math.max(1, Math.min(10000, days * times));
+}
+
 async function getSlots(date: string) {
   const settings = await ClinicSettingsModel.findOne({ key: "primary" }).lean();
   if (!settings || settings.weeklyOff.includes(new Date(`${date}T12:00:00Z`).getUTCDay()) || settings.holidays.includes(date)) {
@@ -59,6 +78,13 @@ async function getSlots(date: string) {
   }).select("slot");
   const occupiedSet = new Set(occupied.map((appointment) => appointment.slot));
   return slots.map((slot) => ({ slot, available: !occupiedSet.has(slot) }));
+}
+
+async function isClinicClosed(date: string): Promise<boolean> {
+  const settings = await ClinicSettingsModel.findOne({ key: "primary" }).lean();
+  if (!settings) return false;
+  const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
+  return settings.weeklyOff.includes(weekday) || settings.holidays.includes(date);
 }
 
 async function validateAndReserveSlot(date: string, slot: string, ignoreId?: string) {
@@ -223,6 +249,10 @@ router.post("/appointments", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Choose an active patient." });
     return;
   }
+  if (await isClinicClosed(parsed.data.date)) {
+    res.status(409).json({ error: "The clinic is closed on this date." });
+    return;
+  }
   const isWalkIn = parsed.data.isWalkIn || !parsed.data.slot;
   if (!isWalkIn) {
     const conflict = await validateAndReserveSlot(parsed.data.date, parsed.data.slot!);
@@ -271,6 +301,10 @@ router.put("/appointments/:id", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Choose an active patient." });
     return;
   }
+  if (await isClinicClosed(parsed.data.date)) {
+    res.status(409).json({ error: "The clinic is closed on this date." });
+    return;
+  }
   const isWalkIn = parsed.data.isWalkIn || !parsed.data.slot;
   if (!isWalkIn) {
     const conflict = await validateAndReserveSlot(parsed.data.date, parsed.data.slot!, req.params.id);
@@ -285,6 +319,9 @@ router.put("/appointments/:id", async (req, res): Promise<void> => {
   existing.type = parsed.data.type;
   existing.note = parsed.data.note;
   existing.isWalkIn = isWalkIn;
+  existing.token = isWalkIn
+    ? `W-${String(await nextSequence(`walkin:${parsed.data.date}`)).padStart(3, "0")}`
+    : "";
   await existing.save();
   res.json(serialize(existing.toObject()));
 });
@@ -320,7 +357,7 @@ router.patch("/appointments/:id/status", async (req, res): Promise<void> => {
 router.get("/followups", async (_req, res): Promise<void> => {
   const today = clinicDate();
   const followups = await PrescriptionModel.find({
-    followUpDate: { $ne: null, $lte: addDays(today, 30) },
+    followUpDate: { $gte: today, $lte: addDays(today, 30) },
   })
     .populate("patientId", "patientId name phone allergies")
     .sort({ followUpDate: 1 })
@@ -351,8 +388,23 @@ router.post("/prescriptions", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Choose an active patient." });
     return;
   }
-  const prescription = await PrescriptionModel.create({
+  if (parsed.data.appointmentId) {
+    if (!validId(parsed.data.appointmentId)) {
+      invalid(res, "Choose a valid appointment.");
+      return;
+    }
+    const appointment = await AppointmentModel.findById(parsed.data.appointmentId).select("patientId status");
+    if (!appointment || String(appointment.patientId) !== parsed.data.patientId || ["Cancelled", "No-show"].includes(appointment.status)) {
+      invalid(res, "The appointment does not belong to this patient or is no longer active.");
+      return;
+    }
+  }
+  const prescriptionData = {
     ...parsed.data,
+    items: parsed.data.items.map((item) => ({ ...item, quantity: calculatedQuantity(item) })),
+  };
+  const prescription = await PrescriptionModel.create({
+    ...prescriptionData,
     createdLocalDate: clinicDate(),
     version: 1,
   });
@@ -384,16 +436,29 @@ router.put("/prescriptions/:id", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Prescription not found." });
     return;
   }
+  if (parsed.data.appointmentId) {
+    const appointment = validId(parsed.data.appointmentId)
+      ? await AppointmentModel.findById(parsed.data.appointmentId).select("patientId status")
+      : null;
+    if (!appointment || String(appointment.patientId) !== parsed.data.patientId || ["Cancelled", "No-show"].includes(appointment.status)) {
+      invalid(res, "The appointment does not belong to this patient or is no longer active.");
+      return;
+    }
+  }
+  const prescriptionData = {
+    ...parsed.data,
+    items: parsed.data.items.map((item) => ({ ...item, quantity: calculatedQuantity(item) })),
+  };
   const sameDay = existing.createdLocalDate === clinicDate();
   if (sameDay) {
-    existing.set(parsed.data);
+    existing.set(prescriptionData);
     await existing.save();
     await markAppointmentComplete(parsed.data.appointmentId);
     res.json(serialize(existing.toObject()));
     return;
   }
   const version = await PrescriptionModel.create({
-    ...parsed.data,
+    ...prescriptionData,
     createdLocalDate: clinicDate(),
     version: existing.version + 1,
     previousId: existing._id,

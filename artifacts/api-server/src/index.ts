@@ -2,6 +2,7 @@ import app from "./app";
 import { logger } from "./lib/logger";
 import { connectDatabase, initializeAdmin } from "./lib/database";
 import { getJwtSecret } from "./lib/auth";
+import { seedDemoDataIfEmpty } from "./lib/demo-seed";
 
 const rawPort = process.env["PORT"];
 
@@ -18,10 +19,16 @@ if (Number.isNaN(port) || port <= 0) {
 }
 
 async function start(): Promise<void> {
+  startupStep = "checking session configuration";
   getJwtSecret();
+  startupStep = "connecting to MongoDB Atlas";
   await connectDatabase();
+  startupStep = "initializing the administrator and clinic settings";
   await initializeAdmin();
+  startupStep = "loading synthetic sample records";
+  await seedDemoDataIfEmpty();
 
+  startupStep = "starting the API listener";
   app.listen(port, (err) => {
     if (err) {
       logger.error({ err }, "Error listening on port");
@@ -32,9 +39,14 @@ async function start(): Promise<void> {
   });
 }
 
+let startupStep = "checking session configuration";
 start().catch((err: unknown) => {
+  const code =
+    typeof err === "object" && err !== null && "code" in err && typeof err.code === "number"
+      ? err.code
+      : undefined;
   logger.error(
-    { errorName: err instanceof Error ? err.name : "UnknownError" },
+    { startupStep, errorName: err instanceof Error ? err.name : "UnknownError", ...(code === undefined ? {} : { errorCode: code }) },
     "Server startup failed. Check secret configuration and Atlas connectivity.",
   );
   process.exit(1);

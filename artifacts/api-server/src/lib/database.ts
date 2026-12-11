@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import { logger } from "./logger";
-import { AdminModel, ClinicSettingsModel } from "./models";
+import { AdminModel, ClinicSettingsModel, PatientModel } from "./models";
 
 export async function connectDatabase(): Promise<void> {
   const uri = process.env.MONGODB_URI;
@@ -13,7 +13,31 @@ export async function connectDatabase(): Promise<void> {
     serverSelectionTimeoutMS: 15000,
     appName: "SkinVeda Clinic Management",
   });
+  await removeObsoletePatientIdentityIndex();
   logger.info("Connected to MongoDB Atlas");
+}
+
+async function removeObsoletePatientIdentityIndex(): Promise<void> {
+  let indexes: Array<{ name?: string; key: Record<string, unknown>; unique?: boolean }>;
+  try {
+    indexes = await PatientModel.collection.indexes() as Array<{
+      name?: string;
+      key: Record<string, unknown>;
+      unique?: boolean;
+    }>;
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === 26) return;
+    throw error;
+  }
+  const obsolete = indexes.find((index) =>
+    index.unique === true &&
+    Object.hasOwn(index.key, "branchId") &&
+    Object.hasOwn(index.key, "patientCode"),
+  );
+  if (obsolete?.name) {
+    await PatientModel.collection.dropIndex(obsolete.name);
+    logger.info("Removed an unused legacy patient identity index");
+  }
 }
 
 export async function initializeAdmin(): Promise<void> {

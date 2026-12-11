@@ -33,6 +33,7 @@ router.get("/dashboard", async (_req, res): Promise<void> => {
     PrescriptionModel.countDocuments({ followUpDate: { $gte: today, $lte: addDays(today, 30) } }),
   ]);
   const lowStock = await BatchModel.aggregate([
+    { $match: { expiry: { $gte: today } } },
     { $group: { _id: "$medicineId", quantity: { $sum: "$quantity" } } },
   ]);
   const quantityByMedicine = new Map(lowStock.map((entry) => [String(entry._id), entry.quantity]));
@@ -131,14 +132,17 @@ router.get("/reports", async (req, res): Promise<void> => {
       MedicineModel.find({ active: true }).sort({ name: 1 }).lean(),
       BatchModel.find().sort({ expiry: 1 }).lean(),
     ]);
+    const today = clinicDate();
     const items = medicines.map((medicine) => {
       const medicineBatches = batches.filter((batch) => String(batch.medicineId) === String(medicine._id));
-      const quantity = medicineBatches.reduce((sum, batch) => sum + batch.quantity, 0);
+      const physicalQuantity = medicineBatches.reduce((sum, batch) => sum + batch.quantity, 0);
+      const quantity = medicineBatches.filter((batch) => batch.expiry >= today).reduce((sum, batch) => sum + batch.quantity, 0);
       const valuationPaise = medicineBatches.reduce((sum, batch) => sum + batch.quantity * batch.purchaseRatePaise, 0);
       return {
         medicineId: String(medicine._id),
         medicine: medicine.name,
         quantity,
+        physicalQuantity,
         valuationPaise,
         reorderLevel: medicine.reorderLevel,
         lowStock: quantity <= medicine.reorderLevel,
@@ -172,15 +176,22 @@ router.get("/reports", async (req, res): Promise<void> => {
   }
 
   if (type === "dues") {
-    const [bills, purchases, suppliers] = await Promise.all([
+    const [bills, purchases, suppliers, purchaseReturns] = await Promise.all([
       BillModel.find({ duePaise: { $gt: 0 }, status: { $ne: "Cancelled" } }).populate("patientId", "patientId name").lean(),
       PurchaseModel.find().populate("supplierId", "name").lean(),
       SupplierModel.find().select("_id name").lean(),
+      ReturnModel.find({ type: "purchase" }).select("referenceId amountPaise").lean(),
     ]);
+    const returnedByPurchase = new Map<string, number>();
+    for (const entry of purchaseReturns) {
+      const key = String(entry.referenceId);
+      returnedByPurchase.set(key, (returnedByPurchase.get(key) ?? 0) + entry.amountPaise);
+    }
     const supplierDue = new Map<string, number>();
     for (const purchase of purchases) {
       const id = String((purchase.supplierId as unknown as { _id: mongoose.Types.ObjectId })._id ?? purchase.supplierId);
-      supplierDue.set(id, (supplierDue.get(id) ?? 0) + Math.max(0, purchase.totalPaise - sumPayments(purchase.payments)));
+      const returned = returnedByPurchase.get(String(purchase._id)) ?? 0;
+      supplierDue.set(id, (supplierDue.get(id) ?? 0) + Math.max(0, purchase.totalPaise - sumPayments(purchase.payments) - returned));
     }
     const items = [
       ...bills.map((bill) => ({ kind: "patient", invoiceNo: bill.invoiceNo, party: (bill.patientId as unknown as { name: string } | null)?.name ?? bill.walkInName, duePaise: bill.duePaise })),
@@ -193,12 +204,21 @@ router.get("/reports", async (req, res): Promise<void> => {
   if (type === "appointments") {
     const appointments = await AppointmentModel.find({ date: { $gte: from, $lte: to } }).populate("patientId", "patientId name").lean();
     const statusCounts = new Map<string, number>();
+    const patientIds = [...new Set(appointments.map((appointment) =>
+      String((appointment.patientId as unknown as { _id: mongoose.Types.ObjectId })._id ?? appointment.patientId),
+    ))].map((id) => new mongoose.Types.ObjectId(id));
+    const firstAppointmentRows = patientIds.length
+      ? await AppointmentModel.aggregate([
+          { $match: { patientId: { $in: patientIds } } },
+          { $group: { _id: "$patientId", firstDate: { $min: "$date" } } },
+        ])
+      : [];
+    const firstDateByPatient = new Map(firstAppointmentRows.map((entry) => [String(entry._id), entry.firstDate as string]));
     const firstVisits = new Set<string>();
     for (const appointment of appointments) {
       statusCounts.set(appointment.status, (statusCounts.get(appointment.status) ?? 0) + 1);
       const patientId = String((appointment.patientId as unknown as { _id: mongoose.Types.ObjectId })._id ?? appointment.patientId);
-      const earlier = await AppointmentModel.exists({ patientId, date: { $lt: appointment.date } });
-      if (!earlier) firstVisits.add(patientId);
+      if (firstDateByPatient.get(patientId) === appointment.date) firstVisits.add(patientId);
     }
     const items = [
       ...[...statusCounts.entries()].map(([status, count]) => ({ type: "status", label: status, count })),

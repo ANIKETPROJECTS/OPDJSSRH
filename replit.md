@@ -25,23 +25,25 @@ A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic, built in phas
 ## Where things live
 
 - `artifacts/skinveda-clinic/` — clinic workspace and settings UI
-- `artifacts/api-server/src/lib/models.ts` — Mongoose admin and clinic-settings models
-- `artifacts/api-server/src/routes/` — authentication and settings API
+- `artifacts/api-server/src/lib/models.ts` — Mongoose models for clinic, patient, appointment, prescription, pharmacy, billing, and reports
+- `artifacts/api-server/src/routes/` — protected authentication, settings, clinical, pharmacy, and reporting APIs
+- `artifacts/api-server/src/lib/demo-seed.ts` — empty-workspace-only synthetic starter records
 - `lib/api-spec/openapi.yaml` — API source of truth; run codegen after edits
 
 ## Architecture decisions
 
 - Only the first admin record is initialized from Secrets; later restarts do not reset its password.
 - Product persistence uses the user-required MongoDB Atlas connection; the generated PostgreSQL template library is unused.
-- Phase 1 includes authentication, clinic settings, and the workspace shell only.
+- Synthetic demo records are inserted only when the clinic has no existing product records; every sample is marked and visibly labeled as demo data.
+- Inventory, purchase, bill, return, and cancellation stock updates use MongoDB transactions and never create negative stock.
 
 ## Product
 
-Phase 1 provides a protected admin login, the clinic workspace shell, and persistent clinic, doctor, hours, services, and print-preference settings. Later modules are not included yet.
+The product implements the six phases in the attached build specification: secure admin access and clinic settings; patient records and appointment scheduling; prescriptions and templates; pharmacy inventory, suppliers, purchases, and stock tracking; billing and returns; and dashboard, reports, and export.
 
 ## User preferences
 
-- Follow the attached SkinVeda build specification one phase at a time; complete Phase 1 and stop for admin verification before starting Phase 2.
+- Complete all phases in the attached SkinVeda build specification when requested, and include clearly labeled synthetic sample records so the admin can explore the workflows.
 
 ## Gotchas
 

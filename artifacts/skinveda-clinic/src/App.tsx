@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 're
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import {
-  Activity, ArrowRight, CalendarDays, Check, Clock3, FileText, KeyRound,
+  Activity, ArrowRight, BarChart3, CalendarDays, Check, Clock3, FileText, KeyRound,
   Eye, EyeOff, LogOut, Mail, MapPin, Plus, Printer, Settings2, ShieldCheck,
-  Stethoscope, Trash2, UserRound, X,
+  Stethoscope, Trash2, UserRound, Users, ClipboardPlus, Package2, ReceiptText, X,
 } from 'lucide-react';
 import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import {
@@ -13,10 +13,15 @@ import {
   useUpdateClinicSettings,
 } from '@workspace/api-client-react';
 import type { ClinicSettings, ClinicService } from '@workspace/api-client-react';
+import { useGetDashboard } from '@workspace/api-client-react';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
+import { AppointmentsPage, PatientsPage, PrescriptionsPage } from '@/pages/clinical-pages';
+import { PharmacyPage } from '@/pages/pharmacy-page';
+import { BillingPage, ReportsPage } from '@/pages/billing-reports-page';
+import { DemoTag, StatusPill, money, number, record, rows, text } from '@/components/clinic-ui';
 import './index.css';
 
 const queryClient = new QueryClient({
@@ -57,6 +62,12 @@ function AppRoutes() {
         <Route path="/login" component={LoginPage} />
         <Route path="/" component={DeskRoute} />
         <Route path="/settings" component={SettingsRoute} />
+        <Route path="/patients" component={PatientsRoute} />
+        <Route path="/appointments" component={AppointmentsRoute} />
+        <Route path="/prescriptions" component={PrescriptionsRoute} />
+        <Route path="/pharmacy" component={PharmacyRoute} />
+        <Route path="/billing" component={BillingRoute} />
+        <Route path="/reports" component={ReportsRoute} />
         <Route component={NotFound} />
       </Switch>
     </RoutedErrorBoundary>
@@ -105,7 +116,7 @@ function LoginPage() {
               Your essential clinic details, ready at the desk. Sign in to continue to SkinVeda.
             </p>
           </div>
-          <p className="text-xs text-muted-foreground">SkinVeda Clinic Management <span className="mx-2">·</span> Phase 1</p>
+          <p className="text-xs text-muted-foreground">SkinVeda Clinic Management <span className="mx-2">·</span> Phases 1–6</p>
         </div>
         <div className="flex items-center p-8 md:p-12">
           <div className="w-full max-w-sm">
@@ -165,11 +176,39 @@ function SettingsRoute() {
   return <AppShell email={session.data.email}><SettingsPage /></AppShell>;
 }
 
+function ProtectedRoute({ children }: { children: ReactNode }) {
+  const session = useGetAdminSession();
+  const [, setLocation] = useLocation();
+  useEffect(() => {
+    if (!session.isLoading && !session.data) setLocation('/login');
+  }, [session.isLoading, session.data, setLocation]);
+  if (session.isLoading) return <LoadingPage label="Loading clinic workspace" />;
+  if (!session.data) return <LoadingPage label="Taking you to sign in" />;
+  return <AppShell email={session.data.email}>{children}</AppShell>;
+}
+
+function PatientsRoute() { return <ProtectedRoute><PatientsPage /></ProtectedRoute>; }
+function AppointmentsRoute() { return <ProtectedRoute><AppointmentsPage /></ProtectedRoute>; }
+function PrescriptionsRoute() { return <ProtectedRoute><PrescriptionsPage /></ProtectedRoute>; }
+function PharmacyRoute() { return <ProtectedRoute><PharmacyPage /></ProtectedRoute>; }
+function BillingRoute() { return <ProtectedRoute><BillingPage /></ProtectedRoute>; }
+function ReportsRoute() { return <ProtectedRoute><ReportsPage /></ProtectedRoute>; }
+
 function AppShell({ email, children }: { email: string; children: ReactNode }) {
   const [location, setLocation] = useLocation();
   const queryClient = useQueryClient();
   const logout = useLogoutAdmin();
-  const isSettings = location === '/settings';
+  const links = [
+    { href: '/', label: 'Desk', icon: <Activity size={17} /> },
+    { href: '/patients', label: 'Patients', icon: <Users size={17} /> },
+    { href: '/appointments', label: 'Appointments', icon: <CalendarDays size={17} /> },
+    { href: '/prescriptions', label: 'Prescriptions', icon: <ClipboardPlus size={17} /> },
+    { href: '/pharmacy', label: 'Pharmacy', icon: <Package2 size={17} /> },
+    { href: '/billing', label: 'Billing', icon: <ReceiptText size={17} /> },
+    { href: '/reports', label: 'Reports', icon: <BarChart3 size={17} /> },
+    { href: '/settings', label: 'Clinic settings', icon: <Settings2 size={17} /> },
+  ];
+  const activeLink = links.find((item) => item.href === location);
   function signOut() {
     logout.mutate(undefined, {
       onSuccess: () => {
@@ -184,9 +223,8 @@ function AppShell({ email, children }: { email: string; children: ReactNode }) {
       <aside className="flex w-full flex-col border-b border-border bg-[#f7f6f1] md:fixed md:inset-y-0 md:w-[248px] md:border-b-0 md:border-r">
         <div className="px-6 py-6"><Brand /></div>
         <div className="px-4 pb-3 pt-1 text-[10px] font-bold uppercase tracking-[.16em] text-muted-foreground">Workspace</div>
-        <nav className="flex gap-1 px-3 md:flex-col" aria-label="Primary navigation">
-          <Link href="/" data-testid="link-desk" className={`nav-item ${!isSettings ? 'nav-item-active' : ''}`}><Activity size={17} /><span>Desk</span></Link>
-          <Link href="/settings" data-testid="link-settings" className={`nav-item ${isSettings ? 'nav-item-active' : ''}`}><Settings2 size={17} /><span>Clinic settings</span></Link>
+        <nav className="flex w-max min-w-full gap-1 overflow-x-auto px-3 md:w-auto md:flex-col md:overflow-visible" aria-label="Primary navigation">
+          {links.map((item) => <Link key={item.href} href={item.href} data-testid={`link-${item.href === '/' ? 'desk' : item.href.slice(1)}`} className={`nav-item md:w-full ${location === item.href ? 'nav-item-active' : ''}`}>{item.icon}<span>{item.label}</span></Link>)}
         </nav>
         <div className="mt-auto hidden p-4 md:block">
           <div className="rounded-xl border border-border bg-white p-4">
@@ -206,9 +244,10 @@ function AppShell({ email, children }: { email: string; children: ReactNode }) {
       </aside>
       <main className="min-w-0 flex-1 md:ml-[248px]">
         <header className="sticky top-0 z-10 flex h-[62px] items-center justify-between border-b border-border bg-background/95 px-5 backdrop-blur md:px-9">
-          <div className="flex items-center gap-2 text-xs text-muted-foreground"><span>SkinVeda</span><span className="text-border">/</span><span className="font-semibold text-foreground">{isSettings ? 'Clinic settings' : 'Desk'}</span></div>
+          <div className="flex items-center gap-2 text-xs text-muted-foreground"><span>SkinVeda</span><span className="text-border">/</span><span className="font-semibold text-foreground">{activeLink?.label || 'Workspace'}</span></div>
           <div className="flex items-center gap-2 rounded-full border border-border bg-white px-3 py-1.5 text-[11px] font-medium text-muted-foreground"><span className="h-1.5 w-1.5 rounded-full bg-primary" /> Admin session active</div>
         </header>
+        <div className="px-5 pt-3 md:px-9"><div className="demo-banner"><strong>Records marked DEMO are synthetic.</strong> Do not use sample data for clinical care.</div></div>
         {children}
       </main>
     </div>
@@ -217,7 +256,9 @@ function AppShell({ email, children }: { email: string; children: ReactNode }) {
 
 function DeskPage() {
   const settingsQuery = useGetClinicSettings();
+  const dashboardQuery = useGetDashboard();
   const settings = settingsQuery.data;
+  const dashboard = record(dashboardQuery.data);
   const clinicName = settings?.clinic?.name?.trim();
   return (
     <div className="mx-auto max-w-[1220px] px-5 pb-12 pt-8 md:px-9 md:pt-10">
@@ -238,9 +279,9 @@ function DeskPage() {
           <section className="desk-intro panel relative mb-6 overflow-hidden p-6 md:p-8">
             <div className="relative z-[1] grid gap-7 md:grid-cols-[1.3fr_.7fr] md:items-end">
               <div>
-                <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#d6e4df] bg-white/80 px-3 py-1.5 text-[11px] font-semibold text-primary"><span className="h-1.5 w-1.5 rounded-full bg-primary" /> Phase 1 workspace</div>
-                <h2 className="font-display max-w-lg text-2xl font-bold leading-tight tracking-[-.03em] md:text-[29px]">A clear view of the clinic, without the clutter.</h2>
-                <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">Clinic identity, doctor details and operating preferences live in one place. Patient and appointment workflows are not part of this phase.</p>
+                <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#d6e4df] bg-white/80 px-3 py-1.5 text-[11px] font-semibold text-primary"><span className="h-1.5 w-1.5 rounded-full bg-primary" /> Full clinic workspace</div>
+                <h2 className="font-display max-w-lg text-2xl font-bold leading-tight tracking-[-.03em] md:text-[29px]">Your clinic day, from first visit to final bill.</h2>
+                <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">Patient records, appointments, prescriptions, stock, billing and reports are ready in one protected admin workspace.</p>
               </div>
               <div className="flex items-center gap-3 rounded-xl border border-white bg-white/75 p-4">
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent text-primary"><Stethoscope size={19} /></div>
@@ -252,12 +293,20 @@ function DeskPage() {
           <div className="grid gap-5 lg:grid-cols-[1.12fr_.88fr]">
             <section className="panel p-6 md:p-7">
               <SectionEyebrow icon={<CalendarDays size={16} />} label="Today at the desk" />
-              <h2 className="mt-4 font-display text-xl font-bold tracking-[-.025em]">A quiet slate</h2>
-              <div className="mt-5 rounded-xl border border-dashed border-[#d8d9d0] bg-[#fbfaf7] px-5 py-8 text-center">
-                <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-white text-muted-foreground shadow-xs"><CalendarDays size={19} /></div>
-                <p className="text-sm font-semibold">No desk activity is available here</p>
-                <p className="mx-auto mt-2 max-w-sm text-xs leading-5 text-muted-foreground">This phase includes clinic setup and preferences only. No patient or appointment records are shown in this workspace.</p>
-              </div>
+              <h2 className="mt-4 font-display text-xl font-bold tracking-[-.025em]">Today at the desk</h2>
+              {dashboardQuery.isLoading ? <div className="mt-5 grid grid-cols-2 gap-3">{[1, 2, 3, 4].map((item) => <div key={item} className="skeleton h-20 rounded-xl" />)}</div> : dashboardQuery.isError ? <div className="mt-4"><ErrorState title="Dashboard data isn’t available" message="Retry to reload the clinic summary." onRetry={() => dashboardQuery.refetch()} /></div> : <>
+                <div className="mt-5 grid grid-cols-2 gap-3">
+                  <DashboardMetric label="Appointments" value={number(dashboard.appointmentCount)} hint={`${number(dashboard.waitingCount)} waiting`} />
+                  <DashboardMetric label="Collected today" value={money(number(dashboard.collectionPaise))} hint="Payments recorded" />
+                  <DashboardMetric label="Low stock" value={number(dashboard.lowStockCount)} hint="At or below reorder level" />
+                  <DashboardMetric label="Expiring soon" value={number(dashboard.expiringCount)} hint={`${number(dashboard.expiredCount)} expired batches`} />
+                </div>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Link href="/appointments" className="button-secondary"><CalendarDays size={14} />Open schedule</Link>
+                  <Link href="/billing" className="button-secondary"><ReceiptText size={14} />Create a bill</Link>
+                  <Link href="/patients" className="button-secondary"><Users size={14} />Register patient</Link>
+                </div>
+              </>}
             </section>
             <section className="panel p-6 md:p-7">
               <SectionEyebrow icon={<Clock3 size={16} />} label="Clinic rhythm" />
@@ -268,9 +317,12 @@ function DeskPage() {
               {settings ? <CompactDoctor settings={settings} /> : <EmptySummary title="Doctor details not set" detail="Add the primary doctor in clinic settings." />}
             </section>
           </div>
-          <section className="mt-5 grid gap-5 md:grid-cols-2">
-            <QuickLink href="/settings" icon={<FileText size={17} />} label="Clinic profile" text={clinicName || 'Add your clinic identity and contact details'} />
-            <QuickLink href="/settings" icon={<Printer size={17} />} label="Print preferences" text={`Prescription paper · ${settings?.printPreferences?.prescriptionPaper || 'A4'}`} />
+          <section className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+            <QuickLink href="/patients" icon={<Users size={17} />} label="Patients" text="Search, register and review history" />
+            <QuickLink href="/prescriptions" icon={<ClipboardPlus size={17} />} label="Prescriptions" text="Write, reuse and print prescriptions" />
+            <QuickLink href="/pharmacy" icon={<Package2 size={17} />} label="Pharmacy" text="Track batches, purchases and stock" />
+            <QuickLink href="/reports" icon={<FileText size={17} />} label="Reports & export" text="Review clinic activity and totals" />
+            <QuickLink href="/settings" icon={<Printer size={17} />} label="Clinic settings" text={`Prescription paper · ${settings?.printPreferences?.prescriptionPaper || 'A4'}`} />
           </section>
         </>
       )}
@@ -518,6 +570,10 @@ function CompactDoctor({ settings }: { settings: ClinicSettings }) {
 
 function EmptySummary({ title, detail }: { title: string; detail: string }) {
   return <div className="rounded-lg bg-[#fbfaf7] p-4"><p className="text-xs font-semibold">{title}</p><p className="mt-1 text-[11px] leading-5 text-muted-foreground">{detail}</p></div>;
+}
+
+function DashboardMetric({ label, value, hint }: { label: string; value: string | number; hint: string }) {
+  return <div className="metric-card"><span>{label}</span><strong>{value}</strong><small>{hint}</small></div>;
 }
 
 function QuickLink({ href, icon, label, text }: { href: string; icon: ReactNode; label: string; text: string }) {
