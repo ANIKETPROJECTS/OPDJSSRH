@@ -46,22 +46,20 @@ export function errorMessage(error: unknown, fallback = "The request could not b
 }
 
 export function PageTitle({
-  eyebrow,
   title,
   detail,
   action,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
-  detail: string;
+  detail?: string;
   action?: ReactNode;
 }) {
   return (
-    <div className="mb-7 flex flex-wrap items-end justify-between gap-4 rise-in">
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
       <div>
-        <p className="mb-2 text-xs font-bold uppercase tracking-[.16em] text-primary">{eyebrow}</p>
-        <h1 className="font-display text-3xl font-bold tracking-[-.04em] text-foreground md:text-[38px]">{title}</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{detail}</p>
+        <h1 className="font-display text-3xl font-semibold tracking-tight text-foreground">{title}</h1>
+        {detail && <p className="mt-1 text-base text-muted-foreground">{detail}</p>}
       </div>
       {action}
     </div>
@@ -76,12 +74,12 @@ export function Panel({ title, detail, action, children, className = "" }: {
   className?: string;
 }) {
   return (
-    <section className={`panel p-5 md:p-6 ${className}`}>
+    <section className={`panel ${className}`}>
       {(title || detail || action) && (
-        <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            {title && <h2 className="font-display text-lg font-bold tracking-[-.02em]">{title}</h2>}
-            {detail && <p className="mt-1 text-xs leading-5 text-muted-foreground">{detail}</p>}
+            {title && <h2 className="font-display text-xl font-semibold text-foreground">{title}</h2>}
+            {detail && <p className="mt-0.5 text-sm text-muted-foreground">{detail}</p>}
           </div>
           {action}
         </div>
@@ -94,7 +92,7 @@ export function Panel({ title, detail, action, children, className = "" }: {
 export function Field({ label, children, className = "" }: { label: string; children: ReactNode; className?: string }) {
   return (
     <label className={`block min-w-0 ${className}`}>
-      <span className="mb-1.5 block text-[11px] font-semibold text-foreground">{label}</span>
+      <span className="mb-1.5 block text-sm font-medium text-foreground">{label}</span>
       {children}
     </label>
   );
@@ -137,7 +135,7 @@ export function StatusPill({ value }: { value: string }) {
 }
 
 export function LoadingBlock({ label = "Loading records" }: { label?: string }) {
-  return <div className="flex min-h-28 items-center justify-center gap-2 text-xs text-muted-foreground"><LoaderCircle size={16} className="animate-spin" />{label}</div>;
+  return <div className="flex min-h-28 items-center justify-center gap-2 text-sm text-muted-foreground"><LoaderCircle size={18} className="animate-spin" />{label}</div>;
 }
 
 export function ErrorNotice({ error, fallback }: { error: unknown; fallback: string }) {
@@ -145,7 +143,7 @@ export function ErrorNotice({ error, fallback }: { error: unknown; fallback: str
 }
 
 export function EmptyState({ title, detail }: { title: string; detail: string }) {
-  return <div className="rounded-xl border border-dashed border-[#d8d9d0] bg-[#fbfaf7] px-5 py-8 text-center"><p className="text-sm font-semibold">{title}</p><p className="mx-auto mt-2 max-w-md text-xs leading-5 text-muted-foreground">{detail}</p></div>;
+  return <div className="rounded-xl border border-dashed border-border bg-white px-6 py-10 text-center"><p className="text-base font-semibold">{title}</p><p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground">{detail}</p></div>;
 }
 
 export function DemoTag({ value }: { value: unknown }) {

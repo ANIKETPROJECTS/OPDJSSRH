@@ -223,35 +223,25 @@ function AppShell({ email, children }: { email: string; children: ReactNode }) {
     });
   }
   return (
-    <div className="app-frame md:flex">
-      <aside className="flex w-full flex-col border-b border-border bg-[#f7f6f1] md:fixed md:inset-y-0 md:w-[248px] md:border-b-0 md:border-r">
+    <div className="app-frame bg-white md:flex">
+      <aside className="flex w-full flex-col border-b border-border bg-white md:fixed md:inset-y-0 md:w-[256px] md:border-b-0 md:border-r">
         <div className="px-6 py-6"><Brand /></div>
-        <div className="px-4 pb-3 pt-1 text-[10px] font-bold uppercase tracking-[.16em] text-muted-foreground">Workspace</div>
         <nav className="flex w-max min-w-full gap-1 overflow-x-auto px-3 md:w-auto md:flex-col md:overflow-visible" aria-label="Primary navigation">
           {links.map((item) => <Link key={item.href} href={item.href} data-testid={`link-${item.href === '/' ? 'desk' : item.href.slice(1)}`} className={`nav-item md:w-full ${location === item.href || (item.href !== '/' && location.startsWith(item.href + '/')) ? 'nav-item-active' : ''}`}>{item.icon}<span>{item.label}</span></Link>)}
         </nav>
-        <div className="mt-auto hidden p-4 md:block">
-          <div className="rounded-xl border border-border bg-white p-4">
-            <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-primary"><ShieldCheck size={16} /></div>
-            <p className="text-xs font-semibold">Private clinic workspace</p>
-            <p className="mt-1 text-[11px] leading-5 text-muted-foreground">Only your signed-in admin account can access this desk.</p>
-          </div>
-        </div>
-        <div className="border-t border-border p-4 md:mt-0">
+        <div className="mt-auto border-t border-border p-4">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#e4e9e4] text-xs font-bold text-primary">{(email[0] || 'A').toUpperCase()}</div>
-            <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-foreground" data-testid="text-admin-email">{email}</p><p className="mt-0.5 text-[11px] text-muted-foreground">Clinic administrator</p></div>
-            <button type="button" data-testid="button-logout" onClick={signOut} disabled={logout.isPending} className="icon-button" aria-label="Sign out" title="Sign out"><LogOut size={16} /></button>
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#e7efeb] text-sm font-semibold text-primary">{(email[0] || 'A').toUpperCase()}</div>
+            <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-foreground" data-testid="text-admin-email">{email}</p><p className="text-xs text-muted-foreground">Administrator</p></div>
+            <button type="button" data-testid="button-logout" onClick={signOut} disabled={logout.isPending} className="icon-button" aria-label="Sign out" title="Sign out"><LogOut size={18} /></button>
           </div>
-          {logout.isError && <p role="alert" className="mt-2 text-[11px] text-destructive">Could not sign out. Please retry.</p>}
+          {logout.isError && <p role="alert" className="mt-2 text-xs text-destructive">Could not sign out. Please retry.</p>}
         </div>
       </aside>
-      <main className="min-w-0 flex-1 md:ml-[248px]">
-        <header className="sticky top-0 z-10 flex h-[62px] items-center justify-between border-b border-border bg-background/95 px-5 backdrop-blur md:px-9">
-          <div className="flex items-center gap-2 text-xs text-muted-foreground"><span>SkinVeda</span><span className="text-border">/</span><span className="font-semibold text-foreground">{activeLink?.label || 'Workspace'}</span></div>
-          <div className="flex items-center gap-2 rounded-full border border-border bg-white px-3 py-1.5 text-[11px] font-medium text-muted-foreground"><span className="h-1.5 w-1.5 rounded-full bg-primary" /> Admin session active</div>
+      <main className="min-w-0 flex-1 bg-white md:ml-[256px]">
+        <header className="sticky top-0 z-10 flex h-[60px] items-center justify-between border-b border-border bg-white px-6 md:px-10">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground"><span>SkinVeda</span><span className="text-border">/</span><span className="font-medium text-foreground">{activeLink?.label || 'Workspace'}</span></div>
         </header>
-        <div className="px-5 pt-3 md:px-9"><div className="demo-banner"><strong>Records marked DEMO are synthetic.</strong> Do not use sample data for clinical care.</div></div>
         {children}
       </main>
     </div>
@@ -265,7 +255,7 @@ function DeskPage() {
   const dashboard = record(dashboardQuery.data);
   const clinicName = settings?.clinic?.name?.trim();
   return (
-    <div className="mx-auto max-w-[1220px] px-5 pb-12 pt-8 md:px-9 md:pt-10">
+    <div className="w-full px-6 pb-12 pt-6 md:px-10">
       <div className="mb-8 flex flex-wrap items-end justify-between gap-5 rise-in">
         <div>
           <p className="mb-2 text-xs font-bold uppercase tracking-[.16em] text-primary">Clinic desk</p>
@@ -412,7 +402,7 @@ function SettingsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[1050px] px-5 pb-14 pt-8 md:px-9 md:pt-10">
+    <div className="w-full px-6 pb-14 pt-6 md:px-10">
       <div className="mb-7 flex flex-wrap items-end justify-between gap-4 rise-in">
         <div><p className="mb-2 text-xs font-bold uppercase tracking-[.16em] text-primary">Workspace configuration</p><h1 className="font-display text-3xl font-bold tracking-[-.04em] md:text-[38px]">Clinic settings</h1><p className="mt-2 text-sm text-muted-foreground">Set your clinic up once. Changes are saved to your admin workspace.</p></div>
         <div className="flex items-center gap-2 rounded-full border border-border bg-white px-3 py-2 text-[11px] font-medium text-muted-foreground"><ShieldCheck size={14} className="text-primary" /> Private to your admin session</div>

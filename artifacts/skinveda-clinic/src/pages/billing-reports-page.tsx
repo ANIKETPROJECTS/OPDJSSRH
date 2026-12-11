@@ -61,7 +61,7 @@ const reportTypes = [
 ];
 
 function pageFrame(children: ReactNode) {
-  return <div className="mx-auto max-w-[1250px] px-5 pb-12 pt-8 md:px-9 md:pt-10">{children}</div>;
+  return <div className="w-full px-6 pb-12 pt-6 md:px-10">{children}</div>;
 }
 
 function downloadFile(name: string, content: string, type: string) {

@@ -80,7 +80,7 @@ const blankAppointment = (): AppointmentInput => ({
 });
 
 function pageFrame(children: ReactNode) {
-  return <div className="mx-auto max-w-[1220px] px-5 pb-12 pt-8 md:px-9 md:pt-10">{children}</div>;
+  return <div className="w-full px-6 pb-12 pt-6 md:px-10">{children}</div>;
 }
 
 function patientDraftFrom(patient: Record<string, unknown>): PatientInput {
@@ -102,16 +102,6 @@ function patientDraftFrom(patient: Record<string, unknown>): PatientInput {
   };
 }
 
-function PatientTabs({ active }: { active: "directory" | "register" }) {
-  const base = "rounded-full px-4 py-2 text-xs font-semibold transition-colors";
-  return (
-    <div className="mb-6 inline-flex gap-1 rounded-full border border-border bg-white p-1">
-      <Link href="/patients" className={`${base} ${active === "directory" ? "bg-primary text-white" : "text-muted-foreground hover:text-foreground"}`}>Patient directory</Link>
-      <Link href="/patients/new" className={`${base} ${active === "register" ? "bg-primary text-white" : "text-muted-foreground hover:text-foreground"}`}>Register new patient</Link>
-    </div>
-  );
-}
-
 export function PatientsPage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
@@ -127,23 +117,20 @@ export function PatientsPage() {
 
   return pageFrame(
     <>
-      <PageTitle eyebrow="Phase 2 · Patient records" title="Patient directory" detail="Search every patient, open a record or visit history, and archive patients who are no longer active." action={<Link href="/patients/new" className="button-primary"><UserPlus size={15} />Register new patient</Link>} />
-      <PatientTabs active="directory" />
-      <Panel title="All patients" detail="Search by patient ID, name or phone number.">
-        <div className="mb-4 grid gap-3 sm:grid-cols-[1fr_auto]">
-          <div className="relative"><Search size={16} className="field-icon" /><input className="input-control pl-10" placeholder="Search patient records" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
-          <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={includeArchived} onChange={(event) => setIncludeArchived(event.target.checked)} />Include archived</label>
-        </div>
-        {patientsQuery.isLoading ? <LoadingBlock /> : patientsQuery.isError ? <ErrorNotice error={patientsQuery.error} fallback="Patients could not be loaded." /> : patientRows.length === 0 ? <EmptyState title="No matching patients" detail="Register a new patient or adjust the search." /> : (
-          <div className="table-scroll"><table className="data-table"><thead><tr><th>Patient</th><th>Phone</th><th>Age</th><th>Gender</th><th></th></tr></thead><tbody>
-            {patientRows.map((patient) => <tr key={text(patient._id)}>
-              <td><Link href={`/patients/${text(patient._id)}`} className="text-left font-semibold text-foreground hover:text-primary">{text(patient.patientId)} · {text(patient.name)} <DemoTag value={patient.isDemo} /></Link>{patient.archived === true && <div className="mt-1"><StatusPill value="Archived" /></div>}</td>
-              <td>{text(patient.phone)}</td><td>{patient.age == null ? "—" : text(String(patient.age))}</td><td>{text(patient.gender)}</td>
-              <td><div className="flex justify-end gap-1"><Link href={`/patients/${text(patient._id)}`} className="button-secondary">History</Link><Link href={`/patients/${text(patient._id)}/edit`} className="button-secondary">Edit</Link>{patient.archived !== true && <Button type="button" onClick={() => archive(text(patient._id))}>Archive</Button>}</div></td>
-            </tr>)}
-          </tbody></table></div>
-        )}
-      </Panel>
+      <PageTitle title="Patients" action={<Link href="/patients/new" className="button-primary"><UserPlus size={18} />Register new patient</Link>} />
+      <div className="mb-5 flex flex-wrap items-center gap-4">
+        <div className="relative flex-1 min-w-[260px]"><Search size={18} className="field-icon" /><input className="input-control pl-11" placeholder="Search by patient ID, name or phone number" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
+        <label className="flex items-center gap-2 text-sm text-muted-foreground"><input type="checkbox" className="h-4 w-4" checked={includeArchived} onChange={(event) => setIncludeArchived(event.target.checked)} />Include archived</label>
+      </div>
+      {patientsQuery.isLoading ? <LoadingBlock /> : patientsQuery.isError ? <ErrorNotice error={patientsQuery.error} fallback="Patients could not be loaded." /> : patientRows.length === 0 ? <EmptyState title="No matching patients" detail="Register a new patient or adjust the search." /> : (
+        <div className="table-scroll"><table className="data-table"><thead><tr><th>Patient</th><th>Phone</th><th>Age</th><th>Gender</th><th></th></tr></thead><tbody>
+          {patientRows.map((patient) => <tr key={text(patient._id)}>
+            <td><Link href={`/patients/${text(patient._id)}`} className="text-left font-semibold text-foreground hover:text-primary">{text(patient.patientId)} · {text(patient.name)} <DemoTag value={patient.isDemo} /></Link>{patient.archived === true && <div className="mt-1"><StatusPill value="Archived" /></div>}</td>
+            <td>{text(patient.phone)}</td><td>{patient.age == null ? "—" : text(String(patient.age))}</td><td>{text(patient.gender)}</td>
+            <td><div className="flex justify-end gap-2"><Link href={`/patients/${text(patient._id)}`} className="button-secondary">History</Link><Link href={`/patients/${text(patient._id)}/edit`} className="button-secondary">Edit</Link>{patient.archived !== true && <Button type="button" onClick={() => archive(text(patient._id))}>Archive</Button>}</div></td>
+          </tr>)}
+        </tbody></table></div>
+      )}
     </>,
   );
 }
@@ -188,40 +175,35 @@ export function PatientFormPage({ id }: { id?: string }) {
 
   return pageFrame(
     <>
-      <PageTitle eyebrow="Phase 2 · Patient records" title={id ? "Edit patient" : "Register a patient"} detail="Patient IDs are assigned by the system. Shared phone numbers are allowed." />
-      {!id && <PatientTabs active="register" />}
+      <PageTitle title={id ? "Edit patient" : "Register new patient"} action={<Link href={id ? `/patients/${id}` : "/patients"} className="button-secondary">Back to directory</Link>} />
       {id && patientQuery.isLoading ? <LoadingBlock /> : (
-        <div className="max-w-[820px]">
-          <Panel title={id ? "Edit patient details" : "New patient details"} detail="Fill in the patient's details, then save.">
-            <form onSubmit={savePatient} className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Full name"><input className="input-control" value={draft.name} onChange={(event) => setField("name", event.target.value)} required /></Field>
-                <Field label="Phone number"><input className="input-control" type="tel" value={draft.phone} onChange={(event) => setField("phone", event.target.value)} required /></Field>
-                <Field label="Gender"><Select value={draft.gender} onChange={(value) => setField("gender", value as PatientInput["gender"])}><option>Female</option><option>Male</option><option>Other</option></Select></Field>
-                <Field label="Age"><input className="input-control" type="number" min="0" max="125" value={draft.age ?? ""} onChange={(event) => setField("age", event.target.value === "" ? null : Number(event.target.value))} /></Field>
-                <Field label="Date of birth (optional)"><input className="input-control" type="date" value={draft.dob ?? ""} onChange={(event) => setField("dob", event.target.value)} /></Field>
-                <Field label="Blood group"><input className="input-control" value={draft.bloodGroup} onChange={(event) => setField("bloodGroup", event.target.value)} placeholder="Optional" /></Field>
-                <Field label="Email"><input className="input-control" type="email" value={draft.email} onChange={(event) => setField("email", event.target.value)} /></Field>
-                <Field label="Skin type"><input className="input-control" value={draft.skinType} onChange={(event) => setField("skinType", event.target.value)} /></Field>
-              </div>
-              <Field label="Allergies — separate with commas"><input className="input-control" value={(draft.allergies ?? []).join(", ")} onChange={(event) => setField("allergies", event.target.value.split(",").map((item) => item.trim()).filter(Boolean))} placeholder="For example: fragrance, penicillin" /></Field>
-              <Field label="Address"><textarea className="input-control min-h-[68px] resize-y py-3" value={draft.address} onChange={(event) => setField("address", event.target.value)} /></Field>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Medical history"><textarea className="input-control min-h-[68px] resize-y py-3" value={draft.medicalHistory} onChange={(event) => setField("medicalHistory", event.target.value)} /></Field>
-                <Field label="Current medicines"><textarea className="input-control min-h-[68px] resize-y py-3" value={draft.currentMedicines} onChange={(event) => setField("currentMedicines", event.target.value)} /></Field>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Referral source"><input className="input-control" value={draft.referralSource} onChange={(event) => setField("referralSource", event.target.value)} /></Field>
-                <Field label="Notes"><input className="input-control" value={draft.notes} onChange={(event) => setField("notes", event.target.value)} /></Field>
-              </div>
-              {formError && <ErrorNotice error={formError} fallback="Review the patient details." />}
-              <div className="flex flex-wrap gap-2">
-                <Button type="submit" variant="primary" disabled={createPatient.isPending || updatePatient.isPending}><UserPlus size={15} />{id ? "Save patient" : "Register patient"}</Button>
-                <Link href={id ? `/patients/${id}` : "/patients"} className="button-secondary">Cancel</Link>
-              </div>
-            </form>
-          </Panel>
-        </div>
+        <form onSubmit={savePatient} className="space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label="Full name"><input className="input-control" value={draft.name} onChange={(event) => setField("name", event.target.value)} required /></Field>
+            <Field label="Phone number"><input className="input-control" type="tel" value={draft.phone} onChange={(event) => setField("phone", event.target.value)} required /></Field>
+            <Field label="Gender"><Select value={draft.gender} onChange={(value) => setField("gender", value as PatientInput["gender"])}><option>Female</option><option>Male</option><option>Other</option></Select></Field>
+            <Field label="Age"><input className="input-control" type="number" min="0" max="125" value={draft.age ?? ""} onChange={(event) => setField("age", event.target.value === "" ? null : Number(event.target.value))} /></Field>
+            <Field label="Date of birth (optional)"><input className="input-control" type="date" value={draft.dob ?? ""} onChange={(event) => setField("dob", event.target.value)} /></Field>
+            <Field label="Blood group"><input className="input-control" value={draft.bloodGroup} onChange={(event) => setField("bloodGroup", event.target.value)} placeholder="Optional" /></Field>
+            <Field label="Email"><input className="input-control" type="email" value={draft.email} onChange={(event) => setField("email", event.target.value)} /></Field>
+            <Field label="Skin type"><input className="input-control" value={draft.skinType} onChange={(event) => setField("skinType", event.target.value)} /></Field>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Allergies — separate with commas"><input className="input-control" value={(draft.allergies ?? []).join(", ")} onChange={(event) => setField("allergies", event.target.value.split(",").map((item) => item.trim()).filter(Boolean))} placeholder="For example: fragrance, penicillin" /></Field>
+            <Field label="Referral source"><input className="input-control" value={draft.referralSource} onChange={(event) => setField("referralSource", event.target.value)} /></Field>
+          </div>
+          <Field label="Address"><textarea className="input-control min-h-[76px] resize-y py-3" value={draft.address} onChange={(event) => setField("address", event.target.value)} /></Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Medical history"><textarea className="input-control min-h-[76px] resize-y py-3" value={draft.medicalHistory} onChange={(event) => setField("medicalHistory", event.target.value)} /></Field>
+            <Field label="Current medicines"><textarea className="input-control min-h-[76px] resize-y py-3" value={draft.currentMedicines} onChange={(event) => setField("currentMedicines", event.target.value)} /></Field>
+          </div>
+          <Field label="Notes"><input className="input-control" value={draft.notes} onChange={(event) => setField("notes", event.target.value)} /></Field>
+          {formError && <ErrorNotice error={formError} fallback="Review the patient details." />}
+          <div className="flex flex-wrap gap-3 pt-2">
+            <Button type="submit" variant="primary" disabled={createPatient.isPending || updatePatient.isPending}><UserPlus size={18} />{id ? "Save patient" : "Register patient"}</Button>
+            <Link href={id ? `/patients/${id}` : "/patients"} className="button-secondary">Cancel</Link>
+          </div>
+        </form>
       )}
     </>,
   );
@@ -234,29 +216,27 @@ export function PatientRecordPage({ id }: { id: string }) {
 
   return pageFrame(
     <>
-      <PageTitle eyebrow="Phase 2 · Patient records" title="Patient record" detail="Clinical history is retained when a patient is archived." action={<div className="flex gap-2"><Link href="/patients" className="button-secondary">Back to directory</Link><Link href={`/patients/${id}/edit`} className="button-primary">Edit patient</Link></div>} />
-      <Panel title={text(activePatient.name, "Patient")} detail="Details and visit history.">
-        {patientQuery.isLoading ? <LoadingBlock /> : patientQuery.isError ? <ErrorNotice error={patientQuery.error} fallback="The patient could not be opened." /> : (
-          <>
-            {Array.isArray(activePatient.allergies) && activePatient.allergies.length > 0 && <div className="allergy-banner mb-4"><ShieldAlert size={19} /><div><strong>Allergy warning</strong><p>{(activePatient.allergies as string[]).join(", ")}</p></div></div>}
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div><p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Patient</p><p className="mt-1 text-sm font-semibold">{text(activePatient.patientId)} · {text(activePatient.name)} <DemoTag value={activePatient.isDemo} /></p><p className="mt-1 text-xs text-muted-foreground">{text(activePatient.phone)} · {activePatient.age == null ? "Age not recorded" : `${text(String(activePatient.age))} years`}</p></div>
-              <div><p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Medical history</p><p className="mt-1 whitespace-pre-wrap text-xs leading-5">{text(activePatient.medicalHistory) || "No history recorded."}</p></div>
-              <div><p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Current medicines</p><p className="mt-1 whitespace-pre-wrap text-xs leading-5">{text(activePatient.currentMedicines) || "No medicines recorded."}</p></div>
-              <div><p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Notes</p><p className="mt-1 whitespace-pre-wrap text-xs leading-5">{text(activePatient.notes) || "No notes."}</p></div>
-            </div>
-            <div className="mt-5 border-t border-border pt-4">
-              <div className="mb-3 flex items-center gap-2"><History size={15} className="text-primary" /><h3 className="text-xs font-bold">Visit history</h3></div>
-              {historyQuery.isLoading ? <LoadingBlock /> : rows(historyQuery.data).length === 0 ? <p className="text-xs text-muted-foreground">No appointments, prescriptions or bills yet.</p> : <div className="space-y-2">{rows(historyQuery.data).map((event, index) => {
-                const data = record(event.data);
-                const kind = text(event.kind);
-                const label = kind === "appointment" ? `${text(data.type)} · ${text(data.status)}` : kind === "prescription" ? `Prescription · ${text(data.diagnosis)}` : `Invoice · ${text(data.invoiceNo)}`;
-                return <div key={`${kind}-${index}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#fafaf7] px-3 py-2"><span className="text-xs font-medium">{label} <DemoTag value={data.isDemo} /></span><span className="text-[11px] text-muted-foreground">{displayDate(event.date)}</span></div>;
-              })}</div>}
-            </div>
-          </>
-        )}
-      </Panel>
+      <PageTitle title={text(activePatient.name, "Patient record")} action={<div className="flex gap-2"><Link href="/patients" className="button-secondary">Back to directory</Link><Link href={`/patients/${id}/edit`} className="button-primary">Edit patient</Link></div>} />
+      {patientQuery.isLoading ? <LoadingBlock /> : patientQuery.isError ? <ErrorNotice error={patientQuery.error} fallback="The patient could not be opened." /> : (
+        <div className="space-y-6">
+          {Array.isArray(activePatient.allergies) && activePatient.allergies.length > 0 && <div className="allergy-banner"><ShieldAlert size={20} /><div><strong>Allergy warning</strong><p>{(activePatient.allergies as string[]).join(", ")}</p></div></div>}
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            <div><p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Patient</p><p className="mt-1 text-base font-semibold">{text(activePatient.patientId)} · {text(activePatient.name)} <DemoTag value={activePatient.isDemo} /></p><p className="mt-1 text-sm text-muted-foreground">{text(activePatient.phone)} · {activePatient.age == null ? "Age not recorded" : `${text(String(activePatient.age))} years`}</p></div>
+            <div><p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Medical history</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6">{text(activePatient.medicalHistory) || "No history recorded."}</p></div>
+            <div><p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Current medicines</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6">{text(activePatient.currentMedicines) || "No medicines recorded."}</p></div>
+            <div><p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Notes</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6">{text(activePatient.notes) || "No notes."}</p></div>
+          </div>
+          <div className="border-t border-border pt-6">
+            <div className="mb-4 flex items-center gap-2"><History size={18} className="text-primary" /><h2 className="text-lg font-semibold">Visit history</h2></div>
+            {historyQuery.isLoading ? <LoadingBlock /> : rows(historyQuery.data).length === 0 ? <p className="text-sm text-muted-foreground">No appointments, prescriptions or bills yet.</p> : <div className="space-y-2">{rows(historyQuery.data).map((event, index) => {
+              const data = record(event.data);
+              const kind = text(event.kind);
+              const label = kind === "appointment" ? `${text(data.type)} · ${text(data.status)}` : kind === "prescription" ? `Prescription · ${text(data.diagnosis)}` : `Invoice · ${text(data.invoiceNo)}`;
+              return <div key={`${kind}-${index}`} className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-3"><span className="text-base font-medium">{label} <DemoTag value={data.isDemo} /></span><span className="text-sm text-muted-foreground">{displayDate(event.date)}</span></div>;
+            })}</div>}
+          </div>
+        </div>
+      )}
     </>,
   );
 }
