@@ -1,4 +1,5 @@
 import mongoose, { type ClientSession } from "mongoose";
+import { purchaseReturnCredit } from "../lib/purchase-return-credit";
 import { Router, type IRouter, type Response } from "express";
 import {
   BatchModel,
@@ -265,12 +266,20 @@ router.put("/suppliers/:id", async (req, res): Promise<void> => {
 });
 
 router.get("/purchases", async (_req, res): Promise<void> => {
-  const purchases = await PurchaseModel.find()
+  const [purchases, returns] = await Promise.all([PurchaseModel.find()
     .populate("supplierId", "name phone gstin")
     .sort({ date: -1, createdAt: -1 })
     .limit(500)
-    .lean();
-  res.json({ items: serialize(purchases), total: purchases.length });
+    .lean(), ReturnModel.find({ type: "purchase" }).select("referenceId amountPaise").lean()]);
+  const returned = new Map<string, number>();
+  for (const entry of returns) returned.set(String(entry.referenceId), (returned.get(String(entry.referenceId)) ?? 0) + entry.amountPaise);
+  const items = purchases.map((purchase) => {
+    const returnedPaise = returned.get(String(purchase._id)) ?? 0;
+    const netTotal = Math.max(0, purchase.totalPaise - returnedPaise);
+    const paid = paymentTotal(purchase.payments);
+    return { ...purchase, returnedPaise, duePaise: Math.max(0, netTotal - paid), creditPaise: Math.max(0, paid - netTotal), status: purchaseBalanceStatus(netTotal, paid) };
+  });
+  res.json({ items: serialize(items), total: items.length });
 });
 
 router.post("/purchases", async (req, res): Promise<void> => {
@@ -282,6 +291,8 @@ router.post("/purchases", async (req, res): Promise<void> => {
   const result = await transaction(async (session) => {
     const supplier = await SupplierModel.findById(parsed.data.supplierId).session(session);
     if (!supplier) throw Object.assign(new Error("Choose a valid supplier."), { statusCode: 400 });
+    const duplicate = await PurchaseModel.findOne({ supplierId: supplier._id, invoiceNo: parsed.data.invoiceNo }).session(session);
+    if (duplicate) throw Object.assign(new Error("This supplier invoice is already recorded."), { statusCode: 409 });
     const lines: Array<{
       medicineId: mongoose.Types.ObjectId;
       batchNo: string;
@@ -299,7 +310,7 @@ router.post("/purchases", async (req, res): Promise<void> => {
     let lineDiscountPaise = 0;
     for (const item of parsed.data.items) {
       const medicine = await MedicineModel.findById(item.medicineId).session(session);
-      if (!medicine) throw Object.assign(new Error("A purchase medicine was not found."), { statusCode: 400 });
+      if (!medicine || !medicine.active) throw Object.assign(new Error("Choose an active medicine for every purchase line."), { statusCode: 400 });
       const gross = item.purchaseRatePaise * item.quantity;
       const appliedDiscount = Math.min(gross, item.discountPaise);
       subtotalPaise += gross;
@@ -404,10 +415,13 @@ router.post("/purchases/:id/payments", async (req, res): Promise<void> => {
   const result = await transaction(async (session) => {
     const purchase = await PurchaseModel.findById(req.params.id).session(session);
     if (!purchase) throw Object.assign(new Error("Purchase not found."), { statusCode: 404 });
+    const returns = await ReturnModel.find({ type: "purchase", referenceId: purchase._id }).session(session);
+    const returned = returns.reduce((sum, entry) => sum + entry.amountPaise, 0);
+    const netTotal = Math.max(0, purchase.totalPaise - returned);
     const newPaid = paymentTotal(purchase.payments) + paymentTotal(parsed.data.payments);
-    if (newPaid > purchase.totalPaise) throw Object.assign(new Error("Payment exceeds the outstanding balance."), { statusCode: 400 });
+    if (newPaid > netTotal) throw Object.assign(new Error("Payment exceeds the outstanding balance after returns."), { statusCode: 400 });
     purchase.payments.push(...parsed.data.payments);
-    purchase.status = purchaseBalanceStatus(purchase.totalPaise, newPaid);
+    purchase.status = purchaseBalanceStatus(netTotal, newPaid);
     await purchase.save({ session });
     return serialize(purchase.toObject());
   });
@@ -425,10 +439,12 @@ router.post("/purchases/:id/return", async (req, res): Promise<void> => {
     if (!purchase) throw Object.assign(new Error("Purchase not found."), { statusCode: 404 });
     const priorReturns = await ReturnModel.find({ type: "purchase", referenceId: purchase._id }).session(session);
     const alreadyReturned = new Map<string, number>();
+    const creditedByBatch = new Map<string, number>();
     for (const entry of priorReturns) {
       for (const item of entry.items) {
         const id = String(item.batchId);
         alreadyReturned.set(id, (alreadyReturned.get(id) ?? 0) + item.quantity);
+        creditedByBatch.set(id, (creditedByBatch.get(id) ?? 0) + item.amountPaise);
       }
     }
     let amountPaise = 0;
@@ -436,16 +452,21 @@ router.post("/purchases/:id/return", async (req, res): Promise<void> => {
     for (const item of parsed.data.items) {
       const batch = await BatchModel.findById(item.batchId).session(session);
       if (!batch) throw Object.assign(new Error("A returned batch was not found."), { statusCode: 404 });
-      const line = (purchase.items as Array<{ medicineId: unknown; batchNo: string; quantity: number; freeQuantity: number; purchaseRatePaise: number; gstPercent: number }>).find(
+      const lines = (purchase.items as Array<{ medicineId: unknown; batchNo: string; quantity: number; freeQuantity: number; totalPaise: number }>).filter(
         (entry) => String(entry.medicineId) === String(batch.medicineId) && entry.batchNo === batch.batchNo,
       );
-      const previously = alreadyReturned.get(String(batch._id)) ?? 0;
-      const allowed = line ? line.quantity + line.freeQuantity - previously : 0;
+      const batchKey = String(batch._id);
+      const previously = alreadyReturned.get(batchKey) ?? 0;
+      const purchasedQuantity = lines.reduce((sum, line) => sum + line.quantity + line.freeQuantity, 0);
+      const lineTotal = lines.reduce((sum, line) => sum + line.totalPaise, 0);
+      const allowed = purchasedQuantity - previously;
       if (item.quantity > allowed || batch.quantity < item.quantity) {
         throw Object.assign(new Error("Return quantity exceeds the remaining purchased stock."), { statusCode: 409 });
       }
-      const rate = line?.purchaseRatePaise ?? batch.purchaseRatePaise;
-      const amount = Math.round(rate * item.quantity * (1 + (line?.gstPercent ?? 0) / 100));
+      const priorCredit = creditedByBatch.get(batchKey) ?? 0;
+      const amount = purchaseReturnCredit(lineTotal, purchasedQuantity, previously, priorCredit, item.quantity);
+      alreadyReturned.set(batchKey, previously + item.quantity);
+      creditedByBatch.set(batchKey, priorCredit + amount);
       amountPaise += amount;
       returnedItems.push({ batchId: batch._id, quantity: item.quantity, amountPaise: amount });
       batch.quantity -= item.quantity;
@@ -472,13 +493,16 @@ router.post("/purchases/:id/return", async (req, res): Promise<void> => {
       }],
       { session },
     );
+    const totalReturned = priorReturns.reduce((sum, entry) => sum + entry.amountPaise, 0) + amountPaise;
+    purchase.status = purchaseBalanceStatus(Math.max(0, purchase.totalPaise - totalReturned), paymentTotal(purchase.payments));
+    await purchase.save({ session });
     return serialize(record.toObject());
   });
   res.status(201).json(result);
 });
 
 router.get("/stock", async (_req, res): Promise<void> => {
-  const medicines = await MedicineModel.find({ active: true }).sort({ name: 1 }).lean();
+  const medicines = await MedicineModel.find().sort({ name: 1 }).lean();
   const batches = await BatchModel.find().sort({ expiry: 1 }).lean();
   const grouped = new Map<string, typeof batches>();
   for (const batch of batches) {

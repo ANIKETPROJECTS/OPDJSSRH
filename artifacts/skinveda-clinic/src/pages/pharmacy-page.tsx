@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useAdjustStock,
@@ -30,7 +30,6 @@ import {
   Field,
   LoadingBlock,
   Notice,
-  PageTitle,
   Panel,
   Select,
   StatusPill,
@@ -74,6 +73,13 @@ function pageFrame(children: ReactNode) {
 export function PharmacyPage() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("inventory");
+  const [screen, setScreen] = useState<"list" | "medicine" | "supplier" | "purchase" | "action">("list");
+  const [action, setAction] = useState<{ type: "add" | "remove" | "payment" | "return"; id: string; purchaseId?: string; label: string; limit?: number } | null>(null);
+  const [actionAmount, setActionAmount] = useState("");
+  const [actionReason, setActionReason] = useState("");
+  const [actionMode, setActionMode] = useState<"Cash" | "UPI" | "Card">("UPI");
+  const [search, setSearch] = useState("");
+  const [inventoryFilter, setInventoryFilter] = useState("all");
   const [medicineDraft, setMedicineDraft] = useState<MedicineInput>(emptyMedicine());
   const [editingMedicineId, setEditingMedicineId] = useState("");
   const [supplierDraft, setSupplierDraft] = useState<SupplierInput>(emptySupplier());
@@ -107,6 +113,27 @@ export function PharmacyPage() {
   const stockRows = rows(stockQuery.data);
   const purchaseRows = rows(purchasesQuery.data);
   const alertRows = rows(alertsQuery.data);
+  const query = search.trim().toLowerCase();
+  const filteredStock = stockRows.filter((entry) => {
+    const medicine = record(entry.medicine);
+    const match = !query || [medicine.name, medicine.genericName, medicine.manufacturer, medicine.rack, ...(Array.isArray(entry.batches) ? entry.batches.map((batch) => record(batch).batchNo) : [])].some((value) => text(value).toLowerCase().includes(query));
+    const quantity = number(entry.quantity);
+    const status = inventoryFilter === "all" || (inventoryFilter === "low" && quantity > 0 && quantity <= number(medicine.reorderLevel)) || (inventoryFilter === "out" && quantity <= 0) || (inventoryFilter === "expired" && Array.isArray(entry.batches) && entry.batches.some((batch) => text(record(batch).expiry) < todayString() && number(record(batch).quantity) > 0));
+    return match && status;
+  });
+  const filteredMedicines = medicineRows.filter((medicine) => !query || [medicine.name, medicine.genericName, medicine.manufacturer].some((value) => text(value).toLowerCase().includes(query)));
+  const filteredSuppliers = supplierRows.filter((supplier) => !query || [supplier.name, supplier.contactPerson, supplier.phone, supplier.gstin].some((value) => text(value).toLowerCase().includes(query)));
+  const filteredPurchases = purchaseRows.filter((purchase) => !query || [purchase.invoiceNo, record(purchase.supplierId).name].some((value) => text(value).toLowerCase().includes(query)));
+  const purchaseEstimate = purchaseLines.reduce((total, line) => {
+    const base = Math.max(0, line.purchaseRatePaise * line.quantity - Math.min(line.discountPaise, line.purchaseRatePaise * line.quantity));
+    return total + base + Math.round(base * line.gstPercent / 100);
+  }, 0);
+
+  useEffect(() => {
+    const open = () => { setEditingMedicineId(""); setMedicineDraft(emptyMedicine()); setTab("medicines"); setScreen("medicine"); setFormError(""); setSuccess(""); };
+    window.addEventListener("skinveda:new-medicine", open);
+    return () => window.removeEventListener("skinveda:new-medicine", open);
+  }, []);
 
   function refresh() {
     void queryClient.invalidateQueries();
@@ -121,6 +148,7 @@ export function PharmacyPage() {
         setSuccess(editingMedicineId ? "Medicine details saved." : "Medicine added.");
         setMedicineDraft(emptyMedicine());
         setEditingMedicineId("");
+        setScreen("list");
         refresh();
       },
       onError: (error) => setFormError(errorMessage(error, "Medicine could not be saved.")),
@@ -143,9 +171,12 @@ export function PharmacyPage() {
       active: medicine.active !== false,
     });
     setTab("medicines");
+    setScreen("medicine");
+    setFormError("");
   }
   async function importCsv(file?: File) {
     if (!file) return;
+    if (!window.confirm("Importing a CSV updates existing medicines with matching names. Continue?")) return;
     setFormError("");
     setSuccess("");
     try {
@@ -154,8 +185,9 @@ export function PharmacyPage() {
         onSuccess: (result) => {
           const response = record(result);
           const count = number(response.imported);
-          const errors = Array.isArray(response.errors) ? response.errors.length : 0;
-          setSuccess(`${count} medicine rows imported${errors ? `; ${errors} row${errors === 1 ? "" : "s"} need review` : ""}.`);
+          const errors = Array.isArray(response.errors) ? response.errors.map(record) : [];
+          setSuccess(`${count} medicine rows imported${errors.length ? `; ${errors.length} row${errors.length === 1 ? "" : "s"} need review` : ""}.`);
+          if (errors.length) setFormError(errors.map((entry) => `Row ${number(entry.row)}: ${text(entry.message)}`).join(" · "));
           refresh();
         },
         onError: (error) => setFormError(errorMessage(error, "CSV could not be imported.")),
@@ -169,7 +201,7 @@ export function PharmacyPage() {
     setFormError("");
     const mutation = editingSupplierId ? updateSupplier : createSupplier;
     mutation.mutate((editingSupplierId ? { id: editingSupplierId, data: supplierDraft } : { data: supplierDraft }) as never, {
-      onSuccess: () => { setSupplierDraft(emptySupplier()); setEditingSupplierId(""); setSuccess("Supplier saved."); refresh(); },
+      onSuccess: () => { setSupplierDraft(emptySupplier()); setEditingSupplierId(""); setScreen("list"); setSuccess("Supplier saved."); refresh(); },
       onError: (error) => setFormError(errorMessage(error, "Supplier could not be saved.")),
     });
   }
@@ -184,6 +216,8 @@ export function PharmacyPage() {
       address: text(supplier.address),
     });
     setTab("suppliers");
+    setScreen("supplier");
+    setFormError("");
   }
   function updatePurchaseLine(index: number, patch: Partial<PurchaseLineDraft>) {
     setPurchaseLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, ...patch } : line));
@@ -222,32 +256,21 @@ export function PharmacyPage() {
         setInvoiceNo("");
         setPurchaseLines([emptyLine()]);
         setPurchasePayment("");
+        setScreen("list");
         refresh();
       },
       onError: (error) => setFormError(errorMessage(error, "Purchase could not be saved.")),
     });
   }
   function adjust(batchId: string, quantity: number) {
-    const quantityText = window.prompt(`Enter adjustment quantity to ${quantity > 0 ? "add" : "remove"}:`, String(Math.abs(quantity)));
-    const amount = Number(quantityText);
-    if (!Number.isInteger(amount) || amount <= 0) return;
-    const reason = window.prompt("Enter the stock adjustment reason:");
-    if (!reason?.trim()) return;
-    adjustStock.mutate({ data: { batchId, quantityChange: quantity > 0 ? amount : -amount, reason: reason.trim() } }, {
-      onSuccess: () => { setSuccess("Stock adjustment saved to the movement ledger."); refresh(); },
-      onError: (error) => setFormError(errorMessage(error, "Stock could not be adjusted.")),
-    });
+    setAction({ type: quantity > 0 ? "add" : "remove", id: batchId, label: quantity > 0 ? "Add stock" : "Remove stock" });
+    setActionAmount(""); setActionReason(""); setFormError(""); setScreen("action");
   }
   function payPurchase(purchase: ApiRow) {
-    const due = Math.max(0, number(purchase.totalPaise) - (Array.isArray(purchase.payments) ? (purchase.payments as ApiRow[]).reduce((sum, item) => sum + number(item.amountPaise), 0) : 0));
-    const amount = Number(window.prompt(`Outstanding balance ${money(due)}. Enter payment in rupees:`));
-    if (!Number.isFinite(amount) || amount <= 0) return;
-    const mode = window.prompt("Payment mode: Cash, UPI, or Card", "UPI");
-    if (!["Cash", "UPI", "Card"].includes(mode ?? "")) return;
-    addPurchasePayment.mutate({ id: text(purchase._id), data: { payments: [{ mode: mode as "Cash" | "UPI" | "Card", amountPaise: Math.round(amount * 100) }] } }, {
-      onSuccess: () => { setSuccess("Supplier payment recorded."); refresh(); },
-      onError: (error) => setFormError(errorMessage(error, "Supplier payment could not be saved.")),
-    });
+    const due = number(purchase.duePaise);
+    if (due <= 0) return setFormError("There is no outstanding balance on this purchase.");
+    setAction({ type: "payment", id: text(purchase._id), label: `Payment for ${text(purchase.invoiceNo)}`, limit: due });
+    setActionAmount(""); setActionReason(""); setFormError(""); setScreen("action");
   }
   function returnPurchaseLine(purchase: ApiRow, targetLine?: ApiRow) {
     const line = targetLine ?? (Array.isArray(purchase.items) ? record(purchase.items[0]) : {});
@@ -255,14 +278,26 @@ export function PharmacyPage() {
     const batch = rows({ items: stockRows.flatMap((entry) => Array.isArray(entry.batches) ? entry.batches as ApiRow[] : []) })
       .find((entry) => text(entry.medicineId) === medicineId && text(entry.batchNo) === text(line.batchNo));
     if (!batch) return setFormError("The purchase batch was not found in current stock.");
-    const quantity = Number(window.prompt("Enter quantity to return:", "1"));
-    if (!Number.isInteger(quantity) || quantity <= 0) return;
-    const reason = window.prompt("Enter the supplier return reason:");
-    if (!reason?.trim()) return;
-    returnPurchase.mutate({ id: text(purchase._id), data: { items: [{ batchId: text(batch._id), quantity }], reason: reason.trim() } }, {
-      onSuccess: () => { setSuccess("Purchase return recorded and stock reduced."); refresh(); },
-      onError: (error) => setFormError(errorMessage(error, "Purchase return could not be saved.")),
-    });
+    setAction({ type: "return", id: text(batch._id), purchaseId: text(purchase._id), label: `Return batch ${text(line.batchNo)}`, limit: number(batch.quantity) });
+    setActionAmount(""); setActionReason(""); setFormError(""); setScreen("action");
+  }
+  function submitAction(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!action) return;
+    const amount = Number(actionAmount);
+    setFormError("");
+    if (!Number.isFinite(amount) || amount <= 0 || (action.type !== "payment" && !Number.isInteger(amount))) return setFormError("Enter a valid positive amount.");
+    if (action.type !== "payment" && !actionReason.trim()) return setFormError("Enter a reason.");
+    const done = (message: string) => { setSuccess(message); setScreen("list"); setAction(null); refresh(); };
+    const failed = (error: unknown) => setFormError(errorMessage(error, "The action could not be completed."));
+    if (action.type === "payment") {
+      if (Math.round(amount * 100) > (action.limit ?? 0)) return setFormError("Payment exceeds the outstanding balance.");
+      addPurchasePayment.mutate({ id: action.id, data: { payments: [{ mode: actionMode, amountPaise: Math.round(amount * 100) }] } }, { onSuccess: () => done("Supplier payment recorded."), onError: failed });
+    } else if (action.type === "return") {
+      returnPurchase.mutate({ id: action.purchaseId ?? "", data: { items: [{ batchId: action.id, quantity: amount }], reason: actionReason.trim() } }, { onSuccess: () => done("Purchase return recorded and stock reduced."), onError: failed });
+    } else {
+      adjustStock.mutate({ data: { batchId: action.id, quantityChange: action.type === "add" ? amount : -amount, reason: actionReason.trim() } }, { onSuccess: () => done("Stock adjustment saved to the movement ledger."), onError: failed });
+    }
   }
 
   const tabs: Array<{ id: Tab; label: string }> = [
@@ -272,35 +307,36 @@ export function PharmacyPage() {
 
   return pageFrame(
     <>
-      <PageTitle eyebrow="Phase 4 · Pharmacy" title="Pharmacy & inventory" detail="Manage medicine records, supplier purchases, batches, stock alerts and a full movement ledger." action={<Button type="button" onClick={refresh}><RefreshCw size={15} />Refresh data</Button>} />
-      <div className="mb-5 flex flex-wrap gap-2 border-b border-border pb-3">{tabs.map((item) => <button type="button" key={item.id} onClick={() => setTab(item.id)} className={`tab-button ${tab === item.id ? "tab-button-active" : ""}`}>{item.label}</button>)}</div>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3"><nav aria-label="Pharmacy sections" className="flex flex-wrap gap-2">{tabs.map((item) => <button type="button" key={item.id} onClick={() => { setTab(item.id); setScreen("list"); setSearch(""); setFormError(""); setSuccess(""); }} className={`tab-button ${tab === item.id && screen === "list" ? "tab-button-active" : ""}`}>{item.label}{item.id === "alerts" && alertRows.length > 0 ? ` (${alertRows.length})` : ""}</button>)}</nav><Button type="button" onClick={refresh}><RefreshCw size={15} />Refresh</Button></div>
       {formError && <div className="mb-4"><ErrorNotice error={formError} fallback="The request could not be completed." /></div>}
       {success && <div className="mb-4"><Notice type="success">{success}</Notice></div>}
-      {tab === "inventory" && (
+      {screen === "action" && action && <Panel title={action.label} detail={action.type === "payment" ? `Outstanding balance ${money(action.limit ?? 0)}` : action.type === "return" ? `Current stock: ${action.limit ?? 0} units. A return reduces stock and adjusts the supplier balance.` : "Adjust this batch and record the reason in its stock history."} action={<Button type="button" onClick={() => { setScreen("list"); setAction(null); setFormError(""); }}>Back</Button>}><form onSubmit={submitAction} className="max-w-2xl space-y-4">{action.type === "return" && <p className="text-sm text-muted-foreground">Return value is allocated proportionally from the discounted purchase total, including free units. Any supplier credit is shown on the original purchase and is not automatically applied elsewhere.</p>}<Field label={action.type === "payment" ? "Payment amount (₹)" : "Quantity"}><input className="input-control" type="number" min={action.type === "payment" ? "0.01" : "1"} step={action.type === "payment" ? "0.01" : "1"} required value={actionAmount} onChange={(event) => setActionAmount(event.target.value)} /></Field>{action.type === "payment" ? <Field label="Payment method"><Select value={actionMode} onChange={(value) => setActionMode(value as typeof actionMode)}><option>Cash</option><option>UPI</option><option>Card</option></Select></Field> : <Field label="Reason"><textarea className="input-control min-h-[80px] py-3" required value={actionReason} onChange={(event) => setActionReason(event.target.value)} /></Field>}<Button type="submit" variant="primary" disabled={adjustStock.isPending || addPurchasePayment.isPending || returnPurchase.isPending}>Confirm {action.label.toLowerCase()}</Button></form></Panel>}
+      {screen === "list" && tab !== "alerts" && <div className="mb-5 flex flex-wrap items-end gap-3"><div className="w-full max-w-sm"><Field label={`Search ${tab}`}><input className="input-control" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={tab === "inventory" ? "Medicine, batch or rack" : tab === "purchases" ? "Invoice or supplier" : `Search ${tab}`} /></Field></div>{tab === "inventory" && <div className="w-full max-w-xs"><Field label="Stock status"><Select value={inventoryFilter} onChange={setInventoryFilter}><option value="all">All stock</option><option value="low">Low stock</option><option value="out">Out of stock</option><option value="expired">Has expired stock</option></Select></Field></div>}{tab === "medicines" && <Button type="button" variant="primary" onClick={() => { setEditingMedicineId(""); setMedicineDraft(emptyMedicine()); setScreen("medicine"); }}>Add medicine</Button>}{tab === "suppliers" && <Button type="button" variant="primary" onClick={() => { setEditingSupplierId(""); setSupplierDraft(emptySupplier()); setScreen("supplier"); }}>Add supplier</Button>}{tab === "purchases" && <Button type="button" variant="primary" onClick={() => setScreen("purchase")}>Record purchase</Button>}</div>}
+      {tab === "inventory" && screen === "list" && (
         <div className="space-y-5">
           <Panel title="Current stock" detail="Batches are sold by earliest expiry first. Expired batches are blocked at billing.">
-            {stockQuery.isLoading ? <LoadingBlock /> : stockQuery.isError ? <ErrorNotice error={stockQuery.error} fallback="Inventory could not be loaded." /> : stockRows.length === 0 ? <EmptyState title="No medicine stock yet" detail="Add medicine records and record a supplier purchase." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine</th><th>Batch / expiry</th><th>On hand</th><th>Reorder</th><th>Purchase / sale price</th><th>Actions</th></tr></thead><tbody>
-              {stockRows.flatMap((entry) => {
+            {stockQuery.isLoading ? <LoadingBlock /> : stockQuery.isError ? <ErrorNotice error={stockQuery.error} fallback="Inventory could not be loaded." /> : filteredStock.length === 0 ? <EmptyState title="No matching inventory" detail="Change the filters or record a supplier purchase." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine</th><th>Batch / expiry</th><th>On hand</th><th>Reorder</th><th>Purchase / sale price</th><th>Actions</th></tr></thead><tbody>
+              {filteredStock.flatMap((entry) => {
                 const medicine = record(entry.medicine);
                 const batches = Array.isArray(entry.batches) ? entry.batches as ApiRow[] : [];
                 return batches.length ? batches.map((batch) => <tr key={text(batch._id)}>
-                  <td><strong>{text(medicine.name)}</strong> <DemoTag value={medicine.isDemo} /><div className="text-[10px] text-muted-foreground">{text(medicine.genericName)} · {text(medicine.category)}</div></td>
-                  <td>{text(batch.batchNo)}<div className="text-[10px] text-muted-foreground">Expiry {displayDate(batch.expiry)}</div></td>
-                  <td className={number(batch.quantity) <= number(medicine.reorderLevel) ? "font-bold text-destructive" : "font-semibold"}>{number(batch.quantity)} {text(medicine.unit)}</td>
+                  <td><strong>{text(medicine.name)}</strong> <DemoTag value={medicine.isDemo} />{medicine.active === false && <span className="ml-2 text-sm text-muted-foreground">Inactive</span>}<div className="text-sm text-muted-foreground">{text(medicine.genericName)} · {text(medicine.category)}</div></td>
+                  <td>{text(batch.batchNo)}<div className="text-sm text-muted-foreground">Expiry {displayDate(batch.expiry)} {text(batch.expiry) < todayString() ? "· Expired" : ""}</div></td>
+                  <td className={number(entry.quantity) <= number(medicine.reorderLevel) ? "font-bold text-destructive" : "font-semibold"}>{number(batch.quantity)} {text(medicine.unit)}</td>
                   <td>{number(medicine.reorderLevel)}</td><td>{money(number(batch.purchaseRatePaise))} / {money(number(batch.sellingPricePaise))}</td>
-                  <td><div className="flex gap-1"><Button type="button" onClick={() => adjust(text(batch._id), 1)}>Adjust</Button><Button type="button" onClick={() => { setSelectedLedgerId(text(medicine._id)); setTab("inventory"); }}>Ledger</Button></div></td>
+                  <td><div className="flex flex-wrap gap-1"><Button type="button" onClick={() => adjust(text(batch._id), 1)}>Add stock</Button><Button type="button" onClick={() => adjust(text(batch._id), -1)}>Remove stock</Button><Button type="button" onClick={() => { setSelectedLedgerId(text(medicine._id)); setTab("inventory"); }}>Ledger</Button></div></td>
                 </tr>) : [<tr key={text(medicine._id)}><td><strong>{text(medicine.name)}</strong> <DemoTag value={medicine.isDemo} /></td><td>No batches</td><td className="font-bold text-destructive">0</td><td>{number(medicine.reorderLevel)}</td><td>—</td><td><Button type="button" onClick={() => editMedicine(medicine)}>Edit medicine</Button></td></tr>];
               })}
             </tbody></table></div>}
           </Panel>
           {selectedLedgerId && <Panel title="Stock movement ledger" detail="Every receipt, sale, return and adjustment is recorded." action={<Button type="button" onClick={() => setSelectedLedgerId("")}>Close</Button>}>
-            {ledgerQuery.isLoading ? <LoadingBlock /> : rows(ledgerQuery.data).length === 0 ? <EmptyState title="No stock movements" detail="Transactions appear here as inventory changes." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Date</th><th>Batch</th><th>Movement</th><th>Quantity</th><th>Reason</th></tr></thead><tbody>{rows(ledgerQuery.data).map((movement) => <tr key={text(movement._id)}><td>{displayDate(text(movement.createdAt).slice(0, 10))}</td><td>{text(record(movement.batchId).batchNo)}</td><td>{text(movement.type)}</td><td className={number(movement.quantityChange) < 0 ? "text-destructive" : "text-primary"}>{number(movement.quantityChange) > 0 ? "+" : ""}{number(movement.quantityChange)}</td><td>{text(movement.reason) || "—"}</td></tr>)}</tbody></table></div>}
+            {ledgerQuery.isLoading ? <LoadingBlock /> : ledgerQuery.isError ? <ErrorNotice error={ledgerQuery.error} fallback="Stock history could not be loaded." /> : rows(ledgerQuery.data).length === 0 ? <EmptyState title="No stock movements" detail="Transactions appear here as inventory changes." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Date</th><th>Batch</th><th>Movement</th><th>Quantity</th><th>Reason</th></tr></thead><tbody>{rows(ledgerQuery.data).map((movement) => <tr key={text(movement._id)}><td>{displayDate(text(movement.createdAt).slice(0, 10))}</td><td>{text(record(movement.batchId).batchNo)}</td><td>{text(movement.type)}</td><td className={number(movement.quantityChange) < 0 ? "text-destructive" : "text-primary"}>{number(movement.quantityChange) > 0 ? "+" : ""}{number(movement.quantityChange)}</td><td>{text(movement.reason) || "—"}</td></tr>)}</tbody></table></div>}
           </Panel>}
         </div>
       )}
       {tab === "medicines" && (
-        <div className="grid items-start gap-5 xl:grid-cols-[.78fr_1.22fr]">
-          <Panel title={editingMedicineId ? "Edit medicine" : "Add medicine"} detail="Medicine names and pack sizes are used across stock, prescriptions and bills.">
+        <div>
+          {screen === "medicine" && <Panel title={editingMedicineId ? "Edit medicine" : "Add medicine"} detail="Medicine names and pack sizes are used across stock, prescriptions and bills." action={<Button type="button" onClick={() => setScreen("list")}>Back to medicines</Button>}>
             <form onSubmit={saveMedicine} className="space-y-3">
               <Field label="Medicine name"><input className="input-control" required value={medicineDraft.name} onChange={(event) => setMedicineDraft((current) => ({ ...current, name: event.target.value }))} /></Field>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -319,15 +355,15 @@ export function PharmacyPage() {
               <div className="flex gap-2"><Button type="submit" variant="primary" disabled={createMedicine.isPending || updateMedicine.isPending}><PackagePlus size={15} />{editingMedicineId ? "Save medicine" : "Add medicine"}</Button>{editingMedicineId && <Button type="button" onClick={() => { setEditingMedicineId(""); setMedicineDraft(emptyMedicine()); }}>Cancel</Button>}</div>
             </form>
             <div className="mt-5 border-t border-border pt-4"><label className="button-secondary cursor-pointer"><FileUp size={15} />Import medicine CSV<input className="sr-only" type="file" accept=".csv,text/csv" onChange={(event) => void importCsv(event.target.files?.[0])} /></label><p className="mt-2 text-[10px] leading-4 text-muted-foreground">Required headers: name, category, unit, pack size. Optional columns: generic name, manufacturer, GST, HSN, schedule, rack, reorder level.</p></div>
-          </Panel>
-          <Panel title="Medicine master" detail="Inactive medicines remain in historical records and are hidden from new prescriptions by default.">
-            {medicinesQuery.isLoading ? <LoadingBlock /> : medicineRows.length === 0 ? <EmptyState title="No medicines yet" detail="Add one above or import a CSV list." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine</th><th>Category</th><th>Stock</th><th>Tax / schedule</th><th>Status</th><th></th></tr></thead><tbody>{medicineRows.map((medicine) => <tr key={text(medicine._id)}><td><strong>{text(medicine.name)}</strong> <DemoTag value={medicine.isDemo} /><div className="text-[10px] text-muted-foreground">{text(medicine.genericName)} · {text(medicine.manufacturer)}</div></td><td>{text(medicine.category)} · {text(medicine.unit)}</td><td>{number(medicine.stockQuantity)}</td><td>{number(medicine.gstPercent)}% · {text(medicine.schedule)}</td><td><StatusPill value={medicine.active === false ? "Inactive" : "Active"} /></td><td><Button type="button" onClick={() => editMedicine(medicine)}>Edit</Button></td></tr>)}</tbody></table></div>}
-          </Panel>
+          </Panel>}
+          {screen === "list" && <Panel title="Medicine catalog" detail="Medicines in this catalog are available throughout prescriptions, purchasing and billing.">
+            {medicinesQuery.isLoading ? <LoadingBlock /> : medicinesQuery.isError ? <ErrorNotice error={medicinesQuery.error} fallback="Medicines could not be loaded." /> : filteredMedicines.length === 0 ? <EmptyState title="No matching medicines" detail="Change the search or add a medicine." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine</th><th>Category</th><th>Stock</th><th>Tax / schedule</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filteredMedicines.map((medicine) => <tr key={text(medicine._id)}><td><strong>{text(medicine.name)}</strong> <DemoTag value={medicine.isDemo} /><div className="text-sm text-muted-foreground">{text(medicine.genericName)} · {text(medicine.manufacturer)}</div></td><td>{text(medicine.category)} · {text(medicine.unit)}</td><td>{number(medicine.stockQuantity)}</td><td>{number(medicine.gstPercent)}% · {text(medicine.schedule)}</td><td><StatusPill value={medicine.active === false ? "Inactive" : "Active"} /></td><td><Button type="button" onClick={() => editMedicine(medicine)}>Edit</Button></td></tr>)}</tbody></table></div>}
+          </Panel>}
         </div>
       )}
       {tab === "suppliers" && (
-        <div className="grid items-start gap-5 xl:grid-cols-[.78fr_1.22fr]">
-          <Panel title={editingSupplierId ? "Edit supplier" : "Add supplier"} detail="Supplier balances are calculated from purchases, payments and returns.">
+        <div>
+          {screen === "supplier" && <Panel title={editingSupplierId ? "Edit supplier" : "Add supplier"} detail="Supplier balances are calculated from purchases, payments and returns." action={<Button type="button" onClick={() => setScreen("list")}>Back to suppliers</Button>}>
             <form onSubmit={saveSupplier} className="space-y-3">
               <Field label="Supplier name"><input className="input-control" required value={supplierDraft.name} onChange={(event) => setSupplierDraft((current) => ({ ...current, name: event.target.value }))} /></Field>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -339,15 +375,15 @@ export function PharmacyPage() {
               <Field label="Address"><textarea className="input-control min-h-[72px] resize-y py-3" value={supplierDraft.address} onChange={(event) => setSupplierDraft((current) => ({ ...current, address: event.target.value }))} /></Field>
               <div className="flex gap-2"><Button type="submit" variant="primary" disabled={createSupplier.isPending || updateSupplier.isPending}><Truck size={15} />{editingSupplierId ? "Save supplier" : "Add supplier"}</Button>{editingSupplierId && <Button type="button" onClick={() => { setEditingSupplierId(""); setSupplierDraft(emptySupplier()); }}>Cancel</Button>}</div>
             </form>
-          </Panel>
-          <Panel title="Supplier directory" detail="Outstanding amounts include recorded purchase returns.">
-            {suppliersQuery.isLoading ? <LoadingBlock /> : supplierRows.length === 0 ? <EmptyState title="No suppliers yet" detail="Add a supplier before entering a pharmacy purchase." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Supplier</th><th>Contact</th><th>GSTIN</th><th>Outstanding</th><th></th></tr></thead><tbody>{supplierRows.map((supplier) => <tr key={text(supplier._id)}><td><strong>{text(supplier.name)}</strong> <DemoTag value={supplier.isDemo} /></td><td>{text(supplier.contactPerson)}<div className="text-[10px] text-muted-foreground">{text(supplier.phone)}</div></td><td>{text(supplier.gstin) || "—"}</td><td className="font-semibold">{money(number(supplier.outstandingPaise))}</td><td><Button type="button" onClick={() => editSupplier(supplier)}>Edit</Button></td></tr>)}</tbody></table></div>}
-          </Panel>
+          </Panel>}
+          {screen === "list" && <Panel title="Supplier directory" detail="Outstanding amounts include recorded purchase returns.">
+            {suppliersQuery.isLoading ? <LoadingBlock /> : suppliersQuery.isError ? <ErrorNotice error={suppliersQuery.error} fallback="Suppliers could not be loaded." /> : filteredSuppliers.length === 0 ? <EmptyState title="No matching suppliers" detail="Change the search or add a supplier." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Supplier</th><th>Contact</th><th>GSTIN</th><th>Outstanding</th><th>Actions</th></tr></thead><tbody>{filteredSuppliers.map((supplier) => <tr key={text(supplier._id)}><td><strong>{text(supplier.name)}</strong> <DemoTag value={supplier.isDemo} /></td><td>{text(supplier.contactPerson)}<div className="text-sm text-muted-foreground">{text(supplier.phone)}</div></td><td>{text(supplier.gstin) || "—"}</td><td className="font-semibold">{money(number(supplier.outstandingPaise))}</td><td><Button type="button" onClick={() => editSupplier(supplier)}>Edit</Button></td></tr>)}</tbody></table></div>}
+          </Panel>}
         </div>
       )}
       {tab === "purchases" && (
         <div className="space-y-5">
-          <Panel title="Record supplier purchase" detail="Saving a purchase creates or updates batches, records stock movement and calculates GST.">
+          {screen === "purchase" && <Panel title="Record supplier purchase" detail="Saving a purchase creates or updates batches, records stock movement and calculates GST." action={<Button type="button" onClick={() => setScreen("list")}>Back to purchases</Button>}>
             <form onSubmit={savePurchase} className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-3">
                 <Field label="Supplier"><Select value={purchaseSupplierId} onChange={setPurchaseSupplierId}><option value="">Choose supplier</option>{supplierRows.map((supplier) => <option key={text(supplier._id)} value={text(supplier._id)}>{text(supplier.name)}</option>)}</Select></Field>
@@ -356,7 +392,7 @@ export function PharmacyPage() {
               </div>
               {purchaseLines.map((line, index) => <div key={index} className="rounded-xl border border-border bg-[#fbfaf7] p-4">
                 <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                  <Field label="Medicine"><Select value={line.medicineId} onChange={(value) => selectPurchaseMedicine(index, value)}><option value="">Choose medicine</option>{medicineRows.map((medicine) => <option key={text(medicine._id)} value={text(medicine._id)}>{text(medicine.name)}</option>)}</Select></Field>
+                  <Field label="Medicine"><Select value={line.medicineId} onChange={(value) => selectPurchaseMedicine(index, value)}><option value="">Choose medicine</option>{medicineRows.filter((medicine) => medicine.active !== false).map((medicine) => <option key={text(medicine._id)} value={text(medicine._id)}>{text(medicine.name)}</option>)}</Select></Field>
                   <Field label="Batch number"><input className="input-control" value={line.batchNo} onChange={(event) => updatePurchaseLine(index, { batchNo: event.target.value })} /></Field>
                   <Field label="Expiry date"><input className="input-control" type="date" value={line.expiry} onChange={(event) => updatePurchaseLine(index, { expiry: event.target.value })} /></Field>
                   <Field label="Quantity"><input className="input-control" type="number" min="1" value={line.quantity} onChange={(event) => updatePurchaseLine(index, { quantity: Number(event.target.value) })} /></Field>
@@ -371,23 +407,24 @@ export function PharmacyPage() {
               </div>)}
               <Button type="button" onClick={() => setPurchaseLines((current) => [...current, emptyLine()])}><Plus size={14} />Add purchase row</Button>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Payment received now (₹)"><input className="input-control" type="number" min="0" step="0.01" value={purchasePayment} onChange={(event) => setPurchasePayment(event.target.value)} placeholder="Optional" /></Field>
+                <Field label="Payment to supplier now (₹)"><input className="input-control" type="number" min="0" step="0.01" value={purchasePayment} onChange={(event) => setPurchasePayment(event.target.value)} placeholder="Optional" /></Field>
                 <Field label="Payment mode"><Select value={purchasePaymentMode} onChange={(value) => setPurchasePaymentMode(value as "Cash" | "UPI" | "Card")}><option>Cash</option><option>UPI</option><option>Card</option></Select></Field>
               </div>
+              <p className="border-t pt-3 text-base font-semibold">Estimated purchase total: {money(purchaseEstimate)} <span className="text-sm font-normal text-muted-foreground">including GST; verified when saved</span></p>
               <Button type="submit" variant="primary" disabled={createPurchase.isPending}><PackagePlus size={15} />Save purchase and update stock</Button>
             </form>
-          </Panel>
-          <Panel title="Purchase register" detail="Supplier payments and returns update outstanding balances without deleting invoices.">
-            {purchaseRows.length === 0 ? <EmptyState title="No purchases yet" detail="Record the first supplier invoice above." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Date / invoice</th><th>Supplier</th><th>Items</th><th>Total</th><th>Paid / status</th><th>Actions</th></tr></thead><tbody>{purchaseRows.map((purchase) => {
+          </Panel>}
+          {screen === "list" && <Panel title="Purchase register" detail="Supplier payments and returns update outstanding balances without deleting invoices.">
+            {purchasesQuery.isLoading ? <LoadingBlock /> : purchasesQuery.isError ? <ErrorNotice error={purchasesQuery.error} fallback="Purchases could not be loaded." /> : filteredPurchases.length === 0 ? <EmptyState title="No matching purchases" detail="Change the search or record a supplier invoice." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Date / invoice</th><th>Supplier</th><th>Items</th><th>Total</th><th>Balance / status</th><th>Actions</th></tr></thead><tbody>{filteredPurchases.map((purchase) => {
               const supplier = record(purchase.supplierId);
-              return <tr key={text(purchase._id)}><td>{displayDate(purchase.date)}<div className="text-[10px] text-muted-foreground">{text(purchase.invoiceNo)}</div></td><td>{text(supplier.name)} <DemoTag value={purchase.isDemo || supplier.isDemo} /></td><td>{Array.isArray(purchase.items) ? purchase.items.length : 0}</td><td>{money(number(purchase.totalPaise))}</td><td><StatusPill value={text(purchase.status)} /><div className="mt-1 text-[10px] text-muted-foreground">{Array.isArray(purchase.payments) ? money((purchase.payments as ApiRow[]).reduce((sum, payment) => sum + number(payment.amountPaise), 0)) : money(0)}</div></td><td><div className="flex flex-col items-start gap-1"><Button type="button" onClick={() => payPurchase(purchase)}>Record payment</Button>{Array.isArray(purchase.items) && (purchase.items as ApiRow[]).map((line, index) => <Button key={index} type="button" onClick={() => returnPurchaseLine(purchase, line)}>Return {text(line.batchNo, "batch")}</Button>)}</div></td></tr>;
+              return <tr key={text(purchase._id)}><td>{displayDate(purchase.date)}<div className="text-sm text-muted-foreground">{text(purchase.invoiceNo)}</div></td><td>{text(supplier.name)} <DemoTag value={purchase.isDemo || supplier.isDemo} /></td><td>{Array.isArray(purchase.items) ? purchase.items.length : 0}</td><td>{money(number(purchase.totalPaise))}{number(purchase.returnedPaise) > 0 && <div className="text-sm text-muted-foreground">Returned {money(number(purchase.returnedPaise))}</div>}</td><td><StatusPill value={text(purchase.status)} /><div className="mt-1 text-sm">Due {money(number(purchase.duePaise))}</div>{number(purchase.creditPaise) > 0 && <div className="text-sm text-muted-foreground">Supplier credit {money(number(purchase.creditPaise))}</div>}</td><td><div className="flex flex-wrap gap-1">{number(purchase.duePaise) > 0 && <Button type="button" onClick={() => payPurchase(purchase)}>Record payment</Button>}{Array.isArray(purchase.items) && (purchase.items as ApiRow[]).map((line, index) => <Button key={index} type="button" onClick={() => returnPurchaseLine(purchase, line)}>Return {text(line.batchNo, "batch")}</Button>)}</div></td></tr>;
             })}</tbody></table></div>}
-          </Panel>
+          </Panel>}
         </div>
       )}
-      {tab === "alerts" && (
+      {tab === "alerts" && screen === "list" && (
         <Panel title="Stock and expiry alerts" detail="Review low stock, out-of-stock medicines and batches nearing expiry.">
-          {alertsQuery.isLoading ? <LoadingBlock /> : alertRows.length === 0 ? <EmptyState title="No current alerts" detail="Stock and expiry alerts will appear here." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Alert</th><th>Medicine</th><th>Batch</th><th>Expiry / quantity</th><th></th></tr></thead><tbody>{alertRows.map((alert, index) => {
+          {alertsQuery.isLoading ? <LoadingBlock /> : alertsQuery.isError ? <ErrorNotice error={alertsQuery.error} fallback="Stock alerts could not be loaded." /> : alertRows.length === 0 ? <EmptyState title="No current alerts" detail="Stock and expiry alerts will appear here." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Alert</th><th>Medicine</th><th>Batch</th><th>Expiry / quantity</th><th></th></tr></thead><tbody>{alertRows.map((alert, index) => {
             const batch = record(alert.batch);
             const medicine = record(alert.medicine);
             const alertType = text(alert.type);
