@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/reac
 import { useForm } from 'react-hook-form';
 import {
   Activity, ArrowRight, BarChart3, CalendarDays, Check, Clock3, FileText, KeyRound,
-  Eye, EyeOff, LogOut, Mail, MapPin, Plus, Printer, Settings2, ShieldCheck,
+  Eye, EyeOff, LogOut, Mail, MapPin, PenLine, Plus, Printer, Settings2, ShieldCheck,
   Stethoscope, Trash2, UserRound, Users, ClipboardPlus, Package2, ReceiptText, X,
 } from 'lucide-react';
 import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
@@ -21,6 +21,7 @@ import NotFound from '@/pages/not-found';
 import { AppointmentsPage, PatientFormPage, PatientRecordPage, PatientsPage, PrescriptionsPage } from '@/pages/clinical-pages';
 import { PharmacyPage } from '@/pages/pharmacy-page';
 import { BillingPage, ReportsPage } from '@/pages/billing-reports-page';
+import { HandwrittenPrescriptionsPage } from '@/pages/handwritten-prescriptions-page';
 import { DemoTag, StatusPill, money, number, record, rows, text } from '@/components/clinic-ui';
 import './index.css';
 
@@ -68,6 +69,7 @@ function AppRoutes() {
         <Route path="/patients/:id">{(params) => <ProtectedRoute><PatientRecordPage id={params.id} /></ProtectedRoute>}</Route>
         <Route path="/appointments" component={AppointmentsRoute} />
         <Route path="/prescriptions" component={PrescriptionsRoute} />
+        <Route path="/handwritten-prescriptions" component={HandwrittenPrescriptionsRoute} />
         <Route path="/pharmacy" component={PharmacyRoute} />
         <Route path="/billing" component={BillingRoute} />
         <Route path="/reports" component={ReportsRoute} />
@@ -194,6 +196,7 @@ function PatientNewRoute() { return <ProtectedRoute><PatientFormPage /></Protect
 function PatientsRoute() { return <ProtectedRoute><PatientsPage /></ProtectedRoute>; }
 function AppointmentsRoute() { return <ProtectedRoute><AppointmentsPage /></ProtectedRoute>; }
 function PrescriptionsRoute() { return <ProtectedRoute><PrescriptionsPage /></ProtectedRoute>; }
+function HandwrittenPrescriptionsRoute() { return <ProtectedRoute><HandwrittenPrescriptionsPage /></ProtectedRoute>; }
 function PharmacyRoute() { return <ProtectedRoute><PharmacyPage /></ProtectedRoute>; }
 function BillingRoute() { return <ProtectedRoute><BillingPage /></ProtectedRoute>; }
 function ReportsRoute() { return <ProtectedRoute><ReportsPage /></ProtectedRoute>; }
@@ -207,6 +210,7 @@ function AppShell({ email, children }: { email: string; children: ReactNode }) {
     { href: '/patients', label: 'Patients', icon: <Users size={17} /> },
     { href: '/appointments', label: 'Appointments', icon: <CalendarDays size={17} /> },
     { href: '/prescriptions', label: 'Prescriptions', icon: <ClipboardPlus size={17} /> },
+    { href: '/handwritten-prescriptions', label: 'Handwritten Rx', icon: <PenLine size={17} /> },
     { href: '/pharmacy', label: 'Pharmacy', icon: <Package2 size={17} /> },
     { href: '/billing', label: 'Billing', icon: <ReceiptText size={17} /> },
     { href: '/reports', label: 'Reports', icon: <BarChart3 size={17} /> },

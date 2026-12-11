@@ -442,7 +442,10 @@ router.get("/followups", async (req, res): Promise<void> => {
 
 router.get("/prescriptions", async (req, res): Promise<void> => {
   const patientId = typeof req.query.patientId === "string" ? req.query.patientId : "";
-  const filter = patientId && validId(patientId) ? { patientId } : {};
+  const filter = {
+    ...(patientId && validId(patientId) ? { patientId } : {}),
+    ...(req.query.handwritingOnly === "true" ? { "handwriting.0": { $exists: true } } : {}),
+  };
   const prescriptions = await PrescriptionModel.find(filter)
     .select("-handwriting")
     .populate("patientId", "patientId name phone allergies")
@@ -541,6 +544,39 @@ router.put("/prescriptions/:id", async (req, res): Promise<void> => {
     isDemo: existing.isDemo,
   });
   await markAppointmentComplete(parsed.data.appointmentId);
+  res.json(serialize(version.toObject()));
+});
+
+router.put("/prescriptions/:id/handwriting", async (req, res): Promise<void> => {
+  if (!validId(req.params.id) || !Array.isArray(req.body?.handwriting)) {
+    invalid(res, "Choose a prescription and provide handwriting.");
+    return;
+  }
+  const parsed = prescriptionInput.shape.handwriting.safeParse(req.body.handwriting);
+  if (!parsed.success || !parsed.data) {
+    invalid(res, parsed.success ? "Provide handwriting." : parsed.error.issues[0]?.message ?? "Review the handwriting.");
+    return;
+  }
+  const existing = await PrescriptionModel.findById(req.params.id);
+  if (!existing) {
+    res.status(404).json({ error: "Prescription not found." });
+    return;
+  }
+  if (existing.createdLocalDate === clinicDate()) {
+    existing.set({ handwriting: parsed.data });
+    await existing.save();
+    res.json(serialize(existing.toObject()));
+    return;
+  }
+  const copy = existing.toObject();
+  const { _id: originalId, createdAt: _created, updatedAt: _updated, __v: _revision, billingRevision: _billingRevision, ...clinicalData } = copy;
+  const version = await PrescriptionModel.create({
+    ...clinicalData,
+    handwriting: parsed.data,
+    createdLocalDate: clinicDate(),
+    version: existing.version + 1,
+    previousId: originalId,
+  });
   res.json(serialize(version.toObject()));
 });
 

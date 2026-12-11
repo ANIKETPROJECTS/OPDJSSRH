@@ -385,6 +385,9 @@ paths:
         - in: query
           name: patientId
           schema: { type: string }
+        - in: query
+          name: handwritingOnly
+          schema: { type: boolean }
       responses:
         "200":
           description: Prescription records
@@ -431,6 +434,27 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/PrescriptionInput" }
+      responses:
+        "200":
+          description: Saved prescription version
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /prescriptions/{id}/handwriting:
+    put:
+      operationId: updatePrescriptionHandwriting
+      tags: [prescriptions]
+      summary: Update handwriting without changing clinical details
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HandwritingUpdate" }
       responses:
         "200":
           description: Saved prescription version
@@ -981,6 +1005,14 @@ components:
           maxItems: 1500
           items: { $ref: "#/components/schemas/HandwritingPoint" }
       required: [width, points]
+    HandwritingUpdate:
+      type: object
+      properties:
+        handwriting:
+          type: array
+          maxItems: 600
+          items: { $ref: "#/components/schemas/HandwritingStroke" }
+      required: [handwriting]
     PrescriptionInput:
       type: object
       additionalProperties: true

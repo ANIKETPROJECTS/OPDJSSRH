@@ -32,7 +32,7 @@ import type {
 } from "@workspace/api-client-react";
 import { CalendarDays, ClipboardPlus, History, Plus, Printer, Search, ShieldAlert, SlidersHorizontal, UserPlus } from "lucide-react";
 import { PrescriptionBilling } from "../components/prescription-billing";
-import { HandwritingPreview, PrescriptionHandwriting } from "../components/prescription-handwriting";
+import { HandwritingPreview } from "../components/prescription-handwriting";
 import {
   Button,
   type ApiRow,
@@ -475,9 +475,6 @@ export function PrescriptionsPage() {
   const [selectedPrescription, setSelectedPrescription] = useState<ApiRow | null>(null);
   const [items, setItems] = useState<RxItemDraft[]>([emptyRxItem()]);
   const [handwriting, setHandwriting] = useState<HandwritingStroke[]>([]);
-  const [showHandwriting, setShowHandwriting] = useState(false);
-  const [inkSession, setInkSession] = useState(0);
-  const [inkDirty, setInkDirty] = useState(false);
   const [loadingPrescriptionId, setLoadingPrescriptionId] = useState("");
   const [complaints, setComplaints] = useState("");
   const [findings, setFindings] = useState("");
@@ -512,7 +509,6 @@ export function PrescriptionsPage() {
 
   useEffect(() => {
     const open = () => {
-      if (inkDirty && !window.confirm("Discard unsaved handwriting and start a new prescription?")) return;
       resetForm();
       setPatientId("");
       setError("");
@@ -521,25 +517,9 @@ export function PrescriptionsPage() {
     };
     window.addEventListener("skinveda:new-prescription", open);
     return () => window.removeEventListener("skinveda:new-prescription", open);
-  }, [inkDirty]);
-
-  useEffect(() => {
-    if (!inkDirty) return;
-    const beforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
-    const protectNavigation = (event: MouseEvent) => {
-      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
-      if (!(link instanceof HTMLAnchorElement) || link.origin !== window.location.origin || link.pathname === window.location.pathname) return;
-      if (!window.confirm("You have unsaved handwriting. Leave this prescription without saving?")) {
-        event.preventDefault(); event.stopPropagation();
-      }
-    };
-    window.addEventListener("beforeunload", beforeUnload);
-    document.addEventListener("click", protectNavigation, true);
-    return () => { window.removeEventListener("beforeunload", beforeUnload); document.removeEventListener("click", protectNavigation, true); };
-  }, [inkDirty]);
+  }, []);
 
   function leaveForm() {
-    if (inkDirty && !window.confirm("Discard unsaved handwriting?")) return;
     resetForm();
     setFormOpen(false);
   }
@@ -577,12 +557,8 @@ export function PrescriptionsPage() {
     setFollowUpDate("");
     setItems([emptyRxItem()]);
     setHandwriting([]);
-    setShowHandwriting(false);
-    setInkSession((current) => current + 1);
-    setInkDirty(false);
   }
   function applyPrescription(source: ApiRow, id = "") {
-    if (inkDirty && !window.confirm("Replace the unsaved handwriting in this draft?")) return false;
     setEditingId(id);
     setPatientId(text(record(source.patientId)._id, text(source.patientId)));
     setAppointmentId(text(record(source.appointmentId)._id, text(source.appointmentId)));
@@ -594,9 +570,6 @@ export function PrescriptionsPage() {
     setInvestigations(text(source.investigations));
     const savedInk = Array.isArray(source.handwriting) ? source.handwriting as HandwritingStroke[] : [];
     setHandwriting(savedInk);
-    setShowHandwriting(savedInk.length > 0);
-    setInkSession((current) => current + 1);
-    setInkDirty(false);
     setSavedPrescriptionId(id);
     setDiagnosis(text(source.diagnosis));
     setAdvice(text(source.advice));
@@ -641,7 +614,6 @@ export function PrescriptionsPage() {
     if (!latest) return setError("No previous prescription is available for this patient.");
     if (!applyPrescription(latest)) return;
     setHandwriting([]);
-    setShowHandwriting(false);
     setAppointmentId(appointmentId);
     setEditingId("");
     setSaved("Copied the latest prescription into a new draft.");
@@ -674,7 +646,6 @@ export function PrescriptionsPage() {
         const savedPrescription = record(result);
         setSelectedPrescription(savedPrescription);
         setSavedPrescriptionId(text(savedPrescription._id));
-        setInkDirty(false);
         setEditingId(text(savedPrescription._id));
         setSaved("Prescription saved. Review and confirm the invoice below.");
         void queryClient.invalidateQueries();
@@ -722,7 +693,7 @@ export function PrescriptionsPage() {
       {formOpen && <div>
         <section aria-labelledby="prescription-form-title" className="w-full bg-white">
           <div className="mb-6 flex items-start justify-between gap-3 border-b pb-4"><div><h2 id="prescription-form-title" className="text-xl font-semibold">{editingId ? "Edit prescription" : "New prescription"}</h2><p className="mt-1 text-sm text-muted-foreground">Record the consultation, medicines and follow-up, then review billing below.</p></div><Button type="button" onClick={leaveForm}>Back to prescriptions</Button></div>
-          <form onSubmit={submit} onChangeCapture={(event) => { if (!(event.target instanceof Element) || !event.target.closest("[data-ink-tool-controls]")) setSavedPrescriptionId(""); }} className="space-y-4">
+          <form onSubmit={submit} onChangeCapture={() => setSavedPrescriptionId("")} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Patient"><Select value={patientId} onChange={setPatientId} disabled={Boolean(editingId || appointmentId)}><option value="">Choose a patient</option>{rows(patientsQuery.data).filter((patient) => patient.archived !== true).map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}{patient.isDemo ? " · DEMO" : ""}</option>)}</Select></Field>
               <Field label="Prescription template"><Select value="" onChange={useTemplate}><option value="">Choose a template</option>{templates.map((template) => <option key={text(template._id)} value={text(template._id)}>{text(template.name)}</option>)}</Select></Field>
@@ -731,8 +702,7 @@ export function PrescriptionsPage() {
             {appointmentId && <p className="text-sm text-muted-foreground">Linked to the selected appointment.</p>}
             <Button type="button" onClick={repeatLast} disabled={patientPrescriptionsQuery.isLoading}><ClipboardPlus size={15} />Repeat last prescription</Button>
             {patientId && <details className="border-y py-3"><summary className="cursor-pointer font-semibold">Previous prescriptions ({rows(patientPrescriptionsQuery.data).length})</summary><div className="mt-3 space-y-2">{patientPrescriptionsQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading history…</p> : patientPrescriptionsQuery.isError ? <ErrorNotice error={patientPrescriptionsQuery.error} fallback="Prescription history could not be loaded." /> : rows(patientPrescriptionsQuery.data).length === 0 ? <p className="text-sm text-muted-foreground">No previous prescriptions for this patient.</p> : rows(patientPrescriptionsQuery.data).map((previous) => <div className="flex flex-wrap items-center justify-between gap-2 border-b py-2" key={text(previous._id)}><span>{displayDate(previous.createdLocalDate)} · {text(previous.diagnosis, "No diagnosis")} · Version {number(previous.version, 1)}</span><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(previous, "view")}>{loadingPrescriptionId === text(previous._id) ? "Loading…" : "View"}</Button></div>)}</div></details>}
-            <div className="flex flex-wrap items-center gap-3"><Button type="button" variant={showHandwriting ? "primary" : "secondary"} aria-expanded={showHandwriting} onClick={() => setShowHandwriting((current) => !current)}>{showHandwriting ? "Hide writing page" : "Open handwriting page"}</Button><span className="text-sm text-muted-foreground">{handwriting.length ? "Handwriting added" : "Optional stylus writing"}</span></div>
-            <div hidden={!showHandwriting}><PrescriptionHandwriting key={inkSession} value={handwriting} disabled={createPrescription.isPending || updatePrescription.isPending} onChange={(next) => { setHandwriting(next); setInkDirty(true); setSavedPrescriptionId(""); setSaved(""); }} /></div>
+            {handwriting.length > 0 && <p className="text-sm text-muted-foreground">This prescription includes handwriting. <Link className="font-semibold text-primary underline" href={`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(editingId)}`}>Open in Handwritten Rx</Link></p>}
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Complaints"><textarea className="input-control min-h-[64px] resize-y py-3" value={complaints} onChange={(event) => setComplaints(event.target.value)} /></Field>
               <Field label="Findings"><textarea className="input-control min-h-[64px] resize-y py-3" value={findings} onChange={(event) => setFindings(event.target.value)} /></Field>
@@ -786,7 +756,7 @@ export function PrescriptionsPage() {
           <div className="mt-6 grid gap-4 sm:grid-cols-2">{[["Complaints", viewedPrescription.complaints], ["Findings", viewedPrescription.findings], ["Diagnosis", viewedPrescription.diagnosis], ["Advice", viewedPrescription.advice], ["Follow-up", displayDate(viewedPrescription.followUpDate)]].map(([label, value]) => <div key={String(label)}><p className="text-xs font-semibold uppercase text-muted-foreground">{String(label)}</p><p className="mt-1 whitespace-pre-wrap text-sm">{text(value) || "—"}</p></div>)}</div>
           {Array.isArray(viewedPrescription.handwriting) && viewedPrescription.handwriting.length > 0 && <div className="mt-6"><h3 className="mb-2 text-base font-semibold">Handwritten prescription</h3><HandwritingPreview strokes={viewedPrescription.handwriting as HandwritingStroke[]} className="rounded border border-border" /></div>}
           <h3 className="mt-6 text-base font-semibold">Medicines</h3><div className="mt-2 space-y-2">{(Array.isArray(viewedPrescription.items) ? viewedPrescription.items as ApiRow[] : []).map((item, index) => <div key={index} className="border-b border-border py-2 text-sm"><strong>{text(item.medicineName)}</strong><p className="mt-1 text-muted-foreground">{[text(item.dose), text(item.frequency), text(item.timing), text(item.duration), `Qty ${number(item.quantity)}`, text(item.instructions)].filter(Boolean).join(" · ")}</p></div>)}</div>
-          <div className="mt-6 flex flex-wrap gap-2"><Button type="button" onClick={() => applyPrescription(viewedPrescription, text(viewedPrescription._id))}>Edit</Button><Button type="button" onClick={() => printPrescription(viewedPrescription)}><Printer size={15} />Print</Button><Button type="button" onClick={() => setViewedPrescription(null)}>Close</Button></div>
+          <div className="mt-6 flex flex-wrap gap-2"><Button type="button" onClick={() => applyPrescription(viewedPrescription, text(viewedPrescription._id))}>Edit</Button>{Array.isArray(viewedPrescription.handwriting) && viewedPrescription.handwriting.length > 0 && <Link className="button-secondary" href={`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(text(viewedPrescription._id))}`}>Edit handwriting</Link>}<Button type="button" onClick={() => printPrescription(viewedPrescription)}><Printer size={15} />Print</Button><Button type="button" onClick={() => setViewedPrescription(null)}>Close</Button></div>
         </section>
       </div>}
       {selectedPrescription && <div className={`print-only prescription-paper ${text(record(settingsQuery.data).printPreferences && record(record(settingsQuery.data).printPreferences).prescriptionPaper) === "A5" ? "paper-a5" : ""}`}>

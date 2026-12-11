@@ -129,6 +129,11 @@ export interface HandwritingStroke {
   points: HandwritingPoint[];
 }
 
+export interface HandwritingUpdate {
+  /** @maxItems 600 */
+  handwriting: HandwritingStroke[];
+}
+
 export interface PrescriptionInput {
   patientId: string;
   /** @nullable */
@@ -430,6 +435,7 @@ export type ListFollowupsParams = {
 
 export type ListPrescriptionsParams = {
   patientId?: string;
+  handwritingOnly?: boolean;
 };
 
 export type ListMedicinesParams = {

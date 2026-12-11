@@ -8,4 +8,5 @@
 
 export type ListPrescriptionsParams = {
   patientId?: string;
+  handwritingOnly?: boolean;
 };

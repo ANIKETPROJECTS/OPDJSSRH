@@ -445,7 +445,8 @@ export const ListFollowupsResponse = zod.object({
  * @summary List prescriptions
  */
 export const ListPrescriptionsQueryParams = zod.object({
-  "patientId": zod.coerce.string().optional()
+  "patientId": zod.coerce.string().optional(),
+  "handwritingOnly": zod.coerce.boolean().optional()
 })
 
 export const ListPrescriptionsResponse = zod.object({
@@ -560,6 +561,46 @@ export const UpdatePrescriptionBody = zod.looseObject({
 })
 
 export const UpdatePrescriptionResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Update handwriting without changing clinical details
+ */
+export const UpdatePrescriptionHandwritingParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const updatePrescriptionHandwritingBodyHandwritingItemWidthMin = 1;
+export const updatePrescriptionHandwritingBodyHandwritingItemWidthMax = 12;
+
+export const updatePrescriptionHandwritingBodyHandwritingItemPointsItemXMin = 0;
+export const updatePrescriptionHandwritingBodyHandwritingItemPointsItemXMax = 10000;
+
+export const updatePrescriptionHandwritingBodyHandwritingItemPointsItemYMin = 0;
+export const updatePrescriptionHandwritingBodyHandwritingItemPointsItemYMax = 10000;
+
+export const updatePrescriptionHandwritingBodyHandwritingItemPointsItemPressureMin = 0;
+export const updatePrescriptionHandwritingBodyHandwritingItemPointsItemPressureMax = 1000;
+
+export const updatePrescriptionHandwritingBodyHandwritingItemPointsMin = 1;
+export const updatePrescriptionHandwritingBodyHandwritingItemPointsMax = 1500;
+
+export const updatePrescriptionHandwritingBodyHandwritingMax = 600;
+
+
+
+export const UpdatePrescriptionHandwritingBody = zod.object({
+  "handwriting": zod.array(zod.object({
+  "width": zod.int().min(updatePrescriptionHandwritingBodyHandwritingItemWidthMin).max(updatePrescriptionHandwritingBodyHandwritingItemWidthMax),
+  "points": zod.array(zod.object({
+  "x": zod.int().min(updatePrescriptionHandwritingBodyHandwritingItemPointsItemXMin).max(updatePrescriptionHandwritingBodyHandwritingItemPointsItemXMax),
+  "y": zod.int().min(updatePrescriptionHandwritingBodyHandwritingItemPointsItemYMin).max(updatePrescriptionHandwritingBodyHandwritingItemPointsItemYMax),
+  "pressure": zod.int().min(updatePrescriptionHandwritingBodyHandwritingItemPointsItemPressureMin).max(updatePrescriptionHandwritingBodyHandwritingItemPointsItemPressureMax)
+})).min(updatePrescriptionHandwritingBodyHandwritingItemPointsMin).max(updatePrescriptionHandwritingBodyHandwritingItemPointsMax)
+})).max(updatePrescriptionHandwritingBodyHandwritingMax)
+})
+
+export const UpdatePrescriptionHandwritingResponse = zod.record(zod.string(), zod.unknown())
 
 
 /**
