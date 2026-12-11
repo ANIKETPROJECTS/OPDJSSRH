@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/reac
 import { useForm } from 'react-hook-form';
 import {
   Activity, ArrowRight, BarChart3, CalendarDays, Check, Clock3, FileText, KeyRound,
-  Eye, EyeOff, LogOut, Mail, MapPin, PenLine, Plus, Printer, Settings2, ShieldCheck,
+  Eye, EyeOff, LogOut, MapPin, PenLine, Plus, Printer, Settings2, ShieldCheck,
   Stethoscope, Trash2, UserRound, Users, ClipboardPlus, Package2, ReceiptText, X,
 } from 'lucide-react';
 import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
@@ -24,6 +24,8 @@ import { HandwrittenPrescriptionsPage } from '@/pages/handwritten-prescriptions-
 import { DashboardPage } from '@/pages/dashboard-page';
 import clinicIllustration from '@assets/watermark-removed-Gemini_Generated_Image_gelmzhgelmzhgelm_1796998219920.png';
 import skinVedaLogo from '@assets/image_1796997899164.png';
+import emailIcon from '@assets/mail_1796998740142.png';
+import passwordIcon from '@assets/padlock_1796998762807.png';
 import './index.css';
 
 const queryClient = new QueryClient({
@@ -107,27 +109,24 @@ function LoginPage() {
   return (
     <main className="login-page">
       <section className="login-layout fade-in" aria-label="SkinVeda administrator sign in">
-        <div className="login-artwork" aria-hidden="true">
-          <img src={clinicIllustration} alt="" />
-        </div>
         <div className="login-form-side">
           <div className="login-form-wrap">
             <img className="login-brand-image" src={skinVedaLogo} alt="SkinVeda Skin, Hair, Laser Clinic" />
             <div className="login-heading">
-              <p className="login-eyebrow">Administrator access</p>
               <h1>Sign in</h1>
             </div>
-            <form onSubmit={handleSubmit(submit)} className="space-y-5" noValidate>
+            <form onSubmit={handleSubmit(submit)} className="login-form" noValidate>
               <Field label="Email address" htmlFor="login-email">
-                <div className="relative">
-                  <Mail className="field-icon" size={17} />
-                  <input id="login-email" data-testid="input-email" type="email" autoComplete="username" {...register('email', { required: 'Enter your email address.', pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: 'Enter a valid email address.' } })} placeholder="admin@clinic.in" className="input-control pl-10" />
+                <div className="login-input-row">
+                  <img className="login-field-icon" src={emailIcon} alt="" aria-hidden="true" />
+                  <input id="login-email" data-testid="input-email" type="email" autoComplete="username" {...register('email', { required: 'Enter your email address.', pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: 'Enter a valid email address.' } })} placeholder="admin@clinic.in" className="login-field-control" />
                 </div>
               </Field>
               <Field label="Password" htmlFor="login-password">
-                <div className="relative">
-                  <input id="login-password" data-testid="input-password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" {...register('password', { required: 'Enter your password.' })} placeholder="Enter your password" className="input-control pr-11" />
-                  <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword((visible) => !visible)} className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-primary">
+                <div className="login-input-row">
+                  <img className="login-field-icon" src={passwordIcon} alt="" aria-hidden="true" />
+                  <input id="login-password" data-testid="input-password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" {...register('password', { required: 'Enter your password.' })} placeholder="Enter your password" className="login-field-control login-password-control" />
+                  <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword((visible) => !visible)} className="login-password-toggle">
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
@@ -139,6 +138,9 @@ function LoginPage() {
             </form>
             {session.isLoading && <div className="mt-5 h-1 animate-pulse rounded bg-secondary" aria-label="Checking session" />}
           </div>
+        </div>
+        <div className="login-artwork" aria-hidden="true">
+          <img src={clinicIllustration} alt="" />
         </div>
       </section>
     </main>
