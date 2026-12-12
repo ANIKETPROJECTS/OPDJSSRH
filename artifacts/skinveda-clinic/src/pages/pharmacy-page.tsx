@@ -313,6 +313,7 @@ export function PharmacyPage() {
     setFormError("");
   }
   function updatePurchaseLine(index: number, patch: Partial<PurchaseLineDraft>) {
+    setFormError("");
     setPurchaseLines((current) => current.map((line, lineIndex) => {
       if (lineIndex !== index) return line;
       const next = { ...line, ...patch };
@@ -335,6 +336,7 @@ export function PharmacyPage() {
     }));
   }
   function selectPurchaseMedicine(index: number, medicineId: string) {
+    setFormError("");
     const medicine = medicineRows.find((item) => text(item._id) === medicineId);
     const gst = number(medicine?.gstPercent);
     const category = text(medicine?.category);
@@ -406,9 +408,15 @@ export function PharmacyPage() {
     event.preventDefault();
     setFormError("");
     setSuccess("");
-    if (!purchaseSupplierId || (purchaseSupplierId === "__new__" && !extractedSupplier?.name.trim())) return setFormError("Enter or choose a supplier.");
+    if (!purchaseSupplierId || (purchaseSupplierId === "__new__" && !extractedSupplier?.name.trim())) return setFormError("Choose a supplier or enter the supplier name.");
     if (!invoiceNo.trim()) return setFormError("Enter the supplier invoice number.");
-    if (purchaseLines.some((item) => !item.medicineId || (item.medicineId === "__new__" && !item.medicineName.trim()) || !item.category || item.category === "__custom__" || !item.expiry)) return setFormError("Complete each medicine, category and expiry date.");
+    const missingMedicine = purchaseLines.findIndex((item) => !item.medicineId || (item.medicineId === "__new__" && !item.medicineName.trim()));
+    if (missingMedicine >= 0) return setFormError(`Choose or enter a medicine name on invoice line ${missingMedicine + 1}.`);
+    const missingCategory = purchaseLines.findIndex((item) => !item.category || item.category === "__custom__");
+    if (missingCategory >= 0) return setFormError(`Choose a category for invoice line ${missingCategory + 1}.`);
+    const missingExpiry = purchaseLines.findIndex((item) => !item.expiry);
+    if (missingExpiry >= 0) return setFormError(`Enter the expiry date for invoice line ${missingExpiry + 1}.`);
+    if (purchasePaymentStatus === "Paid" && !purchasePaymentDate) return setFormError("Enter the payment date.");
     if (purchaseLines.some((item) => item.discountPaise > item.purchaseRatePaise * item.quantity)) return setFormError("Discount cannot exceed the medicine amount.");
     const payments = purchasePaymentStatus === "Paid" && purchaseGrandEstimate > 0
       ? [{mode:purchasePaymentMode, amountPaise:purchaseGrandEstimate, paidAt:purchasePaymentDate}]
@@ -634,12 +642,12 @@ export function PharmacyPage() {
             <form onSubmit={savePurchase} className="space-y-4">
               {extractionId && <div className="rounded-lg border border-primary/30 bg-primary/5 p-4 text-sm"><strong>Invoice details are ready to review.</strong> Matching suppliers and medicines were selected automatically. New entries are created when you save the purchase. Check all amounts against the invoice. <a className="font-semibold text-primary underline" href={`/api/pharmacy/invoice-extraction/${encodeURIComponent(extractionId)}/file`} target="_blank" rel="noreferrer">View uploaded invoice</a>{extractionWarnings.length > 0 && <ul className="mt-2 list-disc pl-5">{extractionWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}</div>}
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <Field label="Supplier"><Select value={purchaseSupplierId} onChange={setPurchaseSupplierId}><option value="">Choose supplier</option>{extractedSupplier && purchaseSupplierId === "__new__" && <option value="__new__">{extractedSupplier.name || "Enter supplier name"} (new)</option>}{supplierRows.map((supplier) => <option key={text(supplier._id)} value={text(supplier._id)}>{text(supplier.name)}</option>)}</Select></Field>
-                <Field label="Supplier invoice number"><input className="input-control" value={invoiceNo} onChange={(event) => setInvoiceNo(event.target.value)} required /></Field>
+                <Field label="Supplier"><Select value={purchaseSupplierId} onChange={(value) => {setPurchaseSupplierId(value); setFormError("");}}><option value="">Choose supplier</option>{extractedSupplier && purchaseSupplierId === "__new__" && <option value="__new__">{extractedSupplier.name || "Enter supplier name"} (new)</option>}{supplierRows.map((supplier) => <option key={text(supplier._id)} value={text(supplier._id)}>{text(supplier.name)}</option>)}</Select></Field>
+                <Field label="Supplier invoice number"><input className="input-control" value={invoiceNo} onChange={(event) => {setInvoiceNo(event.target.value); setFormError("");}} /></Field>
                 <Field label="Purchase date"><input className="input-control" type="date" value={purchaseDate} onChange={(event) => setPurchaseDate(event.target.value)} /></Field>
                 <Field label="Due date"><input className="input-control" type="date" value={purchaseDueDate} onChange={(event) => setPurchaseDueDate(event.target.value)} /></Field>
               </div>
-              {purchaseSupplierId === "__new__" && extractedSupplier && <Field label="New supplier name"><input className="input-control" required value={extractedSupplier.name} onChange={(event) => setExtractedSupplier({...extractedSupplier, name:event.target.value})} /></Field>}
+              {purchaseSupplierId === "__new__" && extractedSupplier && <Field label="New supplier name"><input className="input-control" value={extractedSupplier.name} onChange={(event) => setExtractedSupplier({...extractedSupplier, name:event.target.value})} /></Field>}
               <Button type="button" onClick={() => { setSupplierDraft(emptySupplier()); setEditingSupplierId(""); setReturnToPurchaseSupplier(true); setTab("suppliers"); setScreen("supplier"); }}><Plus size={14} />Add supplier details</Button>
               {purchaseLines.map((line, index) => {
                 const gross = line.purchaseRatePaise * line.quantity;
@@ -650,9 +658,9 @@ export function PharmacyPage() {
                   <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-semibold">Invoice line {index + 1}</h3>{purchaseLines.length > 1 && <Button type="button" onClick={() => setPurchaseLines((current) => current.filter((_, lineIndex) => lineIndex !== index))}>Remove line</Button>}</div>
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
                     <Field label="Medicine name"><Select value={line.medicineId} onChange={(value) => selectPurchaseMedicine(index, value)}><option value="">Choose medicine</option>{line.medicineId === "__new__" && <option value="__new__">{line.medicineName || "Enter medicine name"} (new)</option>}{medicineRows.filter((medicine) => medicine.active !== false).map((medicine) => <option key={text(medicine._id)} value={text(medicine._id)}>{text(medicine.name)}</option>)}</Select><Button type="button" onClick={() => { setMedicineDraft(emptyMedicine()); setEditingMedicineId(""); setReturnToPurchaseLine(index); setTab("medicines"); setScreen("medicine"); }}><Plus size={14} />Add medicine</Button></Field>
-                    {line.medicineId === "__new__" && <Field label="New medicine name"><input className="input-control" required value={line.medicineName} onChange={(event) => updatePurchaseLine(index, {medicineName:event.target.value})} /></Field>}
+                    {line.medicineId === "__new__" && <Field label="New medicine name"><input className="input-control" value={line.medicineName} onChange={(event) => updatePurchaseLine(index, {medicineName:event.target.value})} /></Field>}
                     <Field label="Category"><Select value={line.category === "__custom__" || (line.category !== "" && !knownMedicineCategories.includes(line.category)) ? "__custom__" : line.category} onChange={(value) => updatePurchaseLine(index, {category:value === "__custom__" ? "__custom__" : value})}><option value="">Choose category</option>{knownMedicineCategories.map((category) => <option key={category} value={category}>{category}</option>)}<option value="__custom__">Add new type…</option></Select></Field>
-                    {(line.category === "__custom__" || (line.category !== "" && !knownMedicineCategories.includes(line.category))) && <Field label="New medicine type"><input className="input-control" required maxLength={80} placeholder="Enter category" value={line.category === "__custom__" ? "" : line.category} onChange={(event) => updatePurchaseLine(index, {category:event.target.value})} /></Field>}
+                    {(line.category === "__custom__" || (line.category !== "" && !knownMedicineCategories.includes(line.category))) && <Field label="New medicine type"><input className="input-control" maxLength={80} placeholder="Enter category" value={line.category === "__custom__" ? "" : line.category} onChange={(event) => updatePurchaseLine(index, {category:event.target.value})} /></Field>}
                     <Field label="HSN"><input className="input-control" value={line.hsn} onChange={(event) => updatePurchaseLine(index, {hsn:event.target.value})} /></Field>
                     <Field label="Quantity"><input className="input-control" type="number" min="1" step="1" value={line.quantity} onChange={(event) => updatePurchaseLine(index, {quantity:Number(event.target.value)})} /></Field>
                     <Field label="Free quantity"><input className="input-control" type="number" min="0" step="1" value={line.freeQuantity} onChange={(event) => updatePurchaseLine(index, {freeQuantity:Number(event.target.value)})} /></Field>
@@ -676,7 +684,7 @@ export function PharmacyPage() {
               <div className="grid gap-3 rounded-lg border border-border p-4 sm:grid-cols-3">
                 <Field label="Payment status"><Select value={purchasePaymentStatus} onChange={(value) => setPurchasePaymentStatus(value as "Paid" | "Unpaid")}><option value="Unpaid">Unpaid</option><option value="Paid">Paid</option></Select></Field>
                 {purchasePaymentStatus === "Paid" && <>
-                  <Field label="Payment date"><input className="input-control" type="date" required value={purchasePaymentDate} onChange={(event) => setPurchasePaymentDate(event.target.value)} /></Field>
+                  <Field label="Payment date"><input className="input-control" type="date" value={purchasePaymentDate} onChange={(event) => setPurchasePaymentDate(event.target.value)} /></Field>
                   <Field label="Payment mode"><Select value={purchasePaymentMode} onChange={(value) => setPurchasePaymentMode(value as typeof purchasePaymentMode)}><option>Cash</option><option>UPI</option><option>Credit</option><option>Debit</option><option>Bank transfer</option></Select></Field>
                 </>}
               </div>
@@ -688,6 +696,7 @@ export function PharmacyPage() {
               </div>
               {purchaseOtherTaxPaise > 0 && <p className="text-xs text-muted-foreground">Other tax from uploaded invoice: {money(purchaseOtherTaxPaise)} (included in grand total).</p>}
               <p className="border-t pt-3 text-base font-semibold">Grand total: {money(purchaseGrandEstimate)}</p>
+              {formError && <div id="purchase-form-error" role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{formError}</div>}
               <Button type="submit" variant="primary" disabled={createPurchase.isPending}><PackagePlus size={15} />Save purchase and update stock</Button>
             </form>
           </Panel>}
