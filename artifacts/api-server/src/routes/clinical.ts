@@ -178,11 +178,16 @@ router.get("/patients/:id/history", async (req, res): Promise<void> => {
     PrescriptionModel.find({ patientId: id }).select("-handwriting").lean(),
     BillModel.find({ patientId: id }).lean(),
   ]);
+  const returns = await ReturnModel.find({ type: "sale", referenceId: { $in: bills.map((bill) => bill._id) } }).lean();
   const entries = [
     ...appointments.map((entry) => ({ kind: "appointment", date: entry.date, createdAt: entry.createdAt, data: entry })),
     ...prescriptions.map((entry) => ({ kind: "prescription", date: entry.createdLocalDate, createdAt: entry.createdAt, data: entry })),
-    ...bills.map((entry) => ({ kind: "bill", date: entry.date, createdAt: entry.createdAt, data: entry })),
-  ].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    ...bills.map((entry) => {
+      const billReturns = returns.filter((item) => String(item.referenceId) === String(entry._id));
+      const returnedPaise = billReturns.reduce((total, item) => total + item.amountPaise, 0);
+      return { kind: "bill", date: entry.date, createdAt: entry.createdAt, data: { ...entry, returns: billReturns, returnedPaise, refundDuePaise: entry.status === "Cancelled" ? entry.paidPaise : Math.max(0, entry.paidPaise - Math.max(0, entry.totalPaise - returnedPaise)) } };
+    }),
+  ].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.getTime() - a.createdAt.getTime());
   res.json({ items: serialize(entries), total: entries.length });
 });
 

@@ -32,6 +32,7 @@ import type {
 } from "@workspace/api-client-react";
 import { CalendarDays, ClipboardPlus, History, Plus, Printer, Search, ShieldAlert, SlidersHorizontal, UserPlus } from "lucide-react";
 import { PrescriptionBilling } from "../components/prescription-billing";
+import { PatientHistory } from "../components/patient-history";
 import { HandwritingPreview } from "../components/prescription-handwriting";
 import {
   Button,
@@ -255,12 +256,7 @@ export function PatientRecordPage({ id }: { id: string }) {
           </div>
           <div className="border-t border-border pt-6">
             <div className="mb-4 flex flex-wrap items-center gap-2"><History size={18} className="text-primary" /><h2 className="text-lg font-semibold">Visit history</h2><Link href={`/prescriptions?patientId=${encodeURIComponent(id)}`} className="button-secondary ml-auto">View prescriptions</Link></div>
-            {historyQuery.isLoading ? <LoadingBlock /> : historyQuery.isError ? <ErrorNotice error={historyQuery.error} fallback="Patient history could not be loaded." /> : rows(historyQuery.data).length === 0 ? <p className="text-sm text-muted-foreground">No appointments, prescriptions or bills yet.</p> : <div className="space-y-2">{rows(historyQuery.data).map((event, index) => {
-              const data = record(event.data);
-              const kind = text(event.kind);
-              const label = kind === "appointment" ? `${text(data.type)} · ${text(data.status)}` : kind === "prescription" ? `Prescription · ${text(data.diagnosis)}` : `Invoice · ${text(data.invoiceNo)}`;
-              return <div key={`${kind}-${index}`} className="border-b border-border py-3"><div className="flex flex-wrap items-center justify-between gap-2"><span className="text-base font-medium">{label} <DemoTag value={data.isDemo} /></span><span className="text-sm text-muted-foreground">{displayDate(event.date)}{kind === "appointment" && (text(data.slot) || text(data.scheduledSlot)) ? ` · ${text(data.slot) || text(data.scheduledSlot)}` : ""}</span></div>{kind === "appointment" && Boolean(data.cancelReason) && <p className="mt-1 text-sm text-muted-foreground">Cancellation reason: {text(data.cancelReason)}</p>}{kind === "appointment" && Array.isArray(data.history) && data.history.length > 0 && <div className="mt-2 space-y-1 border-l-2 border-border pl-3">{(data.history as ApiRow[]).map((change, changeIndex) => <p key={changeIndex} className="text-sm text-muted-foreground">{text(change.action)} · {text(change.status)}{text(change.date) ? ` · ${displayDate(change.date)}` : ""}{text(change.slot) ? ` ${text(change.slot)}` : ""}{text(change.reason) ? ` · ${text(change.reason)}` : ""}{text(change.at) ? ` (${new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }).format(new Date(text(change.at)))})` : ""}</p>)}</div>}</div>;
-            })}</div>}
+            {historyQuery.isLoading ? <LoadingBlock /> : historyQuery.isError ? <ErrorNotice error={historyQuery.error} fallback="Patient history could not be loaded." /> : <PatientHistory events={rows(historyQuery.data)} patientId={id} />}
           </div>
         </div>
       )}

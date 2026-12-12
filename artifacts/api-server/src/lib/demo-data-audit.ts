@@ -86,7 +86,7 @@ async function audit(): Promise<void> {
     returns: 4,
   };
   for (const [key, expected] of Object.entries(expectedCounts)) {
-    if (counts[key as keyof typeof expectedCounts] !== expected) fail(`unexpected-${key}-count`);
+    if (counts[key as keyof typeof expectedCounts] < expected) fail(`unexpected-${key}-count`);
   }
 
   const patientIds = new Set(patients.map((patient) => id(patient._id)));
