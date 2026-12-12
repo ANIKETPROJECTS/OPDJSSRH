@@ -13,4 +13,7 @@ export const PaymentLineMode = {
   Cash: 'Cash',
   UPI: 'UPI',
   Card: 'Card',
+  Credit: 'Credit',
+  Debit: 'Debit',
+  Bank_transfer: 'Bank transfer',
 } as const;

@@ -62,6 +62,7 @@ type PurchaseLineDraft = {
   sellingPricePaise: number;
   discountPercent: number;
   discountPaise: number;
+  discountMode: "percent" | "amount";
   gstPercent: number;
   cgstPercent: number;
   sgstPercent: number;
@@ -77,7 +78,7 @@ const emptyMedicine = (): MedicineInput => ({
 const emptySupplier = (): SupplierInput => ({ name: "", contactPerson: "", phone: "", contactPersons: [""], phoneNumbers: [""], gstin: "", drugLicence: "", fssaiLicence: "", email: "", address: "" });
 const emptyLine = (): PurchaseLineDraft => ({
   medicineId: "", medicineName: "", category: "", hsn: "", packSize: "", batchNo: "", expiry: "", quantity: 1, freeQuantity: 0,
-  purchaseRatePaise: 0, mrpPaise: 0, ptrPaise: 0, ptsPaise: 0, sellingPricePaise: 0, discountPercent: 0, discountPaise: 0, gstPercent: 0,
+  purchaseRatePaise: 0, mrpPaise: 0, ptrPaise: 0, ptsPaise: 0, sellingPricePaise: 0, discountPercent: 0, discountPaise: 0, discountMode: "amount", gstPercent: 0,
   cgstPercent: 0, sgstPercent: 0, igstPercent: 0, cgstPaise: 0, sgstPaise: 0,
 });
 
@@ -93,7 +94,7 @@ export function PharmacyPage() {
   const [action, setAction] = useState<{ type: "add" | "remove" | "payment" | "return"; id: string; purchaseId?: string; label: string; limit?: number } | null>(null);
   const [actionAmount, setActionAmount] = useState("");
   const [actionReason, setActionReason] = useState("");
-  const [actionMode, setActionMode] = useState<"Cash" | "UPI" | "Card">("UPI");
+  const [actionMode, setActionMode] = useState<"Cash" | "UPI" | "Card" | "Credit" | "Debit" | "Bank transfer">("UPI");
   const [search, setSearch] = useState("");
   const [inventoryFilter, setInventoryFilter] = useState("all");
   const [medicineDraft, setMedicineDraft] = useState<MedicineInput>(emptyMedicine());
@@ -110,11 +111,12 @@ export function PharmacyPage() {
   const [purchaseDate, setPurchaseDate] = useState(todayString());
   const [purchaseDueDate, setPurchaseDueDate] = useState("");
   const [purchaseLines, setPurchaseLines] = useState<PurchaseLineDraft[]>([emptyLine()]);
-  const [purchasePayment, setPurchasePayment] = useState("");
+  const [purchasePaymentStatus, setPurchasePaymentStatus] = useState<"Paid" | "Unpaid">("Unpaid");
+  const [purchasePaymentDate, setPurchasePaymentDate] = useState(todayString());
   const [purchaseBillDiscountPaise, setPurchaseBillDiscountPaise] = useState(0);
   const [purchaseOtherTaxPaise, setPurchaseOtherTaxPaise] = useState(0);
   const [purchaseRoundOffPaise, setPurchaseRoundOffPaise] = useState(0);
-  const [purchasePaymentMode, setPurchasePaymentMode] = useState<"Cash" | "UPI" | "Card">("UPI");
+  const [purchasePaymentMode, setPurchasePaymentMode] = useState<"Cash" | "UPI" | "Card" | "Credit" | "Debit" | "Bank transfer">("UPI");
   const [selectedLedgerId, setSelectedLedgerId] = useState("");
   const [formError, setFormError] = useState("");
   const [success, setSuccess] = useState("");
@@ -171,6 +173,8 @@ export function PharmacyPage() {
     }, 0);
   })();
   const purchaseGrandEstimate = purchaseEstimate + purchaseOtherTaxPaise + purchaseRoundOffPaise;
+  const purchaseCgstTotal = purchaseLines.reduce((sum, line) => sum + line.cgstPaise, 0);
+  const purchaseSgstTotal = purchaseLines.reduce((sum, line) => sum + line.sgstPaise, 0);
 
   useEffect(() => {
     const open = () => { setEditingMedicineId(""); setMedicineDraft(emptyMedicine()); setTab("medicines"); setScreen("medicine"); setFormError(""); setSuccess(""); };
@@ -184,7 +188,7 @@ export function PharmacyPage() {
   function newManualPurchase() {
     setExtractionId(""); setExtractedSupplier(null); setExtractionWarnings([]);
     setPurchaseSupplierId(""); setInvoiceNo(""); setPurchaseDate(todayString()); setPurchaseDueDate("");
-    setPurchaseLines([emptyLine()]); setPurchasePayment(""); setPurchaseBillDiscountPaise(0);
+    setPurchaseLines([emptyLine()]); setPurchasePaymentStatus("Unpaid"); setPurchasePaymentDate(todayString()); setPurchaseBillDiscountPaise(0);
     setPurchaseOtherTaxPaise(0); setPurchaseRoundOffPaise(0); setFormError("");
     setScreen("purchase");
   }
@@ -309,7 +313,26 @@ export function PharmacyPage() {
     setFormError("");
   }
   function updatePurchaseLine(index: number, patch: Partial<PurchaseLineDraft>) {
-    setPurchaseLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, ...patch } : line));
+    setPurchaseLines((current) => current.map((line, lineIndex) => {
+      if (lineIndex !== index) return line;
+      const next = { ...line, ...patch };
+      const gross = next.purchaseRatePaise * next.quantity;
+      if (patch.discountPercent !== undefined && patch.discountPaise === undefined) next.discountPaise = Math.round(gross * next.discountPercent / 100);
+      else if (patch.discountPaise !== undefined && patch.discountPercent === undefined) next.discountPercent = gross ? next.discountPaise / gross * 100 : 0;
+      else if (patch.purchaseRatePaise !== undefined || patch.quantity !== undefined) {
+        if (next.discountMode === "percent") next.discountPaise = Math.round(gross * next.discountPercent / 100);
+        else next.discountPercent = gross ? next.discountPaise / gross * 100 : 0;
+      }
+      const taxable = Math.max(0, next.purchaseRatePaise * next.quantity - next.discountPaise);
+      const baseChanged = patch.purchaseRatePaise !== undefined || patch.quantity !== undefined || patch.discountPaise !== undefined || patch.discountPercent !== undefined;
+      if (patch.cgstPercent !== undefined) next.cgstPaise = Math.round(taxable * next.cgstPercent / 100);
+      else if (patch.cgstPaise !== undefined) next.cgstPercent = taxable ? next.cgstPaise / taxable * 100 : 0;
+      else if (baseChanged && line.cgstPercent > 0) next.cgstPaise = Math.round(taxable * next.cgstPercent / 100);
+      if (patch.sgstPercent !== undefined) next.sgstPaise = Math.round(taxable * next.sgstPercent / 100);
+      else if (patch.sgstPaise !== undefined) next.sgstPercent = taxable ? next.sgstPaise / taxable * 100 : 0;
+      else if (baseChanged && line.sgstPercent > 0) next.sgstPaise = Math.round(taxable * next.sgstPercent / 100);
+      return next;
+    }));
   }
   function selectPurchaseMedicine(index: number, medicineId: string) {
     const medicine = medicineRows.find((item) => text(item._id) === medicineId);
@@ -361,7 +384,10 @@ export function PharmacyPage() {
       return {...emptyLine(), medicineId:match ? text(match._id) : matches.length > 1 ? "" : "__new__", medicineName:name,
         category:match ? text(match.category) : "", hsn:item.hsn_code ?? "", packSize:item.pack_size ?? "", expiry:expiry(item.expiry_date),
         quantity:item.quantity ?? 1, freeQuantity:item.free_quantity ?? 0, purchaseRatePaise:toPaise(item.rate), mrpPaise:toPaise(item.mrp),
-        ptrPaise:toPaise(item.ptr), discountPaise:discount, cgstPaise:cgst, sgstPaise:sgst};
+        ptrPaise:toPaise(item.ptr), discountPaise:discount, discountPercent:item.discount_percentage ?? (gross ? discount / gross * 100 : 0),
+        discountMode:item.discount_percentage != null ? "percent" as const : "amount" as const,
+        cgstPercent:item.cgst_percentage ?? (taxable ? cgst / taxable * 100 : 0), sgstPercent:item.sgst_percentage ?? (taxable ? sgst / taxable * 100 : 0),
+        cgstPaise:cgst, sgstPaise:sgst};
     });
     if (!lines.length) warnings.push("No medicines were detected. Add a purchase row.");
     if ((data.tax_summary.igst_amount ?? 0) !== 0) warnings.push("This invoice contains IGST, which is not included in this purchase form. Check its tax and total before saving.");
@@ -370,6 +396,7 @@ export function PharmacyPage() {
     if (data.invoice_totals.grand_total != null && Math.abs(calculated - toPaise(data.invoice_totals.grand_total)) > 1) warnings.push("The calculated total differs from the invoice total. Check the line items, tax, discounts and round off.");
     setExtractionId(id); setInvoiceNo(data.invoice_details.invoice_number ?? "");
     setPurchaseDate(data.invoice_details.invoice_date ?? ""); setPurchaseDueDate(data.invoice_details.due_date ?? "");
+    setPurchasePaymentStatus("Unpaid"); setPurchasePaymentDate(todayString());
     setPurchaseLines(lines.length ? lines : [emptyLine()]);
     setPurchaseBillDiscountPaise(extractedDiscount);
     setPurchaseOtherTaxPaise(toPaise(data.tax_summary.other_tax)); setPurchaseRoundOffPaise(toPaise(data.invoice_totals.round_off));
@@ -383,8 +410,8 @@ export function PharmacyPage() {
     if (!invoiceNo.trim()) return setFormError("Enter the supplier invoice number.");
     if (purchaseLines.some((item) => !item.medicineId || (item.medicineId === "__new__" && !item.medicineName.trim()) || !item.category || item.category === "__custom__" || !item.expiry)) return setFormError("Complete each medicine, category and expiry date.");
     if (purchaseLines.some((item) => item.discountPaise > item.purchaseRatePaise * item.quantity)) return setFormError("Discount cannot exceed the medicine amount.");
-    const payments = Number(purchasePayment) > 0
-      ? [{ mode: purchasePaymentMode, amountPaise: Math.round(Number(purchasePayment) * 100) }]
+    const payments = purchasePaymentStatus === "Paid" && purchaseGrandEstimate > 0
+      ? [{mode:purchasePaymentMode, amountPaise:purchaseGrandEstimate, paidAt:purchasePaymentDate}]
       : [];
     const data: PurchaseInput = {
       supplierId: purchaseSupplierId === "__new__" ? "" : purchaseSupplierId,
@@ -402,8 +429,8 @@ export function PharmacyPage() {
         ptsPaise: Math.round(item.ptsPaise),
         sellingPricePaise: Math.round(item.ptrPaise || item.sellingPricePaise),
         discountPaise: Math.round(item.discountPaise),
-        discountPercent: item.purchaseRatePaise * item.quantity ? item.discountPaise / (item.purchaseRatePaise * item.quantity) * 100 : 0,
-        gstPercent: 0, cgstPercent: 0, sgstPercent: 0, igstPercent: 0,
+        discountPercent: item.discountPercent,
+        gstPercent: item.cgstPercent + item.sgstPercent, cgstPercent: item.cgstPercent, sgstPercent: item.sgstPercent, igstPercent: 0,
       })),
       discountPaise: purchaseBillDiscountPaise,
       otherTaxPaise: purchaseOtherTaxPaise,
@@ -417,7 +444,7 @@ export function PharmacyPage() {
         setExtractionId(""); setExtractedSupplier(null); setExtractionWarnings([]);
         setPurchaseDueDate("");
         setPurchaseLines([emptyLine()]);
-        setPurchasePayment("");
+        setPurchasePaymentStatus("Unpaid"); setPurchasePaymentDate(todayString());
         setPurchaseBillDiscountPaise(0);
         setPurchaseOtherTaxPaise(0);
         setPurchaseRoundOffPaise(0);
@@ -457,7 +484,7 @@ export function PharmacyPage() {
     const failed = (error: unknown) => setFormError(errorMessage(error, "The action could not be completed."));
     if (action.type === "payment") {
       if (Math.round(amount * 100) > (action.limit ?? 0)) return setFormError("Payment exceeds the outstanding balance.");
-      addPurchasePayment.mutate({ id: action.id, data: { payments: [{ mode: actionMode, amountPaise: Math.round(amount * 100) }] } }, { onSuccess: () => done("Supplier payment recorded."), onError: failed });
+      addPurchasePayment.mutate({ id: action.id, data: { payments: [{ mode: actionMode, amountPaise: Math.round(amount * 100), paidAt:todayString() }] } }, { onSuccess: () => done("Supplier payment recorded."), onError: failed });
     } else if (action.type === "return") {
       returnPurchase.mutate({ id: action.purchaseId ?? "", data: { items: [{ batchId: action.id, quantity: amount }], reason: actionReason.trim() } }, { onSuccess: () => done("Purchase return recorded and stock reduced."), onError: failed });
     } else {
@@ -490,6 +517,7 @@ export function PharmacyPage() {
               <div><dt className="text-xs text-muted-foreground">Round off</dt><dd className="text-sm">{money(number(viewPurchase.roundOffPaise))}</dd></div>
               <div><dt className="text-xs text-muted-foreground">Grand total</dt><dd className="text-sm font-semibold">{money(number(viewPurchase.totalPaise))}</dd></div>
             </dl>
+            {rows({items:viewPurchase.payments}).length > 0 && <div className="mt-4 border-t border-border pt-3"><h4 className="mb-2 text-sm font-semibold">Payments</h4><div className="grid gap-2 sm:grid-cols-3">{rows({items:viewPurchase.payments}).map((payment,index) => <div key={index} className="rounded-md bg-muted/40 p-2 text-sm">{displayDate(text(payment.paidAt).slice(0,10))} · {text(payment.mode)} · {money(number(payment.amountPaise))}</div>)}</div></div>}
           </section>
           <section className="rounded-lg border border-border p-4">
             <h3 className="mb-3 font-semibold">Invoice line items</h3>
@@ -516,7 +544,7 @@ export function PharmacyPage() {
         })}
         </div>
       </Panel>}
-      {screen === "action" && action && <Panel title={action.label} detail={action.type === "payment" ? `Outstanding balance ${money(action.limit ?? 0)}` : action.type === "return" ? `Current stock: ${action.limit ?? 0} units. A return reduces stock and adjusts the supplier balance.` : "Adjust this batch and record the reason in its stock history."} action={<Button type="button" onClick={() => { setScreen("list"); setAction(null); setFormError(""); }}>Back</Button>}><form onSubmit={submitAction} className="max-w-2xl space-y-4">{action.type === "return" && <p className="text-sm text-muted-foreground">Return value is allocated proportionally from the discounted purchase total, including free units. Any supplier credit is shown on the original purchase and is not automatically applied elsewhere.</p>}<Field label={action.type === "payment" ? "Payment amount (₹)" : "Quantity"}><input className="input-control" type="number" min={action.type === "payment" ? "0.01" : "1"} step={action.type === "payment" ? "0.01" : "1"} required value={actionAmount} onChange={(event) => setActionAmount(event.target.value)} /></Field>{action.type === "payment" ? <Field label="Payment method"><Select value={actionMode} onChange={(value) => setActionMode(value as typeof actionMode)}><option>Cash</option><option>UPI</option><option>Card</option></Select></Field> : <Field label="Reason"><textarea className="input-control min-h-[80px] py-3" required value={actionReason} onChange={(event) => setActionReason(event.target.value)} /></Field>}<Button type="submit" variant="primary" disabled={adjustStock.isPending || addPurchasePayment.isPending || returnPurchase.isPending}>Confirm {action.label.toLowerCase()}</Button></form></Panel>}
+      {screen === "action" && action && <Panel title={action.label} detail={action.type === "payment" ? `Outstanding balance ${money(action.limit ?? 0)}` : action.type === "return" ? `Current stock: ${action.limit ?? 0} units. A return reduces stock and adjusts the supplier balance.` : "Adjust this batch and record the reason in its stock history."} action={<Button type="button" onClick={() => { setScreen("list"); setAction(null); setFormError(""); }}>Back</Button>}><form onSubmit={submitAction} className="max-w-2xl space-y-4">{action.type === "return" && <p className="text-sm text-muted-foreground">Return value is allocated proportionally from the discounted purchase total, including free units. Any supplier credit is shown on the original purchase and is not automatically applied elsewhere.</p>}<Field label={action.type === "payment" ? "Payment amount (₹)" : "Quantity"}><input className="input-control" type="number" min={action.type === "payment" ? "0.01" : "1"} step={action.type === "payment" ? "0.01" : "1"} required value={actionAmount} onChange={(event) => setActionAmount(event.target.value)} /></Field>{action.type === "payment" ? <Field label="Payment method"><Select value={actionMode} onChange={(value) => setActionMode(value as typeof actionMode)}><option>Cash</option><option>UPI</option><option>Card</option><option>Credit</option><option>Debit</option><option>Bank transfer</option></Select></Field> : <Field label="Reason"><textarea className="input-control min-h-[80px] py-3" required value={actionReason} onChange={(event) => setActionReason(event.target.value)} /></Field>}<Button type="submit" variant="primary" disabled={adjustStock.isPending || addPurchasePayment.isPending || returnPurchase.isPending}>Confirm {action.label.toLowerCase()}</Button></form></Panel>}
       {screen === "list" && tab !== "alerts" && <div className="mb-5 flex flex-wrap items-end gap-3"><div className="w-full max-w-sm"><Field label={`Search ${tab}`}><input className="input-control" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={tab === "inventory" ? "Medicine, batch or rack" : tab === "purchases" ? "Invoice or supplier" : `Search ${tab}`} /></Field></div>{tab === "inventory" && <div className="w-full max-w-xs"><Field label="Stock status"><Select value={inventoryFilter} onChange={setInventoryFilter}><option value="all">All stock</option><option value="low">Low stock</option><option value="out">Out of stock</option><option value="expired">Has expired stock</option></Select></Field></div>}{tab === "medicines" && <Button type="button" variant="primary" onClick={() => { setEditingMedicineId(""); setMedicineDraft(emptyMedicine()); setScreen("medicine"); }}>Add medicine</Button>}{tab === "suppliers" && <Button type="button" variant="primary" onClick={() => { setEditingSupplierId(""); setSupplierDraft(emptySupplier()); setScreen("supplier"); }}>Add supplier</Button>}{tab === "purchases" && <><Button type="button" variant="primary" onClick={() => setScreen("invoice-import")}><FileUp size={15} />Upload invoice</Button><Button type="button" onClick={newManualPurchase}>Record purchase</Button></>}</div>}
       {tab === "inventory" && screen === "list" && (
         <div className="space-y-5">
@@ -631,9 +659,12 @@ export function PharmacyPage() {
                     <Field label="Pack"><input className="input-control" placeholder="e.g. 40ML" value={line.packSize} onChange={(event) => updatePurchaseLine(index, {packSize:event.target.value})} /></Field>
                     <Field label="Batch"><input className="input-control" value="Generated when purchase is saved" readOnly /></Field>
                     <Field label="Expiry"><input className="input-control" type="month" value={line.expiry.slice(0, 7)} onChange={(event) => { const [year, month] = event.target.value.split("-").map(Number); const expiry = year && month ? new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10) : ""; updatePurchaseLine(index, {expiry}); }} /></Field>
-                    <Field label="Discount (₹)"><input className="input-control" type="number" min="0" step="0.01" value={line.discountPaise / 100} onChange={(event) => { const discountPaise=Math.round(Number(event.target.value) * 100); updatePurchaseLine(index, {discountPaise, discountPercent:gross ? discountPaise / gross * 100 : 0}); }} /></Field>
-                    <Field label="SGST amount (₹)"><input className="input-control" type="number" min="0" step="0.01" value={line.sgstPaise / 100} onChange={(event) => updatePurchaseLine(index, {sgstPaise:Math.round(Number(event.target.value) * 100)})} /></Field>
-                    <Field label="CGST amount (₹)"><input className="input-control" type="number" min="0" step="0.01" value={line.cgstPaise / 100} onChange={(event) => updatePurchaseLine(index, {cgstPaise:Math.round(Number(event.target.value) * 100)})} /></Field>
+                    <Field label="Discount (₹)"><input className="input-control" type="number" min="0" step="0.01" value={line.discountPaise / 100} onChange={(event) => updatePurchaseLine(index, {discountPaise:Math.round(Number(event.target.value) * 100), discountMode:"amount"})} /></Field>
+                    <Field label="Discount (%)"><input className="input-control" type="number" min="0" max="100" step="0.01" value={line.discountPercent} onChange={(event) => updatePurchaseLine(index, {discountPercent:Number(event.target.value),discountMode:"percent"})} /></Field>
+                    <Field label="SGST (%)"><input className="input-control" type="number" min="0" max="100" step="0.01" value={line.sgstPercent} onChange={(event) => updatePurchaseLine(index, {sgstPercent:Number(event.target.value)})} /></Field>
+                    <Field label="SGST (₹)"><input className="input-control" type="number" min="0" step="0.01" value={line.sgstPaise / 100} onChange={(event) => updatePurchaseLine(index, {sgstPaise:Math.round(Number(event.target.value) * 100)})} /></Field>
+                    <Field label="CGST (%)"><input className="input-control" type="number" min="0" max="100" step="0.01" value={line.cgstPercent} onChange={(event) => updatePurchaseLine(index, {cgstPercent:Number(event.target.value)})} /></Field>
+                    <Field label="CGST (₹)"><input className="input-control" type="number" min="0" step="0.01" value={line.cgstPaise / 100} onChange={(event) => updatePurchaseLine(index, {cgstPaise:Math.round(Number(event.target.value) * 100)})} /></Field>
                     <Field label="Maximum retail price (MRP) ₹"><input className="input-control" type="number" min="0" step="0.01" value={line.mrpPaise / 100} onChange={(event) => updatePurchaseLine(index, {mrpPaise:Math.round(Number(event.target.value) * 100)})} /></Field>
                     <Field label="Price to retailer (PTR) ₹"><input className="input-control" type="number" min="0" step="0.01" value={line.ptrPaise / 100} onChange={(event) => updatePurchaseLine(index, {ptrPaise:Math.round(Number(event.target.value) * 100),sellingPricePaise:Math.round(Number(event.target.value) * 100)})} /></Field>
                     <Field label="Rate (₹)"><input className="input-control" type="number" min="0" step="0.01" value={line.purchaseRatePaise / 100} onChange={(event) => updatePurchaseLine(index, {purchaseRatePaise:Math.round(Number(event.target.value) * 100)})} /></Field>
@@ -642,15 +673,20 @@ export function PharmacyPage() {
                 </div>;
               })}
               <Button type="button" onClick={() => setPurchaseLines((current) => [...current, emptyLine()])}><Plus size={14} />Add purchase row</Button>
-              <details className="rounded-lg border border-border px-4 py-3"><summary className="cursor-pointer text-sm font-semibold">Record payment now (optional)</summary><div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <Field label="Payment amount (₹)"><input className="input-control" type="number" min="0" step="0.01" value={purchasePayment} onChange={(event) => setPurchasePayment(event.target.value)} placeholder="Leave blank if unpaid" /></Field>
-                <Field label="Payment mode"><Select value={purchasePaymentMode} onChange={(value) => setPurchasePaymentMode(value as "Cash" | "UPI" | "Card")}><option>Cash</option><option>UPI</option><option>Card</option></Select></Field>
-              </div></details>
+              <div className="grid gap-3 rounded-lg border border-border p-4 sm:grid-cols-3">
+                <Field label="Payment status"><Select value={purchasePaymentStatus} onChange={(value) => setPurchasePaymentStatus(value as "Paid" | "Unpaid")}><option value="Unpaid">Unpaid</option><option value="Paid">Paid</option></Select></Field>
+                {purchasePaymentStatus === "Paid" && <>
+                  <Field label="Payment date"><input className="input-control" type="date" required value={purchasePaymentDate} onChange={(event) => setPurchasePaymentDate(event.target.value)} /></Field>
+                  <Field label="Payment mode"><Select value={purchasePaymentMode} onChange={(value) => setPurchasePaymentMode(value as typeof purchasePaymentMode)}><option>Cash</option><option>UPI</option><option>Credit</option><option>Debit</option><option>Bank transfer</option></Select></Field>
+                </>}
+              </div>
               <div className="grid gap-3 border-t pt-3 sm:grid-cols-3">
                 <Field label="Invoice discount (₹)"><input className="input-control" type="number" min="0" step="0.01" value={purchaseBillDiscountPaise / 100} onChange={(event) => setPurchaseBillDiscountPaise(Math.round(Number(event.target.value) * 100))} /></Field>
-                <Field label="Other tax / charges (₹)"><input className="input-control" type="number" min="0" step="0.01" value={purchaseOtherTaxPaise / 100} onChange={(event) => setPurchaseOtherTaxPaise(Math.round(Number(event.target.value) * 100))} /></Field>
+                <Field label="Total CGST (₹)"><input className="input-control" value={(purchaseCgstTotal / 100).toFixed(2)} readOnly /></Field>
+                <Field label="Total SGST (₹)"><input className="input-control" value={(purchaseSgstTotal / 100).toFixed(2)} readOnly /></Field>
                 <Field label="Round off (₹)"><input className="input-control" type="number" step="0.01" value={purchaseRoundOffPaise / 100} onChange={(event) => setPurchaseRoundOffPaise(Math.round(Number(event.target.value) * 100))} /></Field>
               </div>
+              {purchaseOtherTaxPaise > 0 && <p className="text-xs text-muted-foreground">Other tax from uploaded invoice: {money(purchaseOtherTaxPaise)} (included in grand total).</p>}
               <p className="border-t pt-3 text-base font-semibold">Grand total: {money(purchaseGrandEstimate)}</p>
               <Button type="submit" variant="primary" disabled={createPurchase.isPending}><PackagePlus size={15} />Save purchase and update stock</Button>
             </form>

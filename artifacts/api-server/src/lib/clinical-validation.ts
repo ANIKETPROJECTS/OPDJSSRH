@@ -104,8 +104,9 @@ export const supplierInput = z.object({
 });
 
 export const paymentLineInput = z.object({
-  mode: z.enum(["Cash", "UPI", "Card"]),
+  mode: z.enum(["Cash", "UPI", "Card", "Credit", "Debit", "Bank transfer"]),
   amountPaise: z.number().int().positive(),
+  paidAt: dateString.optional(),
 });
 
 const purchaseItemInput = z.object({

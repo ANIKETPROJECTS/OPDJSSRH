@@ -11,4 +11,5 @@ export interface PaymentLine {
   mode: PaymentLineMode;
   /** @minimum 1 */
   amountPaise: number;
+  paidAt?: Date;
 }

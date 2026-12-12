@@ -101,6 +101,18 @@ async function main() {
     assert.equal(manual.items[0].packSize,"40ML");
     assert.equal(manual.items[0].cgstPaise,41186);
     assert.equal(manual.items[0].sgstPaise,41186);
+    const paidData = structuredClone(manualPurchaseData);
+    paidData.invoiceNo = `${label}-paid`;
+    paidData.items[0].batchNo = `${label}-paid`;
+    paidData.payments = [{mode:"Bank transfer",amountPaise:540000,paidAt:"2026-12-12"}];
+    const paidResponse = await fetch(`http://127.0.0.1:${server.address().port}/purchases`, {
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(paidData),
+    });
+    assert.equal(paidResponse.status,201,JSON.stringify(await paidResponse.json()));
+    const paid = await db.collection("purchases").findOne({invoiceNo:`${label}-paid`});
+    assert.equal(paid.status,"Paid");
+    assert.equal(paid.payments[0].mode,"Bank transfer");
+    assert.equal(paid.payments[0].paidAt.toISOString().slice(0,10),"2026-12-12");
     assert.equal((await db.collection("medicines").findOne({_id:medicineId})).category,"custom serum");
     assert.equal((await db.collection("batches").findOne({medicineId,batchNo:`${label}-manual`})).quantity,7);
     const autoPurchase = structuredClone(manualPurchaseData);

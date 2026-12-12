@@ -1015,8 +1015,9 @@ export const CreatePurchaseBody = zod.object({
   "otherTaxPaise": zod.int().min(createPurchaseBodyOtherTaxPaiseMin).optional(),
   "roundOffPaise": zod.int().optional(),
   "payments": zod.array(zod.object({
-  "mode": zod.enum(['Cash', 'UPI', 'Card']),
-  "amountPaise": zod.int().min(createPurchaseBodyPaymentsItemAmountPaiseMin)
+  "mode": zod.enum(['Cash', 'UPI', 'Card', 'Credit', 'Debit', 'Bank transfer']),
+  "amountPaise": zod.int().min(createPurchaseBodyPaymentsItemAmountPaiseMin),
+  "paidAt": zod.coerce.date().optional()
 })).optional()
 })
 
@@ -1036,8 +1037,9 @@ export const addPurchasePaymentBodyPaymentsItemAmountPaiseMin = 1;
 
 export const AddPurchasePaymentBody = zod.object({
   "payments": zod.array(zod.object({
-  "mode": zod.enum(['Cash', 'UPI', 'Card']),
-  "amountPaise": zod.int().min(addPurchasePaymentBodyPaymentsItemAmountPaiseMin)
+  "mode": zod.enum(['Cash', 'UPI', 'Card', 'Credit', 'Debit', 'Bank transfer']),
+  "amountPaise": zod.int().min(addPurchasePaymentBodyPaymentsItemAmountPaiseMin),
+  "paidAt": zod.coerce.date().optional()
 }))
 })
 
@@ -1157,8 +1159,9 @@ export const CreateBillBody = zod.object({
   "discountPaise": zod.int().min(createBillBodyLinesItemDiscountPaiseMin).optional()
 })),
   "payments": zod.array(zod.object({
-  "mode": zod.enum(['Cash', 'UPI', 'Card']),
-  "amountPaise": zod.int().min(createBillBodyPaymentsItemAmountPaiseMin)
+  "mode": zod.enum(['Cash', 'UPI', 'Card', 'Credit', 'Debit', 'Bank transfer']),
+  "amountPaise": zod.int().min(createBillBodyPaymentsItemAmountPaiseMin),
+  "paidAt": zod.coerce.date().optional()
 })).optional()
 })
 
@@ -1188,8 +1191,9 @@ export const addBillPaymentBodyPaymentsItemAmountPaiseMin = 1;
 
 export const AddBillPaymentBody = zod.object({
   "payments": zod.array(zod.object({
-  "mode": zod.enum(['Cash', 'UPI', 'Card']),
-  "amountPaise": zod.int().min(addBillPaymentBodyPaymentsItemAmountPaiseMin)
+  "mode": zod.enum(['Cash', 'UPI', 'Card', 'Credit', 'Debit', 'Bank transfer']),
+  "amountPaise": zod.int().min(addBillPaymentBodyPaymentsItemAmountPaiseMin),
+  "paidAt": zod.coerce.date().optional()
 }))
 })
 

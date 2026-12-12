@@ -312,12 +312,16 @@ export const PaymentLineMode = {
   Cash: 'Cash',
   UPI: 'UPI',
   Card: 'Card',
+  Credit: 'Credit',
+  Debit: 'Debit',
+  Bank_transfer: 'Bank transfer',
 } as const;
 
 export interface PaymentLine {
   mode: PaymentLineMode;
   /** @minimum 1 */
   amountPaise: number;
+  paidAt?: string;
 }
 
 export interface PurchaseInput {

@@ -1234,8 +1234,9 @@ components:
     PaymentLine:
       type: object
       properties:
-        mode: { type: string, enum: [Cash, UPI, Card] }
+        mode: { type: string, enum: [Cash, UPI, Card, Credit, Debit, "Bank transfer"] }
         amountPaise: { type: integer, minimum: 1 }
+        paidAt: { type: string, format: date }
       required: [mode, amountPaise]
     PaymentInput:
       type: object
