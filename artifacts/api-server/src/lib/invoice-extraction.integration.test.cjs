@@ -119,6 +119,12 @@ async function main() {
     autoPurchase.invoiceNo = `${label}-auto`;
     autoPurchase.roundOffPaise = 0;
     autoPurchase.items[0].batchNo = "";
+    const oldAutoBatchPrefix = label.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,8);
+    const legacyBatchNo = `${oldAutoBatchPrefix}-${new mongoose.Types.ObjectId().toString().toUpperCase()}`;
+    await db.collection("batches").insertOne({
+      medicineId,batchNo:legacyBatchNo,expiry:"2029-09-30",quantity:1,
+      purchaseRatePaise:100,mrpPaise:100,sellingPricePaise:100,ptrPaise:null,ptsPaise:null,
+    });
     autoPurchase.items[0].cgstPercent = 0;
     autoPurchase.items[0].sgstPercent = 0;
     autoPurchase.items[0].gstPercent = 0;
@@ -132,8 +138,17 @@ async function main() {
     assert.equal(auto.items[0].cgstPaise,41000);
     assert.equal(auto.items[0].sgstPaise,42000);
     assert.equal(auto.totalPaise,540625);
-    assert.ok(auto.items[0].batchNo.startsWith("INTEGRAT"));
+    const generatedPrefix = label.split(/[^A-Za-z0-9]+/).map(word => word.slice(0,2).toUpperCase()).join("-");
+    assert.equal(auto.items[0].batchNo,`${generatedPrefix}-02`);
     assert.ok(await db.collection("batches").findOne({medicineId,batchNo:auto.items[0].batchNo}));
+    const secondAutoPurchase = structuredClone(autoPurchase);
+    secondAutoPurchase.invoiceNo = `${label}-auto-2`;
+    const secondAutoResponse = await fetch(`http://127.0.0.1:${server.address().port}/purchases`, {
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(secondAutoPurchase),
+    });
+    assert.equal(secondAutoResponse.status,201,JSON.stringify(await secondAutoResponse.json()));
+    const secondAuto = await db.collection("purchases").findOne({invoiceNo:`${label}-auto-2`});
+    assert.equal(secondAuto.items[0].batchNo,`${generatedPrefix}-03`);
     await db.collection("invoiceextractions").insertOne({_id:transferDocId,fileId:new mongoose.Types.ObjectId(),mimeType:"image/jpeg",fileName:"test.jpg",purchaseId:null,data});
     const transferred = structuredClone(autoPurchase);
     transferred.invoiceNo = `${label}-transfer`;

@@ -57,6 +57,37 @@ async function transaction<T>(work: (session: ClientSession) => Promise<T>): Pro
   }
 }
 
+async function nextMedicineBatchCode(
+  medicineId: mongoose.Types.ObjectId,
+  medicineName: string,
+  session: ClientSession,
+  sequenceByMedicine: Map<string, number>,
+): Promise<string> {
+  const medicineKey = String(medicineId);
+  const words = medicineName.toUpperCase().match(/[A-Z0-9]+/g) ?? [];
+  const prefix = words.map((word) => word.slice(0, 2)).filter(Boolean).join("-") || "MD";
+  let sequence = sequenceByMedicine.get(medicineKey);
+  if (sequence === undefined) {
+    const batchCodes = await BatchModel.find({
+      medicineId,
+      batchNo: new RegExp(`^${prefix}-\\d+$`),
+    }).select("batchNo").session(session).lean();
+    sequence = batchCodes.reduce((highest, batch) => {
+      const suffix = Number(batch.batchNo.slice(prefix.length + 1));
+      return Number.isSafeInteger(suffix) ? Math.max(highest, suffix) : highest;
+    }, 0);
+    const legacyPrefix = medicineName.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || "MED";
+    const legacyCodes = await BatchModel.countDocuments({
+      medicineId,
+      batchNo: new RegExp(`^${legacyPrefix}-[A-F0-9]{24}$`, "i"),
+    }).session(session);
+    sequence = Math.max(sequence ?? 0, legacyCodes);
+  }
+  const nextSequence = (sequence ?? 0) + 1;
+  sequenceByMedicine.set(medicineKey, nextSequence);
+  return `${prefix}-${String(nextSequence).padStart(2, "0")}`;
+}
+
 function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
@@ -332,6 +363,7 @@ router.post("/purchases", async (req, res): Promise<void> => {
       igstPaise: number;
       totalPaise: number;
     }> = [];
+    const batchSequenceByMedicine = new Map<string, number>();
     let subtotalPaise = 0;
     let lineDiscountPaise = 0;
     for (const item of parsed.data.items) {
@@ -346,7 +378,7 @@ router.post("/purchases", async (req, res): Promise<void> => {
         }
       }
       if (!medicine || !medicine.active) throw Object.assign(new Error("Choose an active medicine for every purchase line."), { statusCode: 400 });
-      const batchNo = item.batchNo || `${medicine.name.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || "MED"}-${new mongoose.Types.ObjectId().toString().toUpperCase()}`;
+      const batchNo = item.batchNo || await nextMedicineBatchCode(medicine._id, medicine.name, session, batchSequenceByMedicine);
       if (item.category && medicine.category !== item.category) medicine.category = item.category;
       if (item.hsn) medicine.hsn = item.hsn;
       if (item.category || item.hsn) await medicine.save({ session });
