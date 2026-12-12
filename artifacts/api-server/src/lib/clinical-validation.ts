@@ -57,6 +57,7 @@ export const prescriptionInput = z.object({
   investigations: optionalText,
   advice: optionalText,
   followUpDate: dateString.nullable().optional(),
+  serviceIds: z.array(z.string().min(1).max(100)).max(100).optional(),
   handwriting: z.array(z.object({
     width: z.number().int().min(1).max(12),
     points: z.array(z.object({

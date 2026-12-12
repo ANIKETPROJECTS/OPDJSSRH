@@ -18,6 +18,7 @@ export * from './billLineInputType';
 export * from './clinicDetails';
 export * from './clinicHours';
 export * from './clinicService';
+export * from './clinicServiceCategory';
 export * from './clinicSettings';
 export * from './clinicSettingsUpdate';
 export * from './collectionResponse';

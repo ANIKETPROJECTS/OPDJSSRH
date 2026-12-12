@@ -1126,6 +1126,10 @@ components:
         investigations: { type: string }
         advice: { type: string }
         followUpDate: { type: ["string", "null"], format: date }
+        serviceIds:
+          type: array
+          maxItems: 100
+          items: { type: string }
         handwriting:
           type: array
           maxItems: 600
@@ -1361,6 +1365,9 @@ components:
           type: string
         name:
           type: string
+        category:
+          type: string
+          enum: [consultation, procedure, other]
         feePaise:
           type: integer
           minimum: 0

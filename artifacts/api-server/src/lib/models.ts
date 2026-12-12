@@ -16,6 +16,7 @@ const serviceSchema = new Schema(
   {
     id: { type: String, required: true },
     name: { type: String, required: true, trim: true },
+    category: { type: String, enum: ["consultation", "procedure", "other"], default: "other" },
     feePaise: { type: Number, required: true, min: 0 },
     gstPercent: { type: Number, required: true, min: 0, max: 100 },
     active: { type: Boolean, required: true, default: true },
@@ -142,6 +143,7 @@ const prescriptionSchema = new Schema(
     handwriting: { type: [Schema.Types.Mixed], default: [] },
     advice: { type: String, default: "" },
     followUpDate: { type: String, default: null, index: true },
+    serviceIds: { type: [String], default: [] },
     items: { type: [prescriptionItemSchema], default: [] },
     version: { type: Number, required: true, default: 1 },
     previousId: { type: Schema.Types.ObjectId, ref: "Prescription", default: null },

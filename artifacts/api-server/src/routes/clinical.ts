@@ -531,6 +531,7 @@ router.put("/prescriptions/:id", async (req, res): Promise<void> => {
   const prescriptionData = {
     ...parsed.data,
     handwriting: parsed.data.handwriting ?? existing.handwriting ?? [],
+    serviceIds: parsed.data.serviceIds ?? existing.serviceIds ?? [],
     items: parsed.data.items.map((item) => ({ ...item, quantity: calculatedQuantity(item) })),
   };
   const sameDay = existing.createdLocalDate === clinicDate();

@@ -21,6 +21,8 @@ export interface PrescriptionInput {
   advice?: string;
   /** @nullable */
   followUpDate?: Date | null;
+  /** @maxItems 100 */
+  serviceIds?: string[];
   /** @maxItems 600 */
   handwriting?: HandwritingStroke[];
   items: JsonRecord[];

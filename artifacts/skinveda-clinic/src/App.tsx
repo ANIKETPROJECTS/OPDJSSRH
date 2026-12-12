@@ -274,7 +274,7 @@ function SettingsPage() {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<ClinicSettings | null>(null);
   const [holidayDraft, setHolidayDraft] = useState('');
-  const [serviceDraft, setServiceDraft] = useState({ name: '', fee: '', gst: '' });
+  const [serviceDraft, setServiceDraft] = useState<{ name: string; fee: string; gst: string; category: 'consultation' | 'procedure' }>({ name: '', fee: '', gst: '', category: 'consultation' });
   const [formError, setFormError] = useState('');
   const [saved, setSaved] = useState(false);
   const [serviceError, setServiceError] = useState('');
@@ -311,6 +311,10 @@ function SettingsPage() {
       setFormError('Slot length must be between 5 and 240 minutes.');
       return;
     }
+    if (draft.services.some((service) => !service.name.trim() || !Number.isFinite(service.feePaise) || service.feePaise < 0 || !Number.isFinite(service.gstPercent) || service.gstPercent < 0 || service.gstPercent > 100)) {
+      setFormError('Each service needs a name, a non-negative fee, and GST between 0 and 100%.');
+      return;
+    }
     update.mutate({ data: draft }, {
       onSuccess: (data) => {
         setDraft(structuredClone(data));
@@ -333,11 +337,11 @@ function SettingsPage() {
     const feeRupees = Number(serviceDraft.fee);
     const gstPercent = serviceDraft.gst === '' ? 0 : Number(serviceDraft.gst);
     if (!name) return setServiceError('Enter a service name.');
-    if (!Number.isFinite(feeRupees) || feeRupees < 0) return setServiceError('Enter a valid non-negative fee.');
+    if (!serviceDraft.fee.trim() || !Number.isFinite(feeRupees) || feeRupees < 0) return setServiceError('Enter a valid non-negative fee.');
     if (!Number.isFinite(gstPercent) || gstPercent < 0 || gstPercent > 100) return setServiceError('GST must be between 0 and 100%.');
-    const newService: ClinicService = { id: crypto.randomUUID(), name, feePaise: Math.round(feeRupees * 100), gstPercent, active: true };
+    const newService: ClinicService = { id: crypto.randomUUID(), name, category: serviceDraft.category, feePaise: Math.round(feeRupees * 100), gstPercent, active: true };
     updateGroup('services', [...(draft?.services || []), newService]);
-    setServiceDraft({ name: '', fee: '', gst: '' });
+    setServiceDraft({ name: '', fee: '', gst: '', category: 'consultation' });
   }
 
   if (settingsQuery.isLoading || (!draft && !settingsQuery.isError)) return <SettingsSkeleton />;
@@ -395,13 +399,14 @@ function SettingsPage() {
           </div>
         </section>
         <section className="panel p-5 md:p-7">
-          <PanelHeading number="04" icon={<FileText size={17} />} title="Services & fees" description="Maintain the clinic’s treatment catalogue and fee defaults." />
+          <PanelHeading number="04" icon={<FileText size={17} />} title="Consultation & procedure fees" description="Manage the services and prices available when billing a prescription." />
           <div className="mt-5 overflow-hidden rounded-xl border border-border">
-            <div className="grid grid-cols-[minmax(0,1fr)_90px_70px_40px] gap-2 bg-[#f8f7f3] px-4 py-2.5 text-[10px] font-bold uppercase tracking-[.1em] text-muted-foreground md:grid-cols-[minmax(0,1fr)_130px_100px_46px]"><span>Service</span><span>Fee (₹)</span><span>GST</span><span /></div>
+            <div className="hidden grid-cols-[minmax(0,1fr)_140px_110px_90px_40px] gap-2 bg-[#f8f7f3] px-4 py-2.5 text-[10px] font-bold uppercase tracking-[.1em] text-muted-foreground md:grid"><span>Service</span><span>Type</span><span>Fee (₹)</span><span>GST %</span><span /></div>
             {draft.services.length ? draft.services.map((service) => <ServiceRow key={service.id} service={service} onChange={(next) => updateGroup('services', draft.services.map((item) => item.id === service.id ? next : item))} onRemove={() => updateGroup('services', draft.services.filter((item) => item.id !== service.id))} />) : <div className="px-4 py-6 text-center"><p className="text-xs font-semibold">No services added</p><p className="mt-1 text-[11px] text-muted-foreground">Your service list is currently empty. Add only services you offer.</p></div>}
           </div>
-          <div className="mt-4 grid gap-2 md:grid-cols-[minmax(0,1fr)_130px_100px_auto]">
+          <div className="mt-4 grid gap-2 md:grid-cols-[minmax(0,1fr)_140px_110px_90px_auto]">
             <input aria-label="New service name" data-testid="input-service-name" className="input-control" value={serviceDraft.name} onChange={(e) => setServiceDraft({ ...serviceDraft, name: e.target.value })} placeholder="New service name" />
+            <select aria-label="New service type" className="input-control" value={serviceDraft.category} onChange={(e) => setServiceDraft({ ...serviceDraft, category: e.target.value as 'consultation' | 'procedure' })}><option value="consultation">Consultation</option><option value="procedure">Procedure</option></select>
             <input aria-label="New service fee in rupees" data-testid="input-service-fee" className="input-control" type="number" min="0" step="0.01" value={serviceDraft.fee} onChange={(e) => setServiceDraft({ ...serviceDraft, fee: e.target.value })} placeholder="Fee in ₹" />
             <div className="relative"><input aria-label="GST percent" data-testid="input-service-gst" className="input-control pr-7" type="number" min="0" max="100" step="0.1" value={serviceDraft.gst} onChange={(e) => setServiceDraft({ ...serviceDraft, gst: e.target.value })} placeholder="GST" /><span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">%</span></div>
             <button type="button" data-testid="button-add-service" onClick={addService} className="button-secondary justify-center"><Plus size={15} /><span className="md:hidden">Add service</span></button>
@@ -428,10 +433,11 @@ function SettingsPage() {
 }
 
 function ServiceRow({ service, onChange, onRemove }: { service: ClinicService; onChange: (service: ClinicService) => void; onRemove: () => void }) {
-  return <div className="grid grid-cols-[minmax(0,1fr)_90px_70px_40px] items-center gap-2 border-t border-border px-4 py-2.5 md:grid-cols-[minmax(0,1fr)_130px_100px_46px]">
-    <div className="min-w-0"><p className={`truncate text-xs font-medium ${service.active ? '' : 'text-muted-foreground line-through'}`}>{service.name}</p><button type="button" data-testid={`button-service-toggle-${service.id}`} onClick={() => onChange({ ...service, active: !service.active })} className={`mt-1 text-[10px] font-semibold ${service.active ? 'text-primary' : 'text-muted-foreground'}`}>{service.active ? 'Active' : 'Inactive'} · change</button></div>
-    <span className="text-xs tabular-nums">₹{(service.feePaise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-    <span className="text-xs tabular-nums">{service.gstPercent}%</span>
+  return <div className="grid gap-2 border-t border-border px-4 py-2.5 md:grid-cols-[minmax(0,1fr)_140px_110px_90px_40px] md:items-center">
+    <div className="min-w-0"><input aria-label="Service name" className="input-control" value={service.name} onChange={(e) => onChange({ ...service, name: e.target.value })} /><button type="button" data-testid={`button-service-toggle-${service.id}`} onClick={() => onChange({ ...service, active: !service.active })} className={`mt-1 text-[10px] font-semibold ${service.active ? 'text-primary' : 'text-muted-foreground'}`}>{service.active ? 'Active' : 'Inactive'} · change</button></div>
+    <select aria-label={`Type for ${service.name}`} className="input-control" value={service.category || 'other'} onChange={(e) => onChange({ ...service, category: e.target.value as 'consultation' | 'procedure' | 'other' })}><option value="other">Other</option><option value="consultation">Consultation</option><option value="procedure">Procedure</option></select>
+    <input aria-label={`Fee in rupees for ${service.name}`} className="input-control" type="number" min="0" step="0.01" value={service.feePaise / 100} onChange={(e) => onChange({ ...service, feePaise: Math.round(Number(e.target.value) * 100) })} />
+    <input aria-label={`GST percent for ${service.name}`} className="input-control" type="number" min="0" max="100" step="0.1" value={service.gstPercent} onChange={(e) => onChange({ ...service, gstPercent: Number(e.target.value) })} />
     <button type="button" data-testid={`button-remove-service-${service.id}`} onClick={onRemove} aria-label={`Remove ${service.name}`} className="icon-button text-muted-foreground hover:text-destructive"><Trash2 size={15} /></button>
   </div>;
 }

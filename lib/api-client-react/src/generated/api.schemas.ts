@@ -167,6 +167,8 @@ export interface PrescriptionInput {
   advice?: string;
   /** @nullable */
   followUpDate?: string | null;
+  /** @maxItems 100 */
+  serviceIds?: string[];
   /** @maxItems 600 */
   handwriting?: HandwritingStroke[];
   items: JsonRecord[];
@@ -439,9 +441,19 @@ export interface ClinicHours {
   close: string;
 }
 
+export type ClinicServiceCategory = typeof ClinicServiceCategory[keyof typeof ClinicServiceCategory];
+
+
+export const ClinicServiceCategory = {
+  consultation: 'consultation',
+  procedure: 'procedure',
+  other: 'other',
+} as const;
+
 export interface ClinicService {
   id: string;
   name: string;
+  category?: ClinicServiceCategory;
   /** @minimum 0 */
   feePaise: number;
   /**

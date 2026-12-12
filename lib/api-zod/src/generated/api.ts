@@ -164,6 +164,7 @@ export const GetClinicSettingsResponse = zod.object({
   "services": zod.array(zod.object({
   "id": zod.string(),
   "name": zod.string(),
+  "category": zod.enum(['consultation', 'procedure', 'other']).optional(),
   "feePaise": zod.int().min(getClinicSettingsResponseServicesItemFeePaiseMin),
   "gstPercent": zod.number().min(getClinicSettingsResponseServicesItemGstPercentMin).max(getClinicSettingsResponseServicesItemGstPercentMax),
   "active": zod.boolean()
@@ -213,6 +214,7 @@ export const UpdateClinicSettingsBody = zod.object({
   "services": zod.array(zod.object({
   "id": zod.string(),
   "name": zod.string(),
+  "category": zod.enum(['consultation', 'procedure', 'other']).optional(),
   "feePaise": zod.int().min(updateClinicSettingsBodyServicesItemFeePaiseMin),
   "gstPercent": zod.number().min(updateClinicSettingsBodyServicesItemGstPercentMin).max(updateClinicSettingsBodyServicesItemGstPercentMax),
   "active": zod.boolean()
@@ -258,6 +260,7 @@ export const UpdateClinicSettingsResponse = zod.object({
   "services": zod.array(zod.object({
   "id": zod.string(),
   "name": zod.string(),
+  "category": zod.enum(['consultation', 'procedure', 'other']).optional(),
   "feePaise": zod.int().min(updateClinicSettingsResponseServicesItemFeePaiseMin),
   "gstPercent": zod.number().min(updateClinicSettingsResponseServicesItemGstPercentMin).max(updateClinicSettingsResponseServicesItemGstPercentMax),
   "active": zod.boolean()
@@ -512,6 +515,8 @@ export const ListPrescriptionsResponse = zod.object({
 /**
  * @summary Save a prescription
  */
+export const createPrescriptionBodyServiceIdsMax = 100;
+
 export const createPrescriptionBodyHandwritingItemWidthMin = 1;
 export const createPrescriptionBodyHandwritingItemWidthMax = 12;
 
@@ -542,6 +547,7 @@ export const CreatePrescriptionBody = zod.looseObject({
   "investigations": zod.string().optional(),
   "advice": zod.string().optional(),
   "followUpDate": zod.coerce.date().nullish(),
+  "serviceIds": zod.array(zod.string()).max(createPrescriptionBodyServiceIdsMax).optional(),
   "handwriting": zod.array(zod.object({
   "width": zod.int().min(createPrescriptionBodyHandwritingItemWidthMin).max(createPrescriptionBodyHandwritingItemWidthMax),
   "points": zod.array(zod.object({
@@ -573,6 +579,8 @@ export const UpdatePrescriptionParams = zod.object({
   "id": zod.coerce.string()
 })
 
+export const updatePrescriptionBodyServiceIdsMax = 100;
+
 export const updatePrescriptionBodyHandwritingItemWidthMin = 1;
 export const updatePrescriptionBodyHandwritingItemWidthMax = 12;
 
@@ -603,6 +611,7 @@ export const UpdatePrescriptionBody = zod.looseObject({
   "investigations": zod.string().optional(),
   "advice": zod.string().optional(),
   "followUpDate": zod.coerce.date().nullish(),
+  "serviceIds": zod.array(zod.string()).max(updatePrescriptionBodyServiceIdsMax).optional(),
   "handwriting": zod.array(zod.object({
   "width": zod.int().min(updatePrescriptionBodyHandwritingItemWidthMin).max(updatePrescriptionBodyHandwritingItemWidthMax),
   "points": zod.array(zod.object({

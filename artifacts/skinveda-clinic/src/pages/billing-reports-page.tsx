@@ -149,7 +149,7 @@ export function BillingPage() {
     const patient = record(prescription.patientId);
     setPatientId(text(patient._id, text(prescription.patientId)));
     const rxItems = Array.isArray(prescription.items) ? prescription.items as ApiRow[] : [];
-    const billLines: LineDraft[] = rxItems.filter((item) =>
+    const medicineLines: LineDraft[] = rxItems.filter((item) =>
       item.medicineId && medicineRows.some((medicine) => text(medicine._id) === text(item.medicineId)),
     ).map((item) => ({
       type: "medicine",
@@ -159,7 +159,10 @@ export function BillingPage() {
       quantity: Math.max(1, number(item.quantity, 1)),
       discountPaise: 0,
     }));
-    if (rxItems.length > billLines.length) setError("Free-text prescription items were skipped. Add them to the bill manually if stocked.");
+    const selectedServiceIds = Array.isArray(prescription.serviceIds) ? prescription.serviceIds.map((id) => text(id)) : [];
+    const serviceLines: LineDraft[] = selectedServiceIds.filter((id) => serviceRows.some((service) => text(service.id) === id)).map((id) => ({ type: "service", medicineId: "", serviceId: id, batchId: "", quantity: 1, discountPaise: 0 }));
+    if (rxItems.length > medicineLines.length || selectedServiceIds.length > serviceLines.length) setError("Some prescription items or services are unavailable and were skipped. Review the invoice before saving.");
+    const billLines = [...serviceLines, ...medicineLines];
     setLines(billLines.length ? billLines : [emptyLine()]);
   }
   function submit(event: FormEvent<HTMLFormElement>) {

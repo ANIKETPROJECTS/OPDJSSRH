@@ -5,14 +5,14 @@ import { Button, ErrorNotice, Field, Notice, Select, money, number, record, rows
 
 type Item = { medicineId: string | null; medicineName: string; quantity: number };
 
-export function PrescriptionBilling({ patientId, prescriptionId, items, settings }: {
+export function PrescriptionBilling({ patientId, prescriptionId, items, settings, serviceIds }: {
   patientId: string;
   prescriptionId: string;
   items: Item[];
   settings: ApiRow;
+  serviceIds: string[];
 }) {
   const queryClient = useQueryClient();
-  const [serviceIds, setServiceIds] = useState<string[]>([]);
   const [includeMedicines, setIncludeMedicines] = useState(true);
   const [paymentMode, setPaymentMode] = useState<"Cash" | "UPI" | "Card">("Cash");
   const [payment, setPayment] = useState("");
@@ -47,6 +47,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
     setError("");
     if (!prescriptionId || !patientId) return setError("Save the prescription before creating an invoice.");
     if (bill) return setError("An active invoice already exists for this prescription.");
+    if (selectedServices.length !== serviceIds.length) return setError("A selected service is no longer active. Update and save the prescription before billing.");
     if (includeMedicines && missingCatalog.length) return setError("Select a catalog medicine for each item, or exclude medicines from this invoice.");
     if (includeMedicines && estimates.some((entry) => !entry.batch)) return setError("There is not enough unexpired stock in a single batch for one or more medicines.");
     const lines: BillInput["lines"] = [
@@ -76,8 +77,8 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
       <Field label="Payment method"><Select value={paymentMode} onChange={(value) => setPaymentMode(value as typeof paymentMode)}><option>Cash</option><option>UPI</option><option>Card</option></Select></Field>
       <Field label="Payment received (₹)"><input className="input-control" type="number" min="0" step="0.01" value={payment} onChange={(event) => setPayment(event.target.value)} placeholder="Leave blank for unpaid" /></Field>
     </div>
-    {services.length > 0 && <fieldset className="mt-4"><legend className="text-sm font-medium">Checkup and clinic service charges</legend><div className="mt-2 flex flex-wrap gap-x-6 gap-y-2">{services.map((service) => { const id = text(service.id); return <label key={id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={serviceIds.includes(id)} onChange={(event) => setServiceIds((current) => event.target.checked ? [...current, id] : current.filter((value) => value !== id))} />{text(service.name)} · {money(number(service.feePaise))}</label>; })}</div></fieldset>}
-    {services.length === 0 && <p className="mt-2 text-sm text-muted-foreground">Add checkup charges as a clinic service in Clinic settings.</p>}
+    {selectedServices.length > 0 && <div className="mt-4 space-y-2"><h4 className="text-sm font-semibold">Selected services</h4>{selectedServices.map((service) => <div key={text(service.id)} className="flex justify-between gap-3 border-b py-2 text-sm"><span>{text(service.name)}</span><span>{money(number(service.feePaise) + Math.round(number(service.feePaise) * number(service.gstPercent) / 100))}</span></div>)}</div>}
+    {selectedServices.length !== serviceIds.length && <p className="mt-3 text-sm text-amber-700">A selected service is no longer available. Update the prescription before billing.</p>}
     <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={includeMedicines} onChange={(event) => setIncludeMedicines(event.target.checked)} /> Include prescribed medicines in invoice</label>
     {includeMedicines && <div className="mt-3 space-y-2">{estimates.map(({ item, batch, total: lineTotal }, index) => <div key={index} className="flex justify-between gap-3 border-b py-2 text-sm"><span>{item.medicineName} · Qty {item.quantity}</span><span>{batch ? money(lineTotal) : "No suitable stock"}</span></div>)}{missingCatalog.length > 0 && <p className="text-sm text-amber-700">Free-text medicines cannot be billed until selected from the medicine catalog.</p>}</div>}
     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4"><div><span className="text-sm text-muted-foreground">Estimated total including GST</span><p className="text-xl font-semibold">{money(total)}</p><p className="text-xs text-muted-foreground">The server verifies prices, tax and stock when the invoice is created.</p></div><Button type="button" variant="primary" onClick={issueInvoice} disabled={!prescriptionId || Boolean(bill) || billsQuery.isLoading || billsQuery.isError || medicinesQuery.isLoading || medicinesQuery.isError || stockQuery.isLoading || stockQuery.isError || createBill.isPending}>Confirm and create invoice</Button></div>

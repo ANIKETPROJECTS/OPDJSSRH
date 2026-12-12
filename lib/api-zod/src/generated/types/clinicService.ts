@@ -5,10 +5,12 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { ClinicServiceCategory } from './clinicServiceCategory';
 
 export interface ClinicService {
   id: string;
   name: string;
+  category?: ClinicServiceCategory;
   /** @minimum 0 */
   feePaise: number;
   /**
