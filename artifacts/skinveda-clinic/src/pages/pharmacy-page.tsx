@@ -413,7 +413,7 @@ export function PharmacyPage() {
     const supplierInput: SupplierInput = {
       ...emptySupplier(), name:supplierData.supplier_name ?? "", address:supplierData.supplier_address ?? "",
       gstin:supplierData.gstin ?? "", phone:supplierData.phone ?? "", phoneNumbers:supplierData.phone ? [supplierData.phone] : [],
-      email:supplierData.email ?? "", drugLicence:supplierData.drug_license_number ?? "", fssaiLicence:supplierData.fssai_license_number ?? "",
+      email:supplierData.email ?? "", drugLicence:"", fssaiLicence:supplierData.fssai_license_number ?? "",
     };
     setExtractedSupplier(supplierInput);
     setPurchaseSupplierId(supplierConflict ? "" : supplierMatches.length === 1 ? text(supplierMatches[0]?._id) : supplierMatches.length > 1 ? "" : "__new__");
