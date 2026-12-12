@@ -285,37 +285,49 @@
 }
 .clinic-sidebar-user-copy { min-width: 0; flex: 1; }
 .clinic-main { min-height: 100dvh; }
-.settings-signout {
-  flex: 0 0 auto;
+.clinic-sidebar-logout {
+  display: flex;
+  width: 100%;
+  min-width: 0;
   min-height: 40px;
-  gap: 9px;
-  border-color: #d8e2dc;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  margin-top: 10px;
+  border: 1px solid #d8e2dc;
+  border-radius: 8px;
   background: #f8faf8;
-  padding: 0 14px;
+  padding: 0 12px;
   color: #355b50;
   font-family: 'Poppins', sans-serif;
   font-size: 13px;
   font-weight: 600;
+  transition: background .16s ease, border-color .16s ease;
 }
-.settings-signout:hover:not(:disabled) {
+.clinic-sidebar-logout:hover:not(:disabled) {
   border-color: #aac6b8;
   background: #edf4ef;
 }
-.settings-signout img {
+.clinic-sidebar-logout:focus-visible {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: 2px;
+}
+.clinic-sidebar-logout:disabled {
+  cursor: wait;
+  opacity: .65;
+}
+.clinic-sidebar-logout img {
   display: block;
   width: 19px;
   height: 19px;
+  flex: 0 0 19px;
   object-fit: contain;
 }
-.settings-logout-error {
-  position: relative;
-  z-index: 9;
-  border-bottom: 1px solid #efd0cc;
-  background: #fff8f6;
-  padding: 8px 24px;
+.clinic-sidebar-logout-error {
+  margin: 7px 2px 0;
   color: #9e3932;
-  font-size: 12px;
-  text-align: right;
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 @media (min-width: 768px) {
@@ -403,6 +415,26 @@
   .clinic-sidebar:hover .clinic-sidebar-user,
   .clinic-sidebar:focus-within .clinic-sidebar-user { justify-content: flex-start; }
   .clinic-sidebar-user-copy { overflow: hidden; white-space: nowrap; }
+  .clinic-sidebar-logout {
+    width: 38px;
+    min-height: 38px;
+    justify-content: center;
+    margin: 9px auto 0;
+    padding: 0;
+  }
+  .clinic-sidebar-logout span,
+  .clinic-sidebar-logout-error { display: none; }
+  .clinic-sidebar:hover .clinic-sidebar-logout,
+  .clinic-sidebar:focus-within .clinic-sidebar-logout {
+    width: 100%;
+    justify-content: flex-start;
+    margin: 10px 0 0;
+    padding: 0 12px;
+  }
+  .clinic-sidebar:hover .clinic-sidebar-logout span,
+  .clinic-sidebar:focus-within .clinic-sidebar-logout span,
+  .clinic-sidebar:hover .clinic-sidebar-logout-error,
+  .clinic-sidebar:focus-within .clinic-sidebar-logout-error { display: block; }
   .clinic-main {
     margin-left: 76px;
     transition: margin-left .28s cubic-bezier(.2,.75,.25,1);

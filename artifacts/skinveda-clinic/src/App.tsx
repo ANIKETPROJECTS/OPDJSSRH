@@ -236,6 +236,11 @@ function AppShell({ email, children }: { email: string; children: ReactNode }) {
             <div className="clinic-sidebar-avatar">{(email[0] || 'A').toUpperCase()}</div>
             <div className="clinic-sidebar-user-copy"><p className="truncate text-sm font-medium text-foreground" data-testid="text-admin-email">{email}</p><p className="text-xs text-muted-foreground">Administrator</p></div>
           </div>
+          <button type="button" data-testid="button-logout" aria-label="Sign out" title={logout.isPending ? 'Signing out…' : 'Sign out'} onClick={signOut} disabled={logout.isPending} className="clinic-sidebar-logout">
+            <img src={powerOffIcon} alt="" aria-hidden="true" />
+            <span>{logout.isPending ? 'Signing out…' : 'Sign out'}</span>
+          </button>
+          {logout.isError && <p className="clinic-sidebar-logout-error" role="alert">Could not sign out. Please retry.</p>}
         </div>
       </aside>
       <main className="clinic-main min-w-0 flex-1 bg-white">
@@ -246,9 +251,7 @@ function AppShell({ email, children }: { email: string; children: ReactNode }) {
           {location === '/prescriptions' && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-prescription'))}><ClipboardPlus size={16} />New prescription</button>}
           {location === '/pharmacy' && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-medicine'))}><Plus size={16} />Add medicine</button>}
           {location === '/billing' && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-invoice'))}><Plus size={16} />New invoice</button>}
-          {location === '/settings' && <button type="button" data-testid="button-logout" onClick={signOut} disabled={logout.isPending} className="button-secondary settings-signout"><img src={powerOffIcon} alt="" aria-hidden="true" />{logout.isPending ? 'Signing out…' : 'Sign out'}</button>}
         </header>
-        {location === '/settings' && logout.isError && <div className="settings-logout-error" role="alert">Could not sign out. Please retry.</div>}
         {children}
       </main>
     </div>
