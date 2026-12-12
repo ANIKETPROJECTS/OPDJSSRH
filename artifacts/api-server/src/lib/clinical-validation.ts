@@ -79,7 +79,7 @@ export const medicineInput = z.object({
   name: z.string().trim().min(1).max(200),
   genericName: z.string().trim().max(200).optional().default(""),
   manufacturer: z.string().trim().max(200).optional().default(""),
-  category: z.enum(["tablet", "capsule", "cream", "lotion", "serum", "shampoo", "injection", "other"]),
+  category: z.string().trim().min(1).max(80),
   unit: z.string().trim().min(1).max(40),
   packSize: z.number().int().min(1).max(100000),
   hsn: z.string().trim().max(20).optional().default(""),
@@ -110,23 +110,39 @@ export const paymentLineInput = z.object({
 
 const purchaseItemInput = z.object({
   medicineId: z.string().min(1),
+  category: z.string().trim().min(1).max(80).optional(),
+  hsn: z.string().trim().max(20).optional().default(""),
+  packSize: z.string().trim().max(80).optional().default(""),
   batchNo: z.string().trim().min(1).max(80),
   expiry: dateString,
   quantity: z.number().int().positive(),
   freeQuantity: z.number().int().min(0).optional().default(0),
   purchaseRatePaise: z.number().int().min(0),
   mrpPaise: z.number().int().min(0),
+  ptrPaise: z.number().int().min(0).nullable().optional().default(null),
+  ptsPaise: z.number().int().min(0).nullable().optional().default(null),
   sellingPricePaise: z.number().int().min(0),
   discountPaise: z.number().int().min(0).optional().default(0),
+  discountPercent: z.number().min(0).max(100).optional().default(0),
   gstPercent: z.number().min(0).max(100).optional().default(0),
+  cgstPercent: z.number().min(0).max(100).optional().default(0),
+  sgstPercent: z.number().min(0).max(100).optional().default(0),
+  igstPercent: z.number().min(0).max(100).optional().default(0),
+}).superRefine((item, context) => {
+  if (item.cgstPercent + item.sgstPercent + item.igstPercent > 100) {
+    context.addIssue({code: z.ZodIssueCode.custom, message: "Combined GST percentages cannot exceed 100."});
+  }
 });
 
 export const purchaseInput = z.object({
   supplierId: z.string().min(1),
   invoiceNo: z.string().trim().min(1).max(80),
   date: dateString,
+  dueDate: dateString.nullable().optional().default(null),
   items: z.array(purchaseItemInput).min(1).max(200),
   discountPaise: z.number().int().min(0).optional().default(0),
+  otherTaxPaise: z.number().int().min(0).max(100_000_000).optional().default(0),
+  roundOffPaise: z.number().int().min(-100_000_000).max(100_000_000).optional().default(0),
   payments: z.array(paymentLineInput).optional().default([]),
 });
 

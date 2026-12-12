@@ -5,7 +5,6 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { MedicineInputCategory } from './medicineInputCategory';
 import type { MedicineInputSchedule } from './medicineInputSchedule';
 
 export interface MedicineInput {
@@ -13,7 +12,8 @@ export interface MedicineInput {
   name: string;
   genericName?: string;
   manufacturer?: string;
-  category: MedicineInputCategory;
+  /** @maxLength 80 */
+  category: string;
   unit: string;
   /** @minimum 1 */
   packSize: number;

@@ -116,6 +116,7 @@ router.post("/pharmacy/invoice-extraction/:id/commit", async (req, res) => {
   if (!data.items.length || medicineIds.length !== data.items.length) throw bad("Match every invoice item to a medicine or select create new.");
   const invoiceNo = required(data.invoice_details.invoice_number, "the invoice number");
   const date = invoiceDate(data.invoice_details.invoice_date, "the invoice date");
+  const dueDate = data.invoice_details.due_date === null ? null : invoiceDate(data.invoice_details.due_date, "the due date");
   const supplierName = required(data.supplier_details.supplier_name, "the supplier name");
   const session = await mongoose.startSession();
   try {
@@ -158,17 +159,33 @@ router.post("/pharmacy/invoice-extraction/:id/commit", async (req, res) => {
         const rate = amount(item.rate, `rate for ${name}`), mrp = amount(item.mrp, `MRP for ${name}`);
         if (item.discount_percentage !== null && (item.discount_percentage < 0 || item.discount_percentage > 100)) throw bad(`Enter a valid discount percentage for ${name}.`);
         const discount = item.discount_amount == null ? (item.discount_percentage == null ? 0 : Math.round(rate * quantity! * item.discount_percentage / 100)) : amount(item.discount_amount, `discount for ${name}`);
-        const gst = item.gst_percentage ?? ((item.cgst_percentage != null && item.sgst_percentage != null) ? item.cgst_percentage + item.sgst_percentage : item.igst_percentage);
-        if (gst === null || gst < 0 || gst > 100) throw bad(`Enter the GST percentage for ${name}.`);
+        const cgstPercent = item.cgst_percentage ?? 0;
+        const sgstPercent = item.sgst_percentage ?? 0;
+        const igstPercent = item.igst_percentage ?? 0;
+        const gst = item.gst_percentage ?? (cgstPercent + sgstPercent + igstPercent);
+        if (gst === null || gst < 0 || gst > 100 || cgstPercent + sgstPercent + igstPercent > 100) throw bad(`Enter the GST percentage for ${name}.`);
         const gross = rate * quantity!;
         if (discount > gross) throw bad(`Discount exceeds the item amount for ${name}.`);
-        const tax = Math.round((gross - discount) * gst / 100);
+        const taxable = gross - discount;
+        const actualCgst = cgstPercent || (igstPercent || sgstPercent ? 0 : gst / 2);
+        const actualSgst = sgstPercent || (igstPercent || cgstPercent ? 0 : gst / 2);
+        const actualIgst = igstPercent || (cgstPercent || sgstPercent ? 0 : 0);
+        const cgstPaise = Math.round(taxable * actualCgst / 100);
+        const sgstPaise = Math.round(taxable * actualSgst / 100);
+        const igstPaise = Math.round(taxable * actualIgst / 100);
+        const tax = cgstPaise + sgstPaise + igstPaise;
         subtotalPaise += gross; discountPaise += discount; gstPaise += tax;
         lines.push({
-          medicineId: medicine!._id, batchNo: required(item.batch_number, `batch number for ${name}`),
+          medicineId: medicine!._id, medicineName: medicine!.name, batchNo: required(item.batch_number, `batch number for ${name}`),
           expiry: expiryDate(item.expiry_date), quantity, freeQuantity, purchaseRatePaise:rate,
-          mrpPaise:mrp, sellingPricePaise:mrp, discountPaise:discount, gstPercent:gst,
-          totalPaise:gross - discount + tax,
+          category: medicine!.category, hsn:item.hsn_code ?? medicine!.hsn, packSize:item.pack_size ?? "",
+          mrpPaise:mrp, ptrPaise:item.ptr === null ? null : amount(item.ptr, `PTR for ${name}`),
+          ptsPaise:item.pts === null ? null : amount(item.pts, `PTS for ${name}`),
+          sellingPricePaise:item.ptr === null ? mrp : amount(item.ptr, `PTR for ${name}`),
+          discountPaise:discount, discountPercent:item.discount_percentage ?? 0, gstPercent:gst,
+          cgstPercent:actualCgst, sgstPercent:actualSgst, igstPercent:actualIgst,
+          cgstPaise, sgstPaise, igstPaise,
+          totalPaise:taxable + tax,
         });
       }
       const printedDiscount = data.invoice_totals.discount ?? data.tax_summary.total_discount;
@@ -190,25 +207,30 @@ router.post("/pharmacy/invoice-extraction/:id/commit", async (req, res) => {
           const line = lines[i]!;
           line.discountPaise += allocations[i]!;
           const taxable = line.purchaseRatePaise * line.quantity! - line.discountPaise;
-          const tax = Math.round(taxable * line.gstPercent / 100);
+          line.cgstPaise = Math.round(taxable * line.cgstPercent / 100);
+          line.sgstPaise = Math.round(taxable * line.sgstPercent / 100);
+          line.igstPaise = Math.round(taxable * line.igstPercent / 100);
+          const tax = line.cgstPaise + line.sgstPaise + line.igstPaise;
           line.totalPaise = taxable + tax;
           gstPaise += tax;
         }
         discountPaise = lines.reduce((sum, line) => sum + line.discountPaise, 0);
       }
       const otherTaxPaise = data.tax_summary.other_tax === null ? 0 : amount(data.tax_summary.other_tax, "other tax");
-      lines[lines.length - 1]!.totalPaise += otherTaxPaise;
-      let totalPaise = subtotalPaise - discountPaise + gstPaise + otherTaxPaise;
+      let roundOffPaise = data.invoice_totals.round_off === null ? 0 : Math.round(data.invoice_totals.round_off * 100);
+      if (!Number.isSafeInteger(roundOffPaise) || Math.abs(roundOffPaise) > 100_000_000) throw bad("Enter a valid invoice round-off.");
+      let totalPaise = subtotalPaise - discountPaise + gstPaise + otherTaxPaise + roundOffPaise;
       if (data.invoice_totals.grand_total !== null) {
         const printed = amount(data.invoice_totals.grand_total, "grand total");
-        const rounding = printed - totalPaise;
-        if (Math.abs(rounding) > 100) throw bad("The invoice total differs from the calculated item totals. Review rates, quantities, discounts and GST.");
-        lines[lines.length - 1]!.totalPaise += rounding;
+        const difference = printed - totalPaise;
+        if (Math.abs(difference) > 100) throw bad("The invoice total differs from the calculated item totals. Review rates, quantities, discounts and GST.");
+        roundOffPaise += difference;
         totalPaise = printed;
       }
+      if (totalPaise < 0) throw bad("The round-off cannot reduce the invoice total below zero.");
       const [purchase] = await PurchaseModel.create([{
-        supplierId:supplier!._id, invoiceNo, date, items:lines, subtotalPaise, discountPaise,
-        gstPaise, totalPaise, payments:[], status:totalPaise === 0 ? "Paid" : "Unpaid",
+        supplierId:supplier!._id, invoiceNo, date, dueDate, items:lines, subtotalPaise, discountPaise,
+        gstPaise, otherTaxPaise, roundOffPaise, totalPaise, payments:[], status:totalPaise === 0 ? "Paid" : "Unpaid",
         invoiceExtractionId:doc._id, invoiceData:data,
       }], {session});
       for (const line of lines) {
@@ -218,9 +240,10 @@ router.post("/pharmacy/invoice-extraction/:id/commit", async (req, res) => {
           batch.quantity += line.quantity! + line.freeQuantity;
           batch.purchaseRatePaise = line.purchaseRatePaise; batch.mrpPaise = line.mrpPaise;
           batch.sellingPricePaise = line.sellingPricePaise;
+          batch.ptrPaise = line.ptrPaise; batch.ptsPaise = line.ptsPaise;
           await batch.save({session});
         } else {
-          [batch] = await BatchModel.create([{medicineId:line.medicineId, batchNo:line.batchNo, expiry:line.expiry, quantity:line.quantity! + line.freeQuantity, purchaseRatePaise:line.purchaseRatePaise, mrpPaise:line.mrpPaise, sellingPricePaise:line.sellingPricePaise}], {session});
+          [batch] = await BatchModel.create([{medicineId:line.medicineId, batchNo:line.batchNo, expiry:line.expiry, quantity:line.quantity! + line.freeQuantity, purchaseRatePaise:line.purchaseRatePaise, mrpPaise:line.mrpPaise, ptrPaise:line.ptrPaise, ptsPaise:line.ptsPaise, sellingPricePaise:line.sellingPricePaise}], {session});
         }
         await StockMovementModel.create([{medicineId:line.medicineId, batchId:batch!._id, type:"purchase", quantityChange:line.quantity! + line.freeQuantity, referenceId:purchase!._id}], {session});
       }

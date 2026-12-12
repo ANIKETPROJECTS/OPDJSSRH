@@ -5,16 +5,20 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { JsonRecord } from './jsonRecord';
 import type { PaymentLine } from './paymentLine';
+import type { PurchaseInputItemsItem } from './purchaseInputItemsItem';
 
 export interface PurchaseInput {
   supplierId: string;
   invoiceNo: string;
   date: Date;
-  items: JsonRecord[];
+  /** @nullable */
+  dueDate?: Date | null;
+  items: PurchaseInputItemsItem[];
   /** @minimum 0 */
   discountPaise?: number;
+  /** @minimum 0 */
+  otherTaxPaise?: number;
+  roundOffPaise?: number;
   payments?: PaymentLine[];
-  [key: string]: unknown;
- }
+}

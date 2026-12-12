@@ -4,6 +4,7 @@ const mongoose = require("mongoose");
 const express = require("express");
 const fs = require("node:fs");
 const { default: router } = require("../../dist/invoice-route-test.cjs");
+const { default: pharmacyRouter } = require("../../dist/pharmacy-route-test.cjs");
 
 async function main() {
   await mongoose.connect(process.env.MONGODB_URI);
@@ -29,7 +30,7 @@ async function main() {
       invoice_totals:{subtotal:4576.25,discount:0,taxable_amount:4576.25,total_gst:823.72,round_off:0.03,grand_total:5400,amount_in_words:blank},
     };
     const app = express();
-    app.use(express.json(), router);
+    app.use(express.json(), router, pharmacyRouter);
     app.use((err, _req, res, _next) => res.status(err.statusCode || 500).json({error:err.message}));
     server = await new Promise(resolve => { const s=app.listen(0,"127.0.0.1",()=>resolve(s)); });
     const uploadUrl = `http://127.0.0.1:${server.address().port}/pharmacy/invoice-extraction`;
@@ -60,12 +61,46 @@ async function main() {
     assert.equal(batch.expiry,"2029-09-30");
     const purchase = await db.collection("purchases").findOne({supplierId});
     assert.equal(purchase.totalPaise,540000);
+    assert.equal(purchase.otherTaxPaise,0);
+    assert.equal(purchase.roundOffPaise,3);
+    assert.equal(purchase.items[0].totalPaise,539997);
     assert.equal(purchase.items[0].freeQuantity,3);
     assert.equal((await db.collection("stockmovements").findOne({medicineId})).quantityChange,8);
     const second = await post();
     assert.equal(second.status,409);
     assert.equal((await db.collection("batches").findOne({medicineId})).quantity,8);
-    console.log("Invoice integration passed: upload, extraction, original file, invalid-total rollback, free stock, expiry, movement and duplicate protection.");
+    const manualPurchaseData = {supplierId:String(supplierId),invoiceNo:`${label}-manual`,date:"2026-12-12",dueDate:"2026-12-30",roundOffPaise:3,items:[{
+        medicineId:String(medicineId),category:"custom serum",hsn:"33049910",packSize:"40ML",
+        batchNo:`${label}-manual`,expiry:"2029-09-30",quantity:5,freeQuantity:2,
+        purchaseRatePaise:91525,mrpPaise:135000,ptrPaise:91525,ptsPaise:85000,
+        sellingPricePaise:91525,discountPaise:0,discountPercent:0,gstPercent:18,
+        cgstPercent:9,sgstPercent:9,igstPercent:0,
+      }],payments:[]};
+    const invalidTaxData = structuredClone(manualPurchaseData);
+    invalidTaxData.invoiceNo = `${label}-invalid-tax`;
+    invalidTaxData.items[0].cgstPercent = 80;
+    invalidTaxData.items[0].sgstPercent = 40;
+    const invalidTaxResponse = await fetch(`http://127.0.0.1:${server.address().port}/purchases`, {
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(invalidTaxData),
+    });
+    assert.equal(invalidTaxResponse.status,400);
+    const purchaseResponse = await fetch(`http://127.0.0.1:${server.address().port}/purchases`, {
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(manualPurchaseData),
+    });
+    const purchaseResult = await purchaseResponse.json();
+    assert.equal(purchaseResponse.status,201,purchaseResult.error || "Manual purchase failed");
+    const manual = await db.collection("purchases").findOne({invoiceNo:`${label}-manual`});
+    assert.equal(manual.dueDate,"2026-12-30");
+    assert.equal(manual.roundOffPaise,3);
+    assert.equal(manual.totalPaise,540000);
+    assert.equal(manual.items[0].ptrPaise,91525);
+    assert.equal(manual.items[0].hsn,"33049910");
+    assert.equal(manual.items[0].packSize,"40ML");
+    assert.equal(manual.items[0].cgstPaise,41186);
+    assert.equal(manual.items[0].sgstPaise,41186);
+    assert.equal((await db.collection("medicines").findOne({_id:medicineId})).category,"custom serum");
+    assert.equal((await db.collection("batches").findOne({medicineId,batchNo:`${label}-manual`})).quantity,7);
+    console.log("Invoice and manual purchase integration passed: upload, extraction, original file, saved invoice fields, custom category, due date, tax split, free stock and duplicate protection.");
   } finally {
     if (server) await new Promise(resolve => server.close(resolve));
     if (uploadedDraft) {

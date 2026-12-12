@@ -1152,7 +1152,7 @@ components:
         manufacturer: { type: string }
         category:
           type: string
-          enum: [tablet, capsule, cream, lotion, serum, shampoo, injection, other]
+          maxLength: 80
         unit: { type: string }
         packSize: { type: integer, minimum: 1 }
         hsn: { type: string }
@@ -1189,15 +1189,39 @@ components:
       required: [name]
     PurchaseInput:
       type: object
-      additionalProperties: true
       properties:
         supplierId: { type: string }
         invoiceNo: { type: string }
         date: { type: string, format: date }
+        dueDate: { type: [string, "null"], format: date }
         items:
           type: array
-          items: { $ref: "#/components/schemas/JsonRecord" }
+          items:
+            type: object
+            properties:
+              medicineId: { type: string }
+              category: { type: string, maxLength: 80 }
+              hsn: { type: string, maxLength: 20 }
+              packSize: { type: string, maxLength: 80 }
+              batchNo: { type: string }
+              expiry: { type: string, format: date }
+              quantity: { type: integer, minimum: 1 }
+              freeQuantity: { type: integer, minimum: 0 }
+              purchaseRatePaise: { type: integer, minimum: 0 }
+              mrpPaise: { type: integer, minimum: 0 }
+              ptrPaise: { type: [integer, "null"], minimum: 0 }
+              ptsPaise: { type: [integer, "null"], minimum: 0 }
+              sellingPricePaise: { type: integer, minimum: 0 }
+              discountPaise: { type: integer, minimum: 0 }
+              discountPercent: { type: number, minimum: 0, maximum: 100 }
+              gstPercent: { type: number, minimum: 0, maximum: 100 }
+              cgstPercent: { type: number, minimum: 0, maximum: 100 }
+              sgstPercent: { type: number, minimum: 0, maximum: 100 }
+              igstPercent: { type: number, minimum: 0, maximum: 100 }
+            required: [medicineId, batchNo, expiry, quantity, purchaseRatePaise, mrpPaise, sellingPricePaise]
         discountPaise: { type: integer, minimum: 0 }
+        otherTaxPaise: { type: integer, minimum: 0 }
+        roundOffPaise: { type: integer }
         payments:
           type: array
           items: { $ref: "#/components/schemas/PaymentLine" }

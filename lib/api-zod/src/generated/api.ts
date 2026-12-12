@@ -736,6 +736,8 @@ export const ListMedicinesResponse = zod.object({
  */
 export const createMedicineBodyNameMin = 1;
 
+export const createMedicineBodyCategoryMax = 80;
+
 export const createMedicineBodyPackSizeMin = 1;
 
 export const createMedicineBodyGstPercentMin = 0;
@@ -749,7 +751,7 @@ export const CreateMedicineBody = zod.object({
   "name": zod.string().min(createMedicineBodyNameMin),
   "genericName": zod.string().optional(),
   "manufacturer": zod.string().optional(),
-  "category": zod.enum(['tablet', 'capsule', 'cream', 'lotion', 'serum', 'shampoo', 'injection', 'other']),
+  "category": zod.string().max(createMedicineBodyCategoryMax),
   "unit": zod.string(),
   "packSize": zod.int().min(createMedicineBodyPackSizeMin),
   "hsn": zod.string().optional(),
@@ -772,6 +774,8 @@ export const UpdateMedicineParams = zod.object({
 
 export const updateMedicineBodyNameMin = 1;
 
+export const updateMedicineBodyCategoryMax = 80;
+
 export const updateMedicineBodyPackSizeMin = 1;
 
 export const updateMedicineBodyGstPercentMin = 0;
@@ -785,7 +789,7 @@ export const UpdateMedicineBody = zod.object({
   "name": zod.string().min(updateMedicineBodyNameMin),
   "genericName": zod.string().optional(),
   "manufacturer": zod.string().optional(),
-  "category": zod.enum(['tablet', 'capsule', 'cream', 'lotion', 'serum', 'shampoo', 'injection', 'other']),
+  "category": zod.string().max(updateMedicineBodyCategoryMax),
   "unit": zod.string(),
   "packSize": zod.int().min(updateMedicineBodyPackSizeMin),
   "hsn": zod.string().optional(),
@@ -904,18 +908,80 @@ export const ListPurchasesResponse = zod.object({
 /**
  * @summary Record a supplier purchase
  */
+export const createPurchaseBodyItemsItemCategoryMax = 80;
+
+export const createPurchaseBodyItemsItemHsnMax = 20;
+
+export const createPurchaseBodyItemsItemPackSizeMax = 80;
+
+export const createPurchaseBodyItemsItemQuantityMin = 1;
+
+export const createPurchaseBodyItemsItemFreeQuantityMin = 0;
+
+export const createPurchaseBodyItemsItemPurchaseRatePaiseMin = 0;
+
+export const createPurchaseBodyItemsItemMrpPaiseMin = 0;
+
+export const createPurchaseBodyItemsItemPtrPaiseMin = 0;
+
+export const createPurchaseBodyItemsItemPtsPaiseMin = 0;
+
+export const createPurchaseBodyItemsItemSellingPricePaiseMin = 0;
+
+export const createPurchaseBodyItemsItemDiscountPaiseMin = 0;
+
+export const createPurchaseBodyItemsItemDiscountPercentMin = 0;
+export const createPurchaseBodyItemsItemDiscountPercentMax = 100;
+
+export const createPurchaseBodyItemsItemGstPercentMin = 0;
+export const createPurchaseBodyItemsItemGstPercentMax = 100;
+
+export const createPurchaseBodyItemsItemCgstPercentMin = 0;
+export const createPurchaseBodyItemsItemCgstPercentMax = 100;
+
+export const createPurchaseBodyItemsItemSgstPercentMin = 0;
+export const createPurchaseBodyItemsItemSgstPercentMax = 100;
+
+export const createPurchaseBodyItemsItemIgstPercentMin = 0;
+export const createPurchaseBodyItemsItemIgstPercentMax = 100;
+
 export const createPurchaseBodyDiscountPaiseMin = 0;
+
+export const createPurchaseBodyOtherTaxPaiseMin = 0;
 
 export const createPurchaseBodyPaymentsItemAmountPaiseMin = 1;
 
 
 
-export const CreatePurchaseBody = zod.looseObject({
+export const CreatePurchaseBody = zod.object({
   "supplierId": zod.string(),
   "invoiceNo": zod.string(),
   "date": zod.coerce.date(),
-  "items": zod.array(zod.record(zod.string(), zod.unknown())),
+  "dueDate": zod.coerce.date().nullish(),
+  "items": zod.array(zod.object({
+  "medicineId": zod.string(),
+  "category": zod.string().max(createPurchaseBodyItemsItemCategoryMax).optional(),
+  "hsn": zod.string().max(createPurchaseBodyItemsItemHsnMax).optional(),
+  "packSize": zod.string().max(createPurchaseBodyItemsItemPackSizeMax).optional(),
+  "batchNo": zod.string(),
+  "expiry": zod.coerce.date(),
+  "quantity": zod.int().min(createPurchaseBodyItemsItemQuantityMin),
+  "freeQuantity": zod.int().min(createPurchaseBodyItemsItemFreeQuantityMin).optional(),
+  "purchaseRatePaise": zod.int().min(createPurchaseBodyItemsItemPurchaseRatePaiseMin),
+  "mrpPaise": zod.int().min(createPurchaseBodyItemsItemMrpPaiseMin),
+  "ptrPaise": zod.int().min(createPurchaseBodyItemsItemPtrPaiseMin).nullish(),
+  "ptsPaise": zod.int().min(createPurchaseBodyItemsItemPtsPaiseMin).nullish(),
+  "sellingPricePaise": zod.int().min(createPurchaseBodyItemsItemSellingPricePaiseMin),
+  "discountPaise": zod.int().min(createPurchaseBodyItemsItemDiscountPaiseMin).optional(),
+  "discountPercent": zod.number().min(createPurchaseBodyItemsItemDiscountPercentMin).max(createPurchaseBodyItemsItemDiscountPercentMax).optional(),
+  "gstPercent": zod.number().min(createPurchaseBodyItemsItemGstPercentMin).max(createPurchaseBodyItemsItemGstPercentMax).optional(),
+  "cgstPercent": zod.number().min(createPurchaseBodyItemsItemCgstPercentMin).max(createPurchaseBodyItemsItemCgstPercentMax).optional(),
+  "sgstPercent": zod.number().min(createPurchaseBodyItemsItemSgstPercentMin).max(createPurchaseBodyItemsItemSgstPercentMax).optional(),
+  "igstPercent": zod.number().min(createPurchaseBodyItemsItemIgstPercentMin).max(createPurchaseBodyItemsItemIgstPercentMax).optional()
+})),
   "discountPaise": zod.int().min(createPurchaseBodyDiscountPaiseMin).optional(),
+  "otherTaxPaise": zod.int().min(createPurchaseBodyOtherTaxPaiseMin).optional(),
+  "roundOffPaise": zod.int().optional(),
   "payments": zod.array(zod.object({
   "mode": zod.enum(['Cash', 'UPI', 'Card']),
   "amountPaise": zod.int().min(createPurchaseBodyPaymentsItemAmountPaiseMin)

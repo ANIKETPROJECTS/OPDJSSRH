@@ -181,20 +181,6 @@ export interface TemplateInput {
   items: JsonRecord[];
 }
 
-export type MedicineInputCategory = typeof MedicineInputCategory[keyof typeof MedicineInputCategory];
-
-
-export const MedicineInputCategory = {
-  tablet: 'tablet',
-  capsule: 'capsule',
-  cream: 'cream',
-  lotion: 'lotion',
-  serum: 'serum',
-  shampoo: 'shampoo',
-  injection: 'injection',
-  other: 'other',
-} as const;
-
 export type MedicineInputSchedule = typeof MedicineInputSchedule[keyof typeof MedicineInputSchedule];
 
 
@@ -209,7 +195,8 @@ export interface MedicineInput {
   name: string;
   genericName?: string;
   manufacturer?: string;
-  category: MedicineInputCategory;
+  /** @maxLength 80 */
+  category: string;
   unit: string;
   /** @minimum 1 */
   packSize: number;
@@ -254,6 +241,65 @@ export interface SupplierInput {
   address?: string;
 }
 
+export type PurchaseInputItemsItem = {
+  medicineId: string;
+  /** @maxLength 80 */
+  category?: string;
+  /** @maxLength 20 */
+  hsn?: string;
+  /** @maxLength 80 */
+  packSize?: string;
+  batchNo: string;
+  expiry: string;
+  /** @minimum 1 */
+  quantity: number;
+  /** @minimum 0 */
+  freeQuantity?: number;
+  /** @minimum 0 */
+  purchaseRatePaise: number;
+  /** @minimum 0 */
+  mrpPaise: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  ptrPaise?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  ptsPaise?: number | null;
+  /** @minimum 0 */
+  sellingPricePaise: number;
+  /** @minimum 0 */
+  discountPaise?: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  discountPercent?: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  gstPercent?: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  cgstPercent?: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  sgstPercent?: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  igstPercent?: number;
+};
+
 export type PaymentLineMode = typeof PaymentLineMode[keyof typeof PaymentLineMode];
 
 
@@ -273,12 +319,16 @@ export interface PurchaseInput {
   supplierId: string;
   invoiceNo: string;
   date: string;
-  items: JsonRecord[];
+  /** @nullable */
+  dueDate?: string | null;
+  items: PurchaseInputItemsItem[];
   /** @minimum 0 */
   discountPaise?: number;
+  /** @minimum 0 */
+  otherTaxPaise?: number;
+  roundOffPaise?: number;
   payments?: PaymentLine[];
-  [key: string]: unknown;
- }
+}
 
 export interface PaymentInput {
   payments: PaymentLine[];

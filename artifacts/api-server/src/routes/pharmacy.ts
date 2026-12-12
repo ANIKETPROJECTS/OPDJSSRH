@@ -295,15 +295,28 @@ router.post("/purchases", async (req, res): Promise<void> => {
     if (duplicate) throw Object.assign(new Error("This supplier invoice is already recorded."), { statusCode: 409 });
     const lines: Array<{
       medicineId: mongoose.Types.ObjectId;
+      medicineName: string;
+      category: string;
       batchNo: string;
       expiry: string;
       quantity: number;
       freeQuantity: number;
+      hsn: string;
+      packSize: string;
       purchaseRatePaise: number;
       mrpPaise: number;
+      ptrPaise: number | null;
+      ptsPaise: number | null;
       sellingPricePaise: number;
       discountPaise: number;
+      discountPercent: number;
       gstPercent: number;
+      cgstPercent: number;
+      sgstPercent: number;
+      igstPercent: number;
+      cgstPaise: number;
+      sgstPaise: number;
+      igstPaise: number;
       totalPaise: number;
     }> = [];
     let subtotalPaise = 0;
@@ -311,14 +324,36 @@ router.post("/purchases", async (req, res): Promise<void> => {
     for (const item of parsed.data.items) {
       const medicine = await MedicineModel.findById(item.medicineId).session(session);
       if (!medicine || !medicine.active) throw Object.assign(new Error("Choose an active medicine for every purchase line."), { statusCode: 400 });
+      if (item.category && medicine.category !== item.category) medicine.category = item.category;
+      if (item.hsn) medicine.hsn = item.hsn;
+      if (item.category || item.hsn) await medicine.save({ session });
       const gross = item.purchaseRatePaise * item.quantity;
-      const appliedDiscount = Math.min(gross, item.discountPaise);
+      const requestedDiscount = item.discountPaise > 0 ? item.discountPaise : Math.round(gross * item.discountPercent / 100);
+      const appliedDiscount = Math.min(gross, requestedDiscount);
+      const splitRate = item.cgstPercent + item.sgstPercent + item.igstPercent;
+      const cgstPercent = splitRate === 0 ? (item.gstPercent ?? 0) / 2 : item.cgstPercent;
+      const sgstPercent = splitRate === 0 ? (item.gstPercent ?? 0) / 2 : item.sgstPercent;
+      const igstPercent = splitRate === 0 ? 0 : item.igstPercent;
       subtotalPaise += gross;
       lineDiscountPaise += appliedDiscount;
       lines.push({
         ...item,
         medicineId: new mongoose.Types.ObjectId(item.medicineId),
+        medicineName: medicine.name,
+        category: item.category ?? medicine.category,
+        hsn: item.hsn || medicine.hsn,
+        packSize: item.packSize,
         discountPaise: appliedDiscount,
+        discountPercent: item.discountPercent,
+        cgstPercent,
+        sgstPercent,
+        igstPercent,
+        gstPercent: cgstPercent + sgstPercent + igstPercent,
+        ptrPaise: item.ptrPaise,
+        ptsPaise: item.ptsPaise,
+        cgstPaise: 0,
+        sgstPaise: 0,
+        igstPaise: 0,
         totalPaise: 0,
       });
     }
@@ -336,15 +371,23 @@ router.post("/purchases", async (req, res): Promise<void> => {
     let gstPaise = 0;
     const adjustedLines = lines.map((line, index) => {
       const taxablePaise = Math.max(0, (lineBases[index] ?? 0) - (allocations[index] ?? 0));
-      const lineGst = Math.round(taxablePaise * line.gstPercent / 100);
+      const cgstPaise = Math.round(taxablePaise * line.cgstPercent / 100);
+      const sgstPaise = Math.round(taxablePaise * line.sgstPercent / 100);
+      const igstPaise = Math.round(taxablePaise * line.igstPercent / 100);
+      const lineGst = cgstPaise + sgstPaise + igstPaise;
       gstPaise += lineGst;
       return {
         ...line,
         discountPaise: line.discountPaise + (allocations[index] ?? 0),
+        cgstPaise,
+        sgstPaise,
+        igstPaise,
         totalPaise: taxablePaise + lineGst,
       };
     });
-    const totalPaise = adjustedLines.reduce((sum, line) => sum + line.totalPaise, 0);
+    const lineTotalPaise = adjustedLines.reduce((sum, line) => sum + line.totalPaise, 0);
+    const totalPaise = lineTotalPaise + parsed.data.otherTaxPaise + parsed.data.roundOffPaise;
+    if (totalPaise < 0) throw Object.assign(new Error("Other tax and round-off cannot reduce the purchase below zero."), { statusCode: 400 });
     const paid = paymentTotal(parsed.data.payments);
     if (paid > totalPaise) throw Object.assign(new Error("Payments cannot exceed the purchase total."), { statusCode: 400 });
     const purchase = await PurchaseModel.create(
@@ -352,10 +395,13 @@ router.post("/purchases", async (req, res): Promise<void> => {
         supplierId: supplier._id,
         invoiceNo: parsed.data.invoiceNo,
         date: parsed.data.date,
+        dueDate: parsed.data.dueDate,
          items: adjustedLines,
         subtotalPaise,
          discountPaise: lineDiscountPaise + billDiscountPaise,
         gstPaise,
+        otherTaxPaise: parsed.data.otherTaxPaise,
+        roundOffPaise: parsed.data.roundOffPaise,
         totalPaise,
         payments: parsed.data.payments,
         status: purchaseBalanceStatus(totalPaise, paid),
@@ -375,6 +421,8 @@ router.post("/purchases", async (req, res): Promise<void> => {
         batch.purchaseRatePaise = item.purchaseRatePaise;
         batch.mrpPaise = item.mrpPaise;
         batch.sellingPricePaise = item.sellingPricePaise;
+        batch.ptrPaise = item.ptrPaise;
+        batch.ptsPaise = item.ptsPaise;
         await batch.save({ session });
       } else {
         [batch] = await BatchModel.create(
@@ -386,6 +434,8 @@ router.post("/purchases", async (req, res): Promise<void> => {
             purchaseRatePaise: item.purchaseRatePaise,
             mrpPaise: item.mrpPaise,
             sellingPricePaise: item.sellingPricePaise,
+            ptrPaise: item.ptrPaise,
+            ptsPaise: item.ptsPaise,
           }],
           { session },
         );
