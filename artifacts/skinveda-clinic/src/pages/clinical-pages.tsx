@@ -37,6 +37,7 @@ import {
   Button,
   type ApiRow,
   DemoTag,
+  demoSuffix,
   EmptyState,
   ErrorNotice,
   Field,
@@ -399,7 +400,7 @@ export function AppointmentsPage() {
         <form onSubmit={save} className="space-y-5">
           {!editingId && <div className="flex flex-wrap gap-2"><Button type="button" variant={patientMode === "existing" ? "primary" : "secondary"} onClick={() => setPatientMode("existing")}>Existing patient</Button><Button type="button" variant={patientMode === "new" ? "primary" : "secondary"} onClick={() => setPatientMode("new")}>New patient</Button></div>}
           <div className="grid gap-4 sm:grid-cols-2">
-            {patientMode === "new" && !editingId ? <><Field label="Patient name"><input className="input-control" required value={newName} onChange={(event) => setNewName(event.target.value)} /></Field><Field label="Phone number"><input className="input-control" required type="tel" value={newPhone} onChange={(event) => setNewPhone(event.target.value)} /></Field></> : <Field label="Patient"><Select value={form.patientId} onChange={(value) => setForm((current) => ({ ...current, patientId: value }))}><option value="">Choose a patient</option>{activePatients.map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)} · {text(patient.phone)}{patient.isDemo ? " · DEMO" : ""}</option>)}</Select></Field>}
+            {patientMode === "new" && !editingId ? <><Field label="Patient name"><input className="input-control" required value={newName} onChange={(event) => setNewName(event.target.value)} /></Field><Field label="Phone number"><input className="input-control" required type="tel" value={newPhone} onChange={(event) => setNewPhone(event.target.value)} /></Field></> : <Field label="Patient"><Select value={form.patientId} onChange={(value) => setForm((current) => ({ ...current, patientId: value }))}><option value="">Choose a patient</option>{activePatients.map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)} · {text(patient.phone)}{demoSuffix(patient.isDemo)}</option>)}</Select></Field>}
             <Field label="Appointment type"><Select value={form.type} onChange={(value) => setForm((current) => ({ ...current, type: value as AppointmentInput["type"] }))}><option>New consultation</option><option>Follow-up</option><option>Procedure</option><option>Laser session</option></Select></Field>
             <Field label="Date"><input className="input-control" type="date" required value={form.date} onChange={(event) => setForm((current) => ({ ...current, date: event.target.value, slot: null }))} /></Field>
             <Field label="Time"><input className="input-control" type="time" required value={form.slot ?? ""} onChange={(event) => setForm((current) => ({ ...current, slot: event.target.value || null }))} /></Field>
@@ -695,7 +696,7 @@ export function PrescriptionsPage() {
           <div className="mb-6 flex items-start justify-between gap-3 border-b pb-4"><div><h2 id="prescription-form-title" className="text-xl font-semibold">{editingId ? "Edit prescription" : "New prescription"}</h2><p className="mt-1 text-sm text-muted-foreground">Record the consultation, medicines and follow-up, then review billing below.</p></div><Button type="button" onClick={leaveForm}>Back to prescriptions</Button></div>
           <form onSubmit={submit} onChangeCapture={() => setSavedPrescriptionId("")} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Patient"><Select value={patientId} onChange={setPatientId} disabled={Boolean(editingId || appointmentId)}><option value="">Choose a patient</option>{rows(patientsQuery.data).filter((patient) => patient.archived !== true).map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}{patient.isDemo ? " · DEMO" : ""}</option>)}</Select></Field>
+              <Field label="Patient"><Select value={patientId} onChange={setPatientId} disabled={Boolean(editingId || appointmentId)}><option value="">Choose a patient</option>{rows(patientsQuery.data).filter((patient) => patient.archived !== true).map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}{demoSuffix(patient.isDemo)}</option>)}</Select></Field>
               <Field label="Prescription template"><Select value="" onChange={useTemplate}><option value="">Choose a template</option>{templates.map((template) => <option key={text(template._id)} value={text(template._id)}>{text(template.name)}</option>)}</Select></Field>
               <Field label="Follow-up date"><input className="input-control" type="date" value={followUpDate} onChange={(event) => setFollowUpDate(event.target.value)} /></Field>
             </div>
@@ -724,7 +725,7 @@ export function PrescriptionsPage() {
                     const medicine = medicines.find((entry) => text(entry._id) === value);
                     if (medicine) setItems((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, medicineId: value, medicineName: text(medicine.name) } : row));
                     else setItems((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, medicineId: null, medicineName: "" } : row));
-                  }}><option value="">Free-text medicine…</option>{medicines.map((medicine) => <option key={text(medicine._id)} value={text(medicine._id)}>{text(medicine.name)}{medicine.isDemo ? " · DEMO" : ""}</option>)}</Select></Field>
+                  }}><option value="">Free-text medicine…</option>{medicines.map((medicine) => <option key={text(medicine._id)} value={text(medicine._id)}>{text(medicine.name)}{demoSuffix(medicine.isDemo)}</option>)}</Select></Field>
                   <Field label="Medicine name"><input className="input-control" value={item.medicineName} onChange={(event) => updateItem(index, "medicineName", event.target.value)} /></Field>
                   <Field label="Dose"><input className="input-control" value={item.dose} onChange={(event) => updateItem(index, "dose", event.target.value)} placeholder="One tablet / thin layer" /></Field>
                   <Field label="Frequency"><Select value={item.frequency} onChange={(value) => updateItem(index, "frequency", value)}><option>1-0-0</option><option>1-0-1</option><option>1-1-1</option><option>Once daily</option><option>Twice daily</option><option>Three times daily</option></Select></Field>

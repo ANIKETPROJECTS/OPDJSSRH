@@ -147,6 +147,10 @@ export function EmptyState({ title, detail }: { title: string; detail: string })
 }
 
 export function DemoTag({ value }: { value: unknown }) {
-  return value === true ? <span className="demo-tag">DEMO</span> : null;
+  return import.meta.env.PROD && value === true ? <span className="demo-tag">DEMO</span> : null;
+}
+
+export function demoSuffix(value: unknown): string {
+  return import.meta.env.PROD && value === true ? " · DEMO" : "";
 }
 
