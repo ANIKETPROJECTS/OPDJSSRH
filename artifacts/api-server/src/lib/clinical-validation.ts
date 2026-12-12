@@ -113,7 +113,7 @@ const purchaseItemInput = z.object({
   category: z.string().trim().min(1).max(80).optional(),
   hsn: z.string().trim().max(20).optional().default(""),
   packSize: z.string().trim().max(80).optional().default(""),
-  batchNo: z.string().trim().min(1).max(80),
+  batchNo: z.string().trim().max(80).optional().default(""),
   expiry: dateString,
   quantity: z.number().int().positive(),
   freeQuantity: z.number().int().min(0).optional().default(0),
@@ -128,6 +128,8 @@ const purchaseItemInput = z.object({
   cgstPercent: z.number().min(0).max(100).optional().default(0),
   sgstPercent: z.number().min(0).max(100).optional().default(0),
   igstPercent: z.number().min(0).max(100).optional().default(0),
+  cgstPaise: z.number().int().min(0).optional(),
+  sgstPaise: z.number().int().min(0).optional(),
 }).superRefine((item, context) => {
   if (item.cgstPercent + item.sgstPercent + item.igstPercent > 100) {
     context.addIssue({code: z.ZodIssueCode.custom, message: "Combined GST percentages cannot exceed 100."});

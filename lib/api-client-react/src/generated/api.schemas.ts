@@ -249,7 +249,7 @@ export type PurchaseInputItemsItem = {
   hsn?: string;
   /** @maxLength 80 */
   packSize?: string;
-  batchNo: string;
+  batchNo?: string;
   expiry: string;
   /** @minimum 1 */
   quantity: number;
@@ -298,6 +298,10 @@ export type PurchaseInputItemsItem = {
      * @maximum 100
      */
   igstPercent?: number;
+  /** @minimum 0 */
+  cgstPaise?: number;
+  /** @minimum 0 */
+  sgstPaise?: number;
 };
 
 export type PaymentLineMode = typeof PaymentLineMode[keyof typeof PaymentLineMode];

@@ -945,6 +945,10 @@ export const createPurchaseBodyItemsItemSgstPercentMax = 100;
 export const createPurchaseBodyItemsItemIgstPercentMin = 0;
 export const createPurchaseBodyItemsItemIgstPercentMax = 100;
 
+export const createPurchaseBodyItemsItemCgstPaiseMin = 0;
+
+export const createPurchaseBodyItemsItemSgstPaiseMin = 0;
+
 export const createPurchaseBodyDiscountPaiseMin = 0;
 
 export const createPurchaseBodyOtherTaxPaiseMin = 0;
@@ -963,7 +967,7 @@ export const CreatePurchaseBody = zod.object({
   "category": zod.string().max(createPurchaseBodyItemsItemCategoryMax).optional(),
   "hsn": zod.string().max(createPurchaseBodyItemsItemHsnMax).optional(),
   "packSize": zod.string().max(createPurchaseBodyItemsItemPackSizeMax).optional(),
-  "batchNo": zod.string(),
+  "batchNo": zod.string().optional(),
   "expiry": zod.coerce.date(),
   "quantity": zod.int().min(createPurchaseBodyItemsItemQuantityMin),
   "freeQuantity": zod.int().min(createPurchaseBodyItemsItemFreeQuantityMin).optional(),
@@ -977,7 +981,9 @@ export const CreatePurchaseBody = zod.object({
   "gstPercent": zod.number().min(createPurchaseBodyItemsItemGstPercentMin).max(createPurchaseBodyItemsItemGstPercentMax).optional(),
   "cgstPercent": zod.number().min(createPurchaseBodyItemsItemCgstPercentMin).max(createPurchaseBodyItemsItemCgstPercentMax).optional(),
   "sgstPercent": zod.number().min(createPurchaseBodyItemsItemSgstPercentMin).max(createPurchaseBodyItemsItemSgstPercentMax).optional(),
-  "igstPercent": zod.number().min(createPurchaseBodyItemsItemIgstPercentMin).max(createPurchaseBodyItemsItemIgstPercentMax).optional()
+  "igstPercent": zod.number().min(createPurchaseBodyItemsItemIgstPercentMin).max(createPurchaseBodyItemsItemIgstPercentMax).optional(),
+  "cgstPaise": zod.int().min(createPurchaseBodyItemsItemCgstPaiseMin).optional(),
+  "sgstPaise": zod.int().min(createPurchaseBodyItemsItemSgstPaiseMin).optional()
 })),
   "discountPaise": zod.int().min(createPurchaseBodyDiscountPaiseMin).optional(),
   "otherTaxPaise": zod.int().min(createPurchaseBodyOtherTaxPaiseMin).optional(),

@@ -324,6 +324,7 @@ router.post("/purchases", async (req, res): Promise<void> => {
     for (const item of parsed.data.items) {
       const medicine = await MedicineModel.findById(item.medicineId).session(session);
       if (!medicine || !medicine.active) throw Object.assign(new Error("Choose an active medicine for every purchase line."), { statusCode: 400 });
+      const batchNo = item.batchNo || `${medicine.name.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || "MED"}-${new mongoose.Types.ObjectId().toString().toUpperCase()}`;
       if (item.category && medicine.category !== item.category) medicine.category = item.category;
       if (item.hsn) medicine.hsn = item.hsn;
       if (item.category || item.hsn) await medicine.save({ session });
@@ -338,6 +339,7 @@ router.post("/purchases", async (req, res): Promise<void> => {
       lineDiscountPaise += appliedDiscount;
       lines.push({
         ...item,
+        batchNo,
         medicineId: new mongoose.Types.ObjectId(item.medicineId),
         medicineName: medicine.name,
         category: item.category ?? medicine.category,
@@ -351,8 +353,8 @@ router.post("/purchases", async (req, res): Promise<void> => {
         gstPercent: cgstPercent + sgstPercent + igstPercent,
         ptrPaise: item.ptrPaise,
         ptsPaise: item.ptsPaise,
-        cgstPaise: 0,
-        sgstPaise: 0,
+        cgstPaise: item.cgstPaise ?? -1,
+        sgstPaise: item.sgstPaise ?? -1,
         igstPaise: 0,
         totalPaise: 0,
       });
@@ -371,8 +373,8 @@ router.post("/purchases", async (req, res): Promise<void> => {
     let gstPaise = 0;
     const adjustedLines = lines.map((line, index) => {
       const taxablePaise = Math.max(0, (lineBases[index] ?? 0) - (allocations[index] ?? 0));
-      const cgstPaise = Math.round(taxablePaise * line.cgstPercent / 100);
-      const sgstPaise = Math.round(taxablePaise * line.sgstPercent / 100);
+      const cgstPaise = line.cgstPaise >= 0 ? line.cgstPaise : Math.round(taxablePaise * line.cgstPercent / 100);
+      const sgstPaise = line.sgstPaise >= 0 ? line.sgstPaise : Math.round(taxablePaise * line.sgstPercent / 100);
       const igstPaise = Math.round(taxablePaise * line.igstPercent / 100);
       const lineGst = cgstPaise + sgstPaise + igstPaise;
       gstPaise += lineGst;
@@ -408,7 +410,7 @@ router.post("/purchases", async (req, res): Promise<void> => {
       }],
       { session },
     );
-    for (const item of parsed.data.items) {
+    for (const item of adjustedLines) {
       let batch = await BatchModel.findOne({
         medicineId: item.medicineId,
         batchNo: item.batchNo,

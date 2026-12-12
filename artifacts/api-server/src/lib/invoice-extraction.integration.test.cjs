@@ -100,6 +100,25 @@ async function main() {
     assert.equal(manual.items[0].sgstPaise,41186);
     assert.equal((await db.collection("medicines").findOne({_id:medicineId})).category,"custom serum");
     assert.equal((await db.collection("batches").findOne({medicineId,batchNo:`${label}-manual`})).quantity,7);
+    const autoPurchase = structuredClone(manualPurchaseData);
+    autoPurchase.invoiceNo = `${label}-auto`;
+    autoPurchase.roundOffPaise = 0;
+    autoPurchase.items[0].batchNo = "";
+    autoPurchase.items[0].cgstPercent = 0;
+    autoPurchase.items[0].sgstPercent = 0;
+    autoPurchase.items[0].gstPercent = 0;
+    autoPurchase.items[0].cgstPaise = 41000;
+    autoPurchase.items[0].sgstPaise = 42000;
+    const autoResponse = await fetch(`http://127.0.0.1:${server.address().port}/purchases`, {
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(autoPurchase),
+    });
+    assert.equal(autoResponse.status,201,JSON.stringify(await autoResponse.json()));
+    const auto = await db.collection("purchases").findOne({invoiceNo:`${label}-auto`});
+    assert.equal(auto.items[0].cgstPaise,41000);
+    assert.equal(auto.items[0].sgstPaise,42000);
+    assert.equal(auto.totalPaise,540625);
+    assert.ok(auto.items[0].batchNo.startsWith("INTEGRAT"));
+    assert.ok(await db.collection("batches").findOne({medicineId,batchNo:auto.items[0].batchNo}));
     console.log("Invoice and manual purchase integration passed: upload, extraction, original file, saved invoice fields, custom category, due date, tax split, free stock and duplicate protection.");
   } finally {
     if (server) await new Promise(resolve => server.close(resolve));

@@ -65,6 +65,8 @@ type PurchaseLineDraft = {
   cgstPercent: number;
   sgstPercent: number;
   igstPercent: number;
+  cgstPaise: number;
+  sgstPaise: number;
 };
 const medicineCategories = ["tablet", "capsule", "cream", "lotion", "serum", "shampoo", "injection"];
 const emptyMedicine = (): MedicineInput => ({
@@ -75,7 +77,7 @@ const emptySupplier = (): SupplierInput => ({ name: "", contactPerson: "", phone
 const emptyLine = (): PurchaseLineDraft => ({
   medicineId: "", category: "", hsn: "", packSize: "", batchNo: "", expiry: "", quantity: 1, freeQuantity: 0,
   purchaseRatePaise: 0, mrpPaise: 0, ptrPaise: 0, ptsPaise: 0, sellingPricePaise: 0, discountPercent: 0, discountPaise: 0, gstPercent: 0,
-  cgstPercent: 0, sgstPercent: 0, igstPercent: 0,
+  cgstPercent: 0, sgstPercent: 0, igstPercent: 0, cgstPaise: 0, sgstPaise: 0,
 });
 
 function pageFrame(children: ReactNode) {
@@ -97,6 +99,8 @@ export function PharmacyPage() {
   const [editingMedicineId, setEditingMedicineId] = useState("");
   const [supplierDraft, setSupplierDraft] = useState<SupplierInput>(emptySupplier());
   const [editingSupplierId, setEditingSupplierId] = useState("");
+  const [returnToPurchaseLine, setReturnToPurchaseLine] = useState<number | null>(null);
+  const [returnToPurchaseSupplier, setReturnToPurchaseSupplier] = useState(false);
   const [purchaseSupplierId, setPurchaseSupplierId] = useState("");
   const [invoiceNo, setInvoiceNo] = useState("");
   const [purchaseDate, setPurchaseDate] = useState(todayString());
@@ -158,7 +162,7 @@ export function PharmacyPage() {
     }
     return purchaseLines.reduce((total, line, index) => {
       const taxable = Math.max(0, (bases[index] ?? 0) - (allocations[index] ?? 0));
-      const gst = Math.round(taxable * line.cgstPercent / 100) + Math.round(taxable * line.sgstPercent / 100) + Math.round(taxable * line.igstPercent / 100);
+      const gst = line.cgstPaise + line.sgstPaise;
       return total + taxable + gst;
     }, 0);
   })();
@@ -174,7 +178,8 @@ export function PharmacyPage() {
     void queryClient.invalidateQueries();
   }
   function addBatch(medicineId: string) {
-    setPurchaseLines([{...emptyLine(), medicineId}]);
+    const medicine = medicineRows.find((item) => text(item._id) === medicineId);
+    setPurchaseLines([{...emptyLine(), medicineId, category:text(medicine?.category), hsn:text(medicine?.hsn)}]);
     setTab("purchases");
     setScreen("purchase");
     setFormError("");
@@ -186,8 +191,18 @@ export function PharmacyPage() {
     setSuccess("");
     const mutation = editingMedicineId ? updateMedicine : createMedicine;
     mutation.mutate((editingMedicineId ? { id: editingMedicineId, data: medicineDraft } : { data: medicineDraft }) as never, {
-      onSuccess: () => {
+      onSuccess: (result) => {
         setSuccess(editingMedicineId ? "Medicine details saved." : "Medicine added.");
+        if (returnToPurchaseLine !== null) {
+          const id = text(record(result)._id);
+          updatePurchaseLine(returnToPurchaseLine, { medicineId: id, category: medicineDraft.category, hsn: medicineDraft.hsn ?? "" });
+          setReturnToPurchaseLine(null);
+          setTab("purchases");
+          setScreen("purchase");
+          setMedicineDraft(emptyMedicine());
+          refresh();
+          return;
+        }
         setMedicineDraft(emptyMedicine());
         setEditingMedicineId("");
         setScreen("list");
@@ -246,7 +261,14 @@ export function PharmacyPage() {
     const phoneNumbers = (supplierDraft.phoneNumbers ?? []).map((value) => value.trim()).filter(Boolean);
     const data = { ...supplierDraft, contactPersons, phoneNumbers, contactPerson: contactPersons[0] ?? "", phone: phoneNumbers[0] ?? "" };
     mutation.mutate((editingSupplierId ? { id: editingSupplierId, data } : { data }) as never, {
-      onSuccess: () => { setSupplierDraft(emptySupplier()); setEditingSupplierId(""); setScreen("list"); setSuccess("Supplier saved."); refresh(); },
+      onSuccess: (result) => {
+        setSupplierDraft(emptySupplier()); setEditingSupplierId(""); setSuccess("Supplier saved.");
+        if (returnToPurchaseSupplier) {
+          setPurchaseSupplierId(text(record(result)._id));
+          setReturnToPurchaseSupplier(false); setTab("purchases"); setScreen("purchase");
+        } else setScreen("list");
+        refresh();
+      },
       onError: (error) => setFormError(errorMessage(error, "Supplier could not be saved.")),
     });
   }
@@ -292,7 +314,8 @@ export function PharmacyPage() {
     setSuccess("");
     if (!purchaseSupplierId) return setFormError("Choose a supplier.");
     if (!invoiceNo.trim()) return setFormError("Enter the supplier invoice number.");
-    if (purchaseLines.some((item) => !item.medicineId || !item.category || item.category === "__custom__" || !item.batchNo || !item.expiry)) return setFormError("Complete each product, category, batch number and expiry date.");
+    if (purchaseLines.some((item) => !item.medicineId || !item.category || item.category === "__custom__" || !item.expiry)) return setFormError("Complete each medicine, category and expiry date.");
+    if (purchaseLines.some((item) => item.discountPaise > item.purchaseRatePaise * item.quantity)) return setFormError("Discount cannot exceed the medicine amount.");
     const payments = Number(purchasePayment) > 0
       ? [{ mode: purchasePaymentMode, amountPaise: Math.round(Number(purchasePayment) * 100) }]
       : [];
@@ -309,8 +332,8 @@ export function PharmacyPage() {
         ptsPaise: Math.round(item.ptsPaise),
         sellingPricePaise: Math.round(item.ptrPaise || item.sellingPricePaise),
         discountPaise: Math.round(item.discountPaise),
-        discountPercent: item.discountPercent,
-        gstPercent: item.cgstPercent + item.sgstPercent + item.igstPercent,
+        discountPercent: item.purchaseRatePaise * item.quantity ? item.discountPaise / (item.purchaseRatePaise * item.quantity) * 100 : 0,
+        gstPercent: 0, cgstPercent: 0, sgstPercent: 0, igstPercent: 0,
       })),
       discountPaise: purchaseBillDiscountPaise,
       otherTaxPaise: purchaseOtherTaxPaise,
@@ -406,11 +429,10 @@ export function PharmacyPage() {
                   ["Category",text(line.category)],["HSN",text(line.hsn)],["Batch",text(line.batchNo)],["Expiry",displayDate(line.expiry)],
                   ["Quantity",text(line.quantity)],["Free quantity",text(line.freeQuantity)],["Pack",text(line.packSize)],
                   ["Rate",money(number(line.purchaseRatePaise))],["MRP",money(number(line.mrpPaise))],
-                  ["PTR",line.ptrPaise == null ? "—" : money(number(line.ptrPaise))],["PTS",line.ptsPaise == null ? "—" : money(number(line.ptsPaise))],
+                  ["Price to retailer (PTR)",line.ptrPaise == null ? "—" : money(number(line.ptrPaise))],
                   ["Discount",`${text(line.discountPercent)}% · ${money(number(line.discountPaise))}`],
-                  ["CGST",`${text(line.cgstPercent)}% · ${money(number(line.cgstPaise))}`],
-                  ["SGST",`${text(line.sgstPercent)}% · ${money(number(line.sgstPaise))}`],
-                  ["IGST",`${text(line.igstPercent)}% · ${money(number(line.igstPaise))}`],
+                  ["CGST",money(number(line.cgstPaise))],
+                  ["SGST",money(number(line.sgstPaise))],
                   ["Amount",money(number(line.totalPaise))],
                 ].map(([label,value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="text-sm">{value}</dd></div>)}
               </dl>
@@ -449,35 +471,25 @@ export function PharmacyPage() {
       )}
       {tab === "medicines" && (
         <div>
-          {screen === "medicine" && <Panel title={editingMedicineId ? "Edit medicine" : "Add medicine"} detail="Medicine names and pack sizes are used across stock, prescriptions and bills." action={<Button type="button" onClick={() => setScreen("list")}>Back to medicines</Button>}>
+          {screen === "medicine" && <Panel title={editingMedicineId ? "Edit medicine" : "Add medicine"} detail="Enter the medicine name and category." action={<Button type="button" onClick={() => { if (returnToPurchaseLine !== null) { setReturnToPurchaseLine(null); setTab("purchases"); setScreen("purchase"); } else setScreen("list"); }}>{returnToPurchaseLine !== null ? "Back to purchase" : "Back to medicines"}</Button>}>
             <form onSubmit={saveMedicine} className="space-y-3">
               <Field label="Medicine name"><input className="input-control" required value={medicineDraft.name} onChange={(event) => setMedicineDraft((current) => ({ ...current, name: event.target.value }))} /></Field>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Generic name"><input className="input-control" value={medicineDraft.genericName} onChange={(event) => setMedicineDraft((current) => ({ ...current, genericName: event.target.value }))} /></Field>
-                <Field label="Manufacturer"><input className="input-control" value={medicineDraft.manufacturer} onChange={(event) => setMedicineDraft((current) => ({ ...current, manufacturer: event.target.value }))} /></Field>
                 <Field label="Category"><Select value={knownMedicineCategories.includes(medicineDraft.category) ? medicineDraft.category : "__custom__"} onChange={(value) => setMedicineDraft((current) => ({ ...current, category: value === "__custom__" ? "" : value }))}>{knownMedicineCategories.map((value) => <option key={value}>{value}</option>)}<option value="__custom__">Add new type…</option></Select></Field>
                 {!knownMedicineCategories.includes(medicineDraft.category) && <Field label="New medicine type"><input className="input-control" required maxLength={80} placeholder="Enter category" value={medicineDraft.category} onChange={(event) => setMedicineDraft((current) => ({ ...current, category: event.target.value }))} /></Field>}
-                <Field label="Unit"><input className="input-control" value={medicineDraft.unit} onChange={(event) => setMedicineDraft((current) => ({ ...current, unit: event.target.value }))} /></Field>
-                <Field label="Pack size"><input className="input-control" type="number" min="1" value={medicineDraft.packSize} onChange={(event) => setMedicineDraft((current) => ({ ...current, packSize: Number(event.target.value) }))} /></Field>
-                <Field label="GST %"><input className="input-control" type="number" min="0" max="100" value={medicineDraft.gstPercent} onChange={(event) => setMedicineDraft((current) => ({ ...current, gstPercent: Number(event.target.value) }))} /></Field>
-                <Field label="Schedule"><Select value={medicineDraft.schedule ?? "none"} onChange={(value) => setMedicineDraft((current) => ({ ...current, schedule: value as MedicineInput["schedule"] }))}><option value="none">Not scheduled</option><option value="H">Schedule H</option><option value="H1">Schedule H1</option></Select></Field>
-                <Field label="Reorder level"><input className="input-control" type="number" min="0" value={medicineDraft.reorderLevel} onChange={(event) => setMedicineDraft((current) => ({ ...current, reorderLevel: Number(event.target.value) }))} /></Field>
-                <Field label="Rack"><input className="input-control" value={medicineDraft.rack} onChange={(event) => setMedicineDraft((current) => ({ ...current, rack: event.target.value }))} /></Field>
-                <Field label="HSN"><input className="input-control" value={medicineDraft.hsn} onChange={(event) => setMedicineDraft((current) => ({ ...current, hsn: event.target.value }))} /></Field>
               </div>
-              <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={medicineDraft.active} onChange={(event) => setMedicineDraft((current) => ({ ...current, active: event.target.checked }))} />Active for prescriptions and billing</label>
               <div className="flex gap-2"><Button type="submit" variant="primary" disabled={createMedicine.isPending || updateMedicine.isPending}><PackagePlus size={15} />{editingMedicineId ? "Save medicine" : "Add medicine"}</Button>{editingMedicineId && <Button type="button" onClick={() => { setEditingMedicineId(""); setMedicineDraft(emptyMedicine()); }}>Cancel</Button>}</div>
             </form>
             <div className="mt-5 border-t border-border pt-4"><label className="button-secondary cursor-pointer"><FileUp size={15} />Import medicine CSV<input className="sr-only" type="file" accept=".csv,text/csv" onChange={(event) => void importCsv(event.target.files?.[0])} /></label><p className="mt-2 text-[10px] leading-4 text-muted-foreground">Required headers: name, category, unit, pack size. Optional columns: generic name, manufacturer, GST, HSN, schedule, rack, reorder level.</p></div>
           </Panel>}
           {screen === "list" && <Panel title="Medicine catalog" detail="Medicines in this catalog are available throughout prescriptions, purchasing and billing.">
-            {medicinesQuery.isLoading ? <LoadingBlock /> : medicinesQuery.isError ? <ErrorNotice error={medicinesQuery.error} fallback="Medicines could not be loaded." /> : filteredMedicines.length === 0 ? <EmptyState title="No matching medicines" detail="Change the search or add a medicine." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine</th><th>Category</th><th>Stock</th><th>Tax / schedule</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filteredMedicines.map((medicine) => <tr key={text(medicine._id)}><td><strong>{text(medicine.name)}</strong> <DemoTag value={medicine.isDemo} /><div className="text-sm text-muted-foreground">{text(medicine.genericName)} · {text(medicine.manufacturer)}</div></td><td>{text(medicine.category)} · {text(medicine.unit)}</td><td>{number(medicine.stockQuantity)}</td><td>{number(medicine.gstPercent)}% · {text(medicine.schedule)}</td><td><StatusPill value={medicine.active === false ? "Inactive" : "Active"} /></td><td><Button type="button" onClick={() => editMedicine(medicine)}>Edit</Button></td></tr>)}</tbody></table></div>}
+            {medicinesQuery.isLoading ? <LoadingBlock /> : medicinesQuery.isError ? <ErrorNotice error={medicinesQuery.error} fallback="Medicines could not be loaded." /> : filteredMedicines.length === 0 ? <EmptyState title="No matching medicines" detail="Change the search or add a medicine." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine name</th><th>Category</th><th>Actions</th></tr></thead><tbody>{filteredMedicines.map((medicine) => <tr key={text(medicine._id)}><td><strong>{text(medicine.name)}</strong> <DemoTag value={medicine.isDemo} /></td><td>{text(medicine.category)}</td><td><Button type="button" onClick={() => editMedicine(medicine)}>Edit</Button></td></tr>)}</tbody></table></div>}
           </Panel>}
         </div>
       )}
       {tab === "suppliers" && (
         <div>
-          {screen === "supplier" && <Panel title={editingSupplierId ? "Edit supplier" : "Add supplier"} detail="Supplier balances are calculated from purchases, payments and returns." action={<Button type="button" onClick={() => setScreen("list")}>Back to suppliers</Button>}>
+          {screen === "supplier" && <Panel title={editingSupplierId ? "Edit supplier" : "Add supplier"} detail="Supplier balances are calculated from purchases, payments and returns." action={<Button type="button" onClick={() => { if (returnToPurchaseSupplier) { setReturnToPurchaseSupplier(false); setTab("purchases"); setScreen("purchase"); } else setScreen("list"); }}>{returnToPurchaseSupplier ? "Back to purchase" : "Back to suppliers"}</Button>}>
             <form onSubmit={saveSupplier} className="space-y-3">
               <Field label="Supplier name"><input className="input-control" required value={supplierDraft.name} onChange={(event) => setSupplierDraft((current) => ({ ...current, name: event.target.value }))} /></Field>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -527,33 +539,31 @@ export function PharmacyPage() {
                 <Field label="Purchase date"><input className="input-control" type="date" value={purchaseDate} onChange={(event) => setPurchaseDate(event.target.value)} /></Field>
                 <Field label="Due date"><input className="input-control" type="date" value={purchaseDueDate} onChange={(event) => setPurchaseDueDate(event.target.value)} /></Field>
               </div>
+              <Button type="button" onClick={() => { setSupplierDraft(emptySupplier()); setEditingSupplierId(""); setReturnToPurchaseSupplier(true); setTab("suppliers"); setScreen("supplier"); }}><Plus size={14} />Add supplier details</Button>
               {purchaseLines.map((line, index) => {
                 const gross = line.purchaseRatePaise * line.quantity;
                 const discount = Math.min(line.discountPaise, gross);
                 const taxable = Math.max(0, gross - discount);
-                const lineTax = Math.round(taxable * line.cgstPercent / 100) + Math.round(taxable * line.sgstPercent / 100) + Math.round(taxable * line.igstPercent / 100);
+                const lineTax = line.cgstPaise + line.sgstPaise;
                 return <div key={index} className="rounded-xl border border-border bg-[#fbfaf7] p-4">
                   <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-semibold">Invoice line {index + 1}</h3>{purchaseLines.length > 1 && <Button type="button" onClick={() => setPurchaseLines((current) => current.filter((_, lineIndex) => lineIndex !== index))}>Remove line</Button>}</div>
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
-                    <Field label="Product description"><Select value={line.medicineId} onChange={(value) => selectPurchaseMedicine(index, value)}><option value="">Choose product</option>{medicineRows.filter((medicine) => medicine.active !== false).map((medicine) => <option key={text(medicine._id)} value={text(medicine._id)}>{text(medicine.name)}</option>)}</Select></Field>
+                    <Field label="Medicine name"><Select value={line.medicineId} onChange={(value) => selectPurchaseMedicine(index, value)}><option value="">Choose medicine</option>{medicineRows.filter((medicine) => medicine.active !== false).map((medicine) => <option key={text(medicine._id)} value={text(medicine._id)}>{text(medicine.name)}</option>)}</Select><Button type="button" onClick={() => { setMedicineDraft(emptyMedicine()); setEditingMedicineId(""); setReturnToPurchaseLine(index); setTab("medicines"); setScreen("medicine"); }}><Plus size={14} />Add medicine</Button></Field>
                     <Field label="Category"><Select value={line.category === "__custom__" || (line.category !== "" && !knownMedicineCategories.includes(line.category)) ? "__custom__" : line.category} onChange={(value) => updatePurchaseLine(index, {category:value === "__custom__" ? "__custom__" : value})}><option value="">Choose category</option>{knownMedicineCategories.map((category) => <option key={category} value={category}>{category}</option>)}<option value="__custom__">Add new type…</option></Select></Field>
                     {(line.category === "__custom__" || (line.category !== "" && !knownMedicineCategories.includes(line.category))) && <Field label="New medicine type"><input className="input-control" required maxLength={80} placeholder="Enter category" value={line.category === "__custom__" ? "" : line.category} onChange={(event) => updatePurchaseLine(index, {category:event.target.value})} /></Field>}
                     <Field label="HSN"><input className="input-control" value={line.hsn} onChange={(event) => updatePurchaseLine(index, {hsn:event.target.value})} /></Field>
-                    <Field label="Quantity"><input className="input-control" type="number" min="1" step="1" value={line.quantity} onChange={(event) => { const quantity=Number(event.target.value); const gross=line.purchaseRatePaise * quantity; updatePurchaseLine(index, {quantity,discountPaise:Math.round(gross * line.discountPercent / 100)}); }} /></Field>
+                    <Field label="Quantity"><input className="input-control" type="number" min="1" step="1" value={line.quantity} onChange={(event) => updatePurchaseLine(index, {quantity:Number(event.target.value)})} /></Field>
                     <Field label="Free quantity"><input className="input-control" type="number" min="0" step="1" value={line.freeQuantity} onChange={(event) => updatePurchaseLine(index, {freeQuantity:Number(event.target.value)})} /></Field>
                     <Field label="Pack"><input className="input-control" placeholder="e.g. 40ML" value={line.packSize} onChange={(event) => updatePurchaseLine(index, {packSize:event.target.value})} /></Field>
-                    <Field label="Batch"><input className="input-control" value={line.batchNo} onChange={(event) => updatePurchaseLine(index, {batchNo:event.target.value})} /></Field>
+                    <Field label="Batch"><input className="input-control" value="Generated when purchase is saved" readOnly /></Field>
                     <Field label="Expiry"><input className="input-control" type="month" value={line.expiry.slice(0, 7)} onChange={(event) => { const [year, month] = event.target.value.split("-").map(Number); const expiry = year && month ? new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10) : ""; updatePurchaseLine(index, {expiry}); }} /></Field>
-                    <Field label="Discount %"><input className="input-control" type="number" min="0" max="100" step="0.01" value={line.discountPercent} onChange={(event) => { const discountPercent=Number(event.target.value); updatePurchaseLine(index, {discountPercent, discountPaise:Math.round(gross * discountPercent / 100)}); }} /></Field>
                     <Field label="Discount (₹)"><input className="input-control" type="number" min="0" step="0.01" value={line.discountPaise / 100} onChange={(event) => { const discountPaise=Math.round(Number(event.target.value) * 100); updatePurchaseLine(index, {discountPaise, discountPercent:gross ? discountPaise / gross * 100 : 0}); }} /></Field>
-                    <Field label="SGST %"><input className="input-control" type="number" min="0" max="100" step="0.01" value={line.sgstPercent} onChange={(event) => updatePurchaseLine(index, {sgstPercent:Number(event.target.value)})} /></Field>
-                    <Field label="CGST %"><input className="input-control" type="number" min="0" max="100" step="0.01" value={line.cgstPercent} onChange={(event) => updatePurchaseLine(index, {cgstPercent:Number(event.target.value)})} /></Field>
-                    <Field label="IGST %"><input className="input-control" type="number" min="0" max="100" step="0.01" value={line.igstPercent} onChange={(event) => updatePurchaseLine(index, {igstPercent:Number(event.target.value)})} /></Field>
-                    <Field label="MRP (₹)"><input className="input-control" type="number" min="0" step="0.01" value={line.mrpPaise / 100} onChange={(event) => updatePurchaseLine(index, {mrpPaise:Math.round(Number(event.target.value) * 100)})} /></Field>
-                    <Field label="PTR (₹)"><input className="input-control" type="number" min="0" step="0.01" value={line.ptrPaise / 100} onChange={(event) => updatePurchaseLine(index, {ptrPaise:Math.round(Number(event.target.value) * 100),sellingPricePaise:Math.round(Number(event.target.value) * 100)})} /></Field>
-                    <Field label="PTS (₹)"><input className="input-control" type="number" min="0" step="0.01" value={line.ptsPaise / 100} onChange={(event) => updatePurchaseLine(index, {ptsPaise:Math.round(Number(event.target.value) * 100)})} /></Field>
-                    <Field label="Rate (₹)"><input className="input-control" type="number" min="0" step="0.01" value={line.purchaseRatePaise / 100} onChange={(event) => { const purchaseRatePaise=Math.round(Number(event.target.value) * 100); const nextGross=purchaseRatePaise * line.quantity; updatePurchaseLine(index, {purchaseRatePaise,discountPaise:Math.round(nextGross * line.discountPercent / 100)}); }} /></Field>
-                    <div className="flex flex-col justify-end"><span className="text-xs text-muted-foreground">Amount (before GST)</span><strong className="rounded-md bg-white px-3 py-2 text-sm">{money(taxable)}</strong><span className="text-xs text-muted-foreground">SGST {money(Math.round(taxable * line.sgstPercent / 100))} · CGST {money(Math.round(taxable * line.cgstPercent / 100))} · IGST {money(Math.round(taxable * line.igstPercent / 100))}</span><span className="text-xs text-muted-foreground">Line total {money(taxable + lineTax)}</span></div>
+                    <Field label="SGST amount (₹)"><input className="input-control" type="number" min="0" step="0.01" value={line.sgstPaise / 100} onChange={(event) => updatePurchaseLine(index, {sgstPaise:Math.round(Number(event.target.value) * 100)})} /></Field>
+                    <Field label="CGST amount (₹)"><input className="input-control" type="number" min="0" step="0.01" value={line.cgstPaise / 100} onChange={(event) => updatePurchaseLine(index, {cgstPaise:Math.round(Number(event.target.value) * 100)})} /></Field>
+                    <Field label="Maximum retail price (MRP) ₹"><input className="input-control" type="number" min="0" step="0.01" value={line.mrpPaise / 100} onChange={(event) => updatePurchaseLine(index, {mrpPaise:Math.round(Number(event.target.value) * 100)})} /></Field>
+                    <Field label="Price to retailer (PTR) ₹"><input className="input-control" type="number" min="0" step="0.01" value={line.ptrPaise / 100} onChange={(event) => updatePurchaseLine(index, {ptrPaise:Math.round(Number(event.target.value) * 100),sellingPricePaise:Math.round(Number(event.target.value) * 100)})} /></Field>
+                    <Field label="Rate (₹)"><input className="input-control" type="number" min="0" step="0.01" value={line.purchaseRatePaise / 100} onChange={(event) => updatePurchaseLine(index, {purchaseRatePaise:Math.round(Number(event.target.value) * 100)})} /></Field>
+                    <div className="flex flex-col justify-end"><span className="text-xs text-muted-foreground">Grand total</span><strong className="rounded-md bg-white px-3 py-2 text-sm">{money(taxable + lineTax)}</strong></div>
                   </div>
                 </div>;
               })}
@@ -567,7 +577,7 @@ export function PharmacyPage() {
                 <Field label="Other tax / charges (₹)"><input className="input-control" type="number" min="0" step="0.01" value={purchaseOtherTaxPaise / 100} onChange={(event) => setPurchaseOtherTaxPaise(Math.round(Number(event.target.value) * 100))} /></Field>
                 <Field label="Round off (₹)"><input className="input-control" type="number" step="0.01" value={purchaseRoundOffPaise / 100} onChange={(event) => setPurchaseRoundOffPaise(Math.round(Number(event.target.value) * 100))} /></Field>
               </div>
-              <p className="border-t pt-3 text-base font-semibold">Estimated purchase total: {money(purchaseGrandEstimate)} <span className="text-sm font-normal text-muted-foreground">line GST included; invoice discount, other charges and round-off applied</span></p>
+              <p className="border-t pt-3 text-base font-semibold">Grand total: {money(purchaseGrandEstimate)}</p>
               <Button type="submit" variant="primary" disabled={createPurchase.isPending}><PackagePlus size={15} />Save purchase and update stock</Button>
             </form>
           </Panel>}

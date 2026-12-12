@@ -1218,7 +1218,9 @@ components:
               cgstPercent: { type: number, minimum: 0, maximum: 100 }
               sgstPercent: { type: number, minimum: 0, maximum: 100 }
               igstPercent: { type: number, minimum: 0, maximum: 100 }
-            required: [medicineId, batchNo, expiry, quantity, purchaseRatePaise, mrpPaise, sellingPricePaise]
+              cgstPaise: { type: integer, minimum: 0 }
+              sgstPaise: { type: integer, minimum: 0 }
+            required: [medicineId, expiry, quantity, purchaseRatePaise, mrpPaise, sellingPricePaise]
         discountPaise: { type: integer, minimum: 0 }
         otherTaxPaise: { type: integer, minimum: 0 }
         roundOffPaise: { type: integer }

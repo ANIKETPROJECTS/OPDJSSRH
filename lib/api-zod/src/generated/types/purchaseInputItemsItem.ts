@@ -14,7 +14,7 @@ export type PurchaseInputItemsItem = {
   hsn?: string;
   /** @maxLength 80 */
   packSize?: string;
-  batchNo: string;
+  batchNo?: string;
   expiry: Date;
   /** @minimum 1 */
   quantity: number;
@@ -63,4 +63,8 @@ export type PurchaseInputItemsItem = {
      * @maximum 100
      */
   igstPercent?: number;
+  /** @minimum 0 */
+  cgstPaise?: number;
+  /** @minimum 0 */
+  sgstPaise?: number;
 };
