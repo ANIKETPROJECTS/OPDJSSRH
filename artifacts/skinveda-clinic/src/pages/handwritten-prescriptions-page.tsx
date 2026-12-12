@@ -8,6 +8,7 @@ import {
 } from "@workspace/api-client-react";
 import type { ClinicSettings, HandwritingStroke } from "@workspace/api-client-react";
 import { HandwritingPreview, PrescriptionHandwriting } from "@/components/prescription-handwriting";
+import { PrintPortal } from "@/components/print-portal";
 import {
   Button, EmptyState, ErrorNotice, Notice, PageTitle, Select, displayDate, errorMessage, number, record, rows, text, todayString, type ApiRow,
 } from "@/components/clinic-ui";
@@ -179,13 +180,13 @@ export function HandwrittenPrescriptionsPage() {
           </div>
           {settingsQuery.isError && <div className="mb-3"><Notice type="warning">Clinic settings could not be loaded; demo placeholders are shown.</Notice></div>}
           <PrescriptionHandwriting key={editorSession} value={strokes} onChange={(next) => { setStrokes(next); setDirty(true); }} disabled={saving} showZoom large title="Prescription sheet" description="Stylus writes, finger drawing is off by default. Use zoom for fine detail and scroll around the page." sheetHeader={<SheetHeader info={info} editor={editor} />} />
-          <div className="print-only" data-testid="print-sheet">
+          <PrintPortal><div className="print-only" data-testid="print-sheet">
             {dirty && <p style={{ border: "2px solid #000", padding: "2mm", textAlign: "center", fontWeight: 700 }}>DRAFT — UNSAVED PRESCRIPTION</p>}
             <SheetHeader info={info} editor={editor} print />
             <div style={{ fontSize: "16pt", fontStyle: "italic", fontWeight: 700 }}>Rx</div>
             <HandwritingPreview strokes={strokes} className="handwriting-print" />
             <p style={{ marginTop: "2mm", fontSize: "8pt", color: "#444" }}>Handwritten prescription{info.anyDemo ? " - DEMO clinic/doctor details, not valid credentials" : ""}.</p>
-          </div>
+          </div></PrintPortal>
         </>}
       </section>
     </div>

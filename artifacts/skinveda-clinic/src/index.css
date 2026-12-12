@@ -495,15 +495,35 @@
   .desk-intro::after { opacity: .45; }
 }
 
-.print-only { display: none; }
+#print-root { display: none; }
 @media print {
-  @page { size: A4; margin: 14mm; }
-  body * { visibility: hidden !important; }
-  .print-only, .print-only * { visibility: visible !important; }
-  .print-only { display: block !important; position: absolute; inset: 0 auto auto 0; width: 100%; color: #111; background: white; font-family: Arial, sans-serif; font-size: 11pt; }
-  .prescription-paper, .invoice-paper { padding: 0; }
-  .prescription-paper.paper-a5 { width: 148mm; }
-  .handwriting-print { display: block; width: auto; max-width: 100%; height: auto; max-height: 190mm; }
+  @page { size: A4; margin: 12mm; }
+  @page prescription-a5 { size: A5; margin: 10mm; }
+  html, body { width: auto !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
+  #root { display: none !important; }
+  #print-root { display: block !important; width: 100%; color: #111; background: #fff; font-family: Arial, sans-serif; font-size: 10pt; line-height: 1.4; }
+  .print-only { display: block !important; position: static !important; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; color: #111 !important; background: #fff !important; font-family: Arial, sans-serif !important; font-size: 10pt !important; line-height: 1.4 !important; box-sizing: border-box !important; }
+  .prescription-paper, .invoice-paper, .report-paper { padding: 0 !important; }
+  .prescription-paper.paper-a5 { page: prescription-a5; width: 100% !important; }
+  .print-only header { display: flex !important; align-items: flex-start; justify-content: space-between; gap: 12mm; margin: 0 0 8mm !important; padding: 0 0 4mm !important; border-bottom: 1px solid #555; break-inside: avoid; }
+  .invoice-paper header > div { min-width: 0; }
+  .invoice-paper h1, .prescription-paper h1 { margin: 0 0 2mm !important; font-size: 17pt !important; line-height: 1.2 !important; }
+  .invoice-paper h2, .prescription-paper h2 { margin: 0 0 2mm !important; font-size: 13pt !important; }
+  .invoice-paper p, .prescription-paper p { margin: 1.5mm 0 !important; overflow-wrap: anywhere; }
+  .invoice-paper table, .report-paper table { width: 100% !important; border-collapse: collapse !important; table-layout: fixed; font-size: 9pt !important; }
+  .invoice-paper th, .invoice-paper td, .report-paper th, .report-paper td { padding: 2.2mm 1.5mm !important; border-bottom: 1px solid #bbb; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  .invoice-paper th:nth-child(n+2), .invoice-paper td:nth-child(n+2) { text-align: right; }
+  .invoice-paper th:first-child, .invoice-paper td:first-child { width: 44%; text-align: left; }
+  .invoice-paper th:nth-child(2), .invoice-paper td:nth-child(2) { width: 10%; }
+  .invoice-paper th:nth-child(3), .invoice-paper td:nth-child(3),
+  .invoice-paper th:nth-child(4), .invoice-paper td:nth-child(4) { width: 14%; }
+  .invoice-paper th:last-child, .invoice-paper td:last-child { width: 18%; }
+  .invoice-paper thead, .report-paper thead { display: table-header-group; }
+  .invoice-paper tr, .report-paper tr, .prescription-paper header, .handwriting-print { break-inside: avoid; page-break-inside: avoid; }
+  .invoice-paper footer { margin-top: 12mm !important; border-top: 1px solid #777; padding-top: 3mm !important; color: #333 !important; }
+  .prescription-paper footer { margin-top: 18mm !important; padding-top: 3mm !important; border-top: 1px solid #777; }
+  .handwriting-print { display: block !important; width: 100% !important; max-width: 100% !important; height: auto !important; max-height: 190mm !important; object-fit: contain; }
+  .report-paper { font-size: 9pt !important; }
 }
 
 .login-page {

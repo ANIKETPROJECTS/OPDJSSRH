@@ -33,6 +33,7 @@ import type {
 import { CalendarDays, ClipboardPlus, History, Plus, Printer, Search, ShieldAlert, SlidersHorizontal, UserPlus } from "lucide-react";
 import { PrescriptionBilling } from "../components/prescription-billing";
 import { PatientHistory } from "../components/patient-history";
+import { PrintPortal } from "../components/print-portal";
 import { HandwritingPreview } from "../components/prescription-handwriting";
 import {
   Button,
@@ -446,10 +447,10 @@ export function AppointmentsPage() {
           return <tr key={text(followup._id)}><td className="font-semibold">{text(patient.name)} <DemoTag value={followup.isDemo || patient.isDemo} /></td><td>{text(patient.phone)}</td><td>{displayDate(followup.followUpDate)}</td><td><Button type="button" onClick={() => { setEditingId(""); setError(""); setPatientMode("existing"); setForm({ ...blankAppointment(), patientId: text(patient._id), type: "Follow-up", date: text(followup.followUpDate, todayString()), isWalkIn: false }); setFormOpen(true); }}>Book follow-up</Button></td></tr>;
         })}</tbody></table></div>}
       </section>}
-      <div className="print-only">
+      <PrintPortal><div className="print-only">
         <h1 className="mb-4 text-2xl font-bold">Appointments · {displayDate(range.from)}{range.to !== range.from ? ` – ${displayDate(range.to)}` : ""}</h1>
         <table className="w-full border-collapse text-sm"><thead><tr className="border-b text-left"><th className="py-2">Date / time</th><th>Patient</th><th>Phone</th><th>Type</th><th>Status</th></tr></thead><tbody>{rows(appointmentsQuery.data).map((appointment) => { const patient = record(appointment.patientId); return <tr key={text(appointment._id)} className="border-b"><td className="py-2">{displayDate(appointment.date)} · {text(appointment.slot, text(appointment.token, "Walk-in"))}</td><td>{text(patient.name)}</td><td>{text(patient.phone)}</td><td>{text(appointment.type)}</td><td>{text(appointment.status)}</td></tr>; })}</tbody></table>
-      </div>
+      </div></PrintPortal>
     </>,
   );
 }
@@ -756,7 +757,7 @@ export function PrescriptionsPage() {
           <div className="mt-6 flex flex-wrap gap-2"><Button type="button" onClick={() => applyPrescription(viewedPrescription, text(viewedPrescription._id))}>Edit</Button>{Array.isArray(viewedPrescription.handwriting) && viewedPrescription.handwriting.length > 0 && <Link className="button-secondary" href={`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(text(viewedPrescription._id))}`}>Edit handwriting</Link>}<Button type="button" onClick={() => printPrescription(viewedPrescription)}><Printer size={15} />Print</Button><Button type="button" onClick={() => setViewedPrescription(null)}>Close</Button></div>
         </section>
       </div>}
-      {selectedPrescription && <div className={`print-only prescription-paper ${text(record(settingsQuery.data).printPreferences && record(record(settingsQuery.data).printPreferences).prescriptionPaper) === "A5" ? "paper-a5" : ""}`}>
+      {selectedPrescription && <PrintPortal><div className={`print-only prescription-paper ${text(record(settingsQuery.data).printPreferences && record(record(settingsQuery.data).printPreferences).prescriptionPaper) === "A5" ? "paper-a5" : ""}`}>
         <header className="mb-8 flex justify-between border-b pb-4"><div><h1 className="text-2xl font-bold">{text(record(settingsQuery.data).clinic && record(record(settingsQuery.data).clinic).name, "SkinVeda Clinic")}</h1><p>{text(record(record(settingsQuery.data).clinic).address)}</p><p>{text(record(record(settingsQuery.data).clinic).phone)}</p></div><div className="text-right"><p className="font-semibold">{text(record(record(settingsQuery.data).doctor).name)}</p><p>{text(record(record(settingsQuery.data).doctor).qualification)}</p><p>{text(record(record(settingsQuery.data).doctor).registrationNumber)}</p></div></header>
         <h2 className="mb-2 text-xl font-bold">Prescription</h2>
         <p>Patient: {text(printPatient.name, "Patient")} · ID: {text(printPatient.patientId, "—")} · Date: {displayDate(selectedPrescription.createdLocalDate)}</p>
@@ -770,7 +771,7 @@ export function PrescriptionsPage() {
         {Array.isArray(selectedPrescription.handwriting) && selectedPrescription.handwriting.length > 0 && <div className="mt-4" style={{ breakInside: "avoid" }}><p className="font-semibold">Handwritten prescription</p><HandwritingPreview strokes={selectedPrescription.handwriting as HandwritingStroke[]} className="handwriting-print" /></div>}
         <div className="my-5 space-y-3">{(Array.isArray(selectedPrescription.items) ? selectedPrescription.items as unknown[] : []).map((value: unknown, index: number) => { const item = record(value); return <div key={index} className="border-b pb-2"><strong>{index + 1}. {text(item.medicineName)}</strong><p>{[text(item.dose), text(item.frequency), text(item.timing), text(item.duration), `Qty ${number(item.quantity)}`].filter(Boolean).join(" · ")}</p><p>{text(item.instructions)}</p></div>; })}</div>
         <p>{text(selectedPrescription.advice)}</p><p className="mt-3">Follow-up: {displayDate(selectedPrescription.followUpDate)}</p><footer className="mt-20 border-t pt-4 text-right">Doctor signature</footer>
-      </div>}
+      </div></PrintPortal>}
     </>,
   );
 }
