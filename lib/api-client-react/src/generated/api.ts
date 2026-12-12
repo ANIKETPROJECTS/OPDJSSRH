@@ -33,6 +33,7 @@ import type {
   ClinicSettings,
   ClinicSettingsUpdate,
   CollectionResponse,
+  CommitPurchaseInvoice201,
   CsvImportInput,
   GetAppointmentSlotsParams,
   GetReportParams,
@@ -50,6 +51,9 @@ import type {
   PaymentInput,
   PrescriptionInput,
   PurchaseInput,
+  PurchaseInvoiceCommitInput,
+  PurchaseInvoiceExtraction,
+  PurchaseInvoiceUploadInput,
   ReasonInput,
   RecordResponse,
   ReturnInput,
@@ -105,6 +109,326 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getExtractPurchaseInvoiceUrl = () => {
+
+
+
+
+  return `/api/pharmacy/invoice-extraction`
+}
+
+/**
+ * @summary Upload and extract a supplier invoice
+ */
+export const extractPurchaseInvoice = async (purchaseInvoiceUploadInput: PurchaseInvoiceUploadInput, options?: Parameters<typeof customFetch>[1]): Promise<PurchaseInvoiceExtraction> => {
+    const formData = new FormData();
+formData.append(`file`, purchaseInvoiceUploadInput.file);
+
+  return customFetch<PurchaseInvoiceExtraction>(getExtractPurchaseInvoiceUrl(),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+
+
+export const getExtractPurchaseInvoiceMutationKey = () => ['extractPurchaseInvoice'] as const;
+
+export const getExtractPurchaseInvoiceMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof extractPurchaseInvoice>>, TError,ExtractPurchaseInvoiceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof extractPurchaseInvoice>>, TError,ExtractPurchaseInvoiceMutationVariables, TContext> => {
+
+const mutationKey = getExtractPurchaseInvoiceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof extractPurchaseInvoice>>, ExtractPurchaseInvoiceMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  extractPurchaseInvoice(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ExtractPurchaseInvoiceMutationResult = NonNullable<Awaited<ReturnType<typeof extractPurchaseInvoice>>>
+    export type ExtractPurchaseInvoiceMutationBody = BodyType<PurchaseInvoiceUploadInput>
+    export type ExtractPurchaseInvoiceMutationError = ErrorType<void>
+    export type ExtractPurchaseInvoiceMutationVariables = {data: BodyType<PurchaseInvoiceUploadInput>}
+
+    /** @summary Upload and extract a supplier invoice */
+export const useExtractPurchaseInvoice = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof extractPurchaseInvoice>>, TError,ExtractPurchaseInvoiceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof extractPurchaseInvoice>>,
+        TError,
+        ExtractPurchaseInvoiceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getExtractPurchaseInvoiceMutationOptions(options), queryClient);
+    }
+
+export const getRetryPurchaseInvoiceExtractionUrl = (id: string,) => {
+
+
+
+
+  return `/api/pharmacy/invoice-extraction/${id}/retry`
+}
+
+/**
+ * @summary Retry extraction from the original invoice
+ */
+export const retryPurchaseInvoiceExtraction = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<PurchaseInvoiceExtraction> => {
+
+  return customFetch<PurchaseInvoiceExtraction>(getRetryPurchaseInvoiceExtractionUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRetryPurchaseInvoiceExtractionMutationKey = () => ['retryPurchaseInvoiceExtraction'] as const;
+
+export const getRetryPurchaseInvoiceExtractionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retryPurchaseInvoiceExtraction>>, TError,RetryPurchaseInvoiceExtractionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof retryPurchaseInvoiceExtraction>>, TError,RetryPurchaseInvoiceExtractionMutationVariables, TContext> => {
+
+const mutationKey = getRetryPurchaseInvoiceExtractionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof retryPurchaseInvoiceExtraction>>, RetryPurchaseInvoiceExtractionMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  retryPurchaseInvoiceExtraction(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RetryPurchaseInvoiceExtractionMutationResult = NonNullable<Awaited<ReturnType<typeof retryPurchaseInvoiceExtraction>>>
+
+    export type RetryPurchaseInvoiceExtractionMutationError = ErrorType<unknown>
+    export type RetryPurchaseInvoiceExtractionMutationVariables = {id: string}
+
+    /** @summary Retry extraction from the original invoice */
+export const useRetryPurchaseInvoiceExtraction = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retryPurchaseInvoiceExtraction>>, TError,RetryPurchaseInvoiceExtractionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof retryPurchaseInvoiceExtraction>>,
+        TError,
+        RetryPurchaseInvoiceExtractionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRetryPurchaseInvoiceExtractionMutationOptions(options), queryClient);
+    }
+
+export const getGetPurchaseInvoiceFileUrl = (id: string,) => {
+
+
+
+
+  return `/api/pharmacy/invoice-extraction/${id}/file`
+}
+
+/**
+ * @summary View the original supplier invoice
+ */
+export const getPurchaseInvoiceFile = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getGetPurchaseInvoiceFileUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPurchaseInvoiceFileQueryKey = (id: string,) => {
+    return [
+    `/api/pharmacy/invoice-extraction/${id}/file`
+    ] as const;
+    }
+
+
+export const getGetPurchaseInvoiceFileQueryOptions = <TData = Awaited<ReturnType<typeof getPurchaseInvoiceFile>>, TError = ErrorType<unknown>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPurchaseInvoiceFile>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPurchaseInvoiceFileQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPurchaseInvoiceFile>>> = ({ signal }) => getPurchaseInvoiceFile(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPurchaseInvoiceFile>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPurchaseInvoiceFileQueryResult = NonNullable<Awaited<ReturnType<typeof getPurchaseInvoiceFile>>>
+export type GetPurchaseInvoiceFileQueryError = ErrorType<unknown>
+
+
+/** @summary View the original supplier invoice */
+export function useGetPurchaseInvoiceFile<TData = Awaited<ReturnType<typeof getPurchaseInvoiceFile>>, TError = ErrorType<unknown>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPurchaseInvoiceFile>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPurchaseInvoiceFile>>,
+          TError,
+          Awaited<ReturnType<typeof getPurchaseInvoiceFile>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary View the original supplier invoice */
+export function useGetPurchaseInvoiceFile<TData = Awaited<ReturnType<typeof getPurchaseInvoiceFile>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPurchaseInvoiceFile>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPurchaseInvoiceFile>>,
+          TError,
+          Awaited<ReturnType<typeof getPurchaseInvoiceFile>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary View the original supplier invoice */
+export function useGetPurchaseInvoiceFile<TData = Awaited<ReturnType<typeof getPurchaseInvoiceFile>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPurchaseInvoiceFile>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary View the original supplier invoice */
+export function useGetPurchaseInvoiceFile<TData = Awaited<ReturnType<typeof getPurchaseInvoiceFile>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPurchaseInvoiceFile>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPurchaseInvoiceFileQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCommitPurchaseInvoiceUrl = (id: string,) => {
+
+
+
+
+  return `/api/pharmacy/invoice-extraction/${id}/commit`
+}
+
+/**
+ * @summary Save a reviewed invoice and receive its stock
+ */
+export const commitPurchaseInvoice = async (id: string,
+    purchaseInvoiceCommitInput: PurchaseInvoiceCommitInput, options?: Parameters<typeof customFetch>[1]): Promise<CommitPurchaseInvoice201> => {
+
+  return customFetch<CommitPurchaseInvoice201>(getCommitPurchaseInvoiceUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(purchaseInvoiceCommitInput)
+  }
+);}
+
+
+
+
+
+export const getCommitPurchaseInvoiceMutationKey = () => ['commitPurchaseInvoice'] as const;
+
+export const getCommitPurchaseInvoiceMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof commitPurchaseInvoice>>, TError,CommitPurchaseInvoiceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof commitPurchaseInvoice>>, TError,CommitPurchaseInvoiceMutationVariables, TContext> => {
+
+const mutationKey = getCommitPurchaseInvoiceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof commitPurchaseInvoice>>, CommitPurchaseInvoiceMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  commitPurchaseInvoice(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CommitPurchaseInvoiceMutationResult = NonNullable<Awaited<ReturnType<typeof commitPurchaseInvoice>>>
+    export type CommitPurchaseInvoiceMutationBody = BodyType<PurchaseInvoiceCommitInput>
+    export type CommitPurchaseInvoiceMutationError = ErrorType<unknown>
+    export type CommitPurchaseInvoiceMutationVariables = {id: string;data: BodyType<PurchaseInvoiceCommitInput>}
+
+    /** @summary Save a reviewed invoice and receive its stock */
+export const useCommitPurchaseInvoice = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof commitPurchaseInvoice>>, TError,CommitPurchaseInvoiceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof commitPurchaseInvoice>>,
+        TError,
+        CommitPurchaseInvoiceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCommitPurchaseInvoiceMutationOptions(options), queryClient);
+    }
 
 export const getHealthCheckUrl = () => {
 

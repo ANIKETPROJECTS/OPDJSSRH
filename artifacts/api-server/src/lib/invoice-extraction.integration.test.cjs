@@ -1,0 +1,79 @@
+// Run against a disposable clinic database: node src/lib/invoice-extraction.integration.test.cjs
+const assert = require("node:assert/strict");
+const mongoose = require("mongoose");
+const express = require("express");
+const fs = require("node:fs");
+const { default: router } = require("../../dist/invoice-route-test.cjs");
+
+async function main() {
+  await mongoose.connect(process.env.MONGODB_URI);
+  const db = mongoose.connection.db;
+  const testId = new mongoose.Types.ObjectId();
+  const docId = new mongoose.Types.ObjectId();
+  const medicineId = new mongoose.Types.ObjectId();
+  const supplierId = new mongoose.Types.ObjectId();
+  const label = `integration-${testId}`;
+  const collections = ["invoiceextractions", "purchases", "medicines", "suppliers", "batches", "stockmovements"];
+  let server;
+  let uploadedDraft;
+  try {
+    await db.collection("invoiceextractions").insertOne({_id:docId,fileId:new mongoose.Types.ObjectId(),mimeType:"image/jpeg",fileName:"test.jpg",purchaseId:null});
+    await db.collection("medicines").insertOne({_id:medicineId,name:label,category:"other",unit:"unit",packSize:1,gstPercent:18,active:true});
+    await db.collection("suppliers").insertOne({_id:supplierId,name:label});
+    const blank = null;
+    const data = {
+      supplier_details:{supplier_name:label,supplier_address:blank,gstin:blank,phone:blank,email:blank,drug_license_number:blank,fssai_license_number:blank},
+      invoice_details:{invoice_type:blank,invoice_number:label,invoice_date:"2026-12-12",due_date:blank,sale_type:blank,invoice_copy_type:blank},
+      items:[{hsn_code:"1234",product_name:label,quantity:5,free_quantity:3,unit:"unit",pack_size:blank,batch_number:label,manufacturing_date:blank,expiry_date:"2029-09",discount_percentage:blank,discount_amount:0,gst_percentage:18,cgst_percentage:9,sgst_percentage:9,igst_percentage:blank,mrp:1350,ptr:915.25,pts:blank,rate:915.25,amount:4576.25}],
+      tax_summary:{taxable_value:4576.25,cgst_amount:411.86,sgst_amount:411.86,igst_amount:blank,total_gst:823.72,other_tax:blank,total_discount:0,tax_slabs:[]},
+      invoice_totals:{subtotal:4576.25,discount:0,taxable_amount:4576.25,total_gst:823.72,round_off:0.03,grand_total:5400,amount_in_words:blank},
+    };
+    const app = express();
+    app.use(express.json(), router);
+    app.use((err, _req, res, _next) => res.status(err.statusCode || 500).json({error:err.message}));
+    server = await new Promise(resolve => { const s=app.listen(0,"127.0.0.1",()=>resolve(s)); });
+    const uploadUrl = `http://127.0.0.1:${server.address().port}/pharmacy/invoice-extraction`;
+    const bytes = fs.readFileSync("../../attached_assets/WhatsApp_Image_2026-12-12_at_9.41.21_PM_1797092430581.jpeg");
+    const form = new FormData();
+    form.append("file",new Blob([bytes],{type:"image/jpeg"}),"invoice.jpg");
+    const upload = await fetch(uploadUrl,{method:"POST",body:form});
+    const extraction = await upload.json();
+    if (extraction.id) uploadedDraft = await db.collection("invoiceextractions").findOne({_id:new mongoose.Types.ObjectId(extraction.id)});
+    assert.equal(upload.status,200,extraction.error || "Upload failed");
+    assert.ok(extraction.data.items.length > 0);
+    const original = await fetch(`${uploadUrl}/${extraction.id}/file`);
+    assert.equal(original.status,200);
+    assert.deepEqual(Buffer.from(await original.arrayBuffer()), bytes);
+    const url = `http://127.0.0.1:${server.address().port}/pharmacy/invoice-extraction/${docId}/commit`;
+    const body = {data,supplierId:String(supplierId),medicineIds:[String(medicineId)]};
+    const post = () => fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    data.invoice_totals.grand_total = 1;
+    const invalid = await post();
+    assert.equal(invalid.status,400);
+    assert.equal(await db.collection("purchases").countDocuments({supplierId}),0);
+    assert.equal(await db.collection("batches").countDocuments({medicineId}),0);
+    data.invoice_totals.grand_total = 5400;
+    const first = await post();
+    assert.equal(first.status,201,await first.text());
+    const batch = await db.collection("batches").findOne({medicineId});
+    assert.equal(batch.quantity,8);
+    assert.equal(batch.expiry,"2029-09-30");
+    const purchase = await db.collection("purchases").findOne({supplierId});
+    assert.equal(purchase.totalPaise,540000);
+    assert.equal(purchase.items[0].freeQuantity,3);
+    assert.equal((await db.collection("stockmovements").findOne({medicineId})).quantityChange,8);
+    const second = await post();
+    assert.equal(second.status,409);
+    assert.equal((await db.collection("batches").findOne({medicineId})).quantity,8);
+    console.log("Invoice integration passed: upload, extraction, original file, invalid-total rollback, free stock, expiry, movement and duplicate protection.");
+  } finally {
+    if (server) await new Promise(resolve => server.close(resolve));
+    if (uploadedDraft) {
+      await new mongoose.mongo.GridFSBucket(db,{bucketName:"purchaseInvoices"}).delete(uploadedDraft.fileId);
+      await db.collection("invoiceextractions").deleteOne({_id:uploadedDraft._id});
+    }
+    await Promise.all(collections.map(name => db.collection(name).deleteMany(name === "invoiceextractions" ? {_id:docId} : name === "suppliers" ? {_id:supplierId} : name === "medicines" ? {_id:medicineId} : name === "purchases" ? {supplierId} : {medicineId})));
+    await mongoose.disconnect();
+  }
+}
+main().catch(error => {console.error(error.message); process.exitCode=1;});

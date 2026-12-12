@@ -9,6 +9,60 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary Upload and extract a supplier invoice
+ */
+export const ExtractPurchaseInvoiceBody = zod.object({
+  "file": zod.instanceof(Blob)
+})
+
+export const ExtractPurchaseInvoiceResponse = zod.object({
+  "id": zod.string(),
+  "data": zod.record(zod.string(), zod.unknown())
+})
+
+
+/**
+ * @summary Retry extraction from the original invoice
+ */
+export const RetryPurchaseInvoiceExtractionParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const RetryPurchaseInvoiceExtractionResponse = zod.object({
+  "id": zod.string(),
+  "data": zod.record(zod.string(), zod.unknown())
+})
+
+
+/**
+ * @summary View the original supplier invoice
+ */
+export const GetPurchaseInvoiceFileParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const GetPurchaseInvoiceFileResponse = zod.unknown()
+
+
+/**
+ * @summary Save a reviewed invoice and receive its stock
+ */
+export const CommitPurchaseInvoiceParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const CommitPurchaseInvoiceBody = zod.object({
+  "data": zod.record(zod.string(), zod.unknown()),
+  "supplierId": zod.string().nullable(),
+  "medicineIds": zod.array(zod.string().nullable())
+})
+
+export const CommitPurchaseInvoiceResponse = zod.object({
+  "id": zod.string()
+})
+
+
+/**
  * Returns server health status
  * @summary Health check
  */

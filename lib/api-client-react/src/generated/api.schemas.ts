@@ -5,6 +5,26 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface PurchaseInvoiceUploadInput {
+  file: Blob | File;
+}
+
+export type PurchaseInvoiceCommitInputData = { [key: string]: unknown };
+
+export interface PurchaseInvoiceCommitInput {
+  data: PurchaseInvoiceCommitInputData;
+  /** @nullable */
+  supplierId: string | null;
+  medicineIds: (string | null)[];
+}
+
+export type PurchaseInvoiceExtractionData = { [key: string]: unknown };
+
+export interface PurchaseInvoiceExtraction {
+  id: string;
+  data: PurchaseInvoiceExtractionData;
+}
+
 export interface HealthStatus {
   status: string;
 }
@@ -407,6 +427,10 @@ export interface ClinicSettingsUpdate {
   services: ClinicService[];
   printPreferences: PrintPreferences;
 }
+
+export type CommitPurchaseInvoice201 = {
+  id: string;
+};
 
 export type ListPatientsParams = {
   q?: string;

@@ -210,6 +210,8 @@ const supplierSchema = new Schema(
     gstin: { type: String, default: "" },
     drugLicence: { type: String, default: "" },
     address: { type: String, default: "" },
+    email: { type: String, default: "" },
+    fssaiLicence: { type: String, default: "" },
     isDemo: { type: Boolean, default: false },
   },
   { timestamps: true },
@@ -253,10 +255,13 @@ const purchaseSchema = new Schema(
     totalPaise: { type: Number, required: true, min: 0 },
     payments: { type: [paymentSchema], default: [] },
     status: { type: String, enum: ["Paid", "Partial", "Unpaid"], required: true },
+    invoiceExtractionId: { type: Schema.Types.ObjectId, default: null },
+    invoiceData: { type: Schema.Types.Mixed, default: null },
     isDemo: { type: Boolean, default: false },
   },
   { timestamps: true },
 );
+purchaseSchema.index({ supplierId: 1, invoiceNo: 1 }, { unique: true });
 
 const billLineSchema = new Schema(
   {
@@ -364,6 +369,14 @@ export const MedicineModel = mongoose.models.Medicine ?? mongoose.model("Medicin
 export const BatchModel = mongoose.models.Batch ?? mongoose.model("Batch", batchSchema);
 export const SupplierModel = mongoose.models.Supplier ?? mongoose.model("Supplier", supplierSchema);
 export const PurchaseModel = mongoose.models.Purchase ?? mongoose.model("Purchase", purchaseSchema);
+const invoiceExtractionSchema = new Schema({
+  fileId: { type: Schema.Types.ObjectId, required: true },
+  mimeType: { type: String, required: true },
+  fileName: { type: String, required: true },
+  data: { type: Schema.Types.Mixed, default: null },
+  purchaseId: { type: Schema.Types.ObjectId, default: null },
+}, { timestamps: true });
+export const InvoiceExtractionModel = mongoose.models.InvoiceExtraction ?? mongoose.model("InvoiceExtraction", invoiceExtractionSchema);
 export const BillModel = mongoose.models.Bill ?? mongoose.model("Bill", billSchema);
 export const ReturnModel = mongoose.models.Return ?? mongoose.model("Return", returnSchema);
 export const StockMovementModel =

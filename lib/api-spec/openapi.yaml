@@ -25,6 +25,85 @@ tags:
   - name: reports
     description: Dashboard, reports, and data export
 paths:
+  /pharmacy/invoice-extraction:
+    post:
+      operationId: extractPurchaseInvoice
+      tags: [pharmacy]
+      summary: Upload and extract a supplier invoice
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/PurchaseInvoiceUploadInput"
+      responses:
+        "200":
+          description: Extracted invoice draft
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseInvoiceExtraction"
+        "422":
+          description: Extraction failed; a draft identifier may be returned for retry
+  /pharmacy/invoice-extraction/{id}/retry:
+    post:
+      operationId: retryPurchaseInvoiceExtraction
+      tags: [pharmacy]
+      summary: Retry extraction from the original invoice
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Extracted invoice draft
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseInvoiceExtraction"
+  /pharmacy/invoice-extraction/{id}/file:
+    get:
+      operationId: getPurchaseInvoiceFile
+      tags: [pharmacy]
+      summary: View the original supplier invoice
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Original PDF or image
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+  /pharmacy/invoice-extraction/{id}/commit:
+    post:
+      operationId: commitPurchaseInvoice
+      tags: [pharmacy]
+      summary: Save a reviewed invoice and receive its stock
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PurchaseInvoiceCommitInput"
+      responses:
+        "201":
+          description: Purchase created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string }
   /healthz:
     get:
       operationId: healthCheck
@@ -920,6 +999,26 @@ paths:
               schema: { $ref: "#/components/schemas/RecordResponse" }
 components:
   schemas:
+    PurchaseInvoiceUploadInput:
+      type: object
+      required: [file]
+      properties:
+        file: { type: string, format: binary }
+    PurchaseInvoiceCommitInput:
+      type: object
+      required: [data, supplierId, medicineIds]
+      properties:
+        data: { type: object, additionalProperties: true }
+        supplierId: { type: [string, "null"] }
+        medicineIds:
+          type: array
+          items: { type: [string, "null"] }
+    PurchaseInvoiceExtraction:
+      type: object
+      required: [id, data]
+      properties:
+        id: { type: string }
+        data: { type: object, additionalProperties: true }
     HealthStatus:
       type: object
       properties:
