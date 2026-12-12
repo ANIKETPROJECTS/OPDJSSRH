@@ -701,7 +701,7 @@ export function PharmacyPage() {
             </form>
           </Panel>}
           {screen === "list" && <Panel title="Purchase register">
-            {purchasesQuery.isLoading ? <LoadingBlock /> : purchasesQuery.isError ? <ErrorNotice error={purchasesQuery.error} fallback="Purchases could not be loaded." /> : filteredPurchases.length === 0 ? <EmptyState title="No matching purchases" detail="Change the search or record a supplier invoice." /> : <div className="table-scroll rounded-lg border border-border"><table className="data-table min-w-[850px]"><thead><tr>
+            {purchasesQuery.isLoading ? <LoadingBlock /> : purchasesQuery.isError ? <ErrorNotice error={purchasesQuery.error} fallback="Purchases could not be loaded." /> : filteredPurchases.length === 0 ? <EmptyState title="No matching purchases" detail="Change the search or record a supplier invoice." /> : <div className="table-scroll"><table className="data-table min-w-[850px]"><thead><tr>
               <th>Invoice date</th><th>Invoice number</th><th>Supplier name</th><th>Status</th><th>Balance</th><th>Actions</th>
             </tr></thead><tbody>{filteredPurchases.map((purchase) => {
               const supplier = record(purchase.supplierId);
@@ -713,19 +713,16 @@ export function PharmacyPage() {
                 <td><strong>{text(supplier.name, "Supplier")}</strong></td>
                 <td><StatusPill value={text(purchase.status)} /></td>
                 <td><strong>{money(due)}</strong>{number(purchase.creditPaise) > 0 && <div className="mt-1 text-xs text-muted-foreground">Credit {money(number(purchase.creditPaise))}</div>}</td>
-                <td><details className="relative inline-block">
-                  <summary className="button-secondary inline-flex cursor-pointer list-none items-center gap-2">Actions</summary>
-                  <div className="absolute right-0 z-20 mt-1 flex min-w-48 flex-col gap-1 rounded-lg border border-border bg-background p-2 shadow-lg">
-                    <Button type="button" className="justify-start text-sm" onClick={() => {setViewPurchase(purchase); setScreen("invoice-detail");}}>View details</Button>
-                    {Boolean(purchase.invoiceExtractionId) && <a className="rounded-md px-3 py-2 text-left text-sm font-medium text-primary hover:bg-muted" href={`/api/pharmacy/invoice-extraction/${encodeURIComponent(text(purchase.invoiceExtractionId))}/file`} target="_blank" rel="noreferrer">View invoice</a>}
-                    {due > 0 && <Button type="button" className="justify-start text-sm" onClick={() => payPurchase(purchase)}>Record payment</Button>}
-                    {lines.filter((line) => Boolean(line.batchNo)).map((line, index) => {
-                      const medicine = medicineRows.find((item) => text(item._id) === text(line.medicineId));
-                      const name = text(line.medicineName, text(medicine?.name, `Item ${index + 1}`));
-                      return <Button key={`${text(line.batchNo)}-${index}`} type="button" className="justify-start text-sm" onClick={() => returnPurchaseLine(purchase, line)}>Return {name}</Button>;
-                    })}
-                  </div>
-                </details></td>
+                <td><div className="flex flex-wrap items-center gap-1.5">
+                  <Button type="button" className="!min-h-9 !px-3 text-xs" onClick={() => {setViewPurchase(purchase); setScreen("invoice-detail");}}>Details</Button>
+                  {Boolean(purchase.invoiceExtractionId) && <a className="inline-flex min-h-9 items-center rounded-md px-2 text-xs font-semibold text-primary underline underline-offset-2 hover:bg-muted" href={`/api/pharmacy/invoice-extraction/${encodeURIComponent(text(purchase.invoiceExtractionId))}/file`} target="_blank" rel="noreferrer">Invoice</a>}
+                  {due > 0 && <Button type="button" className="!min-h-9 !px-3 text-xs" onClick={() => payPurchase(purchase)}>Pay</Button>}
+                  {lines.filter((line) => Boolean(line.batchNo)).map((line, index) => {
+                    const medicine = medicineRows.find((item) => text(item._id) === text(line.medicineId));
+                    const name = text(line.medicineName, text(medicine?.name, `item ${index + 1}`));
+                    return <Button key={`${text(line.batchNo)}-${index}`} type="button" className="!min-h-9 !px-3 text-xs" title={`Return ${name}, batch ${text(line.batchNo)}`} aria-label={`Return ${name}`} onClick={() => returnPurchaseLine(purchase, line)}>Return</Button>;
+                  })}
+                </div></td>
               </tr>;
             })}</tbody></table></div>}
           </Panel>}
