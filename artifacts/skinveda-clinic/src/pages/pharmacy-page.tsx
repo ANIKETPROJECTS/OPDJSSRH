@@ -44,7 +44,7 @@ import {
   todayString,
 } from "../components/clinic-ui";
 
-type Tab = "inventory" | "medicines" | "suppliers" | "purchases" | "alerts";
+type Tab = "inventory" | "medicines" | "suppliers" | "purchases" | "alerts" | "expired";
 type PurchaseLineDraft = {
   medicineId: string;
   medicineName: string;
@@ -101,6 +101,11 @@ function displayInventoryBatchNumber(batch: ApiRow, medicine: ApiRow, batches: A
   return sequence > 0 ? `${compactMedicineBatchPrefix(text(medicine.name))}-${String(sequence).padStart(2, "0")}` : batchNo;
 }
 
+function isExpiredBatch(batch: ApiRow): boolean {
+  const expiry = text(batch.expiry).slice(0, 10);
+  return Boolean(expiry) && expiry < todayString();
+}
+
 export function PharmacyPage() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("inventory");
@@ -134,6 +139,7 @@ export function PharmacyPage() {
   const [purchasePaymentMode, setPurchasePaymentMode] = useState<"Cash" | "UPI" | "Card" | "Credit" | "Debit" | "Bank transfer">("UPI");
   const [selectedLedgerId, setSelectedLedgerId] = useState("");
   const [selectedInventoryMedicineId, setSelectedInventoryMedicineId] = useState("");
+  const [inventoryDetailView, setInventoryDetailView] = useState<"current" | "expired">("current");
   const [formError, setFormError] = useState("");
   const [success, setSuccess] = useState("");
   const medicinesQuery = useListMedicines({ includeInactive: true });
@@ -161,11 +167,21 @@ export function PharmacyPage() {
   const selectedInventoryMedicine = record(selectedInventoryEntry?.medicine);
   const selectedInventoryBatches = Array.isArray(selectedInventoryEntry?.batches) ? selectedInventoryEntry.batches as ApiRow[] : [];
   const query = search.trim().toLowerCase();
+  const currentInventoryBatches = selectedInventoryBatches.filter((batch) => !isExpiredBatch(batch));
+  const expiredInventoryBatches = selectedInventoryBatches.filter(isExpiredBatch);
+  const visibleInventoryBatches = inventoryDetailView === "expired" ? expiredInventoryBatches : currentInventoryBatches;
+  const expiredBatchRows = stockRows.flatMap((entry) => {
+    const medicine = record(entry.medicine);
+    const batches = Array.isArray(entry.batches) ? entry.batches as ApiRow[] : [];
+    return batches.filter(isExpiredBatch).map((batch) => ({ medicine, batch, batches, medicineId: text(medicine._id) }));
+  }).filter(({ medicine, batch }) =>
+    !query || [medicine.name, medicine.genericName, batch.batchNo, batch.expiry].some((value) => text(value).toLowerCase().includes(query)),
+  );
   const filteredStock = stockRows.filter((entry) => {
     const medicine = record(entry.medicine);
     const match = !query || [medicine.name, medicine.genericName, medicine.manufacturer, medicine.rack, ...(Array.isArray(entry.batches) ? entry.batches.map((batch) => record(batch).batchNo) : [])].some((value) => text(value).toLowerCase().includes(query));
     const quantity = number(entry.quantity);
-    const status = inventoryFilter === "all" || (inventoryFilter === "low" && quantity > 0 && quantity <= number(medicine.reorderLevel)) || (inventoryFilter === "out" && quantity <= 0) || (inventoryFilter === "expired" && Array.isArray(entry.batches) && entry.batches.some((batch) => text(record(batch).expiry) < todayString() && number(record(batch).quantity) > 0));
+    const status = inventoryFilter === "all" || (inventoryFilter === "low" && quantity > 0 && quantity <= number(medicine.reorderLevel)) || (inventoryFilter === "out" && quantity <= 0) || (inventoryFilter === "expired" && Array.isArray(entry.batches) && entry.batches.some((batch) => isExpiredBatch(record(batch)) && number(record(batch).quantity) > 0));
     return match && status;
   });
   const filteredMedicines = medicineRows.filter((medicine) => !query || [medicine.name, medicine.genericName, medicine.manufacturer].some((value) => text(value).toLowerCase().includes(query)));
@@ -481,8 +497,9 @@ export function PharmacyPage() {
       onError: (error) => setFormError(errorMessage(error, "Purchase could not be saved.")),
     });
   }
-  function openInventoryMedicine(medicineId: string) {
+  function openInventoryMedicine(medicineId: string, view: "current" | "expired" = "current") {
     setSelectedInventoryMedicineId(medicineId);
+    setInventoryDetailView(view);
     setTab("inventory");
     setSelectedLedgerId("");
     setAction(null);
@@ -555,12 +572,12 @@ export function PharmacyPage() {
 
   const tabs: Array<{ id: Tab; label: string }> = [
     { id: "inventory", label: "Inventory" }, { id: "medicines", label: "Medicine master" },
-    { id: "suppliers", label: "Suppliers" }, { id: "purchases", label: "Purchases" }, { id: "alerts", label: "Alerts" },
+    { id: "suppliers", label: "Suppliers" }, { id: "purchases", label: "Purchases" }, { id: "alerts", label: "Alerts" }, { id: "expired", label: "Expired" },
   ];
 
   return pageFrame(
     <>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3"><nav aria-label="Pharmacy sections" className="flex flex-wrap gap-2">{tabs.map((item) => <button type="button" key={item.id} onClick={() => { setTab(item.id); setScreen("list"); setSearch(""); setFormError(""); setSuccess(""); }} className={`tab-button ${tab === item.id && screen === "list" ? "tab-button-active" : ""}`}>{item.label}{item.id === "alerts" && alertRows.length > 0 ? ` (${alertRows.length})` : ""}</button>)}</nav><Button type="button" onClick={refresh}><RefreshCw size={15} />Refresh</Button></div>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3"><nav aria-label="Pharmacy sections" className="flex flex-wrap gap-2">{tabs.map((item) => <button type="button" key={item.id} onClick={() => { setTab(item.id); setScreen("list"); setSearch(""); setFormError(""); setSuccess(""); }} className={`tab-button ${tab === item.id && screen === "list" ? "tab-button-active" : ""}`}>{item.label}{item.id === "alerts" && alertRows.length > 0 ? ` (${alertRows.length})` : item.id === "expired" && expiredBatchRows.length > 0 ? ` (${expiredBatchRows.length})` : ""}</button>)}</nav><Button type="button" onClick={refresh}><RefreshCw size={15} />Refresh</Button></div>
       {formError && <div className="mb-4"><ErrorNotice error={formError} fallback="The request could not be completed." /></div>}
       {success && <div className="mb-4"><Notice type="success">{success}</Notice></div>}
       {tab === "purchases" && screen === "invoice-import" && <InvoiceImport onClose={() => setScreen("list")} onExtracted={loadExtractedInvoice} />}
@@ -614,9 +631,9 @@ export function PharmacyPage() {
               const medicine = record(entry.medicine);
               const medicineId = text(medicine._id);
               const batches = Array.isArray(entry.batches) ? entry.batches as ApiRow[] : [];
-              const currentBatch = batches.find((batch) => text(batch.expiry) >= todayString() && number(batch.quantity) > 0) ?? batches[0];
+              const currentBatch = batches.find((batch) => !isExpiredBatch(record(batch)) && number(batch.quantity) > 0) ?? batches.find((batch) => !isExpiredBatch(record(batch)));
               return <tr key={medicineId}>
-                <td><button type="button" className="text-left font-semibold underline-offset-2 hover:text-primary hover:underline" aria-label={`Open medicine details for ${text(medicine.name)}`} onClick={() => openInventoryMedicine(medicineId)}>{text(medicine.name)}</button>{medicine.active === false && <span className="ml-2 text-xs text-muted-foreground">Inactive</span>}</td>
+                <td><button type="button" data-testid={`button-open-medicine-${medicineId}`} className="text-left font-semibold underline-offset-2 hover:text-primary hover:underline" aria-label={`Open medicine details for ${text(medicine.name)}`} onClick={() => openInventoryMedicine(medicineId, inventoryFilter === "expired" ? "expired" : "current")}>{text(medicine.name)}</button>{medicine.active === false && <span className="ml-2 text-xs text-muted-foreground">Inactive</span>}</td>
                 <td>{text(medicine.category) || "—"}</td>
                 <td className={number(entry.quantity) <= number(medicine.reorderLevel) ? "font-semibold text-destructive" : "font-medium"}>{number(entry.quantity)} {text(medicine.unit)}</td>
                 <td className="whitespace-nowrap">{currentBatch ? money(number(currentBatch.mrpPaise)) : "—"}</td>
@@ -637,11 +654,19 @@ export function PharmacyPage() {
         >
           {!selectedInventoryEntry ? <EmptyState title="Medicine not found" detail="Return to inventory and select a medicine again." /> : <>
             <section className="mt-5">
-              <h3 className="mb-2 font-semibold">Batches</h3>
-              {selectedInventoryBatches.length === 0 ? <p className="py-4 text-sm text-muted-foreground">No batches recorded. Use New batch to receive stock.</p> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Batch</th><th>Expiry</th><th>Available</th><th>MRP</th><th>Actions</th></tr></thead><tbody>
-                {selectedInventoryBatches.map((batch) => {
-                  const expired = text(batch.expiry) < todayString();
-                  return <tr key={text(batch._id)}>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <h3 className="font-semibold">{inventoryDetailView === "current" ? "Batches" : "Expired batches"}</h3>
+                <div className="flex gap-2" role="group" aria-label="Medicine batch view">
+                  <button type="button" data-testid="button-view-current-batches" aria-pressed={inventoryDetailView === "current"} onClick={() => setInventoryDetailView("current")} className={`tab-button ${inventoryDetailView === "current" ? "tab-button-active" : ""}`}>Batches ({currentInventoryBatches.length})</button>
+                  <button type="button" data-testid="button-view-expired-batches" aria-pressed={inventoryDetailView === "expired"} onClick={() => setInventoryDetailView("expired")} className={`tab-button ${inventoryDetailView === "expired" ? "tab-button-active" : ""}`}>Expired ({expiredInventoryBatches.length})</button>
+                </div>
+              </div>
+              {visibleInventoryBatches.length === 0
+                ? <p className="py-4 text-sm text-muted-foreground">{inventoryDetailView === "expired" ? "No expired batches for this medicine." : selectedInventoryBatches.length === 0 ? "No batches recorded. Use New batch to receive stock." : "No current batches. Check the Expired view."}</p>
+                : <div className="table-scroll"><table className="data-table"><thead><tr><th>Batch</th><th>Expiry</th><th>Available</th><th>MRP</th><th>Actions</th></tr></thead><tbody>
+                {visibleInventoryBatches.map((batch) => {
+                  const expired = isExpiredBatch(batch);
+                  return <tr key={text(batch._id)} data-testid={`row-inventory-batch-${text(batch._id)}`}>
                     <td className="font-medium">{displayInventoryBatchNumber(batch, selectedInventoryMedicine, selectedInventoryBatches)}</td>
                     <td className="whitespace-nowrap">{displayDate(batch.expiry)}{expired && <span className="ml-2 text-xs font-medium text-destructive">Expired</span>}</td>
                     <td className={number(batch.quantity) <= number(selectedInventoryMedicine.reorderLevel) ? "font-semibold text-destructive" : "font-medium"}>{number(batch.quantity)} {text(selectedInventoryMedicine.unit)}</td>
@@ -834,6 +859,18 @@ export function PharmacyPage() {
             const medicineId = text(medicine._id, text(record(batch.medicineId)._id));
             return <tr key={`${alertType}-${text(batch._id, text(medicine._id))}-${index}`}><td><StatusPill value={label} /></td><td>{text(alert.medicineName, text(medicine.name))} <DemoTag value={medicine.isDemo || batch.isDemo} /></td><td>{text(batch.batchNo) || "—"}</td><td>{Boolean(batch.expiry) ? displayDate(batch.expiry) : `${number(alert.quantity)} units`}</td><td>{Boolean(medicineId) && <Button type="button" onClick={() => openInventoryMedicine(medicineId)}>Manage batches</Button>}</td></tr>;
           })}</tbody></table></div>}
+        </Panel>
+      )}
+      {tab === "expired" && screen === "list" && (
+        <Panel title="Expired batches" detail="All batches past their expiry date, grouped by medicine and batch.">
+          {stockQuery.isLoading ? <LoadingBlock /> : stockQuery.isError ? <ErrorNotice error={stockQuery.error} fallback="Expired batches could not be loaded." /> : expiredBatchRows.length === 0 ? <EmptyState title="No expired batches" detail="Expired batches will appear here when their expiry date passes." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine</th><th>Batch</th><th>Expiry date</th><th>Available</th><th>MRP</th><th>Action</th></tr></thead><tbody>{expiredBatchRows.map(({ medicine, batch, batches, medicineId }) => <tr key={text(batch._id)} data-testid={`row-expired-batch-${text(batch._id)}`}>
+          <td className="font-medium">{text(medicine.name)}</td>
+            <td>{displayInventoryBatchNumber(batch, medicine, batches)}</td>
+            <td className="whitespace-nowrap"><span className="text-destructive">{displayDate(batch.expiry)} · Expired</span></td>
+            <td>{number(batch.quantity)} {text(medicine.unit)}</td>
+            <td className="whitespace-nowrap">{money(number(batch.mrpPaise))}</td>
+            <td><Button type="button" data-testid={`button-view-expired-medicine-${text(medicine._id)}-${text(batch._id)}`} onClick={() => openInventoryMedicine(medicineId, "expired")}>View medicine</Button></td>
+          </tr>)}</tbody></table></div>}
         </Panel>
       )}
     </>,
