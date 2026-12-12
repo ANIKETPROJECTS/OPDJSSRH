@@ -3,6 +3,7 @@ import { logger } from "./lib/logger";
 import { connectDatabase, initializeAdmin } from "./lib/database";
 import { getJwtSecret } from "./lib/auth";
 import { seedDemoDataIfEmpty } from "./lib/demo-seed";
+import { seedExpandedDemoDataIfMissing } from "./lib/expanded-demo-seed";
 
 const rawPort = process.env["PORT"];
 
@@ -27,6 +28,9 @@ async function start(): Promise<void> {
   await initializeAdmin();
   startupStep = "loading synthetic sample records";
   await seedDemoDataIfEmpty();
+  if (process.env.NODE_ENV === "development") {
+    await seedExpandedDemoDataIfMissing();
+  }
 
   startupStep = "starting the API listener";
   app.listen(port, (err) => {

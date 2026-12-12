@@ -1,0 +1,1 @@
+- [Node CLI bundling](node-cli-bundling.md) — Mongoose scripts should keep Node dependencies external and use CommonJS output to avoid ESM dynamic-require failures.
