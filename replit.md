@@ -34,7 +34,7 @@ A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic, built in phas
 
 - Only the first admin record is initialized from Secrets; later restarts do not reset its password.
 - Product persistence uses the user-required MongoDB Atlas connection; the generated PostgreSQL template library is unused.
-- Synthetic demo records are inserted only when the clinic has no existing product records; every sample is marked and visibly labeled as demo data.
+- Synthetic sample records are not automatically inserted at startup.
 - Inventory, purchase, bill, return, and cancellation stock updates use MongoDB transactions and never create negative stock.
 
 ## Product
@@ -43,7 +43,7 @@ The product implements the six phases in the attached build specification: secur
 
 ## User preferences
 
-- Complete all phases in the attached SkinVeda build specification when requested, and include clearly labeled synthetic sample records so the admin can explore the workflows.
+- Complete all phases in the attached SkinVeda build specification when requested. Do not automatically add sample records.
 
 ## Gotchas
 
