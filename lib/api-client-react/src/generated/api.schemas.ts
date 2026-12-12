@@ -242,7 +242,8 @@ export interface SupplierInput {
 }
 
 export type PurchaseInputItemsItem = {
-  medicineId: string;
+  medicineId?: string;
+  medicineName?: string;
   /** @maxLength 80 */
   category?: string;
   /** @maxLength 20 */
@@ -320,7 +321,9 @@ export interface PaymentLine {
 }
 
 export interface PurchaseInput {
-  supplierId: string;
+  supplierId?: string;
+  newSupplier?: SupplierInput;
+  invoiceExtractionId?: string;
   invoiceNo: string;
   date: string;
   /** @nullable */

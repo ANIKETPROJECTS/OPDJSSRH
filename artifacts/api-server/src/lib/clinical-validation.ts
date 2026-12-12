@@ -109,7 +109,8 @@ export const paymentLineInput = z.object({
 });
 
 const purchaseItemInput = z.object({
-  medicineId: z.string().min(1),
+  medicineId: z.string().optional().default(""),
+  medicineName: z.string().trim().max(200).optional().default(""),
   category: z.string().trim().min(1).max(80).optional(),
   hsn: z.string().trim().max(20).optional().default(""),
   packSize: z.string().trim().max(80).optional().default(""),
@@ -137,7 +138,9 @@ const purchaseItemInput = z.object({
 });
 
 export const purchaseInput = z.object({
-  supplierId: z.string().min(1),
+  supplierId: z.string().optional().default(""),
+  newSupplier: supplierInput.optional(),
+  invoiceExtractionId: z.string().optional(),
   invoiceNo: z.string().trim().min(1).max(80),
   date: dateString,
   dueDate: dateString.nullable().optional().default(null),

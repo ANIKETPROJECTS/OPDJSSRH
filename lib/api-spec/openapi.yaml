@@ -1191,6 +1191,8 @@ components:
       type: object
       properties:
         supplierId: { type: string }
+        newSupplier: { $ref: "#/components/schemas/SupplierInput" }
+        invoiceExtractionId: { type: string }
         invoiceNo: { type: string }
         date: { type: string, format: date }
         dueDate: { type: [string, "null"], format: date }
@@ -1200,6 +1202,7 @@ components:
             type: object
             properties:
               medicineId: { type: string }
+              medicineName: { type: string }
               category: { type: string, maxLength: 80 }
               hsn: { type: string, maxLength: 20 }
               packSize: { type: string, maxLength: 80 }
@@ -1220,14 +1223,14 @@ components:
               igstPercent: { type: number, minimum: 0, maximum: 100 }
               cgstPaise: { type: integer, minimum: 0 }
               sgstPaise: { type: integer, minimum: 0 }
-            required: [medicineId, expiry, quantity, purchaseRatePaise, mrpPaise, sellingPricePaise]
+            required: [expiry, quantity, purchaseRatePaise, mrpPaise, sellingPricePaise]
         discountPaise: { type: integer, minimum: 0 }
         otherTaxPaise: { type: integer, minimum: 0 }
         roundOffPaise: { type: integer }
         payments:
           type: array
           items: { $ref: "#/components/schemas/PaymentLine" }
-      required: [supplierId, invoiceNo, date, items]
+      required: [invoiceNo, date, items]
     PaymentLine:
       type: object
       properties:

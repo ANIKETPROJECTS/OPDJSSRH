@@ -17,6 +17,9 @@ async function main() {
   const collections = ["invoiceextractions", "purchases", "medicines", "suppliers", "batches", "stockmovements"];
   let server;
   let uploadedDraft;
+  let autoSupplierId;
+  let autoMedicineId;
+  const transferDocId = new mongoose.Types.ObjectId();
   try {
     await db.collection("invoiceextractions").insertOne({_id:docId,fileId:new mongoose.Types.ObjectId(),mimeType:"image/jpeg",fileName:"test.jpg",purchaseId:null});
     await db.collection("medicines").insertOne({_id:medicineId,name:label,category:"other",unit:"unit",packSize:1,gstPercent:18,active:true});
@@ -119,12 +122,55 @@ async function main() {
     assert.equal(auto.totalPaise,540625);
     assert.ok(auto.items[0].batchNo.startsWith("INTEGRAT"));
     assert.ok(await db.collection("batches").findOne({medicineId,batchNo:auto.items[0].batchNo}));
+    await db.collection("invoiceextractions").insertOne({_id:transferDocId,fileId:new mongoose.Types.ObjectId(),mimeType:"image/jpeg",fileName:"test.jpg",purchaseId:null,data});
+    const transferred = structuredClone(autoPurchase);
+    transferred.invoiceNo = `${label}-transfer`;
+    transferred.supplierId = "";
+    transferred.newSupplier = {name:`${label}-new-supplier`,gstin:"",phoneNumbers:[],contactPersons:[]};
+    transferred.invoiceExtractionId = String(transferDocId);
+    transferred.items[0].medicineId = "";
+    transferred.items[0].medicineName = `${label}-new-medicine`;
+    const transferResponse = await fetch(`http://127.0.0.1:${server.address().port}/purchases`, {
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(transferred),
+    });
+    const transferBody = await transferResponse.json();
+    assert.equal(transferResponse.status,201,JSON.stringify(transferBody));
+    autoSupplierId = new mongoose.Types.ObjectId(transferBody.supplierId);
+    autoMedicineId = new mongoose.Types.ObjectId(transferBody.items[0].medicineId);
+    assert.equal((await db.collection("invoiceextractions").findOne({_id:transferDocId})).purchaseId.toString(),transferBody._id);
+    assert.equal((await db.collection("medicines").findOne({_id:autoMedicineId})).name,`${label}-new-medicine`);
+    const reuse = structuredClone(transferred);
+    reuse.invoiceNo = `${label}-reuse`;
+    delete reuse.invoiceExtractionId;
+    reuse.newSupplier.name = reuse.newSupplier.name.toUpperCase();
+    reuse.items[0].medicineName = reuse.items[0].medicineName.toUpperCase();
+    const reuseResponse = await fetch(`http://127.0.0.1:${server.address().port}/purchases`, {
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(reuse),
+    });
+    const reuseBody = await reuseResponse.json();
+    assert.equal(reuseResponse.status,201,JSON.stringify(reuseBody));
+    assert.equal(reuseBody.supplierId,String(autoSupplierId));
+    assert.equal(reuseBody.items[0].medicineId,String(autoMedicineId));
+    const repeatTransfer = await fetch(`http://127.0.0.1:${server.address().port}/purchases`, {
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(transferred),
+    });
+    assert.equal(repeatTransfer.status,409);
     console.log("Invoice and manual purchase integration passed: upload, extraction, original file, saved invoice fields, custom category, due date, tax split, free stock and duplicate protection.");
   } finally {
     if (server) await new Promise(resolve => server.close(resolve));
     if (uploadedDraft) {
       await new mongoose.mongo.GridFSBucket(db,{bucketName:"purchaseInvoices"}).delete(uploadedDraft.fileId);
       await db.collection("invoiceextractions").deleteOne({_id:uploadedDraft._id});
+    }
+    await db.collection("invoiceextractions").deleteOne({_id:transferDocId});
+    if (autoSupplierId) {
+      await db.collection("purchases").deleteMany({supplierId:autoSupplierId});
+      await db.collection("suppliers").deleteOne({_id:autoSupplierId});
+    }
+    if (autoMedicineId) {
+      await db.collection("batches").deleteMany({medicineId:autoMedicineId});
+      await db.collection("stockmovements").deleteMany({medicineId:autoMedicineId});
+      await db.collection("medicines").deleteOne({_id:autoMedicineId});
     }
     await Promise.all(collections.map(name => db.collection(name).deleteMany(name === "invoiceextractions" ? {_id:docId} : name === "suppliers" ? {_id:supplierId} : name === "medicines" ? {_id:medicineId} : name === "purchases" ? {supplierId} : {medicineId})));
     await mongoose.disconnect();

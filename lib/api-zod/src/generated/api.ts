@@ -908,6 +908,18 @@ export const ListPurchasesResponse = zod.object({
 /**
  * @summary Record a supplier purchase
  */
+export const createPurchaseBodyNewSupplierNameMin = 1;
+
+export const createPurchaseBodyNewSupplierContactPersonsItemMax = 120;
+
+export const createPurchaseBodyNewSupplierContactPersonsMax = 20;
+
+export const createPurchaseBodyNewSupplierPhoneNumbersItemMax = 30;
+
+export const createPurchaseBodyNewSupplierPhoneNumbersMax = 20;
+
+export const createPurchaseBodyNewSupplierEmailMax = 160;
+
 export const createPurchaseBodyItemsItemCategoryMax = 80;
 
 export const createPurchaseBodyItemsItemHsnMax = 20;
@@ -958,12 +970,26 @@ export const createPurchaseBodyPaymentsItemAmountPaiseMin = 1;
 
 
 export const CreatePurchaseBody = zod.object({
-  "supplierId": zod.string(),
+  "supplierId": zod.string().optional(),
+  "newSupplier": zod.object({
+  "name": zod.string().min(createPurchaseBodyNewSupplierNameMin),
+  "contactPerson": zod.string().optional(),
+  "phone": zod.string().optional(),
+  "contactPersons": zod.array(zod.string().max(createPurchaseBodyNewSupplierContactPersonsItemMax)).max(createPurchaseBodyNewSupplierContactPersonsMax).optional(),
+  "phoneNumbers": zod.array(zod.string().max(createPurchaseBodyNewSupplierPhoneNumbersItemMax)).max(createPurchaseBodyNewSupplierPhoneNumbersMax).optional(),
+  "gstin": zod.string().optional(),
+  "drugLicence": zod.string().optional(),
+  "fssaiLicence": zod.string().optional(),
+  "email": zod.string().max(createPurchaseBodyNewSupplierEmailMax).optional(),
+  "address": zod.string().optional()
+}).optional(),
+  "invoiceExtractionId": zod.string().optional(),
   "invoiceNo": zod.string(),
   "date": zod.coerce.date(),
   "dueDate": zod.coerce.date().nullish(),
   "items": zod.array(zod.object({
-  "medicineId": zod.string(),
+  "medicineId": zod.string().optional(),
+  "medicineName": zod.string().optional(),
   "category": zod.string().max(createPurchaseBodyItemsItemCategoryMax).optional(),
   "hsn": zod.string().max(createPurchaseBodyItemsItemHsnMax).optional(),
   "packSize": zod.string().max(createPurchaseBodyItemsItemPackSizeMax).optional(),

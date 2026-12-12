@@ -7,9 +7,12 @@
  */
 import type { PaymentLine } from './paymentLine';
 import type { PurchaseInputItemsItem } from './purchaseInputItemsItem';
+import type { SupplierInput } from './supplierInput';
 
 export interface PurchaseInput {
-  supplierId: string;
+  supplierId?: string;
+  newSupplier?: SupplierInput;
+  invoiceExtractionId?: string;
   invoiceNo: string;
   date: Date;
   /** @nullable */

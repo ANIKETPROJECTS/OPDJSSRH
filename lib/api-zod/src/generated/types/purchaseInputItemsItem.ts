@@ -7,7 +7,8 @@
  */
 
 export type PurchaseInputItemsItem = {
-  medicineId: string;
+  medicineId?: string;
+  medicineName?: string;
   /** @maxLength 80 */
   category?: string;
   /** @maxLength 20 */

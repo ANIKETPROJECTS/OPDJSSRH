@@ -5,6 +5,7 @@ import {
   BatchModel,
   BillModel,
   ClinicSettingsModel,
+  InvoiceExtractionModel,
   MedicineModel,
   PatientModel,
   PrescriptionModel,
@@ -289,7 +290,19 @@ router.post("/purchases", async (req, res): Promise<void> => {
     return;
   }
   const result = await transaction(async (session) => {
-    const supplier = await SupplierModel.findById(parsed.data.supplierId).session(session);
+    const exact = (value: string) => new RegExp(`^${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
+    const extraction = parsed.data.invoiceExtractionId ? await InvoiceExtractionModel.findById(parsed.data.invoiceExtractionId).session(session) : null;
+    if (parsed.data.invoiceExtractionId && !extraction) throw Object.assign(new Error("Uploaded invoice not found."), {statusCode: 404});
+    if (extraction?.purchaseId) throw Object.assign(new Error("This invoice has already been saved."), {statusCode: 409});
+    let supplier = parsed.data.supplierId ? await SupplierModel.findById(parsed.data.supplierId).session(session) : null;
+    if (!supplier && !parsed.data.supplierId && parsed.data.newSupplier) {
+      const input = parsed.data.newSupplier;
+      const gstMatches = input.gstin ? await SupplierModel.find({gstin: exact(input.gstin)}).session(session) : [];
+      const matches = gstMatches.length ? gstMatches : await SupplierModel.find({name: exact(input.name)}).session(session);
+      if (!gstMatches.length && input.gstin && matches.some((match) => match.gstin && match.gstin.toUpperCase() !== input.gstin.toUpperCase())) throw Object.assign(new Error("The supplier name matches, but the GSTIN differs. Select the correct supplier."), {statusCode: 409});
+      if (matches.length > 1) throw Object.assign(new Error("Multiple suppliers match this invoice. Select the correct supplier."), {statusCode: 409});
+      supplier = matches[0] ?? (await SupplierModel.create([input], {session}))[0]!;
+    }
     if (!supplier) throw Object.assign(new Error("Choose a valid supplier."), { statusCode: 400 });
     const duplicate = await PurchaseModel.findOne({ supplierId: supplier._id, invoiceNo: parsed.data.invoiceNo }).session(session);
     if (duplicate) throw Object.assign(new Error("This supplier invoice is already recorded."), { statusCode: 409 });
@@ -322,7 +335,16 @@ router.post("/purchases", async (req, res): Promise<void> => {
     let subtotalPaise = 0;
     let lineDiscountPaise = 0;
     for (const item of parsed.data.items) {
-      const medicine = await MedicineModel.findById(item.medicineId).session(session);
+      let medicine = item.medicineId ? await MedicineModel.findById(item.medicineId).session(session) : null;
+      if (!medicine && !item.medicineId && item.medicineName) {
+        const matches = await MedicineModel.find({name: exact(item.medicineName)}).session(session);
+        if (matches.length > 1) throw Object.assign(new Error(`Multiple medicines match ${item.medicineName}. Select the correct medicine.`), {statusCode: 409});
+        medicine = matches[0] ?? null;
+        if (!medicine) {
+          if (!item.category) throw Object.assign(new Error(`Choose a category for ${item.medicineName}.`), {statusCode: 400});
+          [medicine] = await MedicineModel.create([{name:item.medicineName, category:item.category, unit:"unit", packSize:1, hsn:item.hsn}], {session});
+        }
+      }
       if (!medicine || !medicine.active) throw Object.assign(new Error("Choose an active medicine for every purchase line."), { statusCode: 400 });
       const batchNo = item.batchNo || `${medicine.name.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || "MED"}-${new mongoose.Types.ObjectId().toString().toUpperCase()}`;
       if (item.category && medicine.category !== item.category) medicine.category = item.category;
@@ -340,7 +362,7 @@ router.post("/purchases", async (req, res): Promise<void> => {
       lines.push({
         ...item,
         batchNo,
-        medicineId: new mongoose.Types.ObjectId(item.medicineId),
+        medicineId: medicine._id,
         medicineName: medicine.name,
         category: item.category ?? medicine.category,
         hsn: item.hsn || medicine.hsn,
@@ -407,9 +429,15 @@ router.post("/purchases", async (req, res): Promise<void> => {
         totalPaise,
         payments: parsed.data.payments,
         status: purchaseBalanceStatus(totalPaise, paid),
+        invoiceExtractionId: extraction?._id ?? null,
+        invoiceData: extraction?.data ?? null,
       }],
       { session },
     );
+    if (extraction) {
+      extraction.purchaseId = purchase[0]._id;
+      await extraction.save({session});
+    }
     for (const item of adjustedLines) {
       let batch = await BatchModel.findOne({
         medicineId: item.medicineId,
