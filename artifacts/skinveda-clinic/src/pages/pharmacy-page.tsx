@@ -109,7 +109,7 @@ function isExpiredBatch(batch: ApiRow): boolean {
 export function PharmacyPage() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("inventory");
-  const [screen, setScreen] = useState<"list" | "medicine" | "supplier" | "purchase" | "action" | "invoice-import" | "invoice-detail" | "inventory-detail">("list");
+  const [screen, setScreen] = useState<"list" | "medicine" | "supplier" | "purchase" | "action" | "invoice-import" | "invoice-detail" | "inventory-detail" | "inventory-ledger">("list");
   const [viewPurchase, setViewPurchase] = useState<ApiRow | null>(null);
   const [action, setAction] = useState<{ type: "add" | "remove" | "payment" | "return"; id: string; purchaseId?: string; label: string; limit?: number } | null>(null);
   const [actionAmount, setActionAmount] = useState("");
@@ -509,6 +509,12 @@ export function PharmacyPage() {
     setSuccess("");
     setScreen("inventory-detail");
   }
+  function openInventoryLedger() {
+    setSelectedLedgerId(selectedInventoryMedicineId);
+    setFormError("");
+    setSuccess("");
+    setScreen("inventory-ledger");
+  }
   function openInventoryAdjustment(batch: ApiRow, type: "add" | "remove") {
     setAction({ type, id: text(batch._id), label: `${type === "add" ? "Add stock to" : "Remove stock from"} batch ${text(batch.batchNo)}` });
     setActionAmount("");
@@ -577,7 +583,7 @@ export function PharmacyPage() {
 
   return pageFrame(
     <>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3"><nav aria-label="Pharmacy sections" className="flex flex-wrap gap-2">{tabs.map((item) => <button type="button" key={item.id} onClick={() => { setTab(item.id); setScreen("list"); setSearch(""); setFormError(""); setSuccess(""); }} className={`tab-button ${tab === item.id && screen === "list" ? "tab-button-active" : ""}`}>{item.label}{item.id === "alerts" && alertRows.length > 0 ? ` (${alertRows.length})` : item.id === "expired" && expiredBatchRows.length > 0 ? ` (${expiredBatchRows.length})` : ""}</button>)}</nav><Button type="button" onClick={refresh}><RefreshCw size={15} />Refresh</Button></div>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3"><nav aria-label="Pharmacy sections" className="flex flex-wrap gap-2">{tabs.map((item) => <button type="button" key={item.id} onClick={() => { setTab(item.id); setScreen("list"); setSearch(""); setFormError(""); setSuccess(""); }} className={`tab-button ${(tab === item.id && screen === "list") || (item.id === "inventory" && (screen === "inventory-detail" || screen === "inventory-ledger")) ? "tab-button-active" : ""}`}>{item.label}{item.id === "alerts" && alertRows.length > 0 ? ` (${alertRows.length})` : item.id === "expired" && expiredBatchRows.length > 0 ? ` (${expiredBatchRows.length})` : ""}</button>)}</nav><Button type="button" onClick={refresh}><RefreshCw size={15} />Refresh</Button></div>
       {formError && <div className="mb-4"><ErrorNotice error={formError} fallback="The request could not be completed." /></div>}
       {success && <div className="mb-4"><Notice type="success">{success}</Notice></div>}
       {tab === "purchases" && screen === "invoice-import" && <InvoiceImport onClose={() => setScreen("list")} onExtracted={loadExtractedInvoice} />}
@@ -646,7 +652,7 @@ export function PharmacyPage() {
         <Panel
           title={text(selectedInventoryMedicine.name, "Medicine details")}
           action={<div className="flex flex-wrap gap-2">
-            <Button type="button" onClick={() => { setSelectedLedgerId(selectedInventoryMedicineId); setFormError(""); }}>Stock ledger</Button>
+            <Button type="button" onClick={openInventoryLedger}>Stock ledger</Button>
             <Button type="button" onClick={() => editMedicine(selectedInventoryMedicine)}>Edit medicine</Button>
             <Button type="button" variant="primary" onClick={() => addBatch(selectedInventoryMedicineId)}>New batch</Button>
             <Button type="button" onClick={() => { setScreen("list"); setAction(null); setSelectedLedgerId(""); setFormError(""); }}>Back to inventory</Button>
@@ -690,11 +696,39 @@ export function PharmacyPage() {
                 <Button type="button" onClick={() => {setAction(null); setActionAmount(""); setActionReason(""); setFormError("");}}>Cancel</Button>
               </div>
             </form>}
-            {selectedLedgerId === selectedInventoryMedicineId && <section className="mt-6 border-t border-border pt-5">
-              <h3 className="mb-2 font-semibold">Stock movement history</h3>
-              {ledgerQuery.isLoading ? <LoadingBlock /> : ledgerQuery.isError ? <ErrorNotice error={ledgerQuery.error} fallback="Stock history could not be loaded." /> : rows(ledgerQuery.data).length === 0 ? <EmptyState title="No stock movements" detail="Transactions appear here as inventory changes." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Date</th><th>Batch</th><th>Movement</th><th>Quantity</th><th>Reason</th></tr></thead><tbody>{rows(ledgerQuery.data).map((movement) => { const batch = record(movement.batchId); return <tr key={text(movement._id)}><td>{displayDate(text(movement.createdAt).slice(0, 10))}</td><td>{displayInventoryBatchNumber(batch, selectedInventoryMedicine, selectedInventoryBatches)}</td><td>{text(movement.type)}</td><td className={number(movement.quantityChange) < 0 ? "text-destructive" : "text-primary"}>{number(movement.quantityChange) > 0 ? "+" : ""}{number(movement.quantityChange)}</td><td>{text(movement.reason) || "—"}</td></tr>; })}</tbody></table></div>}
-            </section>}
           </>}
+        </Panel>
+      )}
+      {tab === "inventory" && screen === "inventory-ledger" && (
+        <Panel
+          title={`Stock movement history · ${text(selectedInventoryMedicine.name, "Medicine")}`}
+          detail="Purchases, returns, stock additions/removals, patient billing and expiry events."
+          action={<Button type="button" onClick={() => setScreen("inventory-detail")}>Back to batches</Button>}
+        >
+          {ledgerQuery.isLoading ? <LoadingBlock /> : ledgerQuery.isError ? <ErrorNotice error={ledgerQuery.error} fallback="Stock history could not be loaded." /> : rows(ledgerQuery.data).length === 0 ? <EmptyState title="No stock movements" detail="Purchases and stock changes will appear here." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Date</th><th>Batch</th><th>Movement</th><th>Quantity</th><th>Invoice / bill</th><th>Supplier / patient</th><th>Reason / details</th></tr></thead><tbody>{rows(ledgerQuery.data).map((movement) => {
+            const batch = record(movement.batchId);
+            const reference = record(movement.reference);
+            const type = text(movement.type);
+            const quantityChange = number(movement.quantityChange);
+            const movementLabel = type === "purchase" ? "Purchase received"
+              : type === "purchase_return" ? "Supplier return"
+                : type === "sale" ? "Patient billing"
+                  : type === "sale_return" ? "Billing return / cancellation"
+                    : type === "expiry" ? "Batch expired"
+                      : quantityChange > 0 ? "Stock added" : "Stock removed";
+            const quantityText = type === "expiry"
+              ? `${number(movement.expiredQuantityAtExpiry)} ${text(selectedInventoryMedicine.unit)} at expiry`
+              : `${quantityChange > 0 ? "+" : ""}${quantityChange} ${text(selectedInventoryMedicine.unit)}`;
+            return <tr key={text(movement._id)} data-testid={`row-stock-movement-${text(movement._id)}`}>
+              <td className="whitespace-nowrap">{displayDate(text(movement.createdAt).slice(0, 10))}</td>
+              <td>{displayInventoryBatchNumber(batch, selectedInventoryMedicine, selectedInventoryBatches)}</td>
+              <td className="font-medium">{movementLabel}</td>
+              <td className={type === "expiry" || quantityChange < 0 ? "text-destructive" : "text-primary"}>{quantityText}</td>
+              <td>{text(reference.invoiceNo) || (type === "expiry" ? "Expiry event" : "—")}</td>
+              <td>{text(reference.partyName) || "—"}</td>
+              <td>{text(movement.reason) || (type === "expiry" ? "Expired status; stock remains until removed." : "—")}</td>
+            </tr>;
+          })}</tbody></table></div>}
         </Panel>
       )}
       {tab === "medicines" && (

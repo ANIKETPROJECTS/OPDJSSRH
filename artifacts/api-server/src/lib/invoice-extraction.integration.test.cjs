@@ -14,12 +14,14 @@ async function main() {
   const medicineId = new mongoose.Types.ObjectId();
   const supplierId = new mongoose.Types.ObjectId();
   const label = `integration-${testId}`;
-  const collections = ["invoiceextractions", "purchases", "medicines", "suppliers", "batches", "stockmovements"];
+    const collections = ["invoiceextractions", "purchases", "medicines", "suppliers", "batches", "stockmovements", "patients", "bills"];
   let server;
   let uploadedDraft;
   let autoSupplierId;
   let autoMedicineId;
   const transferDocId = new mongoose.Types.ObjectId();
+  const ledgerPatientId = new mongoose.Types.ObjectId();
+  const ledgerBillId = new mongoose.Types.ObjectId();
   try {
     await db.collection("invoiceextractions").insertOne({_id:docId,fileId:new mongoose.Types.ObjectId(),mimeType:"image/jpeg",fileName:"test.jpg",purchaseId:null});
     await db.collection("medicines").insertOne({_id:medicineId,name:label,category:"other",unit:"unit",packSize:1,gstPercent:18,active:true});
@@ -182,7 +184,30 @@ async function main() {
       method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(transferred),
     });
     assert.equal(repeatTransfer.status,409);
-    console.log("Invoice and manual purchase integration passed: upload, extraction, original file, saved invoice fields, custom category, due date, tax split, free stock and duplicate protection.");
+    const expiredBatchId = new mongoose.Types.ObjectId();
+    const billingBatchId = new mongoose.Types.ObjectId();
+    await db.collection("batches").insertMany([
+      {_id:expiredBatchId,medicineId,batchNo:`${label}-expired`,expiry:"2020-01-01",quantity:3,mrpPaise:135000,purchaseRatePaise:91525,sellingPricePaise:91525,createdAt:new Date("2019-12-01")},
+      {_id:billingBatchId,medicineId,batchNo:`${label}-billing`,expiry:"2029-09-30",quantity:4,mrpPaise:135000,purchaseRatePaise:91525,sellingPricePaise:91525,createdAt:new Date("2026-12-12")},
+    ]);
+    await db.collection("patients").insertOne({_id:ledgerPatientId,patientId:"LEDGER-TEST",name:`${label} Patient`,phone:"0000000000"});
+    await db.collection("bills").insertOne({_id:ledgerBillId,invoiceNo:`SV/26/${testId.toString().slice(-4)}`,date:"2026-12-12",patientId:ledgerPatientId,walkInName:""});
+    await db.collection("stockmovements").insertMany([
+      {_id:new mongoose.Types.ObjectId(),medicineId,batchId:expiredBatchId,type:"purchase",quantityChange:6,referenceId:null,reason:"",createdAt:new Date("2019-12-30")},
+      {_id:new mongoose.Types.ObjectId(),medicineId,batchId:expiredBatchId,type:"adjustment",quantityChange:-3,referenceId:null,reason:"Expired stock write-off",createdAt:new Date("2021-01-02")},
+      {_id:new mongoose.Types.ObjectId(),medicineId,batchId:billingBatchId,type:"purchase",quantityChange:5,referenceId:null,reason:"",createdAt:new Date("2026-12-12")},
+      {_id:new mongoose.Types.ObjectId(),medicineId,batchId:billingBatchId,type:"sale",quantityChange:-1,referenceId:ledgerBillId,reason:"",createdAt:new Date("2026-12-12T12:00:00Z")},
+    ]);
+    const ledgerResponse = await fetch(`http://127.0.0.1:${server.address().port}/stock/${medicineId}/ledger`);
+    const ledger = await ledgerResponse.json();
+    assert.equal(ledgerResponse.status,200);
+    const purchaseLedgerRow = ledger.items.find((row) => row.type === "purchase" && row.reference?.invoiceNo === `${label}-manual`);
+    assert.equal(purchaseLedgerRow.reference.partyName,label);
+    const billingLedgerRow = ledger.items.find((row) => row.type === "sale" && row.reference?.invoiceNo.startsWith("SV/26/"));
+    assert.equal(billingLedgerRow.reference.partyName,`${label} Patient`);
+    const expiryLedgerRow = ledger.items.find((row) => row.type === "expiry" && String(row.batchId._id) === String(expiredBatchId));
+    assert.equal(expiryLedgerRow.expiredQuantityAtExpiry,6);
+    console.log("Invoice, purchase and stock-ledger integration passed: source invoices, patient billing, expiry snapshots and purchase protection.");
   } finally {
     if (server) await new Promise(resolve => server.close(resolve));
     if (uploadedDraft) {
@@ -199,7 +224,7 @@ async function main() {
       await db.collection("stockmovements").deleteMany({medicineId:autoMedicineId});
       await db.collection("medicines").deleteOne({_id:autoMedicineId});
     }
-    await Promise.all(collections.map(name => db.collection(name).deleteMany(name === "invoiceextractions" ? {_id:docId} : name === "suppliers" ? {_id:supplierId} : name === "medicines" ? {_id:medicineId} : name === "purchases" ? {supplierId} : {medicineId})));
+    await Promise.all(collections.map(name => db.collection(name).deleteMany(name === "invoiceextractions" ? {_id:docId} : name === "suppliers" ? {_id:supplierId} : name === "medicines" ? {_id:medicineId} : name === "purchases" ? {supplierId} : name === "patients" ? {_id:ledgerPatientId} : name === "bills" ? {_id:ledgerBillId} : {medicineId})));
     await mongoose.disconnect();
   }
 }

@@ -699,12 +699,81 @@ router.get("/stock/:medicineId/ledger", async (req, res): Promise<void> => {
     invalid(res, "Choose a valid medicine.");
     return;
   }
+  const today = clinicDate();
   const movements = await StockMovementModel.find({ medicineId: req.params.medicineId })
     .populate("batchId", "batchNo expiry")
     .sort({ createdAt: -1 })
-    .limit(1000)
     .lean();
-  res.json({ items: serialize(movements), total: movements.length });
+  const purchaseIds = movements
+    .filter((movement) => ["purchase", "purchase_return"].includes(movement.type) && movement.referenceId)
+    .map((movement) => movement.referenceId);
+  const billIds = movements
+    .filter((movement) => ["sale", "sale_return"].includes(movement.type) && movement.referenceId)
+    .map((movement) => movement.referenceId);
+  const [purchases, bills, expiredBatches] = await Promise.all([
+    PurchaseModel.find({ _id: { $in: purchaseIds } })
+      .populate("supplierId", "name")
+      .select("invoiceNo date supplierId")
+      .lean(),
+    BillModel.find({ _id: { $in: billIds } })
+      .populate("patientId", "name patientId")
+      .select("invoiceNo date patientId walkInName")
+      .lean(),
+    BatchModel.find({ medicineId: req.params.medicineId, expiry: { $lt: today } })
+      .select("batchNo expiry quantity createdAt")
+      .lean(),
+  ]);
+  const purchaseById = new Map(purchases.map((purchase) => [String(purchase._id), purchase]));
+  const billById = new Map(bills.map((bill) => [String(bill._id), bill]));
+  const movementRows = movements.map((movement) => {
+    const referenceId = movement.referenceId ? String(movement.referenceId) : "";
+    const purchase = purchaseById.get(referenceId);
+    const bill = billById.get(referenceId);
+    const supplier = purchase?.supplierId as unknown as { name?: string } | null | undefined;
+    const patient = bill?.patientId as unknown as { name?: string; patientId?: string } | null | undefined;
+    const reference = purchase
+      ? {
+          type: "purchase",
+          invoiceNo: purchase.invoiceNo,
+          date: purchase.date,
+          partyName: supplier?.name ?? "",
+        }
+      : bill
+        ? {
+            type: "bill",
+            invoiceNo: bill.invoiceNo,
+            date: bill.date,
+            partyName: patient?.name ?? bill.walkInName ?? "",
+            patientId: patient?.patientId ?? "",
+          }
+        : null;
+    return { ...movement, reference };
+  });
+  const expiryRows = expiredBatches.map((batch) => {
+    const batchMovements = movements.filter((movement) => {
+      const movementBatch = movement.batchId as unknown as { _id?: unknown } | null;
+      return String(movementBatch?._id ?? movement.batchId) === String(batch._id);
+    });
+    const quantityChangedAfterExpiry = batchMovements
+      .filter((movement) => clinicDate(movement.createdAt) > batch.expiry)
+      .reduce((sum, movement) => sum + movement.quantityChange, 0);
+    return {
+      _id: `expiry-${String(batch._id)}`,
+      medicineId: req.params.medicineId,
+      batchId: batch,
+      type: "expiry",
+      quantityChange: 0,
+      expiredQuantityAtExpiry: Math.max(0, batch.quantity - quantityChangedAfterExpiry),
+      referenceId: null,
+      reference: null,
+      reason: "Expiry status only; physical stock is not removed automatically.",
+      createdAt: batch.expiry,
+    };
+  });
+  const items = [...movementRows, ...expiryRows].sort(
+    (a, b) => new Date(String(b.createdAt)).getTime() - new Date(String(a.createdAt)).getTime(),
+  );
+  res.json({ items: serialize(items), total: items.length });
 });
 
 router.get("/bills", async (req, res): Promise<void> => {
