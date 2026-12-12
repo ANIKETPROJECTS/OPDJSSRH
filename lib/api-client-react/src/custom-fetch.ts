@@ -360,7 +360,20 @@ export async function customFetch<T = unknown>(
 
   const requestInfo = { method, url: resolveUrl(input) };
 
-  const response = await fetch(input, { ...init, method, headers });
+  const response = await fetch(input, {
+    ...init,
+    method,
+    headers,
+    credentials: init.credentials ?? "include",
+    cache: init.cache ?? "no-store",
+  });
+
+  if (response.status === 401 && typeof window !== "undefined") {
+    const path = new URL(requestInfo.url, window.location.href).pathname;
+    if (path !== "/api/auth/login") {
+      window.dispatchEvent(new Event("skinveda:session-expired"));
+    }
+  }
 
   if (!response.ok) {
     const errorData = await parseErrorBody(response, method);

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Reac
 import { Eraser, Hand, Minus, PenLine, Plus, Redo2, Scan, Trash2, Undo2 } from "lucide-react";
 import type { HandwritingPoint, HandwritingStroke } from "@workspace/api-client-react";
 import { Button } from "./clinic-ui";
+import { ConfirmationDialog } from "./confirmation-dialog";
 
 const PAGE_WIDTH = 1000;
 const PAGE_HEIGHT = 1414;
@@ -70,6 +71,7 @@ export function HandwritingPreview({ strokes, className = "" }: { strokes: Handw
 
 export function PrescriptionHandwriting({ value, onChange, disabled = false, sheetHeader, title = "Handwritten prescription", description = "Write on the page with a stylus. Save the prescription to keep your handwriting.", showZoom = false, large = false }: { value: HandwritingStroke[]; onChange: (value: HandwritingStroke[]) => void; disabled?: boolean; sheetHeader?: ReactNode; title?: string; description?: string; showZoom?: boolean; large?: boolean }) {
   const [zoom, setZoom] = useState(1);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const baseRef = useRef<HTMLCanvasElement>(null);
   const liveRef = useRef<HTMLCanvasElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -206,8 +208,7 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
     history.current.push(valueRef.current); valueRef.current = next; onChange(next); setHistoryVersion((v) => v + 1);
   }
   function clearPage() {
-    if (!value.length || !window.confirm("Clear all handwriting on this page? You can undo this until you leave the editor.")) return;
-    commit([], value);
+    if (value.length) setConfirmClearOpen(true);
   }
   void historyVersion;
 
@@ -250,5 +251,13 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
     </div>
     <p className="mt-2 text-xs text-muted-foreground">Handwriting is not converted into medicine or billing entries.</p>
     </fieldset>
+    {confirmClearOpen && <ConfirmationDialog
+      title="Clear this page?"
+      description="All handwriting on this page will be removed. You can undo this until you leave the editor."
+      confirmLabel="Clear page"
+      testId="dialog-clear-handwriting"
+      onCancel={() => setConfirmClearOpen(false)}
+      onConfirm={() => { commit([], value); setConfirmClearOpen(false); }}
+    />}
   </section>;
 }

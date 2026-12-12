@@ -303,6 +303,7 @@ export function AppointmentsPage() {
   const appointmentsQuery = useListAppointments(range);
   const patientsQuery = useListPatients({});
   const followupsQuery = useListFollowups(followupRange);
+  const settingsQuery = useGetClinicSettings();
   const createAppointment = useCreateAppointment();
   const createPatient = useCreatePatient();
   const updateAppointment = useUpdateAppointment();
@@ -447,7 +448,7 @@ export function AppointmentsPage() {
           return <tr key={text(followup._id)}><td className="font-semibold">{text(patient.name)} <DemoTag value={followup.isDemo || patient.isDemo} /></td><td>{text(patient.phone)}</td><td>{displayDate(followup.followUpDate)}</td><td><Button type="button" onClick={() => { setEditingId(""); setError(""); setPatientMode("existing"); setForm({ ...blankAppointment(), patientId: text(patient._id), type: "Follow-up", date: text(followup.followUpDate, todayString()), isWalkIn: false }); setFormOpen(true); }}>Book follow-up</Button></td></tr>;
         })}</tbody></table></div>}
       </section>}
-      <PrintPortal><div className="print-only">
+      <PrintPortal paperSize={text(record(record(settingsQuery.data).printPreferences).prescriptionPaper, "A4")}><div className="print-only">
         <h1 className="mb-4 text-2xl font-bold">Appointments · {displayDate(range.from)}{range.to !== range.from ? ` – ${displayDate(range.to)}` : ""}</h1>
         <table className="w-full border-collapse text-sm"><thead><tr className="border-b text-left"><th className="py-2">Date / time</th><th>Patient</th><th>Phone</th><th>Type</th><th>Status</th></tr></thead><tbody>{rows(appointmentsQuery.data).map((appointment) => { const patient = record(appointment.patientId); return <tr key={text(appointment._id)} className="border-b"><td className="py-2">{displayDate(appointment.date)} · {text(appointment.slot, text(appointment.token, "Walk-in"))}</td><td>{text(patient.name)}</td><td>{text(patient.phone)}</td><td>{text(appointment.type)}</td><td>{text(appointment.status)}</td></tr>; })}</tbody></table>
       </div></PrintPortal>
@@ -757,7 +758,7 @@ export function PrescriptionsPage() {
           <div className="mt-6 flex flex-wrap gap-2"><Button type="button" onClick={() => applyPrescription(viewedPrescription, text(viewedPrescription._id))}>Edit</Button>{Array.isArray(viewedPrescription.handwriting) && viewedPrescription.handwriting.length > 0 && <Link className="button-secondary" href={`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(text(viewedPrescription._id))}`}>Edit handwriting</Link>}<Button type="button" onClick={() => printPrescription(viewedPrescription)}><Printer size={15} />Print</Button><Button type="button" onClick={() => setViewedPrescription(null)}>Close</Button></div>
         </section>
       </div>}
-      {selectedPrescription && <PrintPortal><div className={`print-only prescription-paper ${text(record(settingsQuery.data).printPreferences && record(record(settingsQuery.data).printPreferences).prescriptionPaper) === "A5" ? "paper-a5" : ""}`}>
+      {selectedPrescription && <PrintPortal paperSize={text(record(record(settingsQuery.data).printPreferences).prescriptionPaper, "A4")}><div className="print-only prescription-paper">
         <header className="mb-8 flex justify-between border-b pb-4"><div><h1 className="text-2xl font-bold">{text(record(settingsQuery.data).clinic && record(record(settingsQuery.data).clinic).name, "SkinVeda Clinic")}</h1><p>{text(record(record(settingsQuery.data).clinic).address)}</p><p>{text(record(record(settingsQuery.data).clinic).phone)}</p></div><div className="text-right"><p className="font-semibold">{text(record(record(settingsQuery.data).doctor).name)}</p><p>{text(record(record(settingsQuery.data).doctor).qualification)}</p><p>{text(record(record(settingsQuery.data).doctor).registrationNumber)}</p></div></header>
         <h2 className="mb-2 text-xl font-bold">Prescription</h2>
         <p>Patient: {text(printPatient.name, "Patient")} · ID: {text(printPatient.patientId, "—")} · Date: {displayDate(selectedPrescription.createdLocalDate)}</p>

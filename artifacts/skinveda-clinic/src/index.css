@@ -497,14 +497,18 @@
 
 #print-root { display: none; }
 @media print {
-  @page { size: A4; margin: 12mm; }
-  @page prescription-a5 { size: A5; margin: 10mm; }
+  @page { size: A4; margin: 0; }
+  @page clinic-a4 { size: A4; margin: 0; }
+  @page clinic-a5 { size: A5; margin: 0; }
   html, body { width: auto !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
   #root { display: none !important; }
   #print-root { display: block !important; width: 100%; color: #111; background: #fff; font-family: Arial, sans-serif; font-size: 10pt; line-height: 1.4; }
+  #print-root > .print-document { display: block !important; width: 100%; padding: 12mm; box-sizing: border-box; page: clinic-a4; }
+  #print-root > .print-document.paper-a5 { page: clinic-a5; padding: 10mm; }
   .print-only { display: block !important; position: static !important; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; color: #111 !important; background: #fff !important; font-family: Arial, sans-serif !important; font-size: 10pt !important; line-height: 1.4 !important; box-sizing: border-box !important; }
   .prescription-paper, .invoice-paper, .report-paper { padding: 0 !important; }
-  .prescription-paper.paper-a5 { page: prescription-a5; width: 100% !important; }
+  .paper-a5 .prescription-paper { width: 100% !important; }
+  .paper-a5 .print-only { font-size: 8.5pt !important; }
   .print-only header { display: flex !important; align-items: flex-start; justify-content: space-between; gap: 12mm; margin: 0 0 8mm !important; padding: 0 0 4mm !important; border-bottom: 1px solid #555; break-inside: avoid; }
   .invoice-paper header > div { min-width: 0; }
   .invoice-paper h1, .prescription-paper h1 { margin: 0 0 2mm !important; font-size: 17pt !important; line-height: 1.2 !important; }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useSearch } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import { ArrowLeft, FilePlus2, FolderOpen, PenLine, Printer, Save, Search } from "lucide-react";
 import {
   getPatient, getPrescription, getListPrescriptionsQueryKey, updatePrescriptionHandwriting, useCreatePrescription, useGetClinicSettings,
@@ -9,12 +9,14 @@ import {
 import type { ClinicSettings, HandwritingStroke } from "@workspace/api-client-react";
 import { HandwritingPreview, PrescriptionHandwriting } from "@/components/prescription-handwriting";
 import { PrintPortal } from "@/components/print-portal";
+import { ConfirmationDialog } from "@/components/confirmation-dialog";
 import {
   Button, EmptyState, ErrorNotice, Notice, PageTitle, Select, displayDate, errorMessage, number, record, rows, text, todayString, type ApiRow,
 } from "@/components/clinic-ui";
 
 type Patient = { id: string; code: string; name: string; age: string; gender: string; phone: string };
 type Editor = { id: string | null; patient: Patient; date: string; version: number };
+type PendingLeave = { type: "close" } | { type: "new"; patientId: string } | { type: "open"; id: string } | { type: "navigate"; href: string };
 
 function toPatient(value: unknown): Patient {
   const p = record(value);
@@ -67,6 +69,7 @@ function SheetHeader({ info, editor, print = false }: { info: ReturnType<typeof 
 
 export function HandwrittenPrescriptionsPage() {
   const queryClient = useQueryClient();
+  const [, setLocation] = useLocation();
   const search = useSearch();
   const settingsQuery = useGetClinicSettings();
   const patientsQuery = useListPatients({});
@@ -81,6 +84,8 @@ export function HandwrittenPrescriptionsPage() {
   const [saving, setSaving] = useState(false);
   const [editorSession, setEditorSession] = useState(0);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [pendingLeave, setPendingLeave] = useState<PendingLeave | null>(null);
+  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
   const openedFromQuery = useRef("");
 
   const patients = useMemo(() => rows(patientsQuery.data).filter((p) => p.archived !== true).map(toPatient).filter((p) => p.id), [patientsQuery.data]);
@@ -93,24 +98,59 @@ export function HandwrittenPrescriptionsPage() {
     const guard = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
     const guardLinks = (event: MouseEvent) => {
       const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
-      if (!(link instanceof HTMLAnchorElement) || link.origin !== window.location.origin || link.pathname === window.location.pathname) return;
-      if (!window.confirm("You have unsaved handwriting. Leave without saving?")) { event.preventDefault(); event.stopPropagation(); }
+      if (!(link instanceof HTMLAnchorElement) || link.origin !== window.location.origin) return;
+      const destination = new URL(link.href);
+      if (destination.href === window.location.href) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setPendingLeave({ type: "navigate", href: `${destination.pathname}${destination.search}${destination.hash}` });
     };
     window.addEventListener("beforeunload", guard);
     document.addEventListener("click", guardLinks, true);
     return () => { window.removeEventListener("beforeunload", guard); document.removeEventListener("click", guardLinks, true); };
   }, [dirty]);
 
-  function confirmDiscard() { return !dirty || window.confirm("You have unsaved handwriting. Discard it?"); }
-
   function startNew() {
-    const p = patients.find((x) => x.id === newPatientId);
-    if (!p || !confirmDiscard()) return;
-    setEditorSession((n) => n + 1); setEditor({ id: null, patient: p, date: todayString(), version: 1 }); setStrokes([]); setDirty(false); setMessage(null);
+    if (!newPatientId) return;
+    requestLeave({ type: "new", patientId: newPatientId });
   }
 
-  async function openRecord(id: string) {
-    if (!id || !confirmDiscard()) return;
+  function requestLeave(action: PendingLeave) {
+    if (!dirty) {
+      continueWithoutSaving(action);
+      return;
+    }
+    setPendingLeave(action);
+  }
+
+  function continueWithoutSaving(action = pendingLeave) {
+    if (!action) return;
+    setPendingLeave(null);
+    setDirty(false);
+    if (action.type === "close") {
+      setEditor(null);
+      setStrokes([]);
+      setMessage(null);
+      return;
+    }
+    if (action.type === "new") {
+      const p = patients.find((x) => x.id === action.patientId);
+      if (!p) return;
+      setEditorSession((n) => n + 1);
+      setEditor({ id: null, patient: p, date: todayString(), version: 1 });
+      setStrokes([]);
+      setMessage(null);
+      return;
+    }
+    if (action.type === "open") {
+      void loadRecord(action.id);
+      return;
+    }
+    setLocation(action.href);
+  }
+
+  async function loadRecord(id: string) {
+    if (!id) return;
     setOpening(id); setMessage(null);
     try {
       const r = record(await getPrescription(id));
@@ -124,18 +164,24 @@ export function HandwrittenPrescriptionsPage() {
     finally { setOpening(""); }
   }
 
+  function openRecord(id: string) {
+    if (!id) return;
+    requestLeave({ type: "open", id });
+  }
+
   const openRef = useRef(openRecord); openRef.current = openRecord;
   useEffect(() => {
     const id = new URLSearchParams(search).get("prescriptionId") || "";
     if (id && openedFromQuery.current !== id) { openedFromQuery.current = id; void openRef.current(id); }
   }, [search]);
 
-  function closeEditor() { if (!confirmDiscard()) return; setEditor(null); setStrokes([]); setDirty(false); }
+  function closeEditor() { requestLeave({ type: "close" }); }
 
-  async function save() {
+  async function save(confirmRemoval = false) {
     if (!editor || saving) return;
     if (!strokes.length && !editor.id) { setMessage({ type: "error", text: "Write something on the page before saving." }); return; }
-    if (!strokes.length && editor.id && !window.confirm("Remove all handwriting from this prescription? The prescription record will remain.")) return;
+    if (!strokes.length && editor.id && !confirmRemoval) { setConfirmRemoveOpen(true); return; }
+    setConfirmRemoveOpen(false);
     setSaving(true); setMessage(null);
     try {
       if (editor.id) {
@@ -153,6 +199,22 @@ export function HandwrittenPrescriptionsPage() {
   }
 
   return <div className="w-full px-3 pb-10 pt-4 sm:px-5 md:px-8">
+    {pendingLeave && <ConfirmationDialog
+      title="Leave without saving?"
+      description="Your handwriting changes have not been saved. If you continue, those changes will be lost."
+      confirmLabel="Discard and continue"
+      testId="dialog-discard-handwriting"
+      onCancel={() => setPendingLeave(null)}
+      onConfirm={() => continueWithoutSaving()}
+    />}
+    {confirmRemoveOpen && <ConfirmationDialog
+      title="Remove saved handwriting?"
+      description="This removes the handwriting from the saved prescription. The rest of the prescription will remain."
+      confirmLabel="Remove handwriting"
+      testId="dialog-remove-handwriting"
+      onCancel={() => setConfirmRemoveOpen(false)}
+      onConfirm={() => void save(true)}
+    />}
     {!editor && <PageTitle title="Handwritten prescriptions" detail="Choose a patient to start writing, or open a saved sheet." />}
     {message && <div className="mb-4"><Notice type={message.type}>{message.text}</Notice></div>}
     <div className="min-w-0">
@@ -180,7 +242,7 @@ export function HandwrittenPrescriptionsPage() {
           </div>
           {settingsQuery.isError && <div className="mb-3"><Notice type="warning">Clinic settings could not be loaded; demo placeholders are shown.</Notice></div>}
           <PrescriptionHandwriting key={editorSession} value={strokes} onChange={(next) => { setStrokes(next); setDirty(true); }} disabled={saving} showZoom large title="Prescription sheet" description="Stylus writes, finger drawing is off by default. Use zoom for fine detail and scroll around the page." sheetHeader={<SheetHeader info={info} editor={editor} />} />
-          <PrintPortal><div className="print-only" data-testid="print-sheet">
+          <PrintPortal paperSize={text(record(settingsQuery.data).printPreferences && record(record(settingsQuery.data).printPreferences).prescriptionPaper, "A4")}><div className="print-only" data-testid="print-sheet">
             {dirty && <p style={{ border: "2px solid #000", padding: "2mm", textAlign: "center", fontWeight: 700 }}>DRAFT — UNSAVED PRESCRIPTION</p>}
             <SheetHeader info={info} editor={editor} print />
             <div style={{ fontSize: "16pt", fontStyle: "italic", fontWeight: 700 }}>Rx</div>

@@ -69,7 +69,17 @@ function App() {
 }
 
 function AppRoutes() {
-  const [location] = useLocation();
+  const [location, setLocation] = useLocation();
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      if (location === "/login") return;
+      queryClient.clear();
+      setLocation("/login");
+    };
+    window.addEventListener("skinveda:session-expired", handleSessionExpired);
+    return () => window.removeEventListener("skinveda:session-expired", handleSessionExpired);
+  }, [location, queryClient, setLocation]);
   return (
     <RoutedErrorBoundary resetKey={location}>
       <Switch>
@@ -400,9 +410,9 @@ function SettingsPage() {
           <p className="mt-2 text-[11px] text-muted-foreground">Fees are entered in rupees and saved as paise. Services start active; switch them off without deleting.</p>
         </section>
         <section className="panel p-5 md:p-7">
-          <PanelHeading number="05" icon={<Printer size={17} />} title="Print preferences" description="Choose the paper format used for prescriptions." />
+          <PanelHeading number="05" icon={<Printer size={17} />} title="Print preferences" description="Choose the paper format used for invoices, prescriptions, appointments and reports." />
           <div className="mt-5 flex flex-wrap gap-3">
-            {(['A4', 'A5'] as const).map((paper) => <button type="button" key={paper} data-testid={`button-paper-${paper.toLowerCase()}`} onClick={() => updateGroup('printPreferences', { prescriptionPaper: paper })} aria-pressed={draft.printPreferences.prescriptionPaper === paper} className={`paper-option ${draft.printPreferences.prescriptionPaper === paper ? 'paper-option-active' : ''}`}><span className="flex h-8 w-7 items-center justify-center rounded border border-current/20 text-[9px] font-bold">{paper}</span><span><b className="block text-xs">{paper} paper</b><small className="mt-0.5 block text-[10px] text-muted-foreground">{paper === 'A4' ? 'Standard full-size' : 'Compact prescription'}</small></span>{draft.printPreferences.prescriptionPaper === paper && <Check size={15} className="ml-2 text-primary" />}</button>)}
+            {(['A4', 'A5'] as const).map((paper) => <button type="button" key={paper} data-testid={`button-paper-${paper.toLowerCase()}`} onClick={() => updateGroup('printPreferences', { prescriptionPaper: paper })} aria-pressed={draft.printPreferences.prescriptionPaper === paper} className={`paper-option ${draft.printPreferences.prescriptionPaper === paper ? 'paper-option-active' : ''}`}><span className="flex h-8 w-7 items-center justify-center rounded border border-current/20 text-[9px] font-bold">{paper}</span><span><b className="block text-xs">{paper} paper</b><small className="mt-0.5 block text-[10px] text-muted-foreground">{paper === 'A4' ? 'Standard full-size' : 'Compact paper'}</small></span>{draft.printPreferences.prescriptionPaper === paper && <Check size={15} className="ml-2 text-primary" />}</button>)}
           </div>
         </section>
         {formError && <div role="alert" data-testid="status-settings-error" className="notice notice-error">{formError}</div>}
