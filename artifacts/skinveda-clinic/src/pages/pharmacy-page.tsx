@@ -316,7 +316,7 @@ export function PharmacyPage() {
     const mutation = editingSupplierId ? updateSupplier : createSupplier;
     const contactPersons = (supplierDraft.contactPersons ?? []).map((value) => value.trim()).filter(Boolean);
     const phoneNumbers = (supplierDraft.phoneNumbers ?? []).map((value) => value.trim()).filter(Boolean);
-    const data = { ...supplierDraft, contactPersons, phoneNumbers, contactPerson: contactPersons[0] ?? "", phone: phoneNumbers[0] ?? "" };
+    const data = { ...supplierDraft, drugLicence: "", contactPersons, phoneNumbers, contactPerson: contactPersons[0] ?? "", phone: phoneNumbers[0] ?? "" };
     mutation.mutate((editingSupplierId ? { id: editingSupplierId, data } : { data }) as never, {
       onSuccess: (result) => {
         setSupplierDraft(emptySupplier()); setEditingSupplierId(""); setSuccess("Supplier saved.");
