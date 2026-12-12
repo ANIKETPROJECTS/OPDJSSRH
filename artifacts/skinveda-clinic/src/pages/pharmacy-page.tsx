@@ -191,7 +191,7 @@ export function PharmacyPage() {
     return match && status;
   });
   const filteredMedicines = medicineRows.filter((medicine) => !query || [medicine.name, medicine.genericName, medicine.manufacturer].some((value) => text(value).toLowerCase().includes(query)));
-  const filteredSuppliers = supplierRows.filter((supplier) => !query || [supplier.name, supplier.contactPerson, supplier.phone, supplier.gstin, supplier.fssaiLicence, supplier.drugLicence, supplier.email, ...(Array.isArray(supplier.contactPersons) ? supplier.contactPersons : []), ...(Array.isArray(supplier.phoneNumbers) ? supplier.phoneNumbers : [])].some((value) => text(value).toLowerCase().includes(query)));
+  const filteredSuppliers = supplierRows.filter((supplier) => !query || [supplier.name, supplier.contactPerson, supplier.phone, supplier.gstin, supplier.fssaiLicence, supplier.email, ...(Array.isArray(supplier.contactPersons) ? supplier.contactPersons : []), ...(Array.isArray(supplier.phoneNumbers) ? supplier.phoneNumbers : [])].some((value) => text(value).toLowerCase().includes(query)));
   const filteredPurchases = purchaseRows.filter((purchase) => !query || [purchase.invoiceNo, record(purchase.supplierId).name].some((value) => text(value).toLowerCase().includes(query)));
   const purchaseEstimate = (() => {
     const bases = purchaseLines.map((line) => {
@@ -786,7 +786,7 @@ export function PharmacyPage() {
       )}
       {tab === "suppliers" && (
         <div>
-          {screen === "supplier" && <Panel title={editingSupplierId ? "Edit supplier" : "Add supplier"} detail="Manage supplier contact and licence details." action={<Button type="button" onClick={() => { if (returnToPurchaseSupplier) { setReturnToPurchaseSupplier(false); setTab("purchases"); setScreen("purchase"); } else returnToSupplierOrList(); }}>{returnToPurchaseSupplier ? "Back to purchase" : supplierReturnId ? "Back to supplier details" : "Back to suppliers"}</Button>}>
+          {screen === "supplier" && <Panel title={editingSupplierId ? "Edit supplier" : "Add supplier"} detail="Manage supplier contact and business details." action={<Button type="button" onClick={() => { if (returnToPurchaseSupplier) { setReturnToPurchaseSupplier(false); setTab("purchases"); setScreen("purchase"); } else returnToSupplierOrList(); }}>{returnToPurchaseSupplier ? "Back to purchase" : supplierReturnId ? "Back to supplier details" : "Back to suppliers"}</Button>}>
             <form onSubmit={saveSupplier} className="space-y-3">
               <Field label="Supplier name"><input className="input-control" required value={supplierDraft.name} onChange={(event) => setSupplierDraft((current) => ({ ...current, name: event.target.value }))} /></Field>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -809,7 +809,6 @@ export function PharmacyPage() {
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="GSTIN"><input className="input-control" value={supplierDraft.gstin} onChange={(event) => setSupplierDraft((current) => ({ ...current, gstin: event.target.value.toUpperCase() }))} /></Field>
-                <Field label="Drug licence"><input className="input-control" value={supplierDraft.drugLicence} onChange={(event) => setSupplierDraft((current) => ({ ...current, drugLicence: event.target.value }))} /></Field>
                 <Field label="FSSAI licence"><input className="input-control" value={supplierDraft.fssaiLicence ?? ""} onChange={(event) => setSupplierDraft((current) => ({ ...current, fssaiLicence: event.target.value }))} /></Field>
                 <Field label="Email"><input className="input-control" type="email" value={supplierDraft.email ?? ""} onChange={(event) => setSupplierDraft((current) => ({ ...current, email: event.target.value }))} /></Field>
               </div>
@@ -834,7 +833,7 @@ export function PharmacyPage() {
                 <div><dt className="text-xs text-muted-foreground">Phone numbers</dt><dd className="text-sm">{(Array.isArray(selectedSupplier.phoneNumbers) ? selectedSupplier.phoneNumbers : [selectedSupplier.phone]).map((value) => text(value)).filter(Boolean).join(", ") || "—"}</dd></div>
                 <div><dt className="text-xs text-muted-foreground">Email</dt><dd className="text-sm">{text(selectedSupplier.email) || "—"}</dd></div>
                 <div><dt className="text-xs text-muted-foreground">GSTIN</dt><dd className="text-sm">{text(selectedSupplier.gstin) || "—"}</dd></div>
-                <div><dt className="text-xs text-muted-foreground">Licences</dt><dd className="text-sm">Drug: {text(selectedSupplier.drugLicence) || "—"} · FSSAI: {text(selectedSupplier.fssaiLicence) || "—"}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">FSSAI licence</dt><dd className="text-sm">{text(selectedSupplier.fssaiLicence) || "—"}</dd></div>
                 <div><dt className="text-xs text-muted-foreground">Address</dt><dd className="text-sm">{text(selectedSupplier.address) || "—"}</dd></div>
               </dl>
               <section className="mt-5">
