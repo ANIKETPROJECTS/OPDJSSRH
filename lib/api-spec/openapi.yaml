@@ -1173,8 +1173,18 @@ components:
         name: { type: string, minLength: 1 }
         contactPerson: { type: string }
         phone: { type: string }
+        contactPersons:
+          type: array
+          maxItems: 20
+          items: { type: string, maxLength: 120 }
+        phoneNumbers:
+          type: array
+          maxItems: 20
+          items: { type: string, maxLength: 30 }
         gstin: { type: string }
         drugLicence: { type: string }
+        fssaiLicence: { type: string }
+        email: { type: string, maxLength: 160 }
         address: { type: string }
       required: [name]
     PurchaseInput:

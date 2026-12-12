@@ -61,7 +61,7 @@ const emptyMedicine = (): MedicineInput => ({
   name: "", genericName: "", manufacturer: "", category: "cream", unit: "tube", packSize: 1,
   hsn: "", gstPercent: 0, schedule: "none", rack: "", reorderLevel: 0, active: true,
 });
-const emptySupplier = (): SupplierInput => ({ name: "", contactPerson: "", phone: "", gstin: "", drugLicence: "", address: "" });
+const emptySupplier = (): SupplierInput => ({ name: "", contactPerson: "", phone: "", contactPersons: [""], phoneNumbers: [""], gstin: "", drugLicence: "", fssaiLicence: "", email: "", address: "" });
 const emptyLine = (): PurchaseLineDraft => ({
   medicineId: "", batchNo: "", expiry: "", quantity: 1, freeQuantity: 0,
   purchaseRatePaise: 0, mrpPaise: 0, sellingPricePaise: 0, discountPaise: 0, gstPercent: 0,
@@ -124,7 +124,7 @@ export function PharmacyPage() {
     return match && status;
   });
   const filteredMedicines = medicineRows.filter((medicine) => !query || [medicine.name, medicine.genericName, medicine.manufacturer].some((value) => text(value).toLowerCase().includes(query)));
-  const filteredSuppliers = supplierRows.filter((supplier) => !query || [supplier.name, supplier.contactPerson, supplier.phone, supplier.gstin].some((value) => text(value).toLowerCase().includes(query)));
+  const filteredSuppliers = supplierRows.filter((supplier) => !query || [supplier.name, supplier.contactPerson, supplier.phone, supplier.gstin, supplier.fssaiLicence, supplier.drugLicence, supplier.email, ...(Array.isArray(supplier.contactPersons) ? supplier.contactPersons : []), ...(Array.isArray(supplier.phoneNumbers) ? supplier.phoneNumbers : [])].some((value) => text(value).toLowerCase().includes(query)));
   const filteredPurchases = purchaseRows.filter((purchase) => !query || [purchase.invoiceNo, record(purchase.supplierId).name].some((value) => text(value).toLowerCase().includes(query)));
   const purchaseEstimate = purchaseLines.reduce((total, line) => {
     const base = Math.max(0, line.purchaseRatePaise * line.quantity - Math.min(line.discountPaise, line.purchaseRatePaise * line.quantity));
@@ -209,10 +209,19 @@ export function PharmacyPage() {
     event.preventDefault();
     setFormError("");
     const mutation = editingSupplierId ? updateSupplier : createSupplier;
-    mutation.mutate((editingSupplierId ? { id: editingSupplierId, data: supplierDraft } : { data: supplierDraft }) as never, {
+    const contactPersons = (supplierDraft.contactPersons ?? []).map((value) => value.trim()).filter(Boolean);
+    const phoneNumbers = (supplierDraft.phoneNumbers ?? []).map((value) => value.trim()).filter(Boolean);
+    const data = { ...supplierDraft, contactPersons, phoneNumbers, contactPerson: contactPersons[0] ?? "", phone: phoneNumbers[0] ?? "" };
+    mutation.mutate((editingSupplierId ? { id: editingSupplierId, data } : { data }) as never, {
       onSuccess: () => { setSupplierDraft(emptySupplier()); setEditingSupplierId(""); setScreen("list"); setSuccess("Supplier saved."); refresh(); },
       onError: (error) => setFormError(errorMessage(error, "Supplier could not be saved.")),
     });
+  }
+  function updateSupplierContact(field: "contactPersons" | "phoneNumbers", index: number, value: string) {
+    setSupplierDraft((current) => ({
+      ...current,
+      [field]: (current[field] ?? []).map((entry, row) => row === index ? value : entry),
+    }));
   }
   function editSupplier(supplier: ApiRow) {
     setEditingSupplierId(text(supplier._id));
@@ -220,8 +229,12 @@ export function PharmacyPage() {
       name: text(supplier.name),
       contactPerson: text(supplier.contactPerson),
       phone: text(supplier.phone),
+      contactPersons: Array.isArray(supplier.contactPersons) && supplier.contactPersons.length ? supplier.contactPersons.map((value) => text(value)) : [text(supplier.contactPerson)].filter(Boolean),
+      phoneNumbers: Array.isArray(supplier.phoneNumbers) && supplier.phoneNumbers.length ? supplier.phoneNumbers.map((value) => text(value)) : [text(supplier.phone)].filter(Boolean),
       gstin: text(supplier.gstin),
       drugLicence: text(supplier.drugLicence),
+      fssaiLicence: text(supplier.fssaiLicence),
+      email: text(supplier.email),
       address: text(supplier.address),
     });
     setTab("suppliers");
@@ -384,17 +397,39 @@ export function PharmacyPage() {
             <form onSubmit={saveSupplier} className="space-y-3">
               <Field label="Supplier name"><input className="input-control" required value={supplierDraft.name} onChange={(event) => setSupplierDraft((current) => ({ ...current, name: event.target.value }))} /></Field>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Contact person"><input className="input-control" value={supplierDraft.contactPerson} onChange={(event) => setSupplierDraft((current) => ({ ...current, contactPerson: event.target.value }))} /></Field>
-                <Field label="Phone"><input className="input-control" value={supplierDraft.phone} onChange={(event) => setSupplierDraft((current) => ({ ...current, phone: event.target.value }))} /></Field>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Contact persons</label>
+                  {(supplierDraft.contactPersons ?? [""]).map((person, index) => <div className="flex gap-2" key={`contact-${index}`}>
+                    <input className="input-control" aria-label={`Contact person ${index + 1}`} value={person} onChange={(event) => updateSupplierContact("contactPersons", index, event.target.value)} />
+                    {(supplierDraft.contactPersons?.length ?? 0) > 1 && <Button type="button" aria-label={`Remove contact person ${index + 1}`} onClick={() => setSupplierDraft((current) => ({ ...current, contactPersons: current.contactPersons?.filter((_, row) => row !== index) ?? [] }))}>Remove</Button>}
+                  </div>)}
+                  <Button type="button" onClick={() => setSupplierDraft((current) => ({ ...current, contactPersons: [...(current.contactPersons ?? []), ""] }))}><Plus size={14} />Add contact person</Button>
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Contact numbers</label>
+                  {(supplierDraft.phoneNumbers ?? [""]).map((phone, index) => <div className="flex gap-2" key={`phone-${index}`}>
+                    <input className="input-control" type="tel" aria-label={`Contact number ${index + 1}`} value={phone} onChange={(event) => updateSupplierContact("phoneNumbers", index, event.target.value)} />
+                    {(supplierDraft.phoneNumbers?.length ?? 0) > 1 && <Button type="button" aria-label={`Remove contact number ${index + 1}`} onClick={() => setSupplierDraft((current) => ({ ...current, phoneNumbers: current.phoneNumbers?.filter((_, row) => row !== index) ?? [] }))}>Remove</Button>}
+                  </div>)}
+                  <Button type="button" onClick={() => setSupplierDraft((current) => ({ ...current, phoneNumbers: [...(current.phoneNumbers ?? []), ""] }))}><Plus size={14} />Add contact number</Button>
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="GSTIN"><input className="input-control" value={supplierDraft.gstin} onChange={(event) => setSupplierDraft((current) => ({ ...current, gstin: event.target.value.toUpperCase() }))} /></Field>
                 <Field label="Drug licence"><input className="input-control" value={supplierDraft.drugLicence} onChange={(event) => setSupplierDraft((current) => ({ ...current, drugLicence: event.target.value }))} /></Field>
+                <Field label="FSSAI licence"><input className="input-control" value={supplierDraft.fssaiLicence ?? ""} onChange={(event) => setSupplierDraft((current) => ({ ...current, fssaiLicence: event.target.value }))} /></Field>
+                <Field label="Email"><input className="input-control" type="email" value={supplierDraft.email ?? ""} onChange={(event) => setSupplierDraft((current) => ({ ...current, email: event.target.value }))} /></Field>
               </div>
               <Field label="Address"><textarea className="input-control min-h-[72px] resize-y py-3" value={supplierDraft.address} onChange={(event) => setSupplierDraft((current) => ({ ...current, address: event.target.value }))} /></Field>
               <div className="flex gap-2"><Button type="submit" variant="primary" disabled={createSupplier.isPending || updateSupplier.isPending}><Truck size={15} />{editingSupplierId ? "Save supplier" : "Add supplier"}</Button>{editingSupplierId && <Button type="button" onClick={() => { setEditingSupplierId(""); setSupplierDraft(emptySupplier()); }}>Cancel</Button>}</div>
             </form>
           </Panel>}
           {screen === "list" && <Panel title="Supplier directory" detail="Outstanding amounts include recorded purchase returns.">
-            {suppliersQuery.isLoading ? <LoadingBlock /> : suppliersQuery.isError ? <ErrorNotice error={suppliersQuery.error} fallback="Suppliers could not be loaded." /> : filteredSuppliers.length === 0 ? <EmptyState title="No matching suppliers" detail="Change the search or add a supplier." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Supplier</th><th>Contact</th><th>GSTIN</th><th>Outstanding</th><th>Actions</th></tr></thead><tbody>{filteredSuppliers.map((supplier) => <tr key={text(supplier._id)}><td><strong>{text(supplier.name)}</strong> <DemoTag value={supplier.isDemo} /></td><td>{text(supplier.contactPerson)}<div className="text-sm text-muted-foreground">{text(supplier.phone)}</div></td><td>{text(supplier.gstin) || "—"}</td><td className="font-semibold">{money(number(supplier.outstandingPaise))}</td><td><Button type="button" onClick={() => editSupplier(supplier)}>Edit</Button></td></tr>)}</tbody></table></div>}
+            {suppliersQuery.isLoading ? <LoadingBlock /> : suppliersQuery.isError ? <ErrorNotice error={suppliersQuery.error} fallback="Suppliers could not be loaded." /> : filteredSuppliers.length === 0 ? <EmptyState title="No matching suppliers" detail="Change the search or add a supplier." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Supplier</th><th>Contact persons</th><th>Contact numbers</th><th>GSTIN / licences</th><th>Outstanding</th><th>Actions</th></tr></thead><tbody>{filteredSuppliers.map((supplier) => {
+              const contacts = Array.isArray(supplier.contactPersons) && supplier.contactPersons.length ? supplier.contactPersons.map((value) => text(value)).filter(Boolean) : [text(supplier.contactPerson)].filter(Boolean);
+              const phones = Array.isArray(supplier.phoneNumbers) && supplier.phoneNumbers.length ? supplier.phoneNumbers.map((value) => text(value)).filter(Boolean) : [text(supplier.phone)].filter(Boolean);
+              return <tr key={text(supplier._id)}><td><strong>{text(supplier.name)}</strong> <DemoTag value={supplier.isDemo} /><div className="text-sm text-muted-foreground">{text(supplier.email)}</div></td><td>{contacts.length ? contacts.map((value, index) => <div key={index}>{value}</div>) : "—"}</td><td>{phones.length ? phones.map((value, index) => <div key={index}>{value}</div>) : "—"}</td><td>{text(supplier.gstin) || "—"}<div className="text-sm text-muted-foreground">Drug: {text(supplier.drugLicence) || "—"} · FSSAI: {text(supplier.fssaiLicence) || "—"}</div></td><td className="font-semibold">{money(number(supplier.outstandingPaise))}</td><td><Button type="button" onClick={() => editSupplier(supplier)}>Edit</Button></td></tr>;
+            })}</tbody></table></div>}
           </Panel>}
         </div>
       )}

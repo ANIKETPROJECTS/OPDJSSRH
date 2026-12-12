@@ -94,8 +94,12 @@ export const supplierInput = z.object({
   name: z.string().trim().min(1).max(160),
   contactPerson: z.string().trim().max(120).optional().default(""),
   phone: z.string().trim().max(30).optional().default(""),
+  contactPersons: z.array(z.string().trim().max(120)).max(20).optional().default([]),
+  phoneNumbers: z.array(z.string().trim().max(30)).max(20).optional().default([]),
   gstin: z.string().trim().max(20).optional().default(""),
   drugLicence: z.string().trim().max(50).optional().default(""),
+  fssaiLicence: z.string().trim().max(50).optional().default(""),
+  email: z.string().trim().max(160).email().or(z.literal("")).optional().default(""),
   address: z.string().trim().max(1000).optional().default(""),
 });
 

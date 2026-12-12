@@ -11,7 +11,20 @@ export interface SupplierInput {
   name: string;
   contactPerson?: string;
   phone?: string;
+  /**
+     * @maxItems 20
+     * @items.maxLength 120
+     */
+  contactPersons?: string[];
+  /**
+     * @maxItems 20
+     * @items.maxLength 30
+     */
+  phoneNumbers?: string[];
   gstin?: string;
   drugLicence?: string;
+  fssaiLicence?: string;
+  /** @maxLength 160 */
+  email?: string;
   address?: string;
 }

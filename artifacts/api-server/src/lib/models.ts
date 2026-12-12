@@ -207,6 +207,8 @@ const supplierSchema = new Schema(
     name: { type: String, required: true, trim: true },
     contactPerson: { type: String, default: "" },
     phone: { type: String, default: "" },
+    contactPersons: { type: [String], default: [] },
+    phoneNumbers: { type: [String], default: [] },
     gstin: { type: String, default: "" },
     drugLicence: { type: String, default: "" },
     address: { type: String, default: "" },

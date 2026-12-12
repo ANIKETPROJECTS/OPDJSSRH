@@ -827,14 +827,28 @@ export const ListSuppliersResponse = zod.object({
  */
 export const createSupplierBodyNameMin = 1;
 
+export const createSupplierBodyContactPersonsItemMax = 120;
+
+export const createSupplierBodyContactPersonsMax = 20;
+
+export const createSupplierBodyPhoneNumbersItemMax = 30;
+
+export const createSupplierBodyPhoneNumbersMax = 20;
+
+export const createSupplierBodyEmailMax = 160;
+
 
 
 export const CreateSupplierBody = zod.object({
   "name": zod.string().min(createSupplierBodyNameMin),
   "contactPerson": zod.string().optional(),
   "phone": zod.string().optional(),
+  "contactPersons": zod.array(zod.string().max(createSupplierBodyContactPersonsItemMax)).max(createSupplierBodyContactPersonsMax).optional(),
+  "phoneNumbers": zod.array(zod.string().max(createSupplierBodyPhoneNumbersItemMax)).max(createSupplierBodyPhoneNumbersMax).optional(),
   "gstin": zod.string().optional(),
   "drugLicence": zod.string().optional(),
+  "fssaiLicence": zod.string().optional(),
+  "email": zod.string().max(createSupplierBodyEmailMax).optional(),
   "address": zod.string().optional()
 })
 
@@ -850,14 +864,28 @@ export const UpdateSupplierParams = zod.object({
 
 export const updateSupplierBodyNameMin = 1;
 
+export const updateSupplierBodyContactPersonsItemMax = 120;
+
+export const updateSupplierBodyContactPersonsMax = 20;
+
+export const updateSupplierBodyPhoneNumbersItemMax = 30;
+
+export const updateSupplierBodyPhoneNumbersMax = 20;
+
+export const updateSupplierBodyEmailMax = 160;
+
 
 
 export const UpdateSupplierBody = zod.object({
   "name": zod.string().min(updateSupplierBodyNameMin),
   "contactPerson": zod.string().optional(),
   "phone": zod.string().optional(),
+  "contactPersons": zod.array(zod.string().max(updateSupplierBodyContactPersonsItemMax)).max(updateSupplierBodyContactPersonsMax).optional(),
+  "phoneNumbers": zod.array(zod.string().max(updateSupplierBodyPhoneNumbersItemMax)).max(updateSupplierBodyPhoneNumbersMax).optional(),
   "gstin": zod.string().optional(),
   "drugLicence": zod.string().optional(),
+  "fssaiLicence": zod.string().optional(),
+  "email": zod.string().max(updateSupplierBodyEmailMax).optional(),
   "address": zod.string().optional()
 })
 

@@ -131,7 +131,7 @@ router.post("/pharmacy/invoice-extraction/:id/commit", async (req, res) => {
         if (existing) throw bad("A supplier with this name already exists. Select it instead.", 409);
         [supplier] = await SupplierModel.create([{
           name: supplierName, address: data.supplier_details.supplier_address ?? "",
-          phone: data.supplier_details.phone ?? "", gstin: data.supplier_details.gstin ?? "",
+          phone: data.supplier_details.phone ?? "", phoneNumbers: data.supplier_details.phone ? [data.supplier_details.phone] : [], gstin: data.supplier_details.gstin ?? "",
           email: data.supplier_details.email ?? "", drugLicence: data.supplier_details.drug_license_number ?? "",
           fssaiLicence: data.supplier_details.fssai_license_number ?? "",
         }], {session});
