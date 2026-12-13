@@ -96,6 +96,7 @@ export function BillingPage() {
   const [actionAmount, setActionAmount] = useState("");
   const [actionReason, setActionReason] = useState("");
   const [actionMode, setActionMode] = useState<"Cash" | "UPI" | "Card">("Cash");
+  const [actionPaymentDate, setActionPaymentDate] = useState(todayString());
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [prescriptionId, setPrescriptionId] = useState("");
@@ -208,7 +209,7 @@ export function BillingPage() {
     });
   }
   function addBillPayment(bill: ApiRow) {
-    setAction({ type: "payment", bill }); setActionAmount(""); setActionReason(""); setError(""); setScreen("action");
+    setAction({ type: "payment", bill }); setActionAmount(""); setActionReason(""); setActionMode("Cash"); setActionPaymentDate(todayString()); setError("");
   }
   function recordReturn(bill: ApiRow, targetLine?: ApiRow) {
     const saleLines = Array.isArray(bill.lines) ? (bill.lines as ApiRow[]).filter((line) => line.type === "medicine" && line.batchId) : [];
@@ -223,14 +224,15 @@ export function BillingPage() {
     event.preventDefault();
     if (!action) return;
     setError("");
-    const amount = Number(actionAmount);
+    const amount = action.type === "payment" ? number(action.bill.duePaise) / 100 : Number(actionAmount);
     if (action.type !== "cancel" && (!Number.isFinite(amount) || amount <= 0 || (action.type === "return" && !Number.isInteger(amount)))) return setError("Enter a valid positive amount.");
     if (action.type !== "payment" && !actionReason.trim()) return setError("Enter a reason.");
+    if (action.type === "payment" && !/^\d{4}-\d{2}-\d{2}$/.test(actionPaymentDate)) return setError("Choose a valid payment date.");
     const done = (message: string) => { setSuccess(message); setScreen("list"); setAction(null); setSelectedBill(null); void queryClient.invalidateQueries(); };
     const fail = (failure: unknown) => setError(errorMessage(failure, "Billing action could not be completed."));
     if (action.type === "payment") {
       if (Math.round(amount * 100) > number(action.bill.duePaise)) return setError("Payment exceeds the outstanding balance.");
-      addPayment.mutate({ id: text(action.bill._id), data: { payments: [{ mode: actionMode, amountPaise: Math.round(amount * 100) }] } }, { onSuccess: () => done("Payment recorded."), onError: fail });
+      addPayment.mutate({ id: text(action.bill._id), data: { payments: [{ mode: actionMode, amountPaise: number(action.bill.duePaise), paidAt: actionPaymentDate }] } }, { onSuccess: () => done("Invoice marked paid and payment recorded."), onError: fail });
     } else if (action.type === "return") {
       returnBill.mutate({ id: text(action.bill._id), data: { items: [{ batchId: text(action.line?.batchId), quantity: amount }], reason: actionReason.trim() } }, { onSuccess: () => done("Return recorded and stock restored. Any refund due is shown in the register."), onError: fail });
     } else {
@@ -258,15 +260,28 @@ export function BillingPage() {
     <>
       {error && <div className="mb-4"><ErrorNotice error={error} fallback="Billing action could not be completed." /></div>}
       {success && <div className="mb-4"><Notice type="success">{success}</Notice></div>}
-      {screen === "action" && action && <Panel title={action.type === "payment" ? "Record payment" : action.type === "return" ? "Return medicine" : "Cancel invoice"} detail={`Invoice ${text(action.bill.invoiceNo)}`} action={<Button type="button" onClick={() => { setScreen("list"); setAction(null); setError(""); }}>Back to invoices</Button>}>
+      {screen === "action" && action && action.type !== "payment" && <Panel title={action.type === "return" ? "Return medicine" : "Cancel invoice"} detail={`Invoice ${text(action.bill.invoiceNo)}`} action={<Button type="button" onClick={() => { setScreen("list"); setAction(null); setError(""); }}>Back to invoices</Button>}>
         {action.type === "cancel" && <div className="mb-4"><Notice type="warning">Cancelling restores remaining stock. Payments are not refunded automatically; arrange any refund separately.</Notice></div>}
         {action.type === "return" && <div className="mb-4"><Notice type="warning">Returning {text(action.line?.name)} restores stock. Any refund is handled separately.</Notice></div>}
         <form onSubmit={submitAction} className="max-w-xl space-y-4">
-          {action.type !== "cancel" && <Field label={action.type === "payment" ? `Payment amount (₹), due ${money(number(action.bill.duePaise))}` : `Return quantity, billed ${number(action.line?.quantity)}`}><input className="input-control" type="number" required min={action.type === "payment" ? "0.01" : "1"} step={action.type === "payment" ? "0.01" : "1"} value={actionAmount} onChange={(event) => setActionAmount(event.target.value)} /></Field>}
-          {action.type === "payment" ? <Field label="Payment method"><Select value={actionMode} onChange={(value) => setActionMode(value as typeof actionMode)}><option>Cash</option><option>UPI</option><option>Card</option></Select></Field> : <Field label="Reason"><textarea className="input-control min-h-[80px] py-3" required value={actionReason} onChange={(event) => setActionReason(event.target.value)} /></Field>}
+          {action.type === "return" && <Field label={`Return quantity, billed ${number(action.line?.quantity)}`}><input className="input-control" type="number" required min="1" step="1" value={actionAmount} onChange={(event) => setActionAmount(event.target.value)} /></Field>}
+          <Field label="Reason"><textarea className="input-control min-h-[80px] py-3" required value={actionReason} onChange={(event) => setActionReason(event.target.value)} /></Field>
           <Button type="submit" variant={action.type === "cancel" ? "danger" : "primary"} disabled={addPayment.isPending || returnBill.isPending || cancelBill.isPending}>Confirm {action.type}</Button>
         </form>
       </Panel>}
+      {action?.type === "payment" && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !addPayment.isPending) { setAction(null); setError(""); } }}>
+        <section role="dialog" aria-modal="true" aria-labelledby="payment-dialog-title" className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+          <div className="mb-5"><h2 id="payment-dialog-title" className="text-xl font-semibold">Mark invoice as paid</h2><p className="mt-1 text-sm text-muted-foreground">Invoice {text(action.bill.invoiceNo)} · Outstanding {money(number(action.bill.duePaise))}</p></div>
+          <form onSubmit={submitAction} className="space-y-4">
+            <Field label="Payment status"><div className="flex h-11 items-center rounded-md border border-border bg-muted/30 px-3 text-sm font-semibold text-primary">Paid · full outstanding balance</div></Field>
+            <Field label="Payment date"><input className="input-control" type="date" required value={actionPaymentDate} onChange={(event) => setActionPaymentDate(event.target.value)} /></Field>
+            <Field label="Payment method"><Select value={actionMode} onChange={(value) => setActionMode(value as typeof actionMode)}><option>Cash</option><option>UPI</option><option>Card</option></Select></Field>
+            <p className="rounded-lg bg-[#f3f7f4] px-4 py-3 text-sm">This records the full outstanding balance of {money(number(action.bill.duePaise))} as paid.</p>
+            {error && <ErrorNotice error={error} fallback="Payment could not be recorded." />}
+            <div className="flex justify-end gap-2"><Button type="button" onClick={() => { setAction(null); setError(""); }} disabled={addPayment.isPending}>Cancel</Button><Button type="submit" variant="primary" disabled={addPayment.isPending}>{addPayment.isPending ? "Saving…" : "Confirm paid"}</Button></div>
+          </form>
+        </section>
+      </div>}
       {screen === "create" && <Panel title="Create invoice" detail="Saving an invoice deducts medicine stock and records the payment." action={<Button type="button" onClick={() => { setScreen("list"); setError(""); }}>Back to invoices</Button>}>
           <form onSubmit={submit} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
@@ -305,6 +320,7 @@ export function BillingPage() {
       {screen === "view" && selectedBill && <Panel title={`Invoice ${text(selectedBill.invoiceNo)}`} detail={`${displayDate(selectedBill.date)} · ${text(record(selectedBill.patientId).name, text(selectedBill.walkInName, "Walk-in"))}`} action={<div className="flex gap-2"><Button type="button" onClick={() => window.print()}><Printer size={15} />Print</Button><Button type="button" onClick={() => setScreen("list")}>Back to invoices</Button></div>}>
         <div className="table-scroll"><table className="data-table"><thead><tr><th>Item</th><th>Quantity</th><th>Rate</th><th>GST</th><th>Amount</th></tr></thead><tbody>{(Array.isArray(selectedBill.lines) ? selectedBill.lines as ApiRow[] : []).map((line, index) => <tr key={index}><td>{text(line.name)}</td><td>{number(line.quantity)}</td><td>{money(number(line.unitPricePaise))}</td><td>{money(number(line.gstPaise))}</td><td>{money(number(line.totalPaise))}</td></tr>)}</tbody></table></div>
         <div className="mt-5 flex flex-wrap gap-x-8 gap-y-2 text-sm"><span>Total: <strong>{money(number(selectedBill.totalPaise))}</strong></span><span>Paid: <strong>{money(number(selectedBill.paidPaise))}</strong></span><span>Due: <strong>{money(number(selectedBill.duePaise))}</strong></span><span>Status: <strong>{text(selectedBill.status)}</strong></span></div>
+         {Array.isArray(selectedBill.payments) && selectedBill.payments.length > 0 && <div className="mt-5 border-t pt-4"><h3 className="mb-2 text-sm font-semibold">Payment history</h3><div className="space-y-2">{(selectedBill.payments as ApiRow[]).map((payment, index) => <div key={index} className="flex flex-wrap justify-between gap-2 border-b py-2 text-sm"><span>{displayDate(text(payment.paidAt).slice(0, 10))} · {text(payment.mode)}</span><strong>{money(number(payment.amountPaise))}</strong></div>)}</div></div>}
       </Panel>}
       {screen === "list" && <Panel title="Invoice register" detail="Search invoices and record payments, returns or cancellations.">
           <div className="mb-4 grid gap-3 md:grid-cols-4"><Field label="Search"><input className="input-control" placeholder="Invoice, patient or phone" value={search} onChange={(event) => setSearch(event.target.value)} /></Field><Field label="Status"><Select value={statusFilter} onChange={setStatusFilter}><option value="all">All statuses</option><option>Paid</option><option>Partial</option><option>Due</option><option>Cancelled</option><option>Returned</option></Select></Field><Field label="From"><input className="input-control" type="date" value={billRange.from} onChange={(event) => setBillRange((current) => ({ ...current, from: event.target.value }))} /></Field><Field label="To"><input className="input-control" type="date" value={billRange.to} onChange={(event) => setBillRange((current) => ({ ...current, to: event.target.value }))} /></Field></div>
