@@ -462,7 +462,6 @@ router.post("/purchases", async (req, res): Promise<void> => {
         payments: parsed.data.payments,
         status: purchaseBalanceStatus(totalPaise, paid),
         invoiceExtractionId: extraction?._id ?? null,
-        invoiceData: extraction?.data ?? null,
       }],
       { session },
     );

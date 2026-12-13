@@ -274,7 +274,6 @@ const purchaseSchema = new Schema(
     payments: { type: [paymentSchema], default: [] },
     status: { type: String, enum: ["Paid", "Partial", "Unpaid"], required: true },
     invoiceExtractionId: { type: Schema.Types.ObjectId, default: null },
-    invoiceData: { type: Schema.Types.Mixed, default: null },
     isDemo: { type: Boolean, default: false },
   },
   { timestamps: true },
