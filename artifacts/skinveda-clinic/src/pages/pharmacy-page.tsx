@@ -669,7 +669,7 @@ export function PharmacyPage() {
         <section role="dialog" aria-modal="true" aria-labelledby="purchase-payment-title" className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
           <div className="mb-5"><h2 id="purchase-payment-title" className="text-xl font-semibold">Mark purchase as paid</h2><p className="mt-1 text-sm text-muted-foreground">Invoice {action.label.replace(/^Payment for /, "")} · Outstanding {money(action.limit ?? 0)}</p></div>
           <form onSubmit={submitAction} className="space-y-4">
-            <Field label="Payment status"><div className="flex h-11 items-center rounded-md border border-border bg-muted/30 px-3 text-sm font-semibold text-primary">Paid · full outstanding balance</div></Field>
+            <Field label="Payment status"><div className="flex h-11 items-center rounded-md border border-border bg-muted/30 px-3 text-sm font-semibold text-primary">Paid</div></Field>
             <Field label="Payment date"><input className="input-control" type="date" required value={actionPaymentDate} onChange={(event) => setActionPaymentDate(event.target.value)} /></Field>
             <Field label="Payment mode"><Select value={actionMode} onChange={(value) => setActionMode(value as typeof actionMode)}><option>Cash</option><option>UPI</option><option>Credit</option><option>Debit</option><option>Bank transfer</option></Select></Field>
             <p className="rounded-lg bg-[#f3f7f4] px-4 py-3 text-sm">This records the full outstanding balance of {money(action.limit ?? 0)} as paid.</p>
