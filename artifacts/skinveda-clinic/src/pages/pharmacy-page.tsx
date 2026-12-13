@@ -639,29 +639,39 @@ export function PharmacyPage() {
             </dl>
             {rows({items:viewPurchase.payments}).length > 0 && <div className="mt-4 border-t border-border pt-3"><h4 className="mb-2 text-sm font-semibold">Payments</h4><div className="grid gap-2 sm:grid-cols-3">{rows({items:viewPurchase.payments}).map((payment,index) => <div key={index} className="rounded-md bg-muted/40 p-2 text-sm">{displayDate(text(payment.paidAt).slice(0,10))} · {text(payment.mode)} · {money(number(payment.amountPaise))}</div>)}</div></div>}
           </section>
+          {(() => {
+            const supplier = record(viewPurchase.supplierId);
+            const supplierDetails = [
+              ["Supplier", text(supplier.name)],
+              ["Contact person", text(supplier.contactPerson)],
+              ["Phone", text(supplier.phone) || (Array.isArray(supplier.phoneNumbers) ? supplier.phoneNumbers.map((value) => text(value)).filter(Boolean).join(", ") : "")],
+              ["GSTIN", text(supplier.gstin)],
+              ["Email", text(supplier.email)],
+              ["Address", text(supplier.address)],
+            ].filter(([, value]) => Boolean(value));
+            return supplierDetails.length ? <section className="rounded-lg border border-border p-4"><h3 className="mb-3 font-semibold">Supplier details</h3><dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{supplierDetails.map(([label, value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="text-sm">{value}</dd></div>)}</dl></section> : null;
+          })()}
           <section className="rounded-lg border border-border p-4">
             <h3 className="mb-3 font-semibold">Invoice line items</h3>
-            <div className="space-y-4">{rows({items:viewPurchase.items}).map((line,index) => <div key={index} className="border-b border-border pb-3 last:border-0">
+            <div className="space-y-4">{rows({items:viewPurchase.items}).map((line,index) => {
+              const details = [
+                ["Category", text(line.category)], ["HSN", text(line.hsn)], ["Batch", text(line.batchNo)], ["Expiry", displayDate(line.expiry)],
+                ["Quantity", text(line.quantity)], ["Free quantity", number(line.freeQuantity) > 0 ? text(line.freeQuantity) : ""], ["Pack", text(line.packSize)],
+                ["Rate", money(number(line.purchaseRatePaise))], ["MRP", money(number(line.mrpPaise))],
+                ["Price to retailer (PTR)", line.ptrPaise == null ? "" : money(number(line.ptrPaise))],
+                ["Discount", number(line.discountPaise) > 0 || number(line.discountPercent) > 0 ? `${text(line.discountPercent)}% · ${money(number(line.discountPaise))}` : ""],
+                ["CGST", number(line.cgstPaise) > 0 ? money(number(line.cgstPaise)) : ""],
+                ["SGST", number(line.sgstPaise) > 0 ? money(number(line.sgstPaise)) : ""],
+                ["Amount", money(number(line.totalPaise))],
+              ].filter(([, value]) => Boolean(value));
+              return <div key={index} className="border-b border-border pb-3 last:border-0">
               <h4 className="mb-2 font-semibold">{text(line.medicineName, `Line ${index+1}`)}</h4>
               <dl className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
-                {[
-                  ["Category",text(line.category)],["HSN",text(line.hsn)],["Batch",text(line.batchNo)],["Expiry",displayDate(line.expiry)],
-                  ["Quantity",text(line.quantity)],["Free quantity",text(line.freeQuantity)],["Pack",text(line.packSize)],
-                  ["Rate",money(number(line.purchaseRatePaise))],["MRP",money(number(line.mrpPaise))],
-                  ["Price to retailer (PTR)",line.ptrPaise == null ? "—" : money(number(line.ptrPaise))],
-                  ["Discount",`${text(line.discountPercent)}% · ${money(number(line.discountPaise))}`],
-                  ["CGST",money(number(line.cgstPaise))],
-                  ["SGST",money(number(line.sgstPaise))],
-                  ["Amount",money(number(line.totalPaise))],
-                ].map(([label,value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="text-sm">{value}</dd></div>)}
+                {details.map(([label,value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="text-sm">{value}</dd></div>)}
               </dl>
-            </div>)}</div>
+              </div>;
+            })}</div>
           </section>
-          {Object.entries(record(viewPurchase.invoiceData)).filter(([section]) => section !== "items").map(([section, raw]) => {
-          const display = (key: string) => key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-          const fields = (value: unknown) => <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{Object.entries(record(value)).filter(([, v]) => !Array.isArray(v)).map(([key, v]) => <div key={key}><dt className="text-xs text-muted-foreground">{display(key)}</dt><dd className="text-sm">{v == null || v === "" ? "—" : String(v)}</dd></div>)}</dl>;
-          return <section key={section} className="rounded-lg border border-border p-4"><h3 className="mb-3 font-semibold">{display(section)}</h3>{Array.isArray(raw) ? raw.map((entry, index) => <div key={index} className="mb-4 border-b border-border pb-3 last:mb-0 last:border-0"><h4 className="mb-2 text-sm font-semibold">Item {index + 1}</h4>{fields(entry)}</div>) : <>{fields(raw)}{Array.isArray(record(raw).tax_slabs) && (record(raw).tax_slabs as unknown[]).map((slab, index) => <div key={index} className="mt-3 border-t border-border pt-3"><h4 className="mb-2 text-sm font-semibold">Tax slab {index + 1}</h4>{fields(slab)}</div>)}</>}</section>;
-        })}
         </div>
       </Panel>}
       {screen === "action" && action && action.type !== "payment" && <Panel title={action.label} detail={action.type === "return" ? `Current stock: ${action.limit ?? 0} units. A return reduces stock and adjusts the supplier balance.` : "Adjust this batch and record the reason in its stock history."} action={<Button type="button" onClick={() => { returnToSupplierOrList(); setAction(null); setFormError(""); }}>{supplierReturnId ? "Back to supplier" : "Back"}</Button>}><form onSubmit={submitAction} className="max-w-2xl space-y-4">{action.type === "return" && <p className="text-sm text-muted-foreground">Return value is allocated proportionally from the discounted purchase total, including free units. Any supplier credit is shown on the original purchase and is not automatically applied elsewhere.</p>}<Field label="Quantity"><input className="input-control" type="number" min="1" step="1" required value={actionAmount} onChange={(event) => setActionAmount(event.target.value)} /></Field><Field label="Reason"><textarea className="input-control min-h-[80px] py-3" required value={actionReason} onChange={(event) => setActionReason(event.target.value)} /></Field><Button type="submit" variant="primary" disabled={adjustStock.isPending || returnPurchase.isPending}>Confirm {action.label.toLowerCase()}</Button></form></Panel>}

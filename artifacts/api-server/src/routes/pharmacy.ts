@@ -299,7 +299,7 @@ router.put("/suppliers/:id", async (req, res): Promise<void> => {
 
 router.get("/purchases", async (_req, res): Promise<void> => {
   const [purchases, returns] = await Promise.all([PurchaseModel.find()
-    .populate("supplierId", "name phone gstin")
+    .populate("supplierId", "name contactPerson phone contactPersons phoneNumbers gstin email address")
     .sort({ date: -1, createdAt: -1 })
     .limit(500)
     .lean(), ReturnModel.find({ type: "purchase" }).select("referenceId amountPaise").lean()]);
