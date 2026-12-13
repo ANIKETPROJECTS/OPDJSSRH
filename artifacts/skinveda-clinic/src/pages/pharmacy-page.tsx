@@ -115,6 +115,7 @@ export function PharmacyPage() {
   const [actionAmount, setActionAmount] = useState("");
   const [actionReason, setActionReason] = useState("");
   const [actionMode, setActionMode] = useState<"Cash" | "UPI" | "Card" | "Credit" | "Debit" | "Bank transfer">("UPI");
+  const [actionPaymentDate, setActionPaymentDate] = useState(todayString());
   const [search, setSearch] = useState("");
   const [inventoryFilter, setInventoryFilter] = useState("all");
   const [medicineDraft, setMedicineDraft] = useState<MedicineInput>(emptyMedicine());
@@ -580,7 +581,7 @@ export function PharmacyPage() {
     if (due <= 0) return setFormError("There is no outstanding balance on this purchase.");
     setSupplierReturnId(tab === "suppliers" && screen === "supplier-detail" ? selectedSupplierId : "");
     setAction({ type: "payment", id: text(purchase._id), label: `Payment for ${text(purchase.invoiceNo)}`, limit: due });
-    setActionAmount(""); setActionReason(""); setFormError(""); setScreen("action");
+    setActionAmount(""); setActionReason(""); setActionMode("UPI"); setActionPaymentDate(todayString()); setFormError("");
   }
   function returnPurchaseLine(purchase: ApiRow, targetLine?: ApiRow) {
     const line = targetLine ?? (Array.isArray(purchase.items) ? record(purchase.items[0]) : {});
@@ -595,15 +596,15 @@ export function PharmacyPage() {
   function submitAction(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!action) return;
-    const amount = Number(actionAmount);
+    const amount = action.type === "payment" ? (action.limit ?? 0) / 100 : Number(actionAmount);
     setFormError("");
     if (!Number.isFinite(amount) || amount <= 0 || (action.type !== "payment" && !Number.isInteger(amount))) return setFormError("Enter a valid positive amount.");
     if (action.type !== "payment" && !actionReason.trim()) return setFormError("Enter a reason.");
+    if (action.type === "payment" && !/^\d{4}-\d{2}-\d{2}$/.test(actionPaymentDate)) return setFormError("Choose a valid payment date.");
     const done = (message: string) => { setSuccess(message); returnToSupplierOrList(); setAction(null); refresh(); };
     const failed = (error: unknown) => setFormError(errorMessage(error, "The action could not be completed."));
     if (action.type === "payment") {
-      if (Math.round(amount * 100) > (action.limit ?? 0)) return setFormError("Payment exceeds the outstanding balance.");
-      addPurchasePayment.mutate({ id: action.id, data: { payments: [{ mode: actionMode, amountPaise: Math.round(amount * 100), paidAt:todayString() }] } }, { onSuccess: () => done("Supplier payment recorded."), onError: failed });
+      addPurchasePayment.mutate({ id: action.id, data: { payments: [{ mode: actionMode, amountPaise: action.limit ?? 0, paidAt: actionPaymentDate }] } }, { onSuccess: () => done("Purchase marked paid and payment recorded."), onError: failed });
     } else if (action.type === "return") {
       returnPurchase.mutate({ id: action.purchaseId ?? "", data: { items: [{ batchId: action.id, quantity: amount }], reason: actionReason.trim() } }, { onSuccess: () => done("Purchase return recorded and stock reduced."), onError: failed });
     } else {
@@ -663,7 +664,20 @@ export function PharmacyPage() {
         })}
         </div>
       </Panel>}
-      {screen === "action" && action && <Panel title={action.label} detail={action.type === "payment" ? `Outstanding balance ${money(action.limit ?? 0)}` : action.type === "return" ? `Current stock: ${action.limit ?? 0} units. A return reduces stock and adjusts the supplier balance.` : "Adjust this batch and record the reason in its stock history."} action={<Button type="button" onClick={() => { returnToSupplierOrList(); setAction(null); setFormError(""); }}>{supplierReturnId ? "Back to supplier" : "Back"}</Button>}><form onSubmit={submitAction} className="max-w-2xl space-y-4">{action.type === "return" && <p className="text-sm text-muted-foreground">Return value is allocated proportionally from the discounted purchase total, including free units. Any supplier credit is shown on the original purchase and is not automatically applied elsewhere.</p>}<Field label={action.type === "payment" ? "Payment amount (₹)" : "Quantity"}><input className="input-control" type="number" min={action.type === "payment" ? "0.01" : "1"} step={action.type === "payment" ? "0.01" : "1"} required value={actionAmount} onChange={(event) => setActionAmount(event.target.value)} /></Field>{action.type === "payment" ? <Field label="Payment method"><Select value={actionMode} onChange={(value) => setActionMode(value as typeof actionMode)}><option>Cash</option><option>UPI</option><option>Card</option><option>Credit</option><option>Debit</option><option>Bank transfer</option></Select></Field> : <Field label="Reason"><textarea className="input-control min-h-[80px] py-3" required value={actionReason} onChange={(event) => setActionReason(event.target.value)} /></Field>}<Button type="submit" variant="primary" disabled={adjustStock.isPending || addPurchasePayment.isPending || returnPurchase.isPending}>Confirm {action.label.toLowerCase()}</Button></form></Panel>}
+      {screen === "action" && action && action.type !== "payment" && <Panel title={action.label} detail={action.type === "return" ? `Current stock: ${action.limit ?? 0} units. A return reduces stock and adjusts the supplier balance.` : "Adjust this batch and record the reason in its stock history."} action={<Button type="button" onClick={() => { returnToSupplierOrList(); setAction(null); setFormError(""); }}>{supplierReturnId ? "Back to supplier" : "Back"}</Button>}><form onSubmit={submitAction} className="max-w-2xl space-y-4">{action.type === "return" && <p className="text-sm text-muted-foreground">Return value is allocated proportionally from the discounted purchase total, including free units. Any supplier credit is shown on the original purchase and is not automatically applied elsewhere.</p>}<Field label="Quantity"><input className="input-control" type="number" min="1" step="1" required value={actionAmount} onChange={(event) => setActionAmount(event.target.value)} /></Field><Field label="Reason"><textarea className="input-control min-h-[80px] py-3" required value={actionReason} onChange={(event) => setActionReason(event.target.value)} /></Field><Button type="submit" variant="primary" disabled={adjustStock.isPending || returnPurchase.isPending}>Confirm {action.label.toLowerCase()}</Button></form></Panel>}
+      {action?.type === "payment" && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !addPurchasePayment.isPending) { setAction(null); setFormError(""); } }}>
+        <section role="dialog" aria-modal="true" aria-labelledby="purchase-payment-title" className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+          <div className="mb-5"><h2 id="purchase-payment-title" className="text-xl font-semibold">Mark purchase as paid</h2><p className="mt-1 text-sm text-muted-foreground">Invoice {action.label.replace(/^Payment for /, "")} · Outstanding {money(action.limit ?? 0)}</p></div>
+          <form onSubmit={submitAction} className="space-y-4">
+            <Field label="Payment status"><div className="flex h-11 items-center rounded-md border border-border bg-muted/30 px-3 text-sm font-semibold text-primary">Paid · full outstanding balance</div></Field>
+            <Field label="Payment date"><input className="input-control" type="date" required value={actionPaymentDate} onChange={(event) => setActionPaymentDate(event.target.value)} /></Field>
+            <Field label="Payment mode"><Select value={actionMode} onChange={(value) => setActionMode(value as typeof actionMode)}><option>Cash</option><option>UPI</option><option>Credit</option><option>Debit</option><option>Bank transfer</option></Select></Field>
+            <p className="rounded-lg bg-[#f3f7f4] px-4 py-3 text-sm">This records the full outstanding balance of {money(action.limit ?? 0)} as paid.</p>
+            {formError && <ErrorNotice error={formError} fallback="Supplier payment could not be recorded." />}
+            <div className="flex justify-end gap-2"><Button type="button" onClick={() => { setAction(null); setFormError(""); }} disabled={addPurchasePayment.isPending}>Cancel</Button><Button type="submit" variant="primary" disabled={addPurchasePayment.isPending}>{addPurchasePayment.isPending ? "Saving…" : "Confirm paid"}</Button></div>
+          </form>
+        </section>
+      </div>}
       {screen === "list" && tab !== "alerts" && <div className="mb-5 flex flex-wrap items-end gap-3"><div className="w-full max-w-sm"><Field label={`Search ${tab}`}><input className="input-control" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={tab === "inventory" ? "Medicine, batch or rack" : tab === "purchases" ? "Invoice or supplier" : `Search ${tab}`} /></Field></div>{tab === "inventory" && <div className="w-full max-w-xs"><Field label="Stock status"><Select value={inventoryFilter} onChange={setInventoryFilter}><option value="all">All stock</option><option value="low">Low stock</option><option value="out">Out of stock</option><option value="expired">Has expired stock</option></Select></Field></div>}{tab === "medicines" && <Button type="button" variant="primary" onClick={() => { setEditingMedicineId(""); setMedicineDraft(emptyMedicine()); setScreen("medicine"); }}>Add medicine</Button>}{tab === "suppliers" && <Button type="button" variant="primary" onClick={() => { setEditingSupplierId(""); setSupplierDraft(emptySupplier()); setScreen("supplier"); }}>Add supplier</Button>}{tab === "purchases" && <><Button type="button" variant="primary" onClick={() => setScreen("invoice-import")}><FileUp size={15} />Upload invoice</Button><Button type="button" onClick={newManualPurchase}>Record purchase</Button></>}</div>}
       {tab === "inventory" && screen === "list" && (
         <Panel title="Current inventory" detail="Select a medicine to view its batches, expiry dates and stock actions.">
