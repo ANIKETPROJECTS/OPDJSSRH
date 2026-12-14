@@ -329,10 +329,6 @@ export function HandwrittenPrescriptionsPage() {
                       setServiceIds((current) => selected ? (current.includes(id) ? current : [...current, id]) : current.filter((serviceId) => serviceId !== id));
                       setDirty(true);
                     }}
-                    onRemove={(id) => {
-                      setServiceIds((current) => current.filter((serviceId) => serviceId !== id));
-                      setDirty(true);
-                    }}
                   />
             }
           />

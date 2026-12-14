@@ -199,9 +199,15 @@ async function audit(): Promise<void> {
       : due === 0 ? "Paid" : paid > 0 ? "Partial" : "Due";
     if (bill.status !== expectedStatus) fail("bill-status-mismatch");
     for (const line of lines) {
-      const taxable = Number(line.unitPricePaise) * Number(line.quantity) - Number(line.discountPaise ?? 0);
-      const expectedGst = Math.round(Math.max(0, taxable) * Number(line.gstPercent) / 100);
-      if (Number(line.gstPaise) !== expectedGst || Number(line.totalPaise) !== Math.max(0, taxable) + expectedGst) {
+      const amount = Math.max(0, Number(line.unitPricePaise) * Number(line.quantity) - Number(line.discountPaise ?? 0));
+      const taxable = line.priceIncludesGst
+        ? Number(line.gstPercent) > 0 ? Math.round(amount * 100 / (100 + Number(line.gstPercent))) : amount
+        : amount;
+      const expectedGst = line.priceIncludesGst
+        ? amount - taxable
+        : Math.round(taxable * Number(line.gstPercent) / 100);
+      const expectedTotal = line.priceIncludesGst ? amount : taxable + expectedGst;
+      if (Number(line.gstPaise) !== expectedGst || Number(line.totalPaise) !== expectedTotal) {
         fail("bill-line-calculation");
       }
       if (line.type !== "medicine") continue;

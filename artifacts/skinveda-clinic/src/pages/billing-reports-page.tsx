@@ -360,16 +360,21 @@ export function BillingPage() {
     const bases = lines.map((line) => {
       const medicine = medicineRows.find((item) => text(item._id) === line.medicineId);
       const service = serviceRows.find((item) => text(item.id) === line.serviceId);
-      const batch = line.batchId ? flatBatches.find((item) => text(item._id) === line.batchId) : flatBatches.filter((item) => text(item.medicineId) === line.medicineId && text(item.expiry) >= todayString() && number(item.quantity) >= line.quantity).sort((a, b) => text(a.expiry).localeCompare(text(b.expiry)))[0];
-      const gross = (line.type === "medicine" ? number(batch?.sellingPricePaise) : number(service?.feePaise)) * line.quantity;
-      return { base: Math.max(0, gross - Math.min(gross, line.discountPaise)), gst: line.type === "medicine" ? number(medicine?.gstPercent) : number(service?.gstPercent) };
+      const batch = line.batchId ? flatBatches.find((item) => text(item._id) === line.batchId) : flatBatches.filter((item) => text(item.medicineId) === line.medicineId && text(item.expiry) >= todayString() && number(item.quantity) >= line.quantity).sort((a, b) => text(a.expiry).localeCompare(text(b.expiry)) || text(a.createdAt).localeCompare(text(b.createdAt)))[0];
+      const priceIncludesGst = line.type === "medicine";
+      const gross = (priceIncludesGst ? number(batch?.mrpPaise) : number(service?.feePaise)) * line.quantity;
+      return { base: Math.max(0, gross - Math.min(gross, line.discountPaise)), gst: priceIncludesGst ? number(medicine?.gstPercent) : number(service?.gstPercent), priceIncludesGst };
     });
     const baseTotal = bases.reduce((sum, line) => sum + line.base, 0);
     const discount = Math.min(baseTotal, Math.max(0, Math.round(Number(billDiscount || 0) * 100)));
     const allocations = bases.map((line) => baseTotal ? Math.floor(discount * line.base / baseTotal) : 0);
     let remaining = discount - allocations.reduce((sum, amount) => sum + amount, 0);
     for (let i = 0; i < bases.length && remaining > 0; i++) { const extra = Math.min(bases[i].base - allocations[i], remaining); allocations[i] += extra; remaining -= extra; }
-    return bases.reduce((sum, line, index) => { const taxable = line.base - allocations[index]; return sum + taxable + Math.round(taxable * line.gst / 100); }, 0);
+    return bases.reduce((sum, line, index) => {
+      const afterDiscount = Math.max(0, line.base - allocations[index]);
+      if (line.priceIncludesGst) return sum + afterDiscount;
+      return sum + afterDiscount + Math.round(afterDiscount * line.gst / 100);
+    }, 0);
   };
   const actionDuePaise = action?.type === "payment" ? number(action.bill.duePaise) : 0;
   const actionEnteredPaise = Math.round(Number(actionAmount) * 100);
@@ -420,7 +425,7 @@ export function BillingPage() {
           </form>
         </section>
       </div>}
-      {screen === "create" && <Panel title="Create invoice" detail="Prescription invoices are split by category. Manual invoices can include selected line items." action={<Button type="button" onClick={() => { setScreen("list"); setError(""); }}>Back to invoices</Button>}>
+      {screen === "create" && <Panel title="Create invoice" detail="Prescription invoices are split by category. Medicine lines use the selected pharmacy batch MRP, including tax." action={<Button type="button" onClick={() => { setScreen("list"); setError(""); }}>Back to invoices</Button>}>
           <form onSubmit={submit} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Patient"><Select value={patientId} onChange={(value) => { setPatientId(value); setPrescriptionId(""); }}><option value="">Walk-in / no patient selected</option>{patientRows.map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}{demoSuffix(patient.isDemo)}</option>)}</Select></Field>
@@ -445,7 +450,7 @@ export function BillingPage() {
                   <Field label="Line type"><Select value={line.type} onChange={(value) => updateLine(index, { type: value as LineDraft["type"], medicineId: "", serviceId: "", batchId: "" })}><option value="medicine">Medicine</option><option value="service">Clinic service</option></Select></Field>
                   {line.type === "medicine" ? <>
                     <Field label="Medicine"><Select value={line.medicineId} onChange={(value) => chooseMedicine(index, value)}><option value="">Choose medicine</option>{medicineRows.map((medicine) => <option key={text(medicine._id)} value={text(medicine._id)}>{text(medicine.name)} · stock {number(medicine.stockQuantity)}{demoSuffix(medicine.isDemo)}</option>)}</Select></Field>
-                    <Field label="Batch (optional; FEFO if blank)"><Select value={line.batchId} onChange={(value) => updateLine(index, { batchId: value })}><option value="">Earliest expiry available</option>{flatBatches.filter((batch) => text(batch.medicineId) === line.medicineId).map((batch) => <option key={text(batch._id)} value={text(batch._id)} disabled={number(batch.quantity) <= 0 || text(batch.expiry) < todayString()}>{text(batch.batchNo)} · exp {displayDate(batch.expiry)} · qty {number(batch.quantity)}</option>)}</Select></Field>
+                    <Field label="Batch (optional; FEFO if blank)"><Select value={line.batchId} onChange={(value) => updateLine(index, { batchId: value })}><option value="">Earliest expiry available</option>{flatBatches.filter((batch) => text(batch.medicineId) === line.medicineId).map((batch) => <option key={text(batch._id)} value={text(batch._id)} disabled={number(batch.quantity) <= 0 || text(batch.expiry) < todayString()}>{text(batch.batchNo)} · exp {displayDate(batch.expiry)} · qty {number(batch.quantity)} · MRP {money(number(batch.mrpPaise))}</option>)}</Select></Field>
                   </> : <Field label="Clinic service"><Select value={line.serviceId} onChange={(value) => chooseService(index, value)}><option value="">Choose service</option>{serviceRows.map((service) => <option key={text(service.id)} value={text(service.id)}>{text(service.name)} · {money(number(service.feePaise))}</option>)}</Select></Field>}
                   <Field label="Quantity"><input className="input-control" type="number" min="1" value={line.quantity} onChange={(event) => updateLine(index, { quantity: Math.max(1, Number(event.target.value)) })} /></Field>
                   <Field label="Line discount (₹)"><input className="input-control" type="number" min="0" step="0.01" value={line.discountPaise / 100} onChange={(event) => updateLine(index, { discountPaise: Math.round(Number(event.target.value) * 100) })} /></Field>
@@ -470,7 +475,7 @@ export function BillingPage() {
       {screen === "view" && selectedBill && <Panel title={`Invoice ${text(selectedBill.invoiceNo)}`} detail={`${displayDate(selectedBill.date)} · ${text(record(selectedBill.patientId).name, text(selectedBill.walkInName, "Walk-in"))}`} action={<div className="flex gap-2"><Button type="button" onClick={() => window.print()}><Printer size={15} />Print</Button><Button type="button" onClick={() => setScreen("list")}>Back to invoices</Button></div>}>
         {Array.isArray(selectedBill.replacedByInvoiceNos) && selectedBill.replacedByInvoiceNos.length > 0 && <div className="mb-4"><Notice type="warning">This invoice was replaced by category invoices: {selectedBill.replacedByInvoiceNos.join(", ")}. The replacement invoices are active; this record remains for audit.</Notice></div>}
         {text(selectedBill.splitFromInvoiceNo) && <p className="mb-4 text-sm text-muted-foreground">Created by splitting invoice {text(selectedBill.splitFromInvoiceNo)}.</p>}
-        <div className="table-scroll"><table className="data-table"><thead><tr><th>Item</th><th>Quantity</th><th>Rate</th><th>GST</th><th>Amount</th></tr></thead><tbody>{(Array.isArray(selectedBill.lines) ? selectedBill.lines as ApiRow[] : []).map((line, index) => <tr key={index}><td>{text(line.name)}</td><td>{number(line.quantity)}</td><td>{money(number(line.unitPricePaise))}</td><td>{money(number(line.gstPaise))}</td><td>{money(number(line.totalPaise))}</td></tr>)}</tbody></table></div>
+        <div className="table-scroll"><table className="data-table"><thead><tr><th>Item</th><th>Quantity</th><th>Rate</th><th>GST</th><th>Amount</th></tr></thead><tbody>{(Array.isArray(selectedBill.lines) ? selectedBill.lines as ApiRow[] : []).map((line, index) => <tr key={index}><td>{text(line.name)}{Boolean(line.priceIncludesGst) && <span className="block text-xs text-muted-foreground">MRP (tax included)</span>}</td><td>{number(line.quantity)}</td><td>{money(number(line.unitPricePaise))}{Boolean(line.priceIncludesGst) && <span className="block text-xs text-muted-foreground">MRP</span>}</td><td>{money(number(line.gstPaise))}{Boolean(line.priceIncludesGst) && <span className="block text-xs text-muted-foreground">included</span>}</td><td>{money(number(line.totalPaise))}</td></tr>)}</tbody></table></div>
         <div className="mt-5 flex flex-wrap gap-x-8 gap-y-2 text-sm"><span>Category: <strong>{invoiceCategoryLabel(selectedBill, allServiceRows)}</strong></span><span>Total: <strong>{money(number(selectedBill.totalPaise))}</strong></span><span>Paid: <strong>{money(number(selectedBill.paidPaise))}</strong></span><span>Due: <strong>{money(number(selectedBill.duePaise))}</strong></span><span>Status: <strong>{text(selectedBill.status)}</strong></span>
           {Array.isArray(selectedBill.lines) && (selectedBill.lines as ApiRow[]).some((line) => line.type === "medicine") && <span data-testid={`status-admin-medicines-provided-${text(selectedBill._id)}`}>Medicine handoff: <strong>{selectedBill.medicinesProvided ? "Provided" : "Pending"}</strong>{Boolean(selectedBill.medicinesProvided) && Boolean(text(selectedBill.medicinesProvidedAt)) && <span className="ml-1 text-muted-foreground">on {displayDate(text(selectedBill.medicinesProvidedAt))}</span>}</span>}
         </div>
@@ -544,7 +549,7 @@ export function BillingPage() {
         </section>
         <section className="rx-section">
           <h3>Invoice items</h3>
-          <table className="rx-invoice-table"><thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>GST</th><th>Amount</th></tr></thead><tbody>{(Array.isArray(selectedBill.lines) ? selectedBill.lines as ApiRow[] : []).map((line, index) => <tr key={index}><td>{text(line.name)}</td><td>{number(line.quantity)}</td><td>{money(number(line.unitPricePaise))}</td><td>{money(number(line.gstPaise))}</td><td>{money(number(line.totalPaise))}</td></tr>)}</tbody></table>
+           <table className="rx-invoice-table"><thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>GST</th><th>Amount</th></tr></thead><tbody>{(Array.isArray(selectedBill.lines) ? selectedBill.lines as ApiRow[] : []).map((line, index) => <tr key={index}><td>{text(line.name)}{Boolean(line.priceIncludesGst) && <span className="block text-xs">MRP (tax included)</span>}</td><td>{number(line.quantity)}</td><td>{money(number(line.unitPricePaise))}</td><td>{money(number(line.gstPaise))}</td><td>{money(number(line.totalPaise))}</td></tr>)}</tbody></table>
         </section>
         <section className="invoice-payment-summary">
           <div><span className="rx-overline">Tax and discounts</span><p><span>Discount</span><strong>{money(number(selectedBill.discountPaise))}</strong></p><p><span>GST</span><strong>{money(number(selectedBill.gstPaise))}</strong></p></div>

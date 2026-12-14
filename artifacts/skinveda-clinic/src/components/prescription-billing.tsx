@@ -6,13 +6,14 @@ import { Button, ErrorNotice, Field, Select, money, number, record, rows, text, 
 type Item = { medicineId: string | null; medicineName: string; quantity: number };
 type CreatedInvoices = { prescriptionId: string; items: ApiRow[] };
 
-export function PrescriptionBilling({ patientId, prescriptionId, items, settings, serviceIds, mode = "doctor" }: {
+export function PrescriptionBilling({ patientId, prescriptionId, items, settings, serviceIds, mode = "doctor", draftDirty = false }: {
   patientId: string;
   prescriptionId: string;
   items: Item[];
   settings: ApiRow;
   serviceIds: string[];
   mode?: "doctor" | "receptionist";
+  draftDirty?: boolean;
 }) {
   const queryClient = useQueryClient();
   const [includeMedicines, setIncludeMedicines] = useState(true);
@@ -30,7 +31,6 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
   const addPayment = useAddBillPayment();
   const updateMedicineProvided = useUpdateBillMedicineProvided();
   const services = Array.isArray(settings.services) ? settings.services.map(record).filter((service) => service.active !== false) : [];
-  const medicineRows = rows(medicinesQuery.data);
   const batches = useMemo(() => rows(stockQuery.data).flatMap((entry) => Array.isArray(entry.batches) ? entry.batches.map(record) : []), [stockQuery.data]);
   const existingInvoices = rows(billsQuery.data).filter((bill) => text(bill.prescriptionId) === prescriptionId && bill.status !== "Cancelled" && bill.status !== "Returned");
   const invoices = created?.prescriptionId === prescriptionId ? created.items : existingInvoices;
@@ -40,15 +40,14 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
   const billable = prescribed.filter((item) => item.medicineId);
   const selectedServices = services.filter((service) => serviceIds.includes(text(service.id)));
   const estimates = billable.map((item) => {
-    const medicine = medicineRows.find((row) => text(row._id) === item.medicineId);
     const medicineBatches = batches
       .filter((row) => text(row.medicineId) === item.medicineId && text(row.expiry) >= todayString())
       .sort((a, b) => text(a.expiry).localeCompare(text(b.expiry)) || text(a.createdAt).localeCompare(text(b.createdAt)));
     const availableQuantity = medicineBatches.reduce((sum, row) => sum + Math.max(0, number(row.quantity)), 0);
     const batch = medicineBatches.find((row) => number(row.quantity) >= item.quantity);
-    const base = number(batch?.sellingPricePaise) * item.quantity;
     const mrpBatch = batch ?? medicineBatches.find((row) => number(row.quantity) > 0) ?? medicineBatches[0];
-    return { item, batch, availableQuantity, mrpPaise: number(mrpBatch?.mrpPaise), total: base + Math.round(base * number(medicine?.gstPercent) / 100) };
+    const mrpPaise = number(mrpBatch?.mrpPaise);
+    return { item, batch, availableQuantity, mrpPaise, total: number(batch?.mrpPaise) * item.quantity };
   });
   const serviceTotal = selectedServices.reduce((sum, service) => {
     const base = number(service.feePaise);
@@ -59,6 +58,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
   function issueInvoices() {
     setError("");
     if (!prescriptionId || !patientId) return setError("Save the prescription before creating an invoice.");
+    if (draftDirty) return setError("Save the current reception edits before creating invoices.");
     if (invoices.length) return setError("Active invoices already exist for this prescription.");
     if (selectedServices.length !== serviceIds.length) return setError("A selected service is no longer active. Update and save the prescription before billing.");
     if (mode === "receptionist" && missingCatalog.length) return setError("Ask the doctor to select a pharmacy medicine for every prescribed item before invoicing.");
@@ -127,7 +127,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
 
   return <section className="mt-8 border-t pt-6" aria-labelledby="prescription-billing-title">
     <h3 id="prescription-billing-title" className="text-lg font-semibold">Invoices by category</h3>
-    <p className="mt-1 text-sm text-muted-foreground">Consultation, procedure, medicine, and other services are separate invoices. Record payment separately on each invoice. Creating the medicine invoice deducts stock.</p>
+     <p className="mt-1 text-sm text-muted-foreground">Consultation, procedure, medicine, and other services are separate invoices. Medicine invoices use the selected pharmacy batch MRP (tax included) and deduct stock.</p>
     {!prescriptionId && <p className="mt-3 text-sm">Save the current prescription to enable invoicing.</p>}
 
     {invoices.length > 0 ? <div className="mt-4 space-y-3" data-testid="list-prescription-category-invoices">
@@ -152,7 +152,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
             const line = record(value);
             const batch = line.type === "medicine" ? batches.find((entry) => text(entry._id) === text(line.batchId)) : undefined;
             return <div key={`${invoiceId}-${index}`} className="flex justify-between gap-3 text-xs">
-              <span>{text(line.name)} · Qty {number(line.quantity)}{batch && <span className="block text-[11px] text-muted-foreground">MRP {money(number(batch.mrpPaise))} · invoice rate {money(number(line.unitPricePaise))}/unit</span>}</span>
+              <span>{text(line.name)} · Qty {number(line.quantity)}{batch && <span className="block text-[11px] text-muted-foreground">MRP {money(number(batch.mrpPaise))} · {Boolean(line.priceIncludesGst) ? "charged at MRP" : `charged ${money(number(line.unitPricePaise))}/unit`}</span>}</span>
               <span>{money(number(line.totalPaise))}</span>
             </div>;
           })}</div>}
@@ -183,15 +183,15 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
       {mode === "doctor" && <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={includeMedicines} onChange={(event) => setIncludeMedicines(event.target.checked)} /> Create a separate medicine invoice</label>}
       {includeMedicines && <div className="mt-3 space-y-2">{estimates.map(({ item, batch, availableQuantity, mrpPaise }, index) => <div key={index} className="flex flex-wrap justify-between gap-2 border-b py-2 text-sm" data-testid={`stock-estimate-${item.medicineId ?? index}`}>
         <span>Medicines · {item.medicineName} · Qty {item.quantity}</span>
-        <span className={batch ? "text-right" : "text-right text-amber-700"}>
-          {batch ? `${availableQuantity} available` : availableQuantity === 0 ? "0 available · no unexpired stock" : availableQuantity < item.quantity ? `${availableQuantity} available · ${item.quantity} required` : `${availableQuantity} available across batches · no single batch has ${item.quantity}`}
-          {mrpPaise > 0 && <span className="block text-xs text-muted-foreground">MRP {money(mrpPaise)}{batch ? ` · invoice rate ${money(number(batch.sellingPricePaise))}/unit` : ""}</span>}
+        <span className={batch ? "text-right font-semibold text-[#30483d]" : "text-right text-amber-700"}>
+          {batch ? money(mrpPaise * item.quantity) : availableQuantity === 0 ? "0 available · no unexpired stock" : availableQuantity < item.quantity ? `${availableQuantity} available · ${item.quantity} required` : `${availableQuantity} available across batches · no single batch has ${item.quantity}`}
         </span>
       </div>)}{missingCatalog.length > 0 && <p className="text-sm text-amber-700">Free-text medicines need a catalog item before creating a medicine invoice.</p>}</div>}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
         <div><span className="text-sm text-muted-foreground">Estimated total across invoices</span><p className="text-xl font-semibold">{money(total)}</p><p className="text-xs text-muted-foreground">Each category will have its own invoice and payment status.</p></div>
-        {mode === "receptionist" && prescriptionId && billsQuery.isSuccess && <p className="text-xs text-[#63746b]" data-testid="status-reception-invoice-next-step">Creating these invoices will not change the doctor’s saved prescription.</p>}
-        <Button type="button" variant="primary" data-testid="button-create-prescription-invoices" onClick={issueInvoices} disabled={!prescriptionId || billsQuery.isLoading || billsQuery.isError || medicinesQuery.isLoading || medicinesQuery.isError || stockQuery.isLoading || stockQuery.isError || createInvoices.isPending}>
+        {mode === "receptionist" && draftDirty && <p className="text-xs text-amber-800" data-testid="status-save-prescription-before-invoicing">This estimate reflects your current edits. Save the prescription before creating invoices.</p>}
+        {mode === "receptionist" && !draftDirty && prescriptionId && billsQuery.isSuccess && <p className="text-xs text-[#63746b]" data-testid="status-reception-invoice-next-step">Creating these invoices will not change the doctor’s saved prescription.</p>}
+        <Button type="button" variant="primary" data-testid="button-create-prescription-invoices" onClick={issueInvoices} disabled={draftDirty || !prescriptionId || billsQuery.isLoading || billsQuery.isError || medicinesQuery.isLoading || medicinesQuery.isError || stockQuery.isLoading || stockQuery.isError || createInvoices.isPending}>
           {createInvoices.isPending ? "Creating invoices…" : "Create category invoices"}
         </Button>
       </div>

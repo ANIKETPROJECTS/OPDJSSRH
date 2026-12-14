@@ -24,6 +24,7 @@ export async function createBillInSession(
   draft: BillDraft,
   session: ClientSession,
   invoiceCategory?: InvoiceCategory,
+  medicinePriceMode: "selling" | "mrpInclusive" = "selling",
 ) {
   const settings = await ClinicSettingsModel.findOne({ key: "primary" }).session(session).lean();
   if (!settings) throw new Error("Clinic settings are not available.");
@@ -40,8 +41,8 @@ export async function createBillInSession(
     gstPercent: number;
     gstPaise: number;
     totalPaise: number;
+    priceIncludesGst?: boolean;
   }> = [];
-  let subtotalPaise = 0;
   let lineDiscountPaise = 0;
   let gstPaise = 0;
   for (const requested of draft.lines) {
@@ -74,10 +75,19 @@ export async function createBillInSession(
         { returnDocument: "after", session },
       );
       if (!decremented) throw Object.assign(new Error("Stock changed while the bill was being saved. Retry the bill."), { statusCode: 409 });
-      const gross = selected.sellingPricePaise * requested.quantity;
+      const priceIncludesGst = medicinePriceMode === "mrpInclusive";
+      const unitPricePaise = priceIncludesGst ? selected.mrpPaise : selected.sellingPricePaise;
+      const gross = unitPricePaise * requested.quantity;
       const lineDiscount = Math.min(gross, requested.discountPaise);
-      const tax = calculateTaxable(gross, lineDiscount, medicine.gstPercent);
-      subtotalPaise += gross;
+      const tax = priceIncludesGst
+        ? (() => {
+            const totalAfterDiscount = Math.max(0, gross - lineDiscount);
+            const taxablePaise = medicine.gstPercent > 0
+              ? Math.round(totalAfterDiscount * 100 / (100 + medicine.gstPercent))
+              : totalAfterDiscount;
+            return { taxablePaise, gstPaise: totalAfterDiscount - taxablePaise, totalPaise: totalAfterDiscount };
+          })()
+        : calculateTaxable(gross, lineDiscount, medicine.gstPercent);
       lineDiscountPaise += lineDiscount;
       gstPaise += tax.gstPaise;
       lines.push({
@@ -86,11 +96,12 @@ export async function createBillInSession(
         batchId: selected._id,
         name: medicine.name,
         quantity: requested.quantity,
-        unitPricePaise: selected.sellingPricePaise,
+        unitPricePaise,
         discountPaise: lineDiscount,
         gstPercent: medicine.gstPercent,
         gstPaise: tax.gstPaise,
         totalPaise: tax.totalPaise,
+        ...(priceIncludesGst ? { priceIncludesGst: true } : {}),
       });
     } else {
       const service = (settings.services as Array<{ id: string; name: string; feePaise: number; gstPercent: number; active: boolean }>).find(
@@ -100,7 +111,6 @@ export async function createBillInSession(
       const gross = service.feePaise * requested.quantity;
       const lineDiscount = Math.min(gross, requested.discountPaise);
       const tax = calculateTaxable(gross, lineDiscount, service.gstPercent);
-      subtotalPaise += gross;
       lineDiscountPaise += lineDiscount;
       gstPaise += tax.gstPaise;
       lines.push({
@@ -116,13 +126,20 @@ export async function createBillInSession(
       });
     }
   }
-  const remainingDiscount = Math.min(draft.discountPaise, Math.max(0, subtotalPaise - lineDiscountPaise));
-  const taxableBasePaise = lines.map((line) => Math.max(0, Number(line.unitPricePaise) * Number(line.quantity) - Number(line.discountPaise)));
-  const taxableTotalPaise = taxableBasePaise.reduce((sum, value) => sum + value, 0);
-  const allocations = taxableBasePaise.map((base) => taxableTotalPaise > 0 ? Math.floor((remainingDiscount * base) / taxableTotalPaise) : 0);
+  const discountBasesPaise = lines.map((line) => Math.max(0, Number(line.unitPricePaise) * Number(line.quantity) - Number(line.discountPaise)));
+  const discountableTotalPaise = discountBasesPaise.reduce((sum, value) => sum + value, 0);
+  const remainingDiscount = Math.min(draft.discountPaise, discountableTotalPaise);
+  const taxableBasePaise = discountBasesPaise.map((gross, index) => {
+    const line = lines[index];
+    if (!line?.priceIncludesGst) return gross;
+    return Number(line.gstPercent) > 0
+      ? Math.round(gross * 100 / (100 + Number(line.gstPercent)))
+      : gross;
+  });
+  const allocations = discountBasesPaise.map((base) => discountableTotalPaise > 0 ? Math.floor((remainingDiscount * base) / discountableTotalPaise) : 0);
   let discountLeft = remainingDiscount - allocations.reduce((sum, value) => sum + value, 0);
   for (let index = 0; index < allocations.length && discountLeft > 0; index += 1) {
-    const room = taxableBasePaise[index] - allocations[index];
+    const room = discountBasesPaise[index] - allocations[index];
     const extra = Math.min(room, discountLeft);
     allocations[index] += extra;
     discountLeft -= extra;
@@ -131,13 +148,23 @@ export async function createBillInSession(
   const adjustedLines = lines.map((line, index) => {
     const additionalDiscount = allocations[index] ?? 0;
     const taxablePaise = Math.max(0, (taxableBasePaise[index] ?? 0) - additionalDiscount);
-    const lineGstPaise = Math.round(taxablePaise * Number(line.gstPercent) / 100);
+    const inclusiveGrossAfterDiscount = line.priceIncludesGst
+      ? Math.max(0, Number(line.unitPricePaise) * Number(line.quantity) - Number(line.discountPaise) - additionalDiscount)
+      : null;
+    const finalTaxablePaise = inclusiveGrossAfterDiscount !== null && Number(line.gstPercent) > 0
+      ? Math.round(inclusiveGrossAfterDiscount * 100 / (100 + Number(line.gstPercent)))
+      : inclusiveGrossAfterDiscount !== null
+        ? inclusiveGrossAfterDiscount
+        : taxablePaise;
+    const lineGstPaise = inclusiveGrossAfterDiscount !== null
+      ? inclusiveGrossAfterDiscount - finalTaxablePaise
+      : Math.round(finalTaxablePaise * Number(line.gstPercent) / 100);
     adjustedGstPaise += lineGstPaise;
     return {
       ...line,
       discountPaise: Number(line.discountPaise) + additionalDiscount,
       gstPaise: lineGstPaise,
-      totalPaise: taxablePaise + lineGstPaise,
+      totalPaise: inclusiveGrossAfterDiscount !== null ? inclusiveGrossAfterDiscount : finalTaxablePaise + lineGstPaise,
     };
   });
   const totalPaise = adjustedLines.reduce((sum, line) => sum + Number(line.totalPaise), 0);

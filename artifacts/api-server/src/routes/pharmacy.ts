@@ -877,7 +877,7 @@ router.post("/prescriptions/:id/invoices", async (req, res): Promise<void> => {
         discountPaise: 0,
         lines,
         payments: [],
-      }, session, category));
+      }, session, category, category === "medicine" ? "mrpInclusive" : "selling"));
     }
     return invoices;
   });
@@ -903,7 +903,7 @@ router.post("/bills", async (req, res): Promise<void> => {
       const patient = await PatientModel.findById(parsed.data.patientId).session(session);
       if (!patient || patient.archived) throw Object.assign(new Error("Choose an active patient."), { statusCode: 404 });
     }
-    return createBillInSession(parsed.data, session);
+    return createBillInSession(parsed.data, session, undefined, "mrpInclusive");
   });
   res.status(201).json(result);
 });

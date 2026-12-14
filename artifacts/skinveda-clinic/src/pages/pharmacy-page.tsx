@@ -47,6 +47,8 @@ import {
 } from "../components/clinic-ui";
 
 type Tab = "inventory" | "medicines" | "suppliers" | "purchases" | "alerts" | "expired";
+type PharmacyScreen = "list" | "medicine" | "supplier" | "supplier-detail" | "purchase" | "action" | "invoice-import" | "invoice-detail" | "inventory-detail" | "inventory-ledger";
+type MedicineReturnTarget = { tab: Tab; screen: PharmacyScreen };
 type PurchaseLineDraft = {
   medicineId: string;
   medicineName: string;
@@ -111,7 +113,7 @@ function isExpiredBatch(batch: ApiRow): boolean {
 export function PharmacyPage() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("inventory");
-  const [screen, setScreen] = useState<"list" | "medicine" | "supplier" | "supplier-detail" | "purchase" | "action" | "invoice-import" | "invoice-detail" | "inventory-detail" | "inventory-ledger">("list");
+  const [screen, setScreen] = useState<PharmacyScreen>("list");
   const [viewPurchase, setViewPurchase] = useState<ApiRow | null>(null);
   const [action, setAction] = useState<{ type: "add" | "remove" | "payment" | "return"; id: string; purchaseId?: string; label: string; limit?: number } | null>(null);
   const [actionAmount, setActionAmount] = useState("");
@@ -122,6 +124,7 @@ export function PharmacyPage() {
   const [inventoryFilter, setInventoryFilter] = useState("all");
   const [medicineDraft, setMedicineDraft] = useState<MedicineInput>(emptyMedicine());
   const [editingMedicineId, setEditingMedicineId] = useState("");
+  const [medicineReturnTarget, setMedicineReturnTarget] = useState<MedicineReturnTarget | null>(null);
   const [supplierDraft, setSupplierDraft] = useState<SupplierInput>(emptySupplier());
   const [editingSupplierId, setEditingSupplierId] = useState("");
   const [selectedSupplierId, setSelectedSupplierId] = useState("");
@@ -222,7 +225,7 @@ export function PharmacyPage() {
   const purchaseSgstTotal = purchaseLines.reduce((sum, line) => sum + line.sgstPaise, 0);
 
   useEffect(() => {
-    const open = () => { setEditingMedicineId(""); setMedicineDraft(emptyMedicine()); setTab("medicines"); setScreen("medicine"); setFormError(""); setSuccess(""); };
+    const open = () => { setEditingMedicineId(""); setMedicineDraft(emptyMedicine()); setMedicineReturnTarget(null); setTab("medicines"); setScreen("medicine"); setFormError(""); setSuccess(""); };
     window.addEventListener("skinveda:new-medicine", open);
     return () => window.removeEventListener("skinveda:new-medicine", open);
   }, []);
@@ -266,13 +269,17 @@ export function PharmacyPage() {
         }
         setMedicineDraft(emptyMedicine());
         setEditingMedicineId("");
-        setScreen("list");
+        const returnTarget = medicineReturnTarget;
+        setMedicineReturnTarget(null);
+        setTab(returnTarget?.tab ?? "medicines");
+        setScreen(returnTarget?.screen ?? "list");
         refresh();
       },
       onError: (error) => setFormError(errorMessage(error, "Medicine could not be saved.")),
     });
   }
   function editMedicine(medicine: ApiRow) {
+    setMedicineReturnTarget({ tab, screen });
     setEditingMedicineId(text(medicine._id));
     setMedicineDraft({
       name: text(medicine.name),
@@ -292,6 +299,26 @@ export function PharmacyPage() {
     setScreen("medicine");
     setFormError("");
   }
+  function returnFromMedicineEditor() {
+    setEditingMedicineId("");
+    setMedicineDraft(emptyMedicine());
+    setFormError("");
+    if (returnToPurchaseLine !== null) {
+      setReturnToPurchaseLine(null);
+      setTab("purchases");
+      setScreen("purchase");
+    } else if (medicineReturnTarget) {
+      setTab(medicineReturnTarget.tab);
+      setScreen(medicineReturnTarget.screen);
+      setMedicineReturnTarget(null);
+    } else {
+      setTab("medicines");
+      setScreen("list");
+    }
+  }
+  const medicineBackLabel = returnToPurchaseLine !== null
+    ? "Back to purchase"
+    : medicineReturnTarget?.tab === "inventory" ? "Back to inventory" : "Back to medicines";
   function importCsv(file?: File) {
     if (!file) return;
     setPendingImportFile(file);
@@ -717,10 +744,10 @@ export function PharmacyPage() {
           </form>
         </section>
       </div>}
-      {screen === "list" && tab !== "alerts" && <div className="mb-5 flex flex-wrap items-end gap-3"><div className="w-full max-w-sm"><Field label={`Search ${tab}`}><input className="input-control" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={tab === "inventory" ? "Medicine, batch or rack" : tab === "purchases" ? "Invoice or supplier" : `Search ${tab}`} /></Field></div>{tab === "inventory" && <div className="w-full max-w-xs"><Field label="Stock status"><Select value={inventoryFilter} onChange={setInventoryFilter}><option value="all">All stock</option><option value="low">Low stock</option><option value="out">Out of stock</option><option value="expired">Has expired stock</option></Select></Field></div>}{tab === "medicines" && <Button type="button" variant="primary" onClick={() => { setEditingMedicineId(""); setMedicineDraft(emptyMedicine()); setScreen("medicine"); }}>Add medicine</Button>}{tab === "suppliers" && <Button type="button" variant="primary" onClick={() => { setEditingSupplierId(""); setSupplierDraft(emptySupplier()); setScreen("supplier"); }}>Add supplier</Button>}{tab === "purchases" && <><Button type="button" variant="primary" onClick={() => setScreen("invoice-import")}><FileUp size={15} />Upload invoice</Button><Button type="button" onClick={newManualPurchase}>Record purchase</Button></>}</div>}
+      {screen === "list" && tab !== "alerts" && <div className="mb-5 flex flex-wrap items-end gap-3"><div className="w-full max-w-sm"><Field label={`Search ${tab}`}><input className="input-control" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={tab === "inventory" ? "Medicine, batch or rack" : tab === "purchases" ? "Invoice or supplier" : `Search ${tab}`} /></Field></div>{tab === "inventory" && <div className="w-full max-w-xs"><Field label="Stock status"><Select value={inventoryFilter} onChange={setInventoryFilter}><option value="all">All stock</option><option value="low">Low stock</option><option value="out">Out of stock</option><option value="expired">Has expired stock</option></Select></Field></div>}{tab === "medicines" && <Button type="button" variant="primary" onClick={() => { setEditingMedicineId(""); setMedicineDraft(emptyMedicine()); setMedicineReturnTarget(null); setScreen("medicine"); }}>Add medicine</Button>}{tab === "suppliers" && <Button type="button" variant="primary" onClick={() => { setEditingSupplierId(""); setSupplierDraft(emptySupplier()); setScreen("supplier"); }}>Add supplier</Button>}{tab === "purchases" && <><Button type="button" variant="primary" onClick={() => setScreen("invoice-import")}><FileUp size={15} />Upload invoice</Button><Button type="button" onClick={newManualPurchase}>Record purchase</Button></>}</div>}
       {tab === "inventory" && screen === "list" && (
-        <Panel title="Current inventory" detail="Select a medicine to view its batches, expiry dates and stock actions.">
-          {stockQuery.isLoading ? <LoadingBlock /> : stockQuery.isError ? <ErrorNotice error={stockQuery.error} fallback="Inventory could not be loaded." /> : filteredStock.length === 0 ? <EmptyState title="No matching inventory" detail="Change the filters or record a supplier purchase." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine</th><th>Category</th><th>Available</th><th>MRP</th></tr></thead><tbody>
+        <Panel title="Current inventory" detail="Open a medicine to view its batches, add or remove stock, and review expiry dates.">
+          {stockQuery.isLoading ? <LoadingBlock /> : stockQuery.isError ? <ErrorNotice error={stockQuery.error} fallback="Inventory could not be loaded." /> : filteredStock.length === 0 ? <EmptyState title="No matching inventory" detail="Change the filters or record a supplier purchase." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine</th><th>Category</th><th>Available</th><th>MRP</th><th>Actions</th></tr></thead><tbody>
             {filteredStock.map((entry) => {
               const medicine = record(entry.medicine);
               const medicineId = text(medicine._id);
@@ -731,6 +758,7 @@ export function PharmacyPage() {
                 <td>{text(medicine.category) || "—"}</td>
                 <td className={number(entry.quantity) <= number(medicine.reorderLevel) ? "font-semibold text-destructive" : "font-medium"}>{number(entry.quantity)} {text(medicine.unit)}</td>
                 <td className="whitespace-nowrap">{currentBatch ? money(number(currentBatch.mrpPaise)) : "—"}</td>
+                <td><Button type="button" data-testid={`button-edit-inventory-medicine-${medicineId}`} aria-label={`Edit stock for ${text(medicine.name)}`} onClick={() => openInventoryMedicine(medicineId, inventoryFilter === "expired" ? "expired" : "current")}>Edit</Button></td>
               </tr>;
             })}
           </tbody></table></div>}
@@ -821,14 +849,14 @@ export function PharmacyPage() {
       )}
       {tab === "medicines" && (
         <div>
-          {screen === "medicine" && <Panel title={editingMedicineId ? "Edit medicine" : "Add medicine"} detail="Enter the medicine name and category." action={<Button type="button" onClick={() => { if (returnToPurchaseLine !== null) { setReturnToPurchaseLine(null); setTab("purchases"); setScreen("purchase"); } else setScreen("list"); }}>{returnToPurchaseLine !== null ? "Back to purchase" : "Back to medicines"}</Button>}>
+          {screen === "medicine" && <Panel title={editingMedicineId ? "Edit medicine" : "Add medicine"} detail="Enter the medicine name and category." action={<Button type="button" onClick={returnFromMedicineEditor}>{medicineBackLabel}</Button>}>
             <form onSubmit={saveMedicine} className="space-y-3">
               <Field label="Medicine name"><input className="input-control" required value={medicineDraft.name} onChange={(event) => setMedicineDraft((current) => ({ ...current, name: event.target.value }))} /></Field>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Category"><Select value={knownMedicineCategories.includes(medicineDraft.category) ? medicineDraft.category : "__custom__"} onChange={(value) => setMedicineDraft((current) => ({ ...current, category: value === "__custom__" ? "" : value }))}>{knownMedicineCategories.map((value) => <option key={value}>{value}</option>)}<option value="__custom__">Add new type…</option></Select></Field>
                 {!knownMedicineCategories.includes(medicineDraft.category) && <Field label="New medicine type"><input className="input-control" required maxLength={80} placeholder="Enter category" value={medicineDraft.category} onChange={(event) => setMedicineDraft((current) => ({ ...current, category: event.target.value }))} /></Field>}
               </div>
-              <div className="flex gap-2"><Button type="submit" variant="primary" disabled={createMedicine.isPending || updateMedicine.isPending}><PackagePlus size={15} />{editingMedicineId ? "Save medicine" : "Add medicine"}</Button>{editingMedicineId && <Button type="button" onClick={() => { setEditingMedicineId(""); setMedicineDraft(emptyMedicine()); }}>Cancel</Button>}</div>
+              <div className="flex gap-2"><Button type="submit" variant="primary" disabled={createMedicine.isPending || updateMedicine.isPending}><PackagePlus size={15} />{editingMedicineId ? "Save medicine" : "Add medicine"}</Button>{editingMedicineId && <Button type="button" onClick={returnFromMedicineEditor}>Cancel</Button>}</div>
             </form>
             <div className="mt-5 border-t border-border pt-4"><label className="button-secondary cursor-pointer"><FileUp size={15} />Import medicine CSV<input className="sr-only" type="file" accept=".csv,text/csv" onChange={(event) => { void importCsv(event.target.files?.[0]); event.currentTarget.value = ""; }} /></label><p className="mt-2 text-[10px] leading-4 text-muted-foreground">Required headers: name, category, unit, pack size. Optional columns: generic name, manufacturer, GST, HSN, schedule, rack, reorder level.</p></div>
           </Panel>}

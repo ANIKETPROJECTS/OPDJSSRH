@@ -862,10 +862,6 @@ export function PrescriptionsPage() {
                         setSavedPrescriptionId("");
                         setServiceIds((current) => selected ? (current.includes(id) ? current : [...current, id]) : current.filter((value) => value !== id));
                       }}
-                      onRemove={(id) => {
-                        setSavedPrescriptionId("");
-                        setServiceIds((current) => current.filter((value) => value !== id));
-                      }}
                     />
                   </>}
             </div>

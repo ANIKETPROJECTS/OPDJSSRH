@@ -17,7 +17,7 @@ import {
   type PatientInput,
   type PrescriptionInput,
 } from "@workspace/api-client-react";
-import { Button, ErrorNotice, Field, Notice, Panel, Select, money, number, record, rows, text, todayString, type ApiRow } from "./clinic-ui";
+import { Button, ErrorNotice, Field, Notice, Panel, Select, number, record, rows, text, todayString, type ApiRow } from "./clinic-ui";
 
 type MedicineRow = {
   medicineId: string;
@@ -28,6 +28,12 @@ type MedicineRow = {
   duration: string;
   quantity: string;
   instructions: string;
+};
+export type ReceptionBillingDraft = {
+  prescriptionId: string;
+  items: { medicineId: string | null; medicineName: string; quantity: number }[];
+  serviceIds: string[];
+  dirty: boolean;
 };
 type PatientDraft = Record<keyof PatientInput, string>;
 type PrescriptionDraft = {
@@ -77,23 +83,19 @@ function medicineDraft(item: ApiRow): MedicineRow {
   };
 }
 
-function stockDetails(stock: ApiRow | undefined, requiredQuantity: number) {
+function availableStock(stock: ApiRow | undefined) {
   const batches = Array.isArray(stock?.batches) ? stock.batches.map(record) : [];
   const unexpired = batches
     .filter((batch) => text(batch.expiry) >= todayString())
     .sort((a, b) => text(a.expiry).localeCompare(text(b.expiry)) || text(a.createdAt).localeCompare(text(b.createdAt)));
-  const batch = unexpired.find((item) => number(item.quantity) >= requiredQuantity) ?? unexpired.find((item) => number(item.quantity) > 0);
-  return {
-    available: unexpired.reduce((sum, item) => sum + Math.max(0, number(item.quantity)), 0),
-    mrpPaise: batch ? number(batch.mrpPaise) : 0,
-  };
+  return unexpired.reduce((sum, item) => sum + Math.max(0, number(item.quantity)), 0);
 }
 
 function InputField({ label, value, onChange, id, type = "text" }: { label: string; value: string; onChange: (value: string) => void; id: string; type?: string }) {
   return <Field label={label}><input id={id} data-testid={`input-review-${id}`} className="input-control !min-h-10 !text-sm" type={type} value={value} onChange={(event) => onChange(event.target.value)} /></Field>;
 }
 
-export function ReceptionPrescriptionEditor({ prescription, services, servicesLoading, servicesError, onRetryServices, billed, onSaved, onPartialSave }: {
+export function ReceptionPrescriptionEditor({ prescription, services, servicesLoading, servicesError, onRetryServices, billed, onSaved, onPartialSave, onDraftChange }: {
   prescription: ApiRow;
   services: ApiRow[];
   servicesLoading: boolean;
@@ -102,6 +104,7 @@ export function ReceptionPrescriptionEditor({ prescription, services, servicesLo
   billed: boolean;
   onSaved: (prescription: ApiRow) => void;
   onPartialSave: (message: string) => void;
+  onDraftChange: (draft: ReceptionBillingDraft) => void;
 }) {
   const queryClient = useQueryClient();
   const prescriptionId = text(prescription._id);
@@ -138,6 +141,20 @@ export function ReceptionPrescriptionEditor({ prescription, services, servicesLo
     setDirty(false);
     setInitializedId(prescriptionId);
   }, [prescriptionId, initializedId, patientQuery.data, prescription]);
+
+  useEffect(() => {
+    if (!prescriptionId || initializedId !== prescriptionId) return;
+    onDraftChange({
+      prescriptionId,
+      items: medicineRows.map((item) => ({
+        medicineId: item.medicineId || null,
+        medicineName: item.medicineName,
+        quantity: Math.max(1, Math.ceil(Number(item.quantity) || 1)),
+      })),
+      serviceIds,
+      dirty,
+    });
+  }, [prescriptionId, initializedId, medicineRows, serviceIds, dirty, onDraftChange]);
 
   function changed() { setDirty(true); setNotice(null); onPartialSave(""); }
   function patientField(key: keyof PatientInput, value: string) { setDraftPatient((current) => ({ ...current, [key]: value })); changed(); }
@@ -292,10 +309,6 @@ export function ReceptionPrescriptionEditor({ prescription, services, servicesLo
               setServiceIds((current) => selected ? (current.includes(id) ? current : [...current, id]) : current.filter((serviceId) => serviceId !== id));
               changed();
             }}
-            onRemove={(id) => {
-              setServiceIds((current) => current.filter((serviceId) => serviceId !== id));
-              changed();
-            }}
           />}
         {inactiveSelectedIds.length > 0 && <p className="mt-2 text-xs text-amber-800">Remove unavailable services before saving or invoicing.</p>}
       </div>
@@ -310,10 +323,8 @@ export function ReceptionPrescriptionEditor({ prescription, services, servicesLo
       <div className="space-y-3">{medicineRows.map((item, index) => <article key={`${index}-${item.medicineId}`} className="rounded-lg border border-[#e3e9e2] bg-[#fbfcfa] p-3" data-testid={`card-review-medicine-${index}`}>
         <div className="mb-3 flex items-center gap-2"><div className="min-w-0 flex-1"><Field label={`Medicine ${index + 1}`}><Select data-testid={`select-review-medicine-${index}`} value={item.medicineId} onChange={(value) => medicineField(index, "medicineId", value)}><option value="">Select catalog medicine</option>{item.medicineId && !catalog.some((entry) => (text(entry._id) || text(entry.id)) === item.medicineId) && <option value={item.medicineId}>{item.medicineName || "Previously selected medicine — unavailable"}</option>}{catalog.map((medicine) => {
           const id = text(medicine._id) || text(medicine.id);
-          const stock = stockDetails(stockByMedicine.get(id), Math.max(1, Number(item.quantity) || 1));
-          const availability = stockQuery.isLoading ? "checking stock" : stockQuery.isError ? "stock unavailable" : `${stock.available} available`;
-          const mrp = stock.mrpPaise > 0 ? ` · MRP ${money(stock.mrpPaise)}` : "";
-          return <option key={id} value={id}>{text(medicine.name, "Unnamed medicine")}{text(medicine.genericName) ? ` · ${text(medicine.genericName)}` : ""} · {availability}{mrp}</option>;
+          const availability = stockQuery.isLoading ? "checking stock" : stockQuery.isError ? "stock unavailable" : `stock: ${availableStock(stockByMedicine.get(id))}`;
+          return <option key={id} value={id}>{text(medicine.name, "Unnamed medicine")} · {availability}</option>;
         })}</Select></Field></div><Button type="button" variant="danger" className="!min-h-10 !px-3" data-testid={`button-remove-review-medicine-${index}`} aria-label={`Remove medicine row ${index + 1}`} onClick={() => { setMedicineRows((current) => current.filter((_, rowIndex) => rowIndex !== index)); changed(); }}><Trash2 size={15} /></Button></div>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {(["dose", "frequency", "timing", "duration", "quantity"] as const).map((key) => <InputField key={key} label={key === "quantity" ? "Quantity" : key[0].toUpperCase() + key.slice(1)} id={`medicine-${index}-${key}`} type={key === "quantity" ? "number" : "text"} value={item[key]} onChange={(value) => medicineField(index, key, value)} />)}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import {
@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import { PrescriptionBilling } from "../components/prescription-billing";
 import { HandwritingPreview } from "../components/prescription-handwriting";
-import { ReceptionPrescriptionEditor } from "../components/reception-prescription-editor";
+import { ReceptionPrescriptionEditor, type ReceptionBillingDraft } from "../components/reception-prescription-editor";
 import skinVedaLogo from "@assets/image_1796997899164.png";
 import {
   Button,
@@ -177,6 +177,8 @@ export function PrescriptionReviewPage() {
   const [search, setSearch] = useState("");
   const [handoffWarning, setHandoffWarning] = useState("");
   const [selectedId, setSelectedId] = useState(() => new URLSearchParams(window.location.search).get("prescriptionId") || "");
+  const [receptionDraft, setReceptionDraft] = useState<ReceptionBillingDraft | null>(null);
+  const handleReceptionDraftChange = useCallback((draft: ReceptionBillingDraft) => setReceptionDraft(draft), []);
   const listQuery = useListPrescriptions({}, {
     query: {
       queryKey: getListPrescriptionsQueryKey({}),
@@ -280,6 +282,13 @@ export function PrescriptionReviewPage() {
 
   const items = Array.isArray(prescription.items) ? prescription.items.map(record) : [];
   const serviceIds = Array.isArray(prescription.serviceIds) ? prescription.serviceIds.map(String) : [];
+  const currentReceptionDraft = receptionDraft?.prescriptionId === text(prescription._id) ? receptionDraft : null;
+  const billingItems = currentReceptionDraft?.items ?? items.map((item) => ({
+    medicineId: text(item.medicineId) || null,
+    medicineName: text(item.medicineName),
+    quantity: typeof item.quantity === "number" ? item.quantity : Number(item.quantity) || 1,
+  }));
+  const billingServiceIds = currentReceptionDraft?.serviceIds ?? serviceIds;
   const settings = record(settingsQuery.data);
   const vitals = record(prescription.vitals);
   const handwriting = Array.isArray(prescription.handwriting) ? prescription.handwriting as HandwritingStroke[] : [];
@@ -428,6 +437,7 @@ export function PrescriptionReviewPage() {
                     billed={billed}
                     onSaved={handleReceptionSave}
                     onPartialSave={setHandoffWarning}
+                    onDraftChange={handleReceptionDraftChange}
                   />
                 </div>}
 
@@ -528,13 +538,10 @@ export function PrescriptionReviewPage() {
                   <PrescriptionBilling
                     patientId={readId(prescription.patientId)}
                     prescriptionId={text(prescription._id)}
-                    items={items.map((item) => ({
-                      medicineId: text(item.medicineId) || null,
-                      medicineName: text(item.medicineName),
-                      quantity: typeof item.quantity === "number" ? item.quantity : Number(item.quantity) || 1,
-                    }))}
+                    items={billingItems}
                     settings={settings}
-                    serviceIds={serviceIds}
+                    serviceIds={billingServiceIds}
+                    draftDirty={currentReceptionDraft?.dirty ?? false}
                     mode="receptionist"
                   />
                 </section>

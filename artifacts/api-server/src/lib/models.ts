@@ -307,6 +307,7 @@ const billLineSchema = new Schema(
     gstPercent: { type: Number, required: true, min: 0, max: 100 },
     gstPaise: { type: Number, required: true, min: 0 },
     totalPaise: { type: Number, required: true, min: 0 },
+    priceIncludesGst: { type: Boolean, default: false },
   },
   { _id: false },
 );
