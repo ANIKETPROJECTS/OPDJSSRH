@@ -581,6 +581,24 @@
   .rx-signature strong, .rx-signature span { display: block; color: #354b40 !important; font-size: 8pt !important; }
   .rx-signature span { color: #6a7971 !important; font-size: 7pt !important; }
   .rx-document-footer { margin: 6mm 0 0 !important; padding-top: 2mm !important; border-top: .4pt solid #d7dfda !important; color: #75837b !important; font-size: 6.5pt !important; text-align: center !important; }
+  .rx-branded-invoice { color: #1e2c26 !important; font-family: Arial, sans-serif !important; font-size: 9pt !important; line-height: 1.42 !important; }
+  .rx-branded-invoice .invoice-document-type { align-self: center; }
+  .rx-branded-invoice .invoice-date-label { display: block; margin-top: 1.5mm; }
+  .rx-invoice-table { width: 100% !important; border-collapse: collapse !important; table-layout: fixed !important; font-size: 8pt !important; }
+  .rx-invoice-table th { padding: 1.8mm 1.4mm !important; border-top: .8pt solid #9eafa5 !important; border-bottom: .8pt solid #9eafa5 !important; color: #3d574c !important; font-size: 6.8pt !important; font-weight: 700 !important; letter-spacing: .04em !important; text-align: left !important; text-transform: uppercase !important; vertical-align: bottom !important; }
+  .rx-invoice-table td { padding: 2mm 1.4mm !important; border-bottom: .5pt solid #d7dfda !important; color: #202b26 !important; text-align: right !important; vertical-align: top !important; overflow-wrap: anywhere; }
+  .rx-invoice-table td:first-child { text-align: left !important; }
+  .rx-invoice-table th:nth-child(1) { width: 42%; }
+  .rx-invoice-table th:nth-child(2) { width: 9%; text-align: center !important; }
+  .rx-invoice-table th:nth-child(3) { width: 17%; text-align: right !important; }
+  .rx-invoice-table th:nth-child(4) { width: 14%; text-align: right !important; }
+  .rx-invoice-table th:nth-child(5) { width: 18%; text-align: right !important; }
+  .rx-invoice-table td:nth-child(2) { text-align: center !important; }
+  .invoice-payment-summary { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 8mm !important; margin: 4mm 0 !important; padding: 3mm !important; border-left: 2pt solid #6e9887 !important; background: #f5f8f5 !important; break-inside: avoid; page-break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .invoice-payment-summary > div > p, .invoice-payment-totals p { display: flex !important; justify-content: space-between !important; gap: 4mm; margin: 1.2mm 0 !important; color: #354b40 !important; }
+  .invoice-payment-summary strong { color: #203a32 !important; font-weight: 700 !important; }
+  .invoice-payment-totals .invoice-grand-total { margin-top: 0 !important; padding-bottom: 1.5mm; border-bottom: .5pt solid #cbd7cf; font-size: 12pt !important; font-weight: 700 !important; }
+  .invoice-document-footer { margin: 6mm 0 0 !important; padding-top: 2mm !important; border-top: .4pt solid #d7dfda !important; color: #75837b !important; font-size: 6.5pt !important; text-align: center !important; }
   .paper-a5 .rx-prescription { font-size: 7.2pt !important; }
   .paper-a5 .rx-letterhead { gap: 4mm !important; }
   .paper-a5 .rx-clinic-logo { width: 20mm !important; max-height: 13mm !important; }

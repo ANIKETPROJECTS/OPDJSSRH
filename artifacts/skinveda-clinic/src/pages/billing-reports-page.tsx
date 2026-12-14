@@ -19,6 +19,7 @@ import {
   type GetReportParams,
 } from "@workspace/api-client-react";
 import { ChevronDown, Download, FileText, Plus, Printer, ReceiptText, RotateCcw } from "lucide-react";
+import skinVedaLogo from "@assets/image_1796997899164.png";
 import { PrintPortal } from "../components/print-portal";
 import {
   type ApiRow,
@@ -363,6 +364,8 @@ export function BillingPage() {
   const actionDuePaise = action?.type === "payment" ? number(action.bill.duePaise) : 0;
   const actionEnteredPaise = Math.round(Number(actionAmount) * 100);
   const actionRemainingPaise = Math.max(0, actionDuePaise - (Number.isFinite(actionEnteredPaise) ? actionEnteredPaise : 0));
+  const printClinic = record(settings.clinic);
+  const printDoctor = record(settings.doctor);
 
   function renderInvoiceTable(invoiceRows: ApiRow[], showPatientColumn: boolean) {
     return <div className="table-scroll"><table className="data-table"><thead><tr><th>Invoice / date</th><th>Category</th>{showPatientColumn && <th>Patient</th>}<th>Total</th><th>Due / refund</th><th>Status</th><th>Actions</th></tr></thead><tbody>{invoiceRows.map((bill) => {
@@ -492,12 +495,50 @@ export function BillingPage() {
             </section>;
           })}</div>}
       </Panel>}
-      {selectedBill && <PrintPortal paperSize={text(record(settings.printPreferences).prescriptionPaper, "A4")}><div className="print-only invoice-paper">
-        <header className="mb-7 flex justify-between border-b pb-4"><div><h1 className="text-2xl font-bold">{text(record(settings.clinic).name, "SkinVeda Clinic")}</h1><p>{text(record(settings.clinic).address)}</p><p>{text(record(settings.clinic).phone)}</p><p>GSTIN: {text(record(settings.clinic).gstin)}</p></div><div className="text-right"><h2 className="text-xl font-semibold">Tax Invoice</h2><p>{invoiceCategoryLabel(selectedBill, allServiceRows)}</p><p>Invoice {text(selectedBill.invoiceNo)}</p><p>Date {displayDate(selectedBill.date)}</p></div></header>
-        <p className="mb-5"><strong>Bill to:</strong> {text(record(selectedBill.patientId).name, text(selectedBill.walkInName, "Walk-in"))} · {text(record(selectedBill.patientId).phone)}</p>
-        <table className="w-full border-collapse text-sm"><thead><tr className="border-b text-left"><th className="py-2">Description</th><th>Qty</th><th>Rate</th><th>GST</th><th className="text-right">Amount</th></tr></thead><tbody>{(Array.isArray(selectedBill.lines) ? selectedBill.lines as ApiRow[] : []).map((line, index) => <tr key={index} className="border-b"><td className="py-2">{text(line.name)}</td><td>{number(line.quantity)}</td><td>{money(number(line.unitPricePaise))}</td><td>{money(number(line.gstPaise))}</td><td className="text-right">{money(number(line.totalPaise))}</td></tr>)}</tbody></table>
-        <div className="ml-auto mt-5 w-[280px] space-y-1 text-right text-sm"><p>Discount: {money(number(selectedBill.discountPaise))}</p><p>GST: {money(number(selectedBill.gstPaise))}</p><p className="border-t pt-2 text-lg font-bold">Total: {money(number(selectedBill.totalPaise))}</p><p>Paid: {money(number(selectedBill.paidPaise))}</p><p>Due: {money(number(selectedBill.duePaise))}</p></div>
-        <footer className="mt-16 border-t pt-3 text-xs text-muted-foreground">Thank you. Keep this invoice for your records.</footer>
+      {selectedBill && <PrintPortal paperSize={text(record(settings.printPreferences).prescriptionPaper, "A4")}><div className="print-only invoice-paper rx-prescription rx-branded-invoice">
+        <header className="rx-letterhead">
+          <div className="rx-brand">
+            <img src={skinVedaLogo} alt="SkinVeda clinic logo" className="rx-clinic-logo" />
+            <div className="rx-clinic-details">
+              <h1>{text(printClinic.name, "SkinVeda Skin, Hair and Laser Clinic")}</h1>
+              {text(printClinic.address) && <p>{text(printClinic.address)}</p>}
+              {text(printClinic.phone) && <p>Phone: {text(printClinic.phone)}</p>}
+              {text(printClinic.gstin) && <p>GSTIN: {text(printClinic.gstin)}</p>}
+            </div>
+          </div>
+          <div className="rx-doctor-details invoice-document-type">
+            <span className="rx-overline">Billing document</span>
+            <strong>Tax Invoice</strong>
+            <span>{invoiceCategoryLabel(selectedBill, allServiceRows)}</span>
+          </div>
+        </header>
+        <div className="rx-title-row">
+          <div><span className="rx-overline">Invoice summary</span><h2>{invoiceCategoryLabel(selectedBill, allServiceRows)}</h2></div>
+          <div className="rx-date-block"><span>Invoice number</span><strong>{text(selectedBill.invoiceNo)}</strong><span className="invoice-date-label">Invoice date</span><strong>{displayDate(selectedBill.date)}</strong></div>
+        </div>
+        <section className="rx-section">
+          <h3>Patient information</h3>
+          <div className="rx-patient-grid">
+            <div className="rx-patient-name"><span>Patient name</span><strong>{text(record(selectedBill.patientId).name, text(selectedBill.walkInName, "Walk-in"))}</strong></div>
+            <div><span>Patient ID</span><strong>{text(record(selectedBill.patientId).patientId) || "—"}</strong></div>
+            <div><span>Phone</span><strong>{text(record(selectedBill.patientId).phone) || "—"}</strong></div>
+            <div><span>Payment status</span><strong>{text(selectedBill.status)}</strong></div>
+          </div>
+        </section>
+        <section className="rx-section">
+          <h3>Invoice items</h3>
+          <table className="rx-invoice-table"><thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>GST</th><th>Amount</th></tr></thead><tbody>{(Array.isArray(selectedBill.lines) ? selectedBill.lines as ApiRow[] : []).map((line, index) => <tr key={index}><td>{text(line.name)}</td><td>{number(line.quantity)}</td><td>{money(number(line.unitPricePaise))}</td><td>{money(number(line.gstPaise))}</td><td>{money(number(line.totalPaise))}</td></tr>)}</tbody></table>
+        </section>
+        <section className="invoice-payment-summary">
+          <div><span className="rx-overline">Tax and discounts</span><p><span>Discount</span><strong>{money(number(selectedBill.discountPaise))}</strong></p><p><span>GST</span><strong>{money(number(selectedBill.gstPaise))}</strong></p></div>
+          <div className="invoice-payment-totals">
+            <p className="invoice-grand-total"><span>Total</span><strong>{money(number(selectedBill.totalPaise))}</strong></p>
+            <p><span>Paid</span><strong>{money(number(selectedBill.paidPaise))}</strong></p>
+            <p><span>Due</span><strong>{money(number(selectedBill.duePaise))}</strong></p>
+          </div>
+        </section>
+        <div className="rx-signature invoice-signature"><div className="rx-signature-line" /><strong>{text(printDoctor.name, "Authorized signatory")}</strong><span>Clinic authorized signature</span></div>
+        <footer className="invoice-document-footer">{text(printClinic.name, "SkinVeda Skin, Hair and Laser Clinic")} · Patient copy</footer>
       </div></PrintPortal>}
     </>,
   );
