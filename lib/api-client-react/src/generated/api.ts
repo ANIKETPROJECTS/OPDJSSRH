@@ -29,6 +29,7 @@ import type {
   AppointmentInput,
   AppointmentStatusInput,
   BillInput,
+  BillMedicineProvidedInput,
   ClinicSettings,
   ClinicSettingsUpdate,
   CollectionResponse,
@@ -4712,6 +4713,79 @@ export const useAddBillPayment = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getAddBillPaymentMutationOptions(options), queryClient);
+    }
+
+export const getUpdateBillMedicineProvidedUrl = (id: string,) => {
+
+
+
+
+  return `/api/bills/${id}/medicine-provided`
+}
+
+/**
+ * @summary Update whether prescription medicines were provided
+ */
+export const updateBillMedicineProvided = async (id: string,
+    billMedicineProvidedInput: BillMedicineProvidedInput, options?: Parameters<typeof customFetch>[1]): Promise<RecordResponse> => {
+
+  return customFetch<RecordResponse>(getUpdateBillMedicineProvidedUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(billMedicineProvidedInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateBillMedicineProvidedMutationKey = () => ['updateBillMedicineProvided'] as const;
+
+export const getUpdateBillMedicineProvidedMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateBillMedicineProvided>>, TError,UpdateBillMedicineProvidedMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateBillMedicineProvided>>, TError,UpdateBillMedicineProvidedMutationVariables, TContext> => {
+
+const mutationKey = getUpdateBillMedicineProvidedMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateBillMedicineProvided>>, UpdateBillMedicineProvidedMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateBillMedicineProvided(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateBillMedicineProvidedMutationResult = NonNullable<Awaited<ReturnType<typeof updateBillMedicineProvided>>>
+    export type UpdateBillMedicineProvidedMutationBody = BodyType<BillMedicineProvidedInput>
+    export type UpdateBillMedicineProvidedMutationError = ErrorType<unknown>
+    export type UpdateBillMedicineProvidedMutationVariables = {id: string;data: BodyType<BillMedicineProvidedInput>}
+
+    /** @summary Update whether prescription medicines were provided */
+export const useUpdateBillMedicineProvided = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateBillMedicineProvided>>, TError,UpdateBillMedicineProvidedMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateBillMedicineProvided>>,
+        TError,
+        UpdateBillMedicineProvidedMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateBillMedicineProvidedMutationOptions(options), queryClient);
     }
 
 export const getReturnBillUrl = (id: string,) => {

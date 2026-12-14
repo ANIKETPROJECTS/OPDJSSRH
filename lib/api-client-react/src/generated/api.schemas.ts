@@ -347,6 +347,10 @@ export interface PaymentInput {
   payments: PaymentLine[];
 }
 
+export interface BillMedicineProvidedInput {
+  provided: boolean;
+}
+
 export interface ReturnItem {
   batchId: string;
   /** @minimum 1 */

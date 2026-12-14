@@ -25,6 +25,7 @@ import {
   stockAdjustmentInput,
   supplierInput,
 } from "../lib/clinical-validation";
+import { UpdateBillMedicineProvidedBody } from "@workspace/api-zod";
 import {
   calculateTaxable,
   clinicDate,
@@ -1019,6 +1020,30 @@ router.post("/bills/:id/payments", async (req, res): Promise<void> => {
     return serialize(bill.toObject());
   });
   res.json(result);
+});
+
+router.patch("/bills/:id/medicine-provided", async (req, res): Promise<void> => {
+  const billId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
+  const parsed = UpdateBillMedicineProvidedBody.safeParse(req.body);
+  if (!validId(billId) || !parsed.success) {
+    invalid(res, parsed.success ? "Bill not found." : parsed.error.issues[0]?.message ?? "Review medicine-provided status.");
+    return;
+  }
+  const bill = await BillModel.findById(billId);
+  if (!bill || bill.status === "Cancelled" || bill.status === "Returned") {
+    res.status(404).json({ error: "Active bill not found." });
+    return;
+  }
+  const hasMedicines = bill.lines.some((line: { type: string }) => line.type === "medicine");
+  if (parsed.data.provided && !hasMedicines) {
+    invalid(res, "This bill has no medicine items to mark as provided.");
+    return;
+  }
+  bill.medicinesProvided = parsed.data.provided;
+  bill.medicinesProvidedAt = parsed.data.provided ? new Date() : null;
+  bill.medicinesProvidedBy = parsed.data.provided ? (req.admin?.id ?? "") : "";
+  await bill.save();
+  res.json(serialize(bill.toObject()));
 });
 
 router.post("/bills/:id/return", async (req, res): Promise<void> => {

@@ -1248,6 +1248,20 @@ export const AddBillPaymentResponse = zod.record(zod.string(), zod.unknown())
 
 
 /**
+ * @summary Update whether prescription medicines were provided
+ */
+export const UpdateBillMedicineProvidedParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const UpdateBillMedicineProvidedBody = zod.object({
+  "provided": zod.boolean()
+})
+
+export const UpdateBillMedicineProvidedResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
  * @summary Return items from a bill
  */
 export const ReturnBillParams = zod.object({

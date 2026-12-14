@@ -1,27 +1,32 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCreateBill, useGetStock, useListBills, useListMedicines, type BillInput } from "@workspace/api-client-react";
+import { getGetStockQueryKey, getListBillsQueryKey, getListMedicinesQueryKey, useAddBillPayment, useCreateBill, useGetStock, useListBills, useListMedicines, useUpdateBillMedicineProvided, type BillInput } from "@workspace/api-client-react";
 import { Button, ErrorNotice, Field, Notice, Select, money, number, record, rows, text, todayString, type ApiRow } from "./clinic-ui";
 
 type Item = { medicineId: string | null; medicineName: string; quantity: number };
 
-export function PrescriptionBilling({ patientId, prescriptionId, items, settings, serviceIds }: {
+export function PrescriptionBilling({ patientId, prescriptionId, items, settings, serviceIds, mode = "doctor" }: {
   patientId: string;
   prescriptionId: string;
   items: Item[];
   settings: ApiRow;
   serviceIds: string[];
+  mode?: "doctor" | "receptionist";
 }) {
   const queryClient = useQueryClient();
   const [includeMedicines, setIncludeMedicines] = useState(true);
   const [paymentMode, setPaymentMode] = useState<"Cash" | "UPI" | "Card">("Cash");
   const [payment, setPayment] = useState("");
+  const [paymentDate, setPaymentDate] = useState(todayString());
+  const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
   const [error, setError] = useState("");
   const [created, setCreated] = useState<ApiRow | null>(null);
-  const billsQuery = useListBills({ patientId }, { query: { enabled: Boolean(patientId && prescriptionId) } });
-  const medicinesQuery = useListMedicines({});
-  const stockQuery = useGetStock();
+  const billsQuery = useListBills({ patientId }, { query: { enabled: Boolean(patientId && prescriptionId), queryKey: getListBillsQueryKey({ patientId }), refetchInterval: 30_000, refetchOnWindowFocus: true } });
+  const medicinesQuery = useListMedicines({}, { query: { queryKey: getListMedicinesQueryKey({}), refetchInterval: 30_000, refetchOnWindowFocus: true } });
+  const stockQuery = useGetStock({ query: { queryKey: getGetStockQueryKey(), refetchInterval: 30_000, refetchOnWindowFocus: true } });
   const createBill = useCreateBill();
+  const addPayment = useAddBillPayment();
+  const updateMedicineProvided = useUpdateBillMedicineProvided();
   const services = Array.isArray(settings.services) ? settings.services.map(record).filter((service) => service.active !== false) : [];
   const medicineRows = rows(medicinesQuery.data);
   const batches = useMemo(() => rows(stockQuery.data).flatMap((entry) => Array.isArray(entry.batches) ? entry.batches.map(record) : []), [stockQuery.data]);
@@ -48,6 +53,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
     if (!prescriptionId || !patientId) return setError("Save the prescription before creating an invoice.");
     if (bill) return setError("An active invoice already exists for this prescription.");
     if (selectedServices.length !== serviceIds.length) return setError("A selected service is no longer active. Update and save the prescription before billing.");
+    if (mode === "receptionist" && missingCatalog.length) return setError("Ask the doctor to select a pharmacy medicine for every prescribed item before invoicing.");
     if (includeMedicines && missingCatalog.length) return setError("Select a catalog medicine for each item, or exclude medicines from this invoice.");
     if (includeMedicines && estimates.some((entry) => !entry.batch)) return setError("There is not enough unexpired stock in a single batch for one or more medicines.");
     const lines: BillInput["lines"] = [
@@ -55,9 +61,10 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
       ...(includeMedicines ? billable.map((item) => ({ type: "medicine" as const, medicineId: item.medicineId, quantity: item.quantity, discountPaise: 0 })) : []),
     ];
     if (!lines.length) return setError("Choose a clinic service or add stocked medicines.");
-    const amount = Number(payment || 0);
+     const amount = mode === "doctor" ? Number(payment || 0) : 0;
     if (!Number.isFinite(amount) || amount < 0) return setError("Enter a valid payment amount.");
-    const data: BillInput = { patientId, prescriptionId, walkInName: "", lines, discountPaise: 0, payments: amount > 0 ? [{ mode: paymentMode, amountPaise: Math.round(amount * 100) }] : [] };
+     if (amount > 0 && !paymentDate) return setError("Choose the payment date.");
+     const data: BillInput = { patientId, prescriptionId, walkInName: "", lines, discountPaise: 0, payments: amount > 0 ? [{ mode: paymentMode, amountPaise: Math.round(amount * 100), paidAt: paymentDate }] : [] };
     createBill.mutate({ data }, {
       onSuccess: (result) => {
         setCreated(record(result));
@@ -68,20 +75,71 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
     });
   }
 
+  function recordOutstandingPayment() {
+    if (!bill || !text(bill._id)) return setError("The invoice could not be found.");
+    const duePaise = number(bill.duePaise);
+    if (duePaise <= 0) return setPaymentDialogOpen(false);
+    if (!paymentDate) return setError("Choose the payment date.");
+    setError("");
+    addPayment.mutate({ id: text(bill._id), data: { payments: [{ mode: paymentMode, amountPaise: duePaise, paidAt: paymentDate }] } }, {
+      onSuccess: (result) => {
+        setCreated(record(result));
+        setPaymentDialogOpen(false);
+        void queryClient.invalidateQueries();
+      },
+      onError: (failure) => setError(failure instanceof Error ? failure.message : "Payment could not be recorded."),
+    });
+  }
+
+  function setMedicinesProvided(provided: boolean) {
+    if (!bill || !text(bill._id)) return;
+    setError("");
+    updateMedicineProvided.mutate({ id: text(bill._id), data: { provided } }, {
+      onSuccess: (result) => {
+        setCreated(record(result));
+        void queryClient.invalidateQueries();
+      },
+      onError: (failure) => setError(failure instanceof Error ? failure.message : "Medicine status could not be updated."),
+    });
+  }
+
+  const hasMedicineLines = Array.isArray(bill?.lines) && bill.lines.some((line) => text(record(line).type) === "medicine");
+
   return <section className="mt-8 border-t pt-6" aria-labelledby="prescription-billing-title">
     <h3 id="prescription-billing-title" className="text-lg font-semibold">Billing</h3>
     <p className="mt-1 text-sm text-muted-foreground">Prices are taken from clinic services and available medicine batches. Confirming an invoice deducts medicine stock.</p>
     {!prescriptionId && <p className="mt-3 text-sm">Save the current prescription to enable invoicing.</p>}
-    {bill && <div className="mt-4"><Notice type="success">Invoice {text(bill.invoiceNo)} created · {money(number(bill.totalPaise))} · {text(bill.status)}. Find the invoice in Billing.</Notice></div>}
-    <div className="mt-4 grid gap-4 md:grid-cols-3">
+    {bill && <div className="mt-4"><Notice type="success">Invoice {text(bill.invoiceNo)} · {money(number(bill.totalPaise))} · {text(bill.status)}{number(bill.duePaise) > 0 ? ` · Balance ${money(number(bill.duePaise))}` : ""}</Notice></div>}
+    {mode === "doctor" && <div className="mt-4 grid gap-4 md:grid-cols-3">
       <Field label="Payment method"><Select value={paymentMode} onChange={(value) => setPaymentMode(value as typeof paymentMode)}><option>Cash</option><option>UPI</option><option>Card</option></Select></Field>
       <Field label="Payment received (₹)"><input className="input-control" type="number" min="0" step="0.01" value={payment} onChange={(event) => setPayment(event.target.value)} placeholder="Leave blank for unpaid" /></Field>
-    </div>
-    {selectedServices.length > 0 && <div className="mt-4 space-y-2"><h4 className="text-sm font-semibold">Selected services</h4>{selectedServices.map((service) => <div key={text(service.id)} className="flex justify-between gap-3 border-b py-2 text-sm"><span>{text(service.name)}</span><span>{money(number(service.feePaise) + Math.round(number(service.feePaise) * number(service.gstPercent) / 100))}</span></div>)}</div>}
-    {selectedServices.length !== serviceIds.length && <p className="mt-3 text-sm text-amber-700">A selected service is no longer available. Update the prescription before billing.</p>}
-    <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={includeMedicines} onChange={(event) => setIncludeMedicines(event.target.checked)} /> Include prescribed medicines in invoice</label>
-    {includeMedicines && <div className="mt-3 space-y-2">{estimates.map(({ item, batch, total: lineTotal }, index) => <div key={index} className="flex justify-between gap-3 border-b py-2 text-sm"><span>{item.medicineName} · Qty {item.quantity}</span><span>{batch ? money(lineTotal) : "No suitable stock"}</span></div>)}{missingCatalog.length > 0 && <p className="text-sm text-amber-700">Free-text medicines cannot be billed until selected from the medicine catalog.</p>}</div>}
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4"><div><span className="text-sm text-muted-foreground">Estimated total including GST</span><p className="text-xl font-semibold">{money(total)}</p><p className="text-xs text-muted-foreground">The server verifies prices, tax and stock when the invoice is created.</p></div><Button type="button" variant="primary" onClick={issueInvoice} disabled={!prescriptionId || Boolean(bill) || billsQuery.isLoading || billsQuery.isError || medicinesQuery.isLoading || medicinesQuery.isError || stockQuery.isLoading || stockQuery.isError || createBill.isPending}>Confirm and create invoice</Button></div>
+      <Field label="Payment date"><input className="input-control" type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} /></Field>
+    </div>}
+    {bill && Array.isArray(bill.lines) ? <div className="mt-4 space-y-2"><h4 className="text-sm font-semibold">Invoice items</h4>{bill.lines.map((value, index) => { const line = record(value); return <div key={index} className="flex justify-between gap-3 border-b py-2 text-sm"><span>{text(line.name)} · Qty {number(line.quantity)}</span><span>{money(number(line.totalPaise))}</span></div>; })}</div> : <>
+      {selectedServices.length > 0 && <div className="mt-4 space-y-2"><h4 className="text-sm font-semibold">Selected services</h4>{selectedServices.map((service) => <div key={text(service.id)} className="flex justify-between gap-3 border-b py-2 text-sm"><span>{text(service.name)}</span><span>{money(number(service.feePaise) + Math.round(number(service.feePaise) * number(service.gstPercent) / 100))}</span></div>)}</div>}
+      {selectedServices.length !== serviceIds.length && <p className="mt-3 text-sm text-amber-700">A selected service is no longer available. Update the prescription before billing.</p>}
+      {mode === "doctor" && <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={includeMedicines} onChange={(event) => setIncludeMedicines(event.target.checked)} /> Include prescribed medicines in invoice</label>}
+      {includeMedicines && <div className="mt-3 space-y-2">{estimates.map(({ item, batch, total: lineTotal }, index) => <div key={index} className="flex justify-between gap-3 border-b py-2 text-sm"><span>{item.medicineName} · Qty {item.quantity}</span><span>{batch ? money(lineTotal) : "No suitable stock"}</span></div>)}{missingCatalog.length > 0 && <p className="text-sm text-amber-700">Free-text medicines cannot be billed until selected from the medicine catalog.</p>}</div>}
+    </>}
+     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4"><div><span className="text-sm text-muted-foreground">{bill ? "Invoice total" : "Estimated total including GST"}</span><p className="text-xl font-semibold">{money(bill ? number(bill.totalPaise) : total)}</p><p className="text-xs text-muted-foreground">{bill ? `${money(number(bill.paidPaise))} paid · ${money(number(bill.duePaise))} outstanding` : "The server verifies prices, tax and stock when the invoice is created."}</p></div>{!bill && <Button type="button" variant="primary" onClick={issueInvoice} disabled={!prescriptionId || billsQuery.isLoading || billsQuery.isError || medicinesQuery.isLoading || medicinesQuery.isError || stockQuery.isLoading || stockQuery.isError || createBill.isPending}>Create invoice</Button>}</div>
+     {mode === "receptionist" && bill && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-[#f8faf7] p-4">
+       <div className="flex flex-wrap items-center gap-4">
+         {number(bill.duePaise) > 0 && <Button type="button" variant="primary" onClick={() => { setError(""); setPaymentDate(todayString()); setPaymentDialogOpen(true); }}>Record full payment</Button>}
+         {hasMedicineLines && <label className="flex items-center gap-2 text-sm font-medium"><input data-testid="checkbox-medicines-provided" type="checkbox" checked={Boolean(bill.medicinesProvided)} onChange={(event) => setMedicinesProvided(event.target.checked)} disabled={updateMedicineProvided.isPending} /> Medicines provided</label>}
+       </div>
+       {hasMedicineLines && Boolean(bill.medicinesProvided) && <span className="text-xs text-muted-foreground">Marked provided {bill.medicinesProvidedAt ? `on ${text(bill.medicinesProvidedAt).slice(0, 10)}` : ""}</span>}
+     </div>}
+     {mode === "receptionist" && paymentDialogOpen && bill && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPaymentDialogOpen(false); }}>
+       <section className="w-full max-w-md rounded-xl border border-border bg-white p-5 shadow-xl" role="dialog" aria-modal="true" aria-labelledby="prescription-payment-title">
+         <h4 id="prescription-payment-title" className="text-lg font-semibold">Record payment</h4>
+         <p className="mt-1 text-sm text-muted-foreground">Outstanding balance: {money(number(bill.duePaise))}</p>
+         <div className="mt-4 grid gap-3">
+           <Field label="Payment date"><input data-testid="input-prescription-payment-date" className="input-control" type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} /></Field>
+           <Field label="Payment mode"><Select value={paymentMode} onChange={(value) => setPaymentMode(value as typeof paymentMode)}><option>Cash</option><option>UPI</option><option>Card</option></Select></Field>
+         </div>
+         <div className="mt-5 flex justify-end gap-2"><Button type="button" onClick={() => setPaymentDialogOpen(false)}>Cancel</Button><Button type="button" variant="primary" onClick={recordOutstandingPayment} disabled={addPayment.isPending || number(bill.duePaise) <= 0}>{addPayment.isPending ? "Saving…" : "Confirm paid"}</Button></div>
+       </section>
+     </div>}
     {billsQuery.isError && <ErrorNotice error={billsQuery.error} fallback="Existing invoices could not be checked." />}
     {stockQuery.isError && <ErrorNotice error={stockQuery.error} fallback="Medicine stock could not be loaded." />}
     {medicinesQuery.isError && <ErrorNotice error={medicinesQuery.error} fallback="Medicine prices could not be loaded." />}

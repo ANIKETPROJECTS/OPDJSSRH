@@ -742,12 +742,12 @@ export function PrescriptionsPage() {
               <div className="flex items-center justify-between"><h3 className="text-base font-semibold">Medicines</h3><Button type="button" onClick={() => { setSavedPrescriptionId(""); setItems((current) => [...current, emptyRxItem()]); }}><Plus size={14} />Add medicine</Button></div>
               {items.map((item, index) => <div key={index} className="border-t border-border pt-4">
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Medicine or free text"><Select value={item.medicineId ?? ""} onChange={(value) => {
+                  <Field label="Medicine from pharmacy"><Select value={item.medicineId ?? ""} onChange={(value) => {
                     const medicine = medicines.find((entry) => text(entry._id) === value);
                     if (medicine) setItems((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, medicineId: value, medicineName: text(medicine.name) } : row));
                     else setItems((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, medicineId: null, medicineName: "" } : row));
-                  }}><option value="">Free-text medicine…</option>{medicines.map((medicine) => <option key={text(medicine._id)} value={text(medicine._id)}>{text(medicine.name)}{demoSuffix(medicine.isDemo)}</option>)}</Select></Field>
-                  <Field label="Medicine name"><input className="input-control" value={item.medicineName} onChange={(event) => updateItem(index, "medicineName", event.target.value)} /></Field>
+                  }}><option value="">Choose a medicine</option>{medicines.map((medicine) => <option key={text(medicine._id)} value={text(medicine._id)}>{text(medicine.name)}{demoSuffix(medicine.isDemo)}</option>)}</Select></Field>
+                  {item.medicineName && !item.medicineId && <Field label="Previously saved medicine"><input className="input-control" value={item.medicineName} readOnly aria-readonly="true" /></Field>}
                   <Field label="Dose"><input className="input-control" value={item.dose} onChange={(event) => updateItem(index, "dose", event.target.value)} placeholder="One tablet / thin layer" /></Field>
                   <Field label="Frequency"><Select value={item.frequency} onChange={(value) => updateItem(index, "frequency", value)}><option>1-0-0</option><option>1-0-1</option><option>1-1-1</option><option>Once daily</option><option>Twice daily</option><option>Three times daily</option></Select></Field>
                   <Field label="Timing"><input className="input-control" list="prescription-timings" value={item.timing} onChange={(event) => updateItem(index, "timing", event.target.value)} placeholder="Select or enter timing" /><datalist id="prescription-timings"><option value="Before food" /><option value="After food" /><option value="Morning" /><option value="Evening" /><option value="At bedtime" /></datalist></Field>

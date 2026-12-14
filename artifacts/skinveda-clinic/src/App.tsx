@@ -23,6 +23,7 @@ import { PharmacyPage } from '@/pages/pharmacy-page';
 import { BillingPage, ReportsPage } from '@/pages/billing-reports-page';
 import { HandwrittenPrescriptionsPage } from '@/pages/handwritten-prescriptions-page';
 import { DashboardPage } from '@/pages/dashboard-page';
+import { PrescriptionReviewPage } from '@/pages/prescription-review-page';
 import clinicIllustration from '@assets/watermark-removed-Gemini_Generated_Image_gelmzhgelmzhgelm_1796998219920.png';
 import skinVedaLogo from '@assets/image_1796997899164.png';
 import deskNavIcon from '@assets/dashboard_1796999572589.png';
@@ -94,6 +95,7 @@ function AppRoutes() {
         <Route path="/patients/:id">{(params) => <ProtectedRoute><PatientRecordPage id={params.id} /></ProtectedRoute>}</Route>
         <Route path="/appointments" component={AppointmentsRoute} />
         <Route path="/prescriptions" component={PrescriptionsRoute} />
+        <Route path="/prescription-review" component={PrescriptionReviewRoute} />
         <Route path="/handwritten-prescriptions" component={HandwrittenPrescriptionsRoute} />
         <Route path="/pharmacy" component={PharmacyRoute} />
         <Route path="/billing" component={BillingRoute} />
@@ -197,18 +199,19 @@ function SettingsRoute() {
   return <AppShell session={session.data}><SettingsPage /></AppShell>;
 }
 
-function ProtectedRoute({ children, adminOnly = false }: { children: ReactNode; adminOnly?: boolean }) {
+function ProtectedRoute({ children, adminOnly = false, receptionistOnly = false }: { children: ReactNode; adminOnly?: boolean; receptionistOnly?: boolean }) {
   const session = useGetAdminSession({ query: { retry: false } });
   const [, setLocation] = useLocation();
   useEffect(() => {
     if (adminOnly && session.data?.role === 'receptionist') setLocation('/');
-  }, [adminOnly, session.data, setLocation]);
+    if (receptionistOnly && session.data?.role === 'admin') setLocation('/');
+  }, [adminOnly, receptionistOnly, session.data, setLocation]);
   useEffect(() => {
     if (!session.isLoading && !session.data) setLocation('/login');
   }, [session.isLoading, session.data, setLocation]);
   if (session.isLoading) return <LoadingPage label="Loading clinic workspace" />;
   if (!session.data) return <LoadingPage label="Taking you to sign in" />;
-  if (adminOnly && session.data.role !== 'admin') return <LoadingPage label="Returning to the receptionist desk" />;
+  if ((adminOnly && session.data.role !== 'admin') || (receptionistOnly && session.data.role !== 'receptionist')) return <LoadingPage label="Returning to the correct workspace" />;
   return <AppShell session={session.data}>{children}</AppShell>;
 }
 
@@ -216,6 +219,7 @@ function PatientNewRoute() { return <ProtectedRoute><PatientFormPage /></Protect
 function PatientsRoute() { return <ProtectedRoute><PatientsPage /></ProtectedRoute>; }
 function AppointmentsRoute() { return <ProtectedRoute><AppointmentsPage /></ProtectedRoute>; }
 function PrescriptionsRoute() { return <ProtectedRoute adminOnly><PrescriptionsPage /></ProtectedRoute>; }
+function PrescriptionReviewRoute() { return <ProtectedRoute receptionistOnly><PrescriptionReviewPage /></ProtectedRoute>; }
 function HandwrittenPrescriptionsRoute() { return <ProtectedRoute adminOnly><HandwrittenPrescriptionsPage /></ProtectedRoute>; }
 function PharmacyRoute() { return <ProtectedRoute><PharmacyPage /></ProtectedRoute>; }
 function BillingRoute() { return <ProtectedRoute><BillingPage /></ProtectedRoute>; }
@@ -230,6 +234,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
     { href: '/patients', label: 'Patients', icon: patientsNavIcon },
     { href: '/appointments', label: 'Appointments', icon: appointmentsNavIcon },
     { href: '/prescriptions', label: 'Prescriptions', icon: prescriptionsNavIcon },
+    { href: '/prescription-review', label: 'Prescription review', icon: prescriptionsNavIcon },
     { href: '/handwritten-prescriptions', label: 'Handwritten Rx', icon: handwrittenNavIcon },
     { href: '/pharmacy', label: 'Pharmacy', icon: pharmacyNavIcon },
     { href: '/billing', label: 'Billing', icon: billingNavIcon },
@@ -238,7 +243,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
   ];
   const receptionistBlocked = ['/prescriptions', '/handwritten-prescriptions', '/reports', '/settings'];
   const links = session.role === 'admin'
-    ? allLinks
+    ? allLinks.filter((item) => item.href !== '/prescription-review')
     : allLinks.filter((item) => !receptionistBlocked.includes(item.href));
   const activeLink = links.find((item) => item.href === location || (item.href !== '/' && location.startsWith(item.href + '/')));
   function signOut() {

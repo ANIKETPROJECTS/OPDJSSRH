@@ -958,6 +958,27 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RecordResponse" }
+  /bills/{id}/medicine-provided:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    patch:
+      operationId: updateBillMedicineProvided
+      tags: [pharmacy]
+      summary: Update whether prescription medicines were provided
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BillMedicineProvidedInput" }
+      responses:
+        "200":
+          description: Updated medicine-provided status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
   /bills/{id}/return:
     parameters:
       - in: path
@@ -1298,6 +1319,11 @@ components:
           type: array
           items: { $ref: "#/components/schemas/PaymentLine" }
       required: [payments]
+    BillMedicineProvidedInput:
+      type: object
+      properties:
+        provided: { type: boolean }
+      required: [provided]
     ReturnItem:
       type: object
       properties:

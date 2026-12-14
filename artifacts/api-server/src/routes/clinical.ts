@@ -21,7 +21,6 @@ import { addDays, clinicDate, nextSequence, serialize } from "../lib/clinic-util
 import { requireAdmin } from "../lib/auth";
 
 const router: IRouter = Router();
-router.use("/prescriptions", requireAdmin);
 router.use("/templates", requireAdmin);
 router.use("/followups", requireAdmin);
 const appointmentStatuses = ["Booked", "Waiting", "In consultation", "Completed", "Cancelled", "No-show"];
@@ -466,7 +465,7 @@ router.get("/prescriptions", async (req, res): Promise<void> => {
   res.json({ items: serialize(prescriptions), total: prescriptions.length });
 });
 
-router.post("/prescriptions", async (req, res): Promise<void> => {
+router.post("/prescriptions", requireAdmin, async (req, res): Promise<void> => {
   const parsed = prescriptionInput.safeParse(req.body);
   if (!parsed.success) {
     invalid(res, parsed.error.issues[0]?.message ?? "Review the prescription.");
@@ -506,7 +505,9 @@ router.get("/prescriptions/:id", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Prescription not found." });
     return;
   }
-  const prescription = await PrescriptionModel.findById(req.params.id).lean();
+  const prescription = await PrescriptionModel.findById(req.params.id)
+    .populate("patientId", "patientId name phone allergies")
+    .lean();
   if (!prescription) {
     res.status(404).json({ error: "Prescription not found." });
     return;
@@ -514,13 +515,14 @@ router.get("/prescriptions/:id", async (req, res): Promise<void> => {
   res.json(serialize(prescription));
 });
 
-router.put("/prescriptions/:id", async (req, res): Promise<void> => {
+router.put("/prescriptions/:id", requireAdmin, async (req, res): Promise<void> => {
+  const prescriptionId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
   const parsed = prescriptionInput.safeParse(req.body);
-  if (!validId(req.params.id) || !parsed.success) {
+  if (!validId(prescriptionId) || !parsed.success) {
     invalid(res, parsed.success ? "Prescription not found." : parsed.error.issues[0]?.message ?? "Review the prescription.");
     return;
   }
-  const existing = await PrescriptionModel.findById(req.params.id);
+  const existing = await PrescriptionModel.findById(prescriptionId);
   if (!existing) {
     res.status(404).json({ error: "Prescription not found." });
     return;
@@ -559,8 +561,9 @@ router.put("/prescriptions/:id", async (req, res): Promise<void> => {
   res.json(serialize(version.toObject()));
 });
 
-router.put("/prescriptions/:id/handwriting", async (req, res): Promise<void> => {
-  if (!validId(req.params.id) || !Array.isArray(req.body?.handwriting)) {
+router.put("/prescriptions/:id/handwriting", requireAdmin, async (req, res): Promise<void> => {
+  const prescriptionId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
+  if (!validId(prescriptionId) || !Array.isArray(req.body?.handwriting)) {
     invalid(res, "Choose a prescription and provide handwriting.");
     return;
   }
@@ -569,7 +572,7 @@ router.put("/prescriptions/:id/handwriting", async (req, res): Promise<void> => 
     invalid(res, parsed.success ? "Provide handwriting." : parsed.error.issues[0]?.message ?? "Review the handwriting.");
     return;
   }
-  const existing = await PrescriptionModel.findById(req.params.id);
+  const existing = await PrescriptionModel.findById(prescriptionId);
   if (!existing) {
     res.status(404).json({ error: "Prescription not found." });
     return;
