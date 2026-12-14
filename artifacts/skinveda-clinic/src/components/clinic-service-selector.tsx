@@ -33,7 +33,9 @@ export function ClinicServiceSelector({
     const total = fee + Math.round(fee * number(service.gstPercent) / 100);
     const category = text(service.category) === "consultation" ? "Consultation" : "Procedure";
     const selected = selectedIds.includes(id);
-    return <label key={id} className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm transition ${selected ? "border-[#b8d2c1] bg-[#edf5ef] text-[#254f43]" : "border-[#e5eae4] bg-white hover:bg-[#f7faf6]"} ${disabled ? "cursor-not-allowed opacity-60" : ""}`}>
+    const compactLabelClass = "inline-flex min-h-10 min-w-[130px] max-w-[152px] flex-none cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-2 text-xs transition";
+    const regularLabelClass = "flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm transition";
+    return <label key={id} title={`${category}: ${text(service.name)}, ${money(total)}`} className={`${compact ? compactLabelClass : regularLabelClass} ${selected ? "border-[#b8d2c1] bg-[#edf5ef] text-[#254f43]" : "border-[#e5eae4] bg-white hover:bg-[#f7faf6]"} ${disabled ? "cursor-not-allowed opacity-60" : ""}`}>
       <input
         type="checkbox"
         className="h-4 w-4 accent-[#28675c]"
@@ -43,9 +45,10 @@ export function ClinicServiceSelector({
         data-testid={`${testId}-checkbox-${id}`}
         onChange={(event) => onToggle(id, event.target.checked)}
       />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium">{text(service.name)}</span>
-        <span className="text-[10px] font-bold uppercase tracking-wide text-[#77887d]">{category} · GST {number(service.gstPercent)}%</span>
+      <span className={compact ? "min-w-0 flex-1 truncate font-semibold" : "min-w-0 flex-1"}>
+        {compact
+          ? text(service.name)
+          : <><span className="block truncate font-medium">{text(service.name)}</span><span className="text-[10px] font-bold uppercase tracking-wide text-[#77887d]">{category} · GST {number(service.gstPercent)}%</span></>}
       </span>
       <span className="shrink-0 font-mono text-xs font-semibold text-primary">{money(total)}</span>
     </label>;
@@ -69,7 +72,7 @@ export function ClinicServiceSelector({
       {consultations.map(option)}
       <details className="relative">
         <summary
-          className={`flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition hover:bg-[#f6f8f4] [&::-webkit-details-marker]:hidden ${selectedProcedures.length ? "border-[#b8d2c1] bg-[#edf5ef] text-[#254f43]" : "border-[#dfe7df] bg-white text-[#31483e]"} ${disabled ? "pointer-events-none opacity-60" : ""}`}
+          className={`flex min-h-10 min-w-[130px] cursor-pointer list-none items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition hover:bg-[#f6f8f4] [&::-webkit-details-marker]:hidden ${selectedProcedures.length ? "border-[#b8d2c1] bg-[#edf5ef] text-[#254f43]" : "border-[#dfe7df] bg-white text-[#31483e]"} ${disabled ? "pointer-events-none opacity-60" : ""}`}
           aria-label={`Choose procedures, ${selectedProcedures.length} selected`}
           data-testid={`${testId}-procedure-dropdown`}
         >
