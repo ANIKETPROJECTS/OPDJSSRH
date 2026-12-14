@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useAddBillPayment,
@@ -15,7 +15,6 @@ import {
   useListPatients,
   useListPrescriptions,
   useReturnBill,
-  useSplitUnpaidBill,
   type BillInput,
   type GetReportParams,
 } from "@workspace/api-client-react";
@@ -154,8 +153,6 @@ export function BillingPage() {
   const addPayment = useAddBillPayment();
   const returnBill = useReturnBill();
   const cancelBill = useCancelBill();
-  const splitUnpaidBill = useSplitUnpaidBill();
-  const splitAttempted = useRef(false);
   const patientRows = rows(patientsQuery.data).filter((patient) => patient.archived !== true);
   const prescriptionRows = rows(prescriptionsQuery.data);
   const medicineRows = rows(medicinesQuery.data).filter((medicine) => medicine.active !== false);
@@ -182,25 +179,6 @@ export function BillingPage() {
   const displayedBills = invoiceTab === "register" ? filteredBills : filteredPatientBills;
   const displayedBillsLoading = invoiceTab === "register" ? billsQuery.isLoading : patientBillsQuery.isLoading;
   const displayedBillsError = invoiceTab === "register" ? billsQuery.isError : patientBillsQuery.isError;
-  const splitCandidate = rows(billsQuery.data).find((bill) =>
-    text(bill.invoiceNo).toUpperCase() === "SV/26-27/0001" &&
-    text(bill.status) === "Due" &&
-    number(bill.totalPaise) === 1_411_350 &&
-    number(bill.paidPaise) === 0 &&
-    (!Array.isArray(bill.replacedByInvoiceNos) || bill.replacedByInvoiceNos.length === 0),
-  );
-  const splitCandidateId = text(splitCandidate?._id);
-  useEffect(() => {
-    if (!import.meta.env.DEV || screen !== "list" || !splitCandidateId || splitAttempted.current) return;
-    splitAttempted.current = true;
-    splitUnpaidBill.mutate({ id: splitCandidateId }, {
-      onSuccess: (result) => {
-        setSuccess(`Created ${rows(result).length} separate category invoices. The combined total and stock remain unchanged.`);
-        void queryClient.invalidateQueries();
-      },
-      onError: (failure) => setError(errorMessage(failure, "The existing invoice could not be separated.")),
-    });
-  }, [screen, splitCandidateId, splitUnpaidBill.mutate, queryClient]);
   useEffect(() => {
     const open = () => { setScreen("create"); setPatientId(""); setWalkInName(""); setPrescriptionId(""); setLines([emptyLine()]); setPayments([blankPayment()]); setBillDiscount(""); setError(""); setSuccess(""); };
     window.addEventListener("skinveda:new-invoice", open);

@@ -2,6 +2,7 @@ import app from "./app";
 import { logger } from "./lib/logger";
 import { connectDatabase, initializeAdmin } from "./lib/database";
 import { getJwtSecret } from "./lib/auth";
+import { migratePicturedInvoiceForDevelopment } from "./lib/split-bill";
 
 const rawPort = process.env["PORT"];
 
@@ -24,6 +25,16 @@ async function start(): Promise<void> {
   await connectDatabase();
   startupStep = "initializing the administrator and clinic settings";
   await initializeAdmin();
+  try {
+    const migration = await migratePicturedInvoiceForDevelopment();
+    if (migration.status === "split" || migration.status === "already-split") {
+      logger.info({ invoiceNos: migration.invoiceNos, totalPaise: migration.totalPaise }, "Checked the approved development invoice split");
+    } else if (migration.status === "total-mismatch") {
+      logger.warn("The pictured invoice total did not match; it was left unchanged");
+    }
+  } catch (error) {
+    logger.warn({ errorName: error instanceof Error ? error.name : "UnknownError" }, "The pictured invoice could not be split; it was left unchanged");
+  }
   startupStep = "starting the API listener";
   app.listen(port, (err) => {
     if (err) {

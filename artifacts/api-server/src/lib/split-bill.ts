@@ -120,3 +120,39 @@ export async function splitUnpaidBillInSession(billId: string, session: ClientSe
   await bill.save({ session });
   return { items: serialize(created.map((createdBill) => createdBill.toObject())), total: created.length, alreadySplit: false };
 }
+
+export async function migratePicturedInvoiceForDevelopment() {
+  if (process.env.NODE_ENV !== "development") return { status: "not-development" as const };
+  const session = await mongoose.startSession();
+  try {
+    let result:
+      | { status: "not-found" | "total-mismatch" }
+      | { status: "already-split" | "split"; invoiceNos: string[]; totalPaise: number }
+      | undefined;
+    await session.withTransaction(async () => {
+      const bill = await BillModel.findOne({ invoiceNo: "SV/26-27/0001" }).session(session);
+      if (!bill) {
+        result = { status: "not-found" };
+        return;
+      }
+      if (bill.replacedByInvoiceNos?.length) {
+        result = { status: "already-split", invoiceNos: bill.replacedByInvoiceNos, totalPaise: bill.totalPaise };
+        return;
+      }
+      if (bill.totalPaise !== 1_411_350) {
+        result = { status: "total-mismatch" };
+        return;
+      }
+      const split = await splitUnpaidBillInSession(String(bill._id), session);
+      result = {
+        status: split.alreadySplit ? "already-split" : "split",
+        invoiceNos: split.items.map((invoice) => String(invoice.invoiceNo)),
+        totalPaise: bill.totalPaise,
+      };
+    });
+    if (!result) throw new Error("Invoice migration transaction returned no result.");
+    return result;
+  } finally {
+    await session.endSession();
+  }
+}
