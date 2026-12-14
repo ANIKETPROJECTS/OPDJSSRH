@@ -167,7 +167,9 @@ function HandwrittenSheetPreview({ strokes, patient, settings, date }: {
 export function PrescriptionReviewPage() {
   const queryClient = useQueryClient();
   const [location, setLocation] = useLocation();
-  const [search, setSearch] = useState("");
+  const [searchName, setSearchName] = useState("");
+  const [searchId, setSearchId] = useState("");
+  const [searchDate, setSearchDate] = useState("");
   const [activeQueue, setActiveQueue] = useState<"today" | "previous">("today");
   const [handoffWarning, setHandoffWarning] = useState("");
   const locationPath = location.split("?")[0] || "/prescription-review";
@@ -233,19 +235,18 @@ export function PrescriptionReviewPage() {
     return rightDate.localeCompare(leftDate) || text(right.createdAt).localeCompare(text(left.createdAt));
   }), [prescriptionRows]);
   const filteredRows = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    if (!needle) return sortedPrescriptions;
+    const nameNeedle = searchName.trim().toLowerCase();
+    const idNeedle = searchId.trim().toLowerCase();
+    if (!nameNeedle && !idNeedle && !searchDate) return sortedPrescriptions;
     return sortedPrescriptions.filter((prescription) => {
       const patient = record(prescription.patientId);
-      return [
-        text(patient.name),
-        text(patient.patientId),
-        text(patient.phone),
-        text(prescription.prescriptionNo),
-        text(prescription.diagnosis),
-      ].some((value) => value.toLowerCase().includes(needle));
+      const prescriptionDate = text(prescription.createdLocalDate) || text(prescription.createdAt).slice(0, 10);
+      const nameMatches = !nameNeedle || text(patient.name).toLowerCase().includes(nameNeedle);
+      const idMatches = !idNeedle || [patient.patientId, prescription.prescriptionNo, prescription._id]
+        .some((value) => text(value).toLowerCase().includes(idNeedle));
+      return nameMatches && idMatches && (!searchDate || prescriptionDate === searchDate);
     });
-  }, [sortedPrescriptions, search]);
+  }, [sortedPrescriptions, searchDate, searchId, searchName]);
   const today = todayString();
   const todaysRows = filteredRows.filter((prescription) => (text(prescription.createdLocalDate) || text(prescription.createdAt).slice(0, 10)) === today);
   const previousRows = filteredRows.filter((prescription) => (text(prescription.createdLocalDate) || text(prescription.createdAt).slice(0, 10)) !== today);
@@ -321,7 +322,7 @@ export function PrescriptionReviewPage() {
       />
 
       {handoffWarning && <div className="mb-4" role="alert"><Notice type="error">{handoffWarning}</Notice></div>}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dce8df] bg-[#f2f7f2] px-4 py-3">
+      {selectedId && <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dce8df] bg-[#f2f7f2] px-4 py-3">
         <div className="flex items-center gap-3">
           <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-primary shadow-sm"><ShieldCheck size={18} /></span>
           <div>
@@ -332,30 +333,9 @@ export function PrescriptionReviewPage() {
         <span className="inline-flex items-center gap-1.5 rounded-full border border-[#d4e2d7] bg-white px-3 py-1.5 text-[11px] font-medium text-[#4d685a]">
           <Clock3 size={13} /> Live refresh · 30 sec
         </span>
-      </div>
+      </div>}
 
-      {!selectedId ? (
-        <section className="rounded-xl border border-[#e2e7df] bg-white p-4 shadow-[0_4px_18px_rgba(37,62,50,.035)] sm:p-5" data-testid="panel-prescription-queue">
-          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[.15em] text-primary">Reception handoff</p>
-              <h2 className="mt-1 text-lg font-semibold text-[#273b35]">Prescriptions</h2>
-              <p className="mt-1 text-xs text-muted-foreground">Open a patient’s prescription to review details and continue billing.</p>
-            </div>
-            <label className="relative block w-full sm:max-w-sm">
-              <Search size={15} className="field-icon !left-3" />
-              <input
-                aria-label="Search prescriptions"
-                data-testid="input-search-prescriptions"
-                className="input-control !min-h-10 !rounded-lg !border-[#e2e7df] !bg-[#fafbf8] !pl-9 !text-xs"
-                placeholder="Patient, ID or diagnosis"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-            </label>
-          </div>
-
-          <div className="mb-5 grid gap-2 sm:grid-cols-2" role="tablist" aria-label="Prescription date">
+      {!selectedId && <div className="mb-4 grid gap-2 sm:grid-cols-2" role="tablist" aria-label="Prescription date">
             <button
               type="button"
               role="tab"
@@ -378,8 +358,30 @@ export function PrescriptionReviewPage() {
             >
               <span>Previous prescriptions</span><span className="rounded-full bg-white/80 px-2.5 py-1 text-xs">{previousCount}</span>
             </button>
-          </div>
+          </div>}
 
+      {!selectedId ? (
+        <section className="rounded-xl border border-[#e2e7df] bg-white p-4 shadow-[0_4px_18px_rgba(37,62,50,.035)] sm:p-5" data-testid="panel-prescription-queue">
+          <div className="mb-5 grid gap-3 md:grid-cols-3">
+            <label className="block">
+              <span className="mb-1 block text-xs font-semibold text-[#52675d]">Patient name</span>
+              <span className="relative block"><Search size={15} className="field-icon !left-3" />
+                <input aria-label="Search by patient name" data-testid="input-search-prescription-name" className="input-control !min-h-10 !rounded-lg !border-[#e2e7df] !bg-[#fafbf8] !pl-9 !text-xs" placeholder="Search name" value={searchName} onChange={(event) => setSearchName(event.target.value)} />
+              </span>
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-xs font-semibold text-[#52675d]">Date</span>
+              <input aria-label="Filter by prescription date" data-testid="input-filter-prescription-date" className="input-control !min-h-10 !rounded-lg !border-[#e2e7df] !bg-[#fafbf8] !text-xs" type="date" value={searchDate} onChange={(event) => {
+                const value = event.target.value;
+                setSearchDate(value);
+                if (value) setActiveQueue(value === today ? "today" : "previous");
+              }} />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-xs font-semibold text-[#52675d]">Patient or prescription ID</span>
+              <input aria-label="Search by patient or prescription ID" data-testid="input-search-prescription-id" className="input-control !min-h-10 !rounded-lg !border-[#e2e7df] !bg-[#fafbf8] !text-xs" placeholder="Enter an ID" value={searchId} onChange={(event) => setSearchId(event.target.value)} />
+            </label>
+          </div>
           <div id="panel-prescriptions" role="tabpanel" data-testid="list-prescriptions">
             {listQuery.isLoading ? (
               <div className="space-y-2" aria-label="Loading prescriptions">
@@ -392,8 +394,8 @@ export function PrescriptionReviewPage() {
               </div>
             ) : visibleRows.length === 0 ? (
               <EmptyState
-                title={search.trim() ? "No matching prescriptions" : activeQueue === "today" ? "No prescriptions for today" : "No previous prescriptions"}
-                detail={search.trim() ? "Try another patient name, ID or diagnosis." : "Prescriptions in this section will appear here when available."}
+                title={searchName.trim() || searchId.trim() || searchDate ? "No matching prescriptions" : activeQueue === "today" ? "No prescriptions for today" : "No previous prescriptions"}
+                detail={searchName.trim() || searchId.trim() || searchDate ? "Try another patient name, date or ID." : "Prescriptions in this section will appear here when available."}
               />
             ) : (
               <div className="space-y-2" data-testid="list-prescriptions-items">
