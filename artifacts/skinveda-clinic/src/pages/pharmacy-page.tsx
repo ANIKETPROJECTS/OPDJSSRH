@@ -23,6 +23,7 @@ import {
 } from "@workspace/api-client-react";
 import { FileUp, PackagePlus, Plus, RefreshCw, Truck } from "lucide-react";
 import { ConfirmationDialog } from "../components/confirmation-dialog";
+import { Pagination, paginate } from "../components/pagination";
 import { InvoiceImport, type InvoiceData } from "../components/invoice-import";
 import {
   type ApiRow,
@@ -148,6 +149,7 @@ export function PharmacyPage() {
   const [selectedLedgerId, setSelectedLedgerId] = useState("");
   const [selectedInventoryMedicineId, setSelectedInventoryMedicineId] = useState("");
   const [inventoryDetailView, setInventoryDetailView] = useState<"current" | "expired">("current");
+  const [listPage, setListPage] = useState(1);
   const [formError, setFormError] = useState("");
   const [success, setSuccess] = useState("");
   const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
@@ -200,6 +202,19 @@ export function PharmacyPage() {
   const filteredMedicines = medicineRows.filter((medicine) => !query || [medicine.name, medicine.genericName, medicine.manufacturer].some((value) => text(value).toLowerCase().includes(query)));
   const filteredSuppliers = supplierRows.filter((supplier) => !query || [supplier.name, supplier.contactPerson, supplier.phone, supplier.gstin, supplier.fssaiLicence, supplier.email, ...(Array.isArray(supplier.contactPersons) ? supplier.contactPersons : []), ...(Array.isArray(supplier.phoneNumbers) ? supplier.phoneNumbers : [])].some((value) => text(value).toLowerCase().includes(query)));
   const filteredPurchases = purchaseRows.filter((purchase) => !query || [purchase.invoiceNo, record(purchase.supplierId).name].some((value) => text(value).toLowerCase().includes(query)));
+  const stockPageData = paginate(filteredStock, listPage);
+  const medicinePageData = paginate(filteredMedicines, listPage);
+  const supplierPageData = paginate(filteredSuppliers, listPage);
+  const supplierPurchasePageData = paginate(selectedSupplierPurchases, listPage);
+  const purchasePageData = paginate(filteredPurchases, listPage);
+  const alertPageData = paginate(alertRows, listPage);
+  const expiredBatchPageData = paginate(expiredBatchRows, listPage);
+  const inventoryBatchPageData = paginate(visibleInventoryBatches, listPage);
+  const ledgerRows = rows(ledgerQuery.data);
+  const ledgerPageData = paginate(ledgerRows, listPage);
+  useEffect(() => {
+    setListPage(1);
+  }, [inventoryDetailView, inventoryFilter, screen, search, selectedInventoryMedicineId, selectedSupplierId, tab]);
   const purchaseEstimate = (() => {
     const bases = purchaseLines.map((line) => {
       const gross = line.purchaseRatePaise * line.quantity;
@@ -747,8 +762,9 @@ export function PharmacyPage() {
       {screen === "list" && tab !== "alerts" && <div className="mb-5 flex flex-wrap items-end gap-3"><div className="w-full max-w-sm"><Field label={`Search ${tab}`}><input className="input-control" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={tab === "inventory" ? "Medicine, batch or rack" : tab === "purchases" ? "Invoice or supplier" : `Search ${tab}`} /></Field></div>{tab === "inventory" && <div className="w-full max-w-xs"><Field label="Stock status"><Select value={inventoryFilter} onChange={setInventoryFilter}><option value="all">All stock</option><option value="low">Low stock</option><option value="out">Out of stock</option><option value="expired">Has expired stock</option></Select></Field></div>}{tab === "medicines" && <Button type="button" variant="primary" onClick={() => { setEditingMedicineId(""); setMedicineDraft(emptyMedicine()); setMedicineReturnTarget(null); setScreen("medicine"); }}>Add medicine</Button>}{tab === "suppliers" && <Button type="button" variant="primary" onClick={() => { setEditingSupplierId(""); setSupplierDraft(emptySupplier()); setScreen("supplier"); }}>Add supplier</Button>}{tab === "purchases" && <><Button type="button" variant="primary" onClick={() => setScreen("invoice-import")}><FileUp size={15} />Upload invoice</Button><Button type="button" onClick={newManualPurchase}>Record purchase</Button></>}</div>}
       {tab === "inventory" && screen === "list" && (
         <Panel title="Current inventory" detail="Open a medicine to view its batches, add or remove stock, and review expiry dates.">
-          {stockQuery.isLoading ? <LoadingBlock /> : stockQuery.isError ? <ErrorNotice error={stockQuery.error} fallback="Inventory could not be loaded." /> : filteredStock.length === 0 ? <EmptyState title="No matching inventory" detail="Change the filters or record a supplier purchase." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine</th><th>Category</th><th>Available</th><th>MRP</th><th>Actions</th></tr></thead><tbody>
-            {filteredStock.map((entry) => {
+          {stockQuery.isLoading ? <LoadingBlock /> : stockQuery.isError ? <ErrorNotice error={stockQuery.error} fallback="Inventory could not be loaded." /> : filteredStock.length === 0 ? <EmptyState title="No matching inventory" detail="Change the filters or record a supplier purchase." /> : <>
+            <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine</th><th>Category</th><th>Available</th><th>MRP</th><th>Actions</th></tr></thead><tbody>
+            {stockPageData.items.map((entry) => {
               const medicine = record(entry.medicine);
               const medicineId = text(medicine._id);
               const batches = Array.isArray(entry.batches) ? entry.batches as ApiRow[] : [];
@@ -761,7 +777,9 @@ export function PharmacyPage() {
                 <td><Button type="button" data-testid={`button-edit-inventory-medicine-${medicineId}`} aria-label={`Edit stock for ${text(medicine.name)}`} onClick={() => openInventoryMedicine(medicineId, inventoryFilter === "expired" ? "expired" : "current")}>Edit</Button></td>
               </tr>;
             })}
-          </tbody></table></div>}
+          </tbody></table></div>
+            <Pagination total={filteredStock.length} page={stockPageData.page} onPageChange={setListPage} id="pharmacy-inventory" label="Inventory medicines" />
+          </>}
         </Panel>
       )}
       {tab === "inventory" && screen === "inventory-detail" && (
@@ -785,8 +803,9 @@ export function PharmacyPage() {
               </div>
               {visibleInventoryBatches.length === 0
                 ? <p className="py-4 text-sm text-muted-foreground">{inventoryDetailView === "expired" ? "No expired batches for this medicine." : selectedInventoryBatches.length === 0 ? "No batches recorded. Use New batch to receive stock." : "No current batches. Check the Expired view."}</p>
-                : <div className="table-scroll"><table className="data-table"><thead><tr><th>Batch</th><th>Expiry</th><th>Available</th><th>MRP</th><th>Actions</th></tr></thead><tbody>
-                {visibleInventoryBatches.map((batch) => {
+                 : <>
+                  <div className="table-scroll"><table className="data-table"><thead><tr><th>Batch</th><th>Expiry</th><th>Available</th><th>MRP</th><th>Actions</th></tr></thead><tbody>
+                {inventoryBatchPageData.items.map((batch) => {
                   const expired = isExpiredBatch(batch);
                   return <tr key={text(batch._id)} data-testid={`row-inventory-batch-${text(batch._id)}`}>
                     <td className="font-medium">{displayInventoryBatchNumber(batch, selectedInventoryMedicine, selectedInventoryBatches)}</td>
@@ -799,7 +818,9 @@ export function PharmacyPage() {
                     </div></td>
                   </tr>;
                 })}
-              </tbody></table></div>}
+              </tbody></table></div>
+                  <Pagination total={visibleInventoryBatches.length} page={inventoryBatchPageData.page} onPageChange={setListPage} id="pharmacy-batches" label="Medicine batches" />
+                </>}
             </section>
             {action && (action.type === "add" || action.type === "remove") && selectedInventoryBatches.some((batch) => text(batch._id) === action.id) && <form onSubmit={submitInventoryAdjustment} className="mt-5 max-w-2xl space-y-4 border-t border-border pt-5">
               <h3 className="font-semibold">{action.type === "add" ? "Add stock" : "Remove stock"} · {displayInventoryBatchNumber(selectedInventoryBatches.find((batch) => text(batch._id) === action.id) ?? {}, selectedInventoryMedicine, selectedInventoryBatches)}</h3>
@@ -821,7 +842,8 @@ export function PharmacyPage() {
           detail="Purchases, returns, stock additions/removals, patient billing and expiry events."
           action={<Button type="button" onClick={() => setScreen("inventory-detail")}>Back to batches</Button>}
         >
-          {ledgerQuery.isLoading ? <LoadingBlock /> : ledgerQuery.isError ? <ErrorNotice error={ledgerQuery.error} fallback="Stock history could not be loaded." /> : rows(ledgerQuery.data).length === 0 ? <EmptyState title="No stock movements" detail="Purchases and stock changes will appear here." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Date</th><th>Batch</th><th>Movement</th><th>Quantity</th><th>Invoice / bill</th><th>Supplier / patient</th><th>Reason / details</th></tr></thead><tbody>{rows(ledgerQuery.data).map((movement) => {
+          {ledgerQuery.isLoading ? <LoadingBlock /> : ledgerQuery.isError ? <ErrorNotice error={ledgerQuery.error} fallback="Stock history could not be loaded." /> : ledgerRows.length === 0 ? <EmptyState title="No stock movements" detail="Purchases and stock changes will appear here." /> : <>
+            <div className="table-scroll"><table className="data-table"><thead><tr><th>Date</th><th>Batch</th><th>Movement</th><th>Quantity</th><th>Invoice / bill</th><th>Supplier / patient</th><th>Reason / details</th></tr></thead><tbody>{ledgerPageData.items.map((movement) => {
             const batch = record(movement.batchId);
             const reference = record(movement.reference);
             const type = text(movement.type);
@@ -844,7 +866,9 @@ export function PharmacyPage() {
               <td>{text(reference.partyName) || "—"}</td>
               <td>{text(movement.reason) || (type === "expiry" ? "Expired status; stock remains until removed." : "—")}</td>
             </tr>;
-          })}</tbody></table></div>}
+          })}</tbody></table></div>
+            <Pagination total={ledgerRows.length} page={ledgerPageData.page} onPageChange={setListPage} id="pharmacy-ledger" label="Stock movements" />
+          </>}
         </Panel>
       )}
       {tab === "medicines" && (
@@ -861,7 +885,10 @@ export function PharmacyPage() {
             <div className="mt-5 border-t border-border pt-4"><label className="button-secondary cursor-pointer"><FileUp size={15} />Import medicine CSV<input className="sr-only" type="file" accept=".csv,text/csv" onChange={(event) => { void importCsv(event.target.files?.[0]); event.currentTarget.value = ""; }} /></label><p className="mt-2 text-[10px] leading-4 text-muted-foreground">Required headers: name, category, unit, pack size. Optional columns: generic name, manufacturer, GST, HSN, schedule, rack, reorder level.</p></div>
           </Panel>}
           {screen === "list" && <Panel title="Medicine catalog" detail="Medicines in this catalog are available throughout prescriptions, purchasing and billing.">
-            {medicinesQuery.isLoading ? <LoadingBlock /> : medicinesQuery.isError ? <ErrorNotice error={medicinesQuery.error} fallback="Medicines could not be loaded." /> : filteredMedicines.length === 0 ? <EmptyState title="No matching medicines" detail="Change the search or add a medicine." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine name</th><th>Category</th><th>Actions</th></tr></thead><tbody>{filteredMedicines.map((medicine) => <tr key={text(medicine._id)}><td><strong>{text(medicine.name)}</strong> <DemoTag value={medicine.isDemo} /></td><td>{text(medicine.category)}</td><td><Button type="button" onClick={() => editMedicine(medicine)}>Edit</Button></td></tr>)}</tbody></table></div>}
+            {medicinesQuery.isLoading ? <LoadingBlock /> : medicinesQuery.isError ? <ErrorNotice error={medicinesQuery.error} fallback="Medicines could not be loaded." /> : filteredMedicines.length === 0 ? <EmptyState title="No matching medicines" detail="Change the search or add a medicine." /> : <>
+              <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine name</th><th>Category</th><th>Actions</th></tr></thead><tbody>{medicinePageData.items.map((medicine) => <tr key={text(medicine._id)}><td><strong>{text(medicine.name)}</strong> <DemoTag value={medicine.isDemo} /></td><td>{text(medicine.category)}</td><td><Button type="button" onClick={() => editMedicine(medicine)}>Edit</Button></td></tr>)}</tbody></table></div>
+              <Pagination total={filteredMedicines.length} page={medicinePageData.page} onPageChange={setListPage} id="pharmacy-medicines" label="Medicine catalog" />
+            </>}
           </Panel>}
         </div>
       )}
@@ -898,11 +925,14 @@ export function PharmacyPage() {
             </form>
           </Panel>}
           {screen === "list" && <Panel title="Supplier directory">
-            {suppliersQuery.isLoading ? <LoadingBlock /> : suppliersQuery.isError ? <ErrorNotice error={suppliersQuery.error} fallback="Suppliers could not be loaded." /> : filteredSuppliers.length === 0 ? <EmptyState title="No matching suppliers" detail="Change the search or add a supplier." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Supplier</th><th>Contact</th><th>Phone</th><th>Actions</th></tr></thead><tbody>{filteredSuppliers.map((supplier) => {
+            {suppliersQuery.isLoading ? <LoadingBlock /> : suppliersQuery.isError ? <ErrorNotice error={suppliersQuery.error} fallback="Suppliers could not be loaded." /> : filteredSuppliers.length === 0 ? <EmptyState title="No matching suppliers" detail="Change the search or add a supplier." /> : <>
+              <div className="table-scroll"><table className="data-table"><thead><tr><th>Supplier</th><th>Contact</th><th>Phone</th><th>Actions</th></tr></thead><tbody>{supplierPageData.items.map((supplier) => {
               const contacts = Array.isArray(supplier.contactPersons) && supplier.contactPersons.length ? supplier.contactPersons.map((value) => text(value)).filter(Boolean) : [text(supplier.contactPerson)].filter(Boolean);
               const phones = Array.isArray(supplier.phoneNumbers) && supplier.phoneNumbers.length ? supplier.phoneNumbers.map((value) => text(value)).filter(Boolean) : [text(supplier.phone)].filter(Boolean);
               return <tr key={text(supplier._id)} data-testid={`row-supplier-${text(supplier._id)}`}><td><button type="button" data-testid={`button-open-supplier-${text(supplier._id)}`} aria-label={`Open details for ${text(supplier.name)}`} className="font-semibold underline-offset-2 hover:text-primary hover:underline" onClick={() => openSupplierDetails(supplier)}>{text(supplier.name)}</button> <DemoTag value={supplier.isDemo} /></td><td>{contacts[0] || "—"}</td><td>{phones[0] || "—"}</td><td><Button type="button" onClick={() => editSupplier(supplier)}>Edit</Button></td></tr>;
-            })}</tbody></table></div>}
+            })}</tbody></table></div>
+              <Pagination total={filteredSuppliers.length} page={supplierPageData.page} onPageChange={setListPage} id="pharmacy-suppliers" label="Suppliers" />
+            </>}
           </Panel>}
           {screen === "supplier-detail" && <Panel
             title={text(selectedSupplier.name, "Supplier details")}
@@ -919,7 +949,8 @@ export function PharmacyPage() {
               </dl>
               <section className="mt-5">
                 <h3 className="mb-3 font-semibold">Purchases ({selectedSupplierPurchases.length})</h3>
-                {purchasesQuery.isLoading ? <LoadingBlock /> : purchasesQuery.isError ? <ErrorNotice error={purchasesQuery.error} fallback="Supplier purchases could not be loaded." /> : selectedSupplierPurchases.length === 0 ? <EmptyState title="No purchases for this supplier" detail="Supplier invoices will appear here when recorded." /> : <div className="table-scroll"><table className="data-table min-w-[760px]"><thead><tr><th>Invoice date</th><th>Invoice number</th><th>Items</th><th>Status</th><th>Total</th><th>Actions</th></tr></thead><tbody>{selectedSupplierPurchases.map((purchase) => {
+                {purchasesQuery.isLoading ? <LoadingBlock /> : purchasesQuery.isError ? <ErrorNotice error={purchasesQuery.error} fallback="Supplier purchases could not be loaded." /> : selectedSupplierPurchases.length === 0 ? <EmptyState title="No purchases for this supplier" detail="Supplier invoices will appear here when recorded." /> : <>
+                  <div className="table-scroll"><table className="data-table min-w-[760px]"><thead><tr><th>Invoice date</th><th>Invoice number</th><th>Items</th><th>Status</th><th>Total</th><th>Actions</th></tr></thead><tbody>{supplierPurchasePageData.items.map((purchase) => {
                   const lines = Array.isArray(purchase.items) ? purchase.items as ApiRow[] : [];
                   const due = number(purchase.duePaise);
                   return <tr key={text(purchase._id)} data-testid={`row-supplier-purchase-${text(purchase._id)}`}>
@@ -935,7 +966,9 @@ export function PharmacyPage() {
                       {lines.filter((line) => Boolean(line.batchNo)).map((line, index) => <Button key={`${text(line.batchNo)}-${index}`} type="button" className="!min-h-9 !px-3 text-xs" onClick={() => returnPurchaseLine(purchase, line)}>Return</Button>)}
                     </div></td>
                   </tr>;
-                })}</tbody></table></div>}
+                })}</tbody></table></div>
+                  <Pagination total={selectedSupplierPurchases.length} page={supplierPurchasePageData.page} onPageChange={setListPage} id="pharmacy-supplier-purchases" label="Supplier purchases" />
+                </>}
               </section>
             </>}
           </Panel>}
@@ -1006,9 +1039,10 @@ export function PharmacyPage() {
             </form>
           </Panel>}
           {screen === "list" && <Panel title="Purchase register">
-            {purchasesQuery.isLoading ? <LoadingBlock /> : purchasesQuery.isError ? <ErrorNotice error={purchasesQuery.error} fallback="Purchases could not be loaded." /> : filteredPurchases.length === 0 ? <EmptyState title="No matching purchases" detail="Change the search or record a supplier invoice." /> : <div className="table-scroll"><table className="data-table min-w-[850px]"><thead><tr>
+            {purchasesQuery.isLoading ? <LoadingBlock /> : purchasesQuery.isError ? <ErrorNotice error={purchasesQuery.error} fallback="Purchases could not be loaded." /> : filteredPurchases.length === 0 ? <EmptyState title="No matching purchases" detail="Change the search or record a supplier invoice." /> : <>
+              <div className="table-scroll"><table className="data-table min-w-[850px]"><thead><tr>
               <th>Invoice date</th><th>Invoice number</th><th>Supplier name</th><th>Status</th><th>Balance</th><th>Actions</th>
-            </tr></thead><tbody>{filteredPurchases.map((purchase) => {
+            </tr></thead><tbody>{purchasePageData.items.map((purchase) => {
               const supplier = record(purchase.supplierId);
               const due = number(purchase.duePaise);
               const lines = Array.isArray(purchase.items) ? purchase.items as ApiRow[] : [];
@@ -1029,32 +1063,40 @@ export function PharmacyPage() {
                   })}
                 </div></td>
               </tr>;
-            })}</tbody></table></div>}
+            })}</tbody></table></div>
+              <Pagination total={filteredPurchases.length} page={purchasePageData.page} onPageChange={setListPage} id="pharmacy-purchases" label="Purchase register" />
+            </>}
           </Panel>}
         </div>
       )}
       {tab === "alerts" && screen === "list" && (
         <Panel title="Stock and expiry alerts" detail="Review low stock, out-of-stock medicines and batches nearing expiry.">
-          {alertsQuery.isLoading ? <LoadingBlock /> : alertsQuery.isError ? <ErrorNotice error={alertsQuery.error} fallback="Stock alerts could not be loaded." /> : alertRows.length === 0 ? <EmptyState title="No current alerts" detail="Stock and expiry alerts will appear here." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Alert</th><th>Medicine</th><th>Batch</th><th>Expiry / quantity</th><th></th></tr></thead><tbody>{alertRows.map((alert, index) => {
+          {alertsQuery.isLoading ? <LoadingBlock /> : alertsQuery.isError ? <ErrorNotice error={alertsQuery.error} fallback="Stock alerts could not be loaded." /> : alertRows.length === 0 ? <EmptyState title="No current alerts" detail="Stock and expiry alerts will appear here." /> : <>
+            <div className="table-scroll"><table className="data-table"><thead><tr><th>Alert</th><th>Medicine</th><th>Batch</th><th>Expiry / quantity</th><th></th></tr></thead><tbody>{alertPageData.items.map((alert, index) => {
             const batch = record(alert.batch);
             const medicine = record(alert.medicine);
             const alertType = text(alert.type);
             const label = alertType.replaceAll("_", " ");
             const medicineId = text(medicine._id, text(record(batch.medicineId)._id));
             return <tr key={`${alertType}-${text(batch._id, text(medicine._id))}-${index}`}><td><StatusPill value={label} /></td><td>{text(alert.medicineName, text(medicine.name))} <DemoTag value={medicine.isDemo || batch.isDemo} /></td><td>{text(batch.batchNo) || "—"}</td><td>{Boolean(batch.expiry) ? displayDate(batch.expiry) : `${number(alert.quantity)} units`}</td><td>{Boolean(medicineId) && <Button type="button" onClick={() => openInventoryMedicine(medicineId)}>Manage batches</Button>}</td></tr>;
-          })}</tbody></table></div>}
+          })}</tbody></table></div>
+            <Pagination total={alertRows.length} page={alertPageData.page} onPageChange={setListPage} id="pharmacy-alerts" label="Stock alerts" />
+          </>}
         </Panel>
       )}
       {tab === "expired" && screen === "list" && (
         <Panel title="Expired batches" detail="All batches past their expiry date, grouped by medicine and batch.">
-          {stockQuery.isLoading ? <LoadingBlock /> : stockQuery.isError ? <ErrorNotice error={stockQuery.error} fallback="Expired batches could not be loaded." /> : expiredBatchRows.length === 0 ? <EmptyState title="No expired batches" detail="Expired batches will appear here when their expiry date passes." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine</th><th>Batch</th><th>Expiry date</th><th>Available</th><th>MRP</th><th>Action</th></tr></thead><tbody>{expiredBatchRows.map(({ medicine, batch, batches, medicineId }) => <tr key={text(batch._id)} data-testid={`row-expired-batch-${text(batch._id)}`}>
+          {stockQuery.isLoading ? <LoadingBlock /> : stockQuery.isError ? <ErrorNotice error={stockQuery.error} fallback="Expired batches could not be loaded." /> : expiredBatchRows.length === 0 ? <EmptyState title="No expired batches" detail="Expired batches will appear here when their expiry date passes." /> : <>
+            <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine</th><th>Batch</th><th>Expiry date</th><th>Available</th><th>MRP</th><th>Action</th></tr></thead><tbody>{expiredBatchPageData.items.map(({ medicine, batch, batches, medicineId }) => <tr key={text(batch._id)} data-testid={`row-expired-batch-${text(batch._id)}`}>
           <td className="font-medium">{text(medicine.name)}</td>
             <td>{displayInventoryBatchNumber(batch, medicine, batches)}</td>
             <td className="whitespace-nowrap"><span className="text-destructive">{displayDate(batch.expiry)} · Expired</span></td>
             <td>{number(batch.quantity)} {text(medicine.unit)}</td>
             <td className="whitespace-nowrap">{money(number(batch.mrpPaise))}</td>
             <td><Button type="button" data-testid={`button-view-expired-medicine-${text(medicine._id)}-${text(batch._id)}`} onClick={() => openInventoryMedicine(medicineId, "expired")}>View medicine</Button></td>
-          </tr>)}</tbody></table></div>}
+          </tr>)}</tbody></table></div>
+            <Pagination total={expiredBatchRows.length} page={expiredBatchPageData.page} onPageChange={setListPage} id="pharmacy-expired-batches" label="Expired batches" />
+          </>}
         </Panel>
       )}
       {pendingImportFile && <ConfirmationDialog

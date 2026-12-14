@@ -31,6 +31,7 @@ import {
 import { PrescriptionBilling } from "../components/prescription-billing";
 import { HandwritingPreview } from "../components/prescription-handwriting";
 import { ReceptionPrescriptionEditor, type ReceptionBillingDraft } from "../components/reception-prescription-editor";
+import { Pagination, paginate } from "../components/pagination";
 import skinVedaLogo from "@assets/image_1796997899164.png";
 import {
   Button,
@@ -171,6 +172,7 @@ export function PrescriptionReviewPage() {
   const [searchId, setSearchId] = useState("");
   const [searchDate, setSearchDate] = useState("");
   const [activeQueue, setActiveQueue] = useState<"today" | "previous">("today");
+  const [listPage, setListPage] = useState(1);
   const [handoffWarning, setHandoffWarning] = useState("");
   const locationPath = location.split("?")[0] || "/prescription-review";
   const legacyQueryId = new URLSearchParams(location.split("?")[1] || "").get("prescriptionId") || "";
@@ -251,6 +253,7 @@ export function PrescriptionReviewPage() {
   const todaysRows = filteredRows.filter((prescription) => (text(prescription.createdLocalDate) || text(prescription.createdAt).slice(0, 10)) === today);
   const previousRows = filteredRows.filter((prescription) => (text(prescription.createdLocalDate) || text(prescription.createdAt).slice(0, 10)) !== today);
   const visibleRows = activeQueue === "today" ? todaysRows : previousRows;
+  const visiblePrescriptionPage = paginate(visibleRows, listPage);
   const todayCount = sortedPrescriptions.filter((prescription) => (text(prescription.createdLocalDate) || text(prescription.createdAt).slice(0, 10)) === today).length;
   const previousCount = sortedPrescriptions.length - todayCount;
 
@@ -259,6 +262,9 @@ export function PrescriptionReviewPage() {
       setLocation(`/prescription-review/${encodeURIComponent(legacyQueryId)}`);
     }
   }, [legacyQueryId, routePrescriptionId, setLocation]);
+  useEffect(() => {
+    setListPage(1);
+  }, [activeQueue, searchDate, searchId, searchName]);
 
   function selectPrescription(id: string) {
     setHandoffWarning("");
@@ -361,7 +367,7 @@ export function PrescriptionReviewPage() {
           </div>}
 
       {!selectedId ? (
-        <section className="rounded-xl border border-[#e2e7df] bg-white p-4 shadow-[0_4px_18px_rgba(37,62,50,.035)] sm:p-5" data-testid="panel-prescription-queue">
+        <div className="space-y-4" data-testid="panel-prescription-queue">
           <div className="mb-5 grid gap-3 md:grid-cols-3">
             <label className="block">
               <span className="mb-1 block text-xs font-semibold text-[#52675d]">Patient name</span>
@@ -399,12 +405,13 @@ export function PrescriptionReviewPage() {
               />
             ) : (
               <div className="space-y-2" data-testid="list-prescriptions-items">
-                {visibleRows.map((row) => <PrescriptionRow key={text(row._id)} prescription={row} bill={billForPrescription.get(text(row._id))} billingUnavailable={billsQuery.isError} onSelect={() => selectPrescription(text(row._id))} />)}
+                {visiblePrescriptionPage.items.map((row) => <PrescriptionRow key={text(row._id)} prescription={row} bill={billForPrescription.get(text(row._id))} billingUnavailable={billsQuery.isError} onSelect={() => selectPrescription(text(row._id))} />)}
               </div>
             )}
+            {!listQuery.isLoading && !listQuery.isError && visibleRows.length > 0 && <Pagination total={visibleRows.length} page={visiblePrescriptionPage.page} onPageChange={setListPage} id={`reception-${activeQueue}`} label={`${activeQueue} prescriptions`} />}
           </div>
-          <div className="mt-4 border-t border-[#e9ece6] pt-3 text-[10px] text-muted-foreground">Updated {listQuery.dataUpdatedAt ? dateTime(listQuery.dataUpdatedAt) : "when opened"}</div>
-        </section>
+          <div className="pt-2 text-[10px] text-muted-foreground">Updated {listQuery.dataUpdatedAt ? dateTime(listQuery.dataUpdatedAt) : "when opened"}</div>
+        </div>
       ) : (
         <main className="min-w-0">
           {loadingDetail && (

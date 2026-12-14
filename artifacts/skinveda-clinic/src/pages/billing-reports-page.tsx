@@ -21,6 +21,7 @@ import {
 import { ChevronDown, Download, FileText, Plus, Printer, ReceiptText, RotateCcw } from "lucide-react";
 import skinVedaLogo from "@assets/image_1796997899164.png";
 import { ConfirmationDialog } from "../components/confirmation-dialog";
+import { Pagination, paginate } from "../components/pagination";
 import { PrintPortal } from "../components/print-portal";
 import {
   type ApiRow,
@@ -78,12 +79,12 @@ function downloadFile(name: string, content: string, type: string) {
   URL.revokeObjectURL(url);
 }
 
-function downloadCsv(data: unknown, fileName: string) {
+function downloadCsv(data: unknown, fileName: string, headerLabels: Record<string, string> = {}) {
   const result = record(data);
   const items = Array.isArray(result.items) ? result.items.map((value) => record(value)) : [];
   const headers = [...new Set(items.flatMap((item) => Object.keys(item).filter((key) => typeof item[key] !== "object")))];
   const quote = (value: unknown) => { const raw = String(value ?? ""); const safe = typeof value === "string" && /^[\s]*[=+\-@]/.test(raw) ? `'${raw}` : raw; return `"${safe.replaceAll('"', '""')}"`; };
-  const csv = [headers.map(quote).join(","), ...items.map((item) => headers.map((header) => quote(item[header])).join(","))].join("\r\n");
+  const csv = [headers.map((header) => quote(headerLabels[header] ?? header)).join(","), ...items.map((item) => headers.map((header) => quote(item[header])).join(","))].join("\r\n");
   downloadFile(fileName, csv, "text/csv;charset=utf-8");
 }
 
@@ -138,6 +139,9 @@ export function BillingPage() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [invoiceTab, setInvoiceTab] = useState<"register" | "patients">("register");
   const [invoiceCategoryTab, setInvoiceCategoryTab] = useState<"consultation" | "procedure" | "pharmacy">("consultation");
+  const [invoicePage, setInvoicePage] = useState(1);
+  const [patientGroupPage, setPatientGroupPage] = useState(1);
+  const [patientInvoicePage, setPatientInvoicePage] = useState(1);
   const [patientInvoiceScope, setPatientInvoiceScope] = useState<"latest" | "all">("all");
   const [expandedPatientIds, setExpandedPatientIds] = useState<Set<string>>(() => new Set());
   const [prescriptionId, setPrescriptionId] = useState("");
@@ -200,9 +204,15 @@ export function BillingPage() {
     return { id, ...group, bills, latestDate };
   }).filter((group) => group.bills.length > 0)
     .sort((left, right) => right.latestDate.localeCompare(left.latestDate) || left.name.localeCompare(right.name));
+  const patientGroupPageData = paginate(patientInvoiceGroups, patientGroupPage);
   const displayedBills = filteredBills;
   const displayedBillsLoading = invoiceTab === "register" ? billsQuery.isLoading : allPatientBillsQuery.isLoading;
   const displayedBillsError = invoiceTab === "register" ? billsQuery.isError : allPatientBillsQuery.isError;
+  useEffect(() => {
+    setInvoicePage(1);
+    setPatientGroupPage(1);
+    setPatientInvoicePage(1);
+  }, [billRange.from, billRange.to, invoiceCategoryTab, invoiceTab, patientInvoiceScope, search, statusFilter]);
   useEffect(() => {
     const open = () => { setScreen("create"); setPatientId(""); setWalkInName(""); setPrescriptionId(""); setLines([emptyLine()]); setPayments([blankPayment()]); setBillDiscount(""); setError(""); setSuccess(""); };
     window.addEventListener("skinveda:new-invoice", open);
@@ -382,8 +392,9 @@ export function BillingPage() {
   const printClinic = record(settings.clinic);
   const printDoctor = record(settings.doctor);
 
-  function renderInvoiceTable(invoiceRows: ApiRow[], showPatientColumn: boolean) {
-    return <div className="table-scroll"><table className="data-table"><thead><tr><th>Invoice / date</th><th>Category</th>{showPatientColumn && <th>Patient</th>}<th>Total</th><th>Due / refund</th><th>Status</th><th>Actions</th></tr></thead><tbody>{invoiceRows.map((bill) => {
+  function renderInvoiceTable(invoiceRows: ApiRow[], showPatientColumn: boolean, id: string, page: number, onPageChange: (page: number) => void) {
+    const pageData = paginate(invoiceRows, page);
+    return <><div className="table-scroll"><table className="data-table"><thead><tr><th>Invoice / date</th><th>Category</th>{showPatientColumn && <th>Patient</th>}<th>Total</th><th>Due / refund</th><th>Status</th><th>Actions</th></tr></thead><tbody>{pageData.items.map((bill) => {
       const patient = record(bill.patientId);
       const hasMedicineLines = Array.isArray(bill.lines) && (bill.lines as ApiRow[]).some((line) => line.type === "medicine");
       return <tr key={text(bill._id)}>
@@ -395,7 +406,7 @@ export function BillingPage() {
         <td><div className="flex flex-col items-start gap-1"><StatusPill value={text(bill.status)} />{hasMedicineLines && <span className="text-[11px] text-muted-foreground" data-testid={`status-admin-medicines-provided-${text(bill._id)}`}>Medicines {bill.medicinesProvided ? "provided" : "pending"}</span>}</div></td>
         <td><div className="flex flex-wrap gap-1"><Button type="button" onClick={() => { setSelectedBill(bill); setScreen("view"); }}><FileText size={13} />View</Button><Button type="button" onClick={() => printInvoice(bill)}><Printer size={13} />Print</Button>{bill.status !== "Cancelled" && bill.status !== "Returned" && number(bill.duePaise) > 0 && <Button type="button" onClick={() => addBillPayment(bill)}>Payment</Button>}{bill.status !== "Cancelled" && bill.status !== "Returned" && (Array.isArray(bill.lines) ? (bill.lines as ApiRow[]).filter((line) => line.type === "medicine").map((line, index) => <Button key={index} type="button" onClick={() => recordReturn(bill, line)}><RotateCcw size={13} />Return {text(line.name, "medicine")}</Button>) : null)}{bill.status !== "Cancelled" && <Button type="button" onClick={() => cancel(bill)}>Cancel</Button>}</div></td>
       </tr>;
-    })}</tbody></table></div>;
+    })}</tbody></table></div><Pagination total={invoiceRows.length} page={pageData.page} onPageChange={onPageChange} id={id} label="Invoices" /></>;
   }
 
   return pageFrame(
@@ -500,22 +511,22 @@ export function BillingPage() {
           {invoiceTab === "register" && <><Field label="From"><input className="input-control" type="date" value={billRange.from} onChange={(event) => setBillRange((current) => ({ ...current, from: event.target.value }))} /></Field><Field label="To"><input className="input-control" type="date" value={billRange.to} onChange={(event) => setBillRange((current) => ({ ...current, to: event.target.value }))} /></Field></>}
         </div>
         {invoiceTab === "register"
-          ? displayedBillsLoading ? <LoadingBlock /> : displayedBillsError ? <ErrorNotice error={billsQuery.error} fallback="Bills could not be loaded." /> : displayedBills.length === 0 ? <EmptyState title="No matching invoices" detail="Change the filters or create an invoice." /> : renderInvoiceTable(displayedBills, true)
-          : displayedBillsLoading ? <LoadingBlock /> : displayedBillsError ? <ErrorNotice error={allPatientBillsQuery.error} fallback="Patient invoices could not be loaded." /> : patientInvoiceGroups.length === 0 ? <EmptyState title="No matching patient invoices" detail="Change the invoice history, status, or invoice-number filters." /> : <div className="space-y-3">{patientInvoiceGroups.map((group) => {
+          ? displayedBillsLoading ? <LoadingBlock /> : displayedBillsError ? <ErrorNotice error={billsQuery.error} fallback="Bills could not be loaded." /> : displayedBills.length === 0 ? <EmptyState title="No matching invoices" detail="Change the filters or create an invoice." /> : renderInvoiceTable(displayedBills, true, "billing-register", invoicePage, setInvoicePage)
+          : displayedBillsLoading ? <LoadingBlock /> : displayedBillsError ? <ErrorNotice error={allPatientBillsQuery.error} fallback="Patient invoices could not be loaded." /> : patientInvoiceGroups.length === 0 ? <EmptyState title="No matching patient invoices" detail="Change the invoice history, status, or invoice-number filters." /> : <><div className="space-y-3">{patientGroupPageData.items.map((group) => {
             const expanded = expandedPatientIds.has(group.id);
             return <section key={group.id} className="overflow-hidden rounded-lg border border-border">
-              <button type="button" aria-expanded={expanded} data-testid={`toggle-patient-invoices-${group.id}`} onClick={() => setExpandedPatientIds((current) => {
+              <button type="button" aria-expanded={expanded} data-testid={`toggle-patient-invoices-${group.id}`} onClick={() => { setPatientInvoicePage(1); setExpandedPatientIds((current) => {
                 const next = new Set(current);
                 if (next.has(group.id)) next.delete(group.id);
                 else next.add(group.id);
                 return next;
-              })} className="flex w-full items-center justify-between gap-4 bg-muted/30 px-4 py-3 text-left hover:bg-muted/50">
+              }); }} className="flex w-full items-center justify-between gap-4 bg-muted/30 px-4 py-3 text-left hover:bg-muted/50">
                 <span className="flex items-center gap-3"><ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${expanded ? "" : "-rotate-90"}`} /><span><strong className="block">{group.name} {group.patientId && <span className="font-normal text-muted-foreground">· {group.patientId}</span>} <DemoTag value={group.isDemo} /></strong><span className="text-xs text-muted-foreground">{group.bills.length} invoice{group.bills.length === 1 ? "" : "s"} · {patientInvoiceScope === "all" ? "All history" : "Latest date"}</span></span></span>
                 <span className="text-sm font-medium text-primary">{expanded ? "Hide invoices" : "Show invoices"}</span>
               </button>
-              {expanded && renderInvoiceTable(group.bills, false)}
+              {expanded && renderInvoiceTable(group.bills, false, `patient-${group.id}`, patientInvoicePage, setPatientInvoicePage)}
             </section>;
-          })}</div>}
+          })}</div><Pagination total={patientInvoiceGroups.length} page={patientGroupPageData.page} onPageChange={setPatientGroupPage} id="billing-patients" label="Patients with invoices" /></>}
       </Panel>}
       {selectedBill && <PrintPortal paperSize={text(record(settings.printPreferences).prescriptionPaper, "A4")}><div className="print-only invoice-paper rx-prescription rx-branded-invoice">
         <header className="rx-letterhead">
@@ -601,6 +612,13 @@ export function ReportsPage() {
   const reportRows = rows(reportQuery.data);
   const label = reportTypes.find(([id]) => id === applied?.type)?.[1] ?? "Report";
   const columns = [...new Set(reportRows.flatMap((row) => Object.keys(row).filter((key) => row[key] == null || typeof row[key] !== "object")))];
+  const reportColumnLabel = (key: string) => {
+    if (applied?.type === "stock") {
+      if (key === "quantity") return "Current quantity";
+      if (key === "physicalQuantity") return "Stocked quantity";
+    }
+    return key.replaceAll(/([A-Z])/g, " $1").replaceAll("_", " ");
+  };
   const valueFor = (key: string, value: unknown) => typeof value === "number" && key.toLowerCase().includes("paise") ? money(value) : String(value ?? "—");
   function runReport() {
     if (!from || !to || from > to) return setFilterError("Choose a valid date range.");
@@ -622,13 +640,13 @@ export function ReportsPage() {
         {filterError && <div className="mt-3"><ErrorNotice error={filterError} fallback="Choose a valid date range." /></div>}
         {reportQuery.isError && <div className="mt-4"><ErrorNotice error={reportQuery.error} fallback="Report could not be generated." /></div>}
       </Panel>
-      <Panel className="mt-7 border-t pt-5" title={label} detail={applied ? (["stock", "dues"].includes(applied.type) ? "Current snapshot; date filters do not apply." : `${displayDate(applied.from)} – ${displayDate(applied.to)}`) : "Run a report to load results."} action={applied && reportQuery.data ? <div className="flex flex-wrap gap-2"><Button type="button" onClick={() => downloadCsv(reportQuery.data, `skinveda-${applied.type}-${applied.from}-to-${applied.to}.csv`)}><Download size={14} />CSV</Button><Button type="button" onClick={() => window.print()}><Printer size={14} />Print</Button></div> : undefined}>
+      <Panel className="mt-7 border-t pt-5" title={label} detail={applied ? (["stock", "dues"].includes(applied.type) ? "Current snapshot; date filters do not apply." : `${displayDate(applied.from)} – ${displayDate(applied.to)}`) : "Run a report to load results."} action={applied && reportQuery.data ? <div className="flex flex-wrap gap-2"><Button type="button" onClick={() => downloadCsv(reportQuery.data, `skinveda-${applied.type}-${applied.from}-to-${applied.to}.csv`, applied.type === "stock" ? { quantity: "Current quantity", physicalQuantity: "Stocked quantity" } : undefined)}><Download size={14} />CSV</Button><Button type="button" onClick={() => window.print()}><Printer size={14} />Print</Button></div> : undefined}>
         {applied?.type === "collections" && <p className="mb-3 text-sm text-muted-foreground">Payments are grouped by payment date. Cancelled invoices are excluded; refunds are not recorded by this system.</p>}
         {applied?.type === "sales-purchases-gst" && <p className="mb-3 text-sm text-muted-foreground">Returns are shown separately by return date. Return GST is not separated.</p>}
         {applied?.type === "schedule-sales" && <p className="mb-3 text-sm text-muted-foreground">Gross scheduled medicine sales; returns are not deducted from these rows.</p>}
         {!applied ? <EmptyState title="Choose report filters" detail="Reports are generated from saved clinic records." /> : reportQuery.isLoading || reportQuery.isFetching ? <LoadingBlock /> : reportQuery.isError ? <EmptyState title="Report unavailable" detail="Check the error above and try again." /> : reportRows.length === 0 ? <EmptyState title="No rows for this report" detail="Try a wider date range or another report type." /> : <>
           {reportData.collectedPaise !== undefined && <div className="mb-4 grid gap-3 sm:grid-cols-3"><div className="metric-card"><span>Collected</span><strong>{money(number(reportData.collectedPaise))}</strong></div><div className="metric-card"><span>Medicines</span><strong>{money(number(reportData.medicinesPaise))}</strong></div><div className="metric-card"><span>Services</span><strong>{money(number(reportData.servicesPaise))}</strong></div></div>}
-          <div className="table-scroll"><table className="data-table"><thead><tr>{columns.map((key) => <th key={key}>{key.replaceAll(/([A-Z])/g, " $1").replaceAll("_", " ")}</th>)}</tr></thead><tbody>{reportRows.map((item, index) => <tr key={String(item._id ?? item.invoiceNo ?? index)}>{columns.map((key) => <td key={key}>{valueFor(key, item[key])}</td>)}</tr>)}</tbody></table></div>
+          <div className="table-scroll"><table className="data-table"><thead><tr>{columns.map((key) => <th key={key}>{reportColumnLabel(key)}</th>)}</tr></thead><tbody>{reportRows.map((item, index) => <tr key={String(item._id ?? item.invoiceNo ?? index)}>{columns.map((key) => <td key={key}>{valueFor(key, item[key])}</td>)}</tr>)}</tbody></table></div>
         </>}
       </Panel>
       <Panel className="mt-7 border-t pt-5" title="Clinic data export" detail="Download a full copy of the clinic's stored records." action={<Button type="button" onClick={exportData} disabled={exportQuery.isFetching}><Download size={15} />Export clinic data</Button>}>
@@ -650,7 +668,7 @@ export function ReportsPage() {
       {applied && <PrintPortal paperSize={text(record(settings.printPreferences).prescriptionPaper, "A4")}><div className="print-only report-paper">
         <h1 className="mb-2 text-2xl font-bold">{text(record(settings.clinic).name, "SkinVeda Clinic")}</h1>
         <p className="mb-5">{label} · {["stock", "dues"].includes(applied.type) ? "Current snapshot" : `${displayDate(applied.from)} – ${displayDate(applied.to)}`}</p>
-        <table className="w-full border-collapse text-sm"><thead><tr className="border-b text-left">{columns.map((key) => <th key={key} className="py-2">{key}</th>)}</tr></thead><tbody>{reportRows.map((item, index) => <tr key={String(item._id ?? item.invoiceNo ?? index)} className="border-b">{columns.map((key) => <td key={key} className="py-2">{valueFor(key, item[key])}</td>)}</tr>)}</tbody></table>
+        <table className="w-full border-collapse text-sm"><thead><tr className="border-b text-left">{columns.map((key) => <th key={key} className="py-2">{reportColumnLabel(key)}</th>)}</tr></thead><tbody>{reportRows.map((item, index) => <tr key={String(item._id ?? item.invoiceNo ?? index)} className="border-b">{columns.map((key) => <td key={key} className="py-2">{valueFor(key, item[key])}</td>)}</tr>)}</tbody></table>
       </div></PrintPortal>}
     </>,
   );

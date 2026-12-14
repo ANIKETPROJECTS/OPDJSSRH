@@ -31,9 +31,10 @@ import type {
   HandwritingStroke,
   TemplateInput,
 } from "@workspace/api-client-react";
-import { CalendarDays, ClipboardPlus, History, Plus, Printer, Search, ShieldAlert, SlidersHorizontal, UserPlus } from "lucide-react";
+import { CalendarDays, ClipboardPlus, History, Plus, Printer, Search, ShieldAlert, UserPlus } from "lucide-react";
 import skinVedaLogo from "@assets/image_1796997899164.png";
 import { ConfirmationDialog } from "../components/confirmation-dialog";
+import { Pagination, paginate } from "../components/pagination";
 import { PrescriptionBilling } from "../components/prescription-billing";
 import { PrescriptionAreaTabs } from "../components/prescription-area-tabs";
 import { PatientHistory } from "../components/patient-history";
@@ -115,7 +116,6 @@ function patientDraftFrom(patient: Record<string, unknown>): PatientInput {
 export function PatientsPage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
-  const [showFilters, setShowFilters] = useState(false);
   const [gender, setGender] = useState("");
   const [minAge, setMinAge] = useState("");
   const [maxAge, setMaxAge] = useState("");
@@ -152,16 +152,15 @@ export function PatientsPage() {
     <>
       <div className="mb-5 flex flex-wrap items-center gap-4">
         <div className="relative min-w-0 flex-1"><Search size={18} className="field-icon" /><input aria-label="Search patients" className="input-control" style={{ paddingLeft: "44px" }} placeholder="Search by patient ID, name or phone number" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
-        <Button type="button" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}><SlidersHorizontal size={17} /> Advanced filters</Button>
       </div>
-      {showFilters && <div className="mb-6 grid gap-4 rounded-lg border border-border p-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="mb-6 grid gap-4 rounded-lg border border-border p-4 sm:grid-cols-2 lg:grid-cols-5">
         <Field label="Gender"><Select value={gender} onChange={setGender}><option value="">All genders</option><option>Female</option><option>Male</option><option>Other</option></Select></Field>
         <Field label="Minimum age"><input className="input-control" type="number" min="0" max="125" value={minAge} onChange={(e) => setMinAge(e.target.value)} /></Field>
         <Field label="Maximum age"><input className="input-control" type="number" min="0" max="125" value={maxAge} onChange={(e) => setMaxAge(e.target.value)} /></Field>
         <Field label="Registered from"><input className="input-control" type="date" value={registeredFrom} onChange={(e) => setRegisteredFrom(e.target.value)} /></Field>
         <Field label="Registered to"><input className="input-control" type="date" value={registeredTo} onChange={(e) => setRegisteredTo(e.target.value)} /></Field>
         <button type="button" className="text-left text-sm font-medium text-primary" onClick={() => { setGender(""); setMinAge(""); setMaxAge(""); setRegisteredFrom(""); setRegisteredTo(""); }}>Clear filters</button>
-      </div>}
+      </div>
       {patientsQuery.isLoading ? <LoadingBlock /> : patientsQuery.isError ? <ErrorNotice error={patientsQuery.error} fallback="Patients could not be loaded." /> : patientRows.length === 0 ? <EmptyState title="No matching patients" detail="Register a new patient or adjust the search." /> : (
         <div className="table-scroll"><table className="data-table"><thead><tr><th>Patient ID</th><th>Name</th><th>Number</th><th>Age</th><th>Gender</th><th>Actions</th></tr></thead><tbody>
           {patientRows.map((patient) => <tr key={text(patient._id)}>
@@ -304,6 +303,8 @@ export function AppointmentsPage() {
   const isAdmin = sessionQuery.data?.role === "admin";
   const [date, setDate] = useState(todayString());
   const [view, setView] = useState<"day" | "week" | "month">("day");
+  const [appointmentPage, setAppointmentPage] = useState(1);
+  const [followupPage, setFollowupPage] = useState(1);
   const [section, setSection] = useState<"schedule" | "followups">(() => isAdmin && new URLSearchParams(window.location.search).get("section") === "followups" ? "followups" : "schedule");
   const [formOpen, setFormOpen] = useState(false);
   const [patientMode, setPatientMode] = useState<"existing" | "new">("existing");
@@ -339,6 +340,17 @@ export function AppointmentsPage() {
   const updateAppointment = useUpdateAppointment();
   const updateStatus = useUpdateAppointmentStatus();
   const activePatients = rows(patientsQuery.data).filter((patient) => patient.archived !== true);
+  const appointmentRows = rows(appointmentsQuery.data);
+  const appointmentPageData = paginate(appointmentRows, appointmentPage);
+  const followupRows = rows(followupsQuery.data);
+  const followupPageData = paginate(followupRows, followupPage);
+
+  useEffect(() => {
+    setAppointmentPage(1);
+  }, [date, view]);
+  useEffect(() => {
+    setFollowupPage(1);
+  }, [followupDate, followupView]);
 
   useEffect(() => {
     if (!isAdmin && section === "followups") setSection("schedule");
@@ -490,8 +502,9 @@ export function AppointmentsPage() {
           })}</div>
           <p className="mt-2 text-sm text-muted-foreground">Select a date to view its appointments.</p>
         </div></div>}
-        {appointmentsQuery.isLoading ? <LoadingBlock /> : appointmentsQuery.isError ? <ErrorNotice error={appointmentsQuery.error} fallback="Appointments could not be loaded." /> : rows(appointmentsQuery.data).length === 0 ? <EmptyState title="No appointments in this range" detail="Select New appointment to book a visit or add a walk-in." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Date / time</th><th>Patient</th><th>Visit</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-          {rows(appointmentsQuery.data).map((appointment) => {
+        {appointmentsQuery.isLoading ? <LoadingBlock /> : appointmentsQuery.isError ? <ErrorNotice error={appointmentsQuery.error} fallback="Appointments could not be loaded." /> : appointmentRows.length === 0 ? <EmptyState title="No appointments in this range" detail="Select New appointment to book a visit or add a walk-in." /> : <>
+          <div className="table-scroll"><table className="data-table"><thead><tr><th>Date / time</th><th>Patient</th><th>Visit</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+          {appointmentPageData.items.map((appointment) => {
             const patient = record(appointment.patientId);
             return <tr key={text(appointment._id)}>
               <td>{displayDate(appointment.date)}<div className="mt-1 text-sm text-muted-foreground">{text(appointment.slot) || text(appointment.scheduledSlot) || text(appointment.token, "Walk-in")}</div></td>
@@ -501,14 +514,19 @@ export function AppointmentsPage() {
               <td><div className="flex flex-wrap gap-2">{isAdmin && <Link className="button-secondary" href={`/prescriptions?patientId=${encodeURIComponent(text(patient._id, text(appointment.patientId)))}&appointmentId=${encodeURIComponent(text(appointment._id))}`}>Prescription</Link>}<Button type="button" onClick={() => reschedule(appointment)} disabled={["Completed", "Cancelled"].includes(text(appointment.status))}>Reschedule</Button></div></td>
             </tr>;
           })}
-        </tbody></table></div>}
+        </tbody></table></div>
+          <Pagination total={appointmentRows.length} page={appointmentPageData.page} onPageChange={setAppointmentPage} id="appointments" label="Appointments" />
+        </>}
       </section>}
       {isAdmin && section === "followups" && <section>
         <div className="mb-5 flex flex-wrap items-center gap-2"><input type="date" aria-label="Follow-up date" className="input-control !w-auto" value={followupDate} onChange={(event) => { if (event.target.value) setFollowupDate(event.target.value); }} />{(["day", "week", "month", "next30"] as const).map((option) => <Button key={option} className="!min-h-[46px]" type="button" variant={followupView === option ? "primary" : "secondary"} aria-pressed={followupView === option} onClick={() => setFollowupView(option)}>{option === "next30" ? "Next 30 days" : option[0]!.toUpperCase() + option.slice(1)}</Button>)}<span className="text-sm text-muted-foreground">{displayDate(followupRange.from)}{followupRange.from !== followupRange.to ? ` – ${displayDate(followupRange.to)}` : ""}</span></div>
-        {followupsQuery.isLoading ? <LoadingBlock /> : followupsQuery.isError ? <ErrorNotice error={followupsQuery.error} fallback="Follow-ups could not be loaded." /> : rows(followupsQuery.data).length === 0 ? <EmptyState title="No follow-ups found" detail="Choose another date or range." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Patient</th><th>Phone</th><th>Follow-up date</th><th>Action</th></tr></thead><tbody>{rows(followupsQuery.data).map((followup) => {
+        {followupsQuery.isLoading ? <LoadingBlock /> : followupsQuery.isError ? <ErrorNotice error={followupsQuery.error} fallback="Follow-ups could not be loaded." /> : followupRows.length === 0 ? <EmptyState title="No follow-ups found" detail="Choose another date or range." /> : <>
+          <div className="table-scroll"><table className="data-table"><thead><tr><th>Patient</th><th>Phone</th><th>Follow-up date</th><th>Action</th></tr></thead><tbody>{followupPageData.items.map((followup) => {
           const patient = record(followup.patientId);
           return <tr key={text(followup._id)}><td className="font-semibold">{text(patient.name)} <DemoTag value={followup.isDemo || patient.isDemo} /></td><td>{text(patient.phone)}</td><td>{displayDate(followup.followUpDate)}</td><td><Button type="button" onClick={() => { setEditingId(""); setError(""); setPatientMode("existing"); setForm({ ...blankAppointment(), patientId: text(patient._id), type: "Follow-up", date: text(followup.followUpDate, todayString()), isWalkIn: false }); setFormOpen(true); }}>Book follow-up</Button></td></tr>;
-        })}</tbody></table></div>}
+        })}</tbody></table></div>
+          <Pagination total={followupRows.length} page={followupPageData.page} onPageChange={setFollowupPage} id="appointment-followups" label="Follow-ups" />
+        </>}
       </section>}
       {duplicatePhoneDialogOpen && <ConfirmationDialog
         title="Phone number already exists"
@@ -578,6 +596,7 @@ export function PrescriptionsPage() {
   const [filterPatientId, setFilterPatientId] = useState(() => new URLSearchParams(window.location.search).get("patientId") ?? "");
   const [searchPrescription, setSearchPrescription] = useState("");
   const [prescriptionListType, setPrescriptionListType] = useState<"prescriptions" | "handwritten">("prescriptions");
+  const [prescriptionPage, setPrescriptionPage] = useState(1);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [savedPrescriptionId, setSavedPrescriptionId] = useState("");
@@ -619,8 +638,13 @@ export function PrescriptionsPage() {
     const date = text(prescription.createdLocalDate);
     return matchesType && matches && (!dateFrom || date >= dateFrom) && (!dateTo || date <= dateTo);
   });
+  const prescriptionPageData = paginate(prescriptions, prescriptionPage);
   const medicines = rows(medicinesQuery.data);
   const templates = rows(templatesQuery.data);
+
+  useEffect(() => {
+    setPrescriptionPage(1);
+  }, [dateFrom, dateTo, filterPatientId, prescriptionListType, searchPrescription]);
 
   useEffect(() => {
     const open = () => {
@@ -895,11 +919,14 @@ export function PrescriptionsPage() {
           <PrescriptionBilling patientId={patientId} prescriptionId={savedPrescriptionId} items={items} settings={record(settingsQuery.data)} serviceIds={serviceIds} />
         </section></div>}
       {!formOpen && <><div className="mb-5 grid gap-3 md:grid-cols-4"><Field label="Search"><input className="input-control" placeholder="Name, patient ID, phone or diagnosis" value={searchPrescription} onChange={(event) => setSearchPrescription(event.target.value)} /></Field><Field label="Patient"><Select value={filterPatientId} onChange={setFilterPatientId}><option value="">All patients</option>{rows(patientsQuery.data).map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}</option>)}</Select></Field><Field label="From date"><input className="input-control" type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></Field><Field label="To date"><input className="input-control" type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></Field></div>
-           {prescriptionsQuery.isLoading ? <LoadingBlock /> : prescriptionsQuery.isError ? <ErrorNotice error={prescriptionsQuery.error} fallback="Prescriptions could not be loaded." /> : prescriptions.length === 0 ? <EmptyState title={prescriptionListType === "handwritten" ? "No handwritten Rx found" : "No prescriptions found"} detail="Saved prescriptions appear here." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Date</th><th>Patient</th><th>Type</th><th>Diagnosis</th><th>Follow-up</th><th>Version</th><th>Actions</th></tr></thead><tbody>{prescriptions.map((prescription) => {
+            {prescriptionsQuery.isLoading ? <LoadingBlock /> : prescriptionsQuery.isError ? <ErrorNotice error={prescriptionsQuery.error} fallback="Prescriptions could not be loaded." /> : prescriptions.length === 0 ? <EmptyState title={prescriptionListType === "handwritten" ? "No handwritten Rx found" : "No prescriptions found"} detail="Saved prescriptions appear here." /> : <>
+              <div className="table-scroll"><table className="data-table"><thead><tr><th>Date</th><th>Patient</th><th>Type</th><th>Diagnosis</th><th>Follow-up</th><th>Version</th><th>Actions</th></tr></thead><tbody>{prescriptionPageData.items.map((prescription) => {
             const patient = record(prescription.patientId);
             const billed = Boolean(prescription.isBilled) || number(prescription.billingRevision) > 0;
              return <tr key={text(prescription._id)}><td>{displayDate(prescription.createdLocalDate)}</td><td className="font-semibold">{text(patient.name, "Patient")} <DemoTag value={prescription.isDemo || patient.isDemo} /></td><td>{Boolean(prescription.hasHandwriting) ? <span className="rounded-full bg-[#edf4ef] px-2 py-1 text-xs font-semibold text-primary">Handwritten Rx</span> : "Prescription"}</td><td>{text(prescription.diagnosis) || "—"}</td><td>{displayDate(prescription.followUpDate)}</td><td>{number(prescription.version, 1)}</td><td><div className="flex flex-wrap gap-2"><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(prescription, "view")}>{loadingPrescriptionId === text(prescription._id) ? "Loading…" : "View"}</Button><Button type="button" disabled={Boolean(loadingPrescriptionId) || billed} title={billed ? "Billed prescriptions are read-only" : undefined} onClick={() => void openPrescription(prescription, "edit")}>Edit</Button><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(prescription, "print")}><Printer size={15} />Print</Button></div></td></tr>;
-          })}</tbody></table></div>}</>}
+           })}</tbody></table></div>
+              <Pagination total={prescriptions.length} page={prescriptionPageData.page} onPageChange={setPrescriptionPage} id="prescriptions" label="Prescriptions" />
+            </>}</>}
       {viewedPrescription && <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4" onClick={(event) => { if (event.target === event.currentTarget) setViewedPrescription(null); }}>
          <section role="dialog" aria-modal="true" aria-labelledby="prescription-view-title" className="my-6 w-full max-w-2xl rounded-xl bg-white p-6 shadow-xl">
            <div className="flex items-start justify-between gap-3"><div><h2 id="prescription-view-title" className="text-xl font-semibold">{Boolean(viewedPrescription.isHandwrittenOnly) ? "Handwritten Rx" : "Prescription details"}</h2><p className="mt-1 text-sm text-muted-foreground">{text(record(viewedPrescription.patientId).name, "Patient")} · {displayDate(viewedPrescription.createdLocalDate)} · Version {number(viewedPrescription.version, 1)}</p></div><button type="button" className="icon-button text-xl" aria-label="Close" onClick={() => setViewedPrescription(null)}>×</button></div>
