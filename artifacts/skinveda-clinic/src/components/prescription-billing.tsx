@@ -113,7 +113,20 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
     <h3 id="prescription-billing-title" className="text-lg font-semibold">Billing</h3>
     <p className="mt-1 text-sm text-muted-foreground">Prices are taken from clinic services and available medicine batches. Confirming an invoice deducts medicine stock.</p>
     {!prescriptionId && <p className="mt-3 text-sm">Save the current prescription to enable invoicing.</p>}
-    {bill && <div className="mt-4"><Notice type="success">Invoice {text(bill.invoiceNo)} · {money(number(bill.totalPaise))} · {text(bill.status)}{number(bill.duePaise) > 0 ? ` · Balance ${money(number(bill.duePaise))}` : ""}</Notice></div>}
+    {bill && mode === "receptionist" && <div className="mt-4 grid gap-3 rounded-lg border border-[#dfe8e0] bg-[#f8faf7] p-4 sm:grid-cols-2" data-testid="panel-reception-checkout-status">
+      <div>
+        <p className="text-[10px] font-bold uppercase tracking-[.12em] text-muted-foreground">Payment status</p>
+        <p className={`mt-1 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${text(bill.status) === "Paid" ? "bg-[#eaf4ec] text-[#2d6b45]" : "bg-[#fbf2df] text-[#87651b]"}`} data-testid="status-prescription-payment">{text(bill.status, "Due")}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{money(number(bill.paidPaise))} paid · {money(number(bill.duePaise))} outstanding</p>
+      </div>
+      <div>
+        <p className="text-[10px] font-bold uppercase tracking-[.12em] text-muted-foreground">Medicine handoff</p>
+        <p className="mt-1 text-sm font-semibold text-[#30483d]" data-testid="status-prescription-medicines">{hasMedicineLines ? bill.medicinesProvided ? "Provided" : "Pending" : "No medicines on this invoice"}</p>
+        {hasMedicineLines && <p className="mt-1 text-xs text-muted-foreground">Mark as provided after handing the medicines to the patient.</p>}
+      </div>
+      <p className="border-t border-[#e5ebe5] pt-2 text-xs text-muted-foreground sm:col-span-2">Invoice {text(bill.invoiceNo)} · Total {money(number(bill.totalPaise))}</p>
+    </div>}
+    {bill && mode !== "receptionist" && <div className="mt-4"><Notice type="success">Invoice {text(bill.invoiceNo)} · {money(number(bill.totalPaise))} · {text(bill.status)}{number(bill.duePaise) > 0 ? ` · Balance ${money(number(bill.duePaise))}` : ""}</Notice></div>}
     {mode === "doctor" && <div className="mt-4 grid gap-4 md:grid-cols-3">
       <Field label="Payment method"><Select value={paymentMode} onChange={(value) => setPaymentMode(value as typeof paymentMode)}><option>Cash</option><option>UPI</option><option>Card</option></Select></Field>
       <Field label="Payment received (₹)"><input className="input-control" type="number" min="0" step="0.01" value={payment} onChange={(event) => setPayment(event.target.value)} placeholder="Leave blank for unpaid" /></Field>
@@ -125,11 +138,15 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
       {mode === "doctor" && <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={includeMedicines} onChange={(event) => setIncludeMedicines(event.target.checked)} /> Include prescribed medicines in invoice</label>}
       {includeMedicines && <div className="mt-3 space-y-2">{estimates.map(({ item, batch, availableQuantity }, index) => <div key={index} className="flex flex-wrap justify-between gap-2 border-b py-2 text-sm" data-testid={`stock-estimate-${item.medicineId ?? index}`}><span>{item.medicineName} · Qty {item.quantity}</span><span className={batch ? "text-right" : "text-right text-amber-700"}>{batch ? `${availableQuantity} available` : availableQuantity === 0 ? "0 available · no unexpired stock" : availableQuantity < item.quantity ? `${availableQuantity} available · ${item.quantity} required` : `${availableQuantity} available across batches · no single batch has ${item.quantity}`}</span></div>)}{missingCatalog.length > 0 && <p className="text-sm text-amber-700">Free-text medicines cannot be billed until selected from the medicine catalog.</p>}</div>}
     </>}
-     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4"><div><span className="text-sm text-muted-foreground">{bill ? "Invoice total" : "Estimated total including GST"}</span><p className="text-xl font-semibold">{money(bill ? number(bill.totalPaise) : total)}</p><p className="text-xs text-muted-foreground">{bill ? `${money(number(bill.paidPaise))} paid · ${money(number(bill.duePaise))} outstanding` : "The server verifies prices, tax and stock when the invoice is created."}</p></div>{!bill && <Button type="button" variant="primary" onClick={issueInvoice} disabled={!prescriptionId || billsQuery.isLoading || billsQuery.isError || medicinesQuery.isLoading || medicinesQuery.isError || stockQuery.isLoading || stockQuery.isError || createBill.isPending}>Create invoice</Button>}</div>
+      {mode === "receptionist" && !bill && prescriptionId && billsQuery.isSuccess && <div className="mt-4 rounded-lg border border-[#dce8df] bg-[#f5f8f4] px-4 py-3" role="status" data-testid="status-reception-invoice-next-step">
+        <p className="text-sm font-semibold text-[#30483d]">Next: create the invoice</p>
+        <p className="mt-1 text-xs leading-5 text-[#63746b]">After the invoice is created, payment status and the medicine-provided checkbox will appear here. The doctor’s prescription above stays read-only.</p>
+      </div>}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4"><div><span className="text-sm text-muted-foreground">{bill ? "Invoice total" : "Estimated total including GST"}</span><p className="text-xl font-semibold">{money(bill ? number(bill.totalPaise) : total)}</p><p className="text-xs text-muted-foreground">{bill ? `${money(number(bill.paidPaise))} paid · ${money(number(bill.duePaise))} outstanding` : "The server verifies prices, tax and stock when the invoice is created."}</p></div>{!bill && <Button type="button" variant="primary" data-testid="button-create-prescription-invoice" onClick={issueInvoice} disabled={!prescriptionId || billsQuery.isLoading || billsQuery.isError || medicinesQuery.isLoading || medicinesQuery.isError || stockQuery.isLoading || stockQuery.isError || createBill.isPending}>Create invoice</Button>}</div>
      {mode === "receptionist" && bill && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-[#f8faf7] p-4">
        <div className="flex flex-wrap items-center gap-4">
-         {number(bill.duePaise) > 0 && <Button type="button" variant="primary" onClick={() => { setError(""); setPaymentDate(todayString()); setPaymentDialogOpen(true); }}>Record full payment</Button>}
-         {hasMedicineLines && <label className="flex items-center gap-2 text-sm font-medium"><input data-testid="checkbox-medicines-provided" type="checkbox" checked={Boolean(bill.medicinesProvided)} onChange={(event) => setMedicinesProvided(event.target.checked)} disabled={updateMedicineProvided.isPending} /> Medicines provided</label>}
+          {number(bill.duePaise) > 0 && <Button type="button" variant="primary" data-testid="button-open-prescription-payment" onClick={() => { setError(""); setPaymentDate(todayString()); setPaymentDialogOpen(true); }}>Record full payment</Button>}
+          {hasMedicineLines && <label className="flex items-center gap-2 text-sm font-medium"><input data-testid="checkbox-medicines-provided" type="checkbox" checked={Boolean(bill.medicinesProvided)} onChange={(event) => setMedicinesProvided(event.target.checked)} disabled={updateMedicineProvided.isPending} /> Mark all invoiced medicines as provided</label>}
        </div>
        {hasMedicineLines && Boolean(bill.medicinesProvided) && <span className="text-xs text-muted-foreground">Marked provided {bill.medicinesProvidedAt ? `on ${text(bill.medicinesProvidedAt).slice(0, 10)}` : ""}</span>}
      </div>}
@@ -141,7 +158,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
            <Field label="Payment date"><input data-testid="input-prescription-payment-date" className="input-control" type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} /></Field>
            <Field label="Payment mode"><Select value={paymentMode} onChange={(value) => setPaymentMode(value as typeof paymentMode)}><option>Cash</option><option>UPI</option><option>Card</option></Select></Field>
          </div>
-         <div className="mt-5 flex justify-end gap-2"><Button type="button" onClick={() => setPaymentDialogOpen(false)}>Cancel</Button><Button type="button" variant="primary" onClick={recordOutstandingPayment} disabled={addPayment.isPending || number(bill.duePaise) <= 0}>{addPayment.isPending ? "Saving…" : "Confirm paid"}</Button></div>
+          <div className="mt-5 flex justify-end gap-2"><Button type="button" data-testid="button-cancel-prescription-payment" onClick={() => setPaymentDialogOpen(false)}>Cancel</Button><Button type="button" variant="primary" data-testid="button-confirm-prescription-payment" onClick={recordOutstandingPayment} disabled={addPayment.isPending || number(bill.duePaise) <= 0}>{addPayment.isPending ? "Saving…" : "Confirm paid"}</Button></div>
        </section>
      </div>}
     {billsQuery.isError && <ErrorNotice error={billsQuery.error} fallback="Existing invoices could not be checked." />}
