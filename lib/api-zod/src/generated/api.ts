@@ -72,7 +72,7 @@ export const HealthCheckResponse = zod.object({
 
 
 /**
- * @summary Start an admin session
+ * @summary Start an administrator or receptionist session
  */
 export const loginAdminBodyIdentifierMin = 1;
 export const loginAdminBodyIdentifierMax = 120;
@@ -83,7 +83,8 @@ export const loginAdminBodyPasswordMin = 1;
 
 export const LoginAdminBody = zod.object({
   "identifier": zod.string().min(loginAdminBodyIdentifierMin).max(loginAdminBodyIdentifierMax),
-  "password": zod.string().min(loginAdminBodyPasswordMin)
+  "password": zod.string().min(loginAdminBodyPasswordMin),
+  "role": zod.enum(['admin', 'receptionist']).optional()
 })
 
 export const LoginAdminResponse = zod.object({

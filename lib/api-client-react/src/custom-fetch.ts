@@ -21,10 +21,13 @@ function isSessionRole(value: unknown): value is ActiveSessionRole {
 export function getActiveSessionRoleHeaders(): Record<string, string> {
   if (typeof window === "undefined") return {};
   try {
+    const path = window.location.pathname.replace(/\/+$/, "") || "/";
+    if (path === "/receptionist") return { [SESSION_ROLE_HEADER]: "receptionist" };
+    if (path === "/login") return { [SESSION_ROLE_HEADER]: "admin" };
+
     const stored = window.sessionStorage.getItem(ACTIVE_SESSION_ROLE_KEY);
-    if (stored === null) return {};
-    const role = isSessionRole(stored) ? stored : "none";
-    return { [SESSION_ROLE_HEADER]: role };
+    if (isSessionRole(stored)) return { [SESSION_ROLE_HEADER]: stored };
+    return stored === null ? {} : { [SESSION_ROLE_HEADER]: "none" };
   } catch {
     return {};
   }

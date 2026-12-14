@@ -41,6 +41,7 @@ export * from './listMedicinesParams';
 export * from './listPatientsParams';
 export * from './listPrescriptionsParams';
 export * from './loginCredentials';
+export * from './loginCredentialsRole';
 export * from './medicineInput';
 export * from './medicineInputSchedule';
 export * from './passwordChangeInput';

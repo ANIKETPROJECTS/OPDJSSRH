@@ -557,7 +557,7 @@ export const getLoginAdminUrl = () => {
 }
 
 /**
- * @summary Start an admin session
+ * @summary Start an administrator or receptionist session
  */
 export const loginAdmin = async (loginCredentials: LoginCredentials, options?: Parameters<typeof customFetch>[1]): Promise<AdminSession> => {
 
@@ -608,7 +608,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type LoginAdminMutationError = ErrorType<void>
     export type LoginAdminMutationVariables = {data: BodyType<LoginCredentials>}
 
-    /** @summary Start an admin session */
+    /** @summary Start an administrator or receptionist session */
 export const useLoginAdmin = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof loginAdmin>>, TError,LoginAdminMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
