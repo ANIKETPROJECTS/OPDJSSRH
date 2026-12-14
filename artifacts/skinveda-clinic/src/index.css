@@ -843,21 +843,17 @@
   }
 
   .clinic-sidebar-nav {
-    display: flex;
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
     gap: 5px;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
     padding: 3px 16px 11px;
-    scrollbar-width: thin;
-    -webkit-overflow-scrolling: touch;
   }
 
   .clinic-nav-item,
   .clinic-sidebar:hover .clinic-nav-item,
   .clinic-sidebar:focus-within .clinic-nav-item {
-    width: auto;
-    min-width: max-content;
+    width: 100%;
+    min-width: 0;
     min-height: 48px;
     justify-content: flex-start;
     gap: 9px;

@@ -266,7 +266,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
       <aside className="clinic-sidebar">
         <div className="clinic-sidebar-brand"><img src={skinVedaLogo} alt="SkinVeda Skin, Hair, Laser Clinic" /></div>
         <nav className="clinic-sidebar-nav" aria-label="Primary navigation">
-          {links.map((item) => <Link key={item.href} href={item.href} data-testid={`link-${item.href === '/' ? 'desk' : item.href.slice(1)}`} aria-label={item.label} title={item.label} aria-current={location === item.href || (item.href !== '/' && location.startsWith(item.href + '/')) ? 'page' : undefined} className={`nav-item clinic-nav-item ${location === item.href || (item.href !== '/' && location.startsWith(item.href + '/')) ? 'nav-item-active' : ''}`}><img className="clinic-nav-icon" src={item.icon} alt="" aria-hidden="true" /><span>{item.label}</span></Link>)}
+          {links.map((item) => <Link key={item.href} href={item.href} onClick={(event) => { event.preventDefault(); setLocation(item.href); }} data-testid={`link-${item.href === '/' ? 'desk' : item.href.slice(1)}`} aria-label={item.label} title={item.label} aria-current={location === item.href || (item.href !== '/' && location.startsWith(item.href + '/')) ? 'page' : undefined} className={`nav-item clinic-nav-item ${location === item.href || (item.href !== '/' && location.startsWith(item.href + '/')) ? 'nav-item-active' : ''}`}><img className="clinic-nav-icon" src={item.icon} alt="" aria-hidden="true" /><span>{item.label}</span></Link>)}
         </nav>
         <div className="clinic-sidebar-account">
           <div className="clinic-sidebar-user">
