@@ -17,6 +17,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
   const [includeMedicines, setIncludeMedicines] = useState(true);
   const [paymentMode, setPaymentMode] = useState<"Cash" | "UPI" | "Card">("Cash");
   const [payment, setPayment] = useState("");
+  const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentDate, setPaymentDate] = useState(todayString());
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
   const [error, setError] = useState("");
@@ -79,13 +80,19 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
     });
   }
 
-  function recordOutstandingPayment() {
+  function recordPayment() {
     if (!bill || !text(bill._id)) return setError("The invoice could not be found.");
     const duePaise = number(bill.duePaise);
     if (duePaise <= 0) return setPaymentDialogOpen(false);
+    const amountInPaise = Number(paymentAmount) * 100;
+    const amountPaise = Math.round(amountInPaise);
+    if (!Number.isFinite(amountInPaise) || amountPaise <= 0 || !Number.isSafeInteger(amountPaise) || Math.abs(amountInPaise - amountPaise) > 0.0001) {
+      return setError("Enter a payment amount with up to two decimal places.");
+    }
+    if (amountPaise > duePaise) return setError("Payment cannot exceed the outstanding balance.");
     if (!paymentDate) return setError("Choose the payment date.");
     setError("");
-    addPayment.mutate({ id: text(bill._id), data: { payments: [{ mode: paymentMode, amountPaise: duePaise, paidAt: paymentDate }] } }, {
+    addPayment.mutate({ id: text(bill._id), data: { payments: [{ mode: paymentMode, amountPaise, paidAt: paymentDate }] } }, {
       onSuccess: (result) => {
         setCreated(record(result));
         setPaymentDialogOpen(false);
@@ -108,6 +115,9 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
   }
 
   const hasMedicineLines = Array.isArray(bill?.lines) && bill.lines.some((line) => text(record(line).type) === "medicine");
+  const currentDuePaise = number(bill?.duePaise);
+  const enteredPaymentPaise = Math.round(Number(paymentAmount) * 100);
+  const remainingAfterPaymentPaise = Math.max(0, currentDuePaise - (Number.isFinite(enteredPaymentPaise) ? enteredPaymentPaise : 0));
 
   return <section className="mt-8 border-t pt-6" aria-labelledby="prescription-billing-title">
     <h3 id="prescription-billing-title" className="text-lg font-semibold">Billing</h3>
@@ -145,7 +155,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4"><div><span className="text-sm text-muted-foreground">{bill ? "Invoice total" : "Estimated total including GST"}</span><p className="text-xl font-semibold">{money(bill ? number(bill.totalPaise) : total)}</p><p className="text-xs text-muted-foreground">{bill ? `${money(number(bill.paidPaise))} paid · ${money(number(bill.duePaise))} outstanding` : "The server verifies prices, tax and stock when the invoice is created."}</p></div>{!bill && <Button type="button" variant="primary" data-testid="button-create-prescription-invoice" onClick={issueInvoice} disabled={!prescriptionId || billsQuery.isLoading || billsQuery.isError || medicinesQuery.isLoading || medicinesQuery.isError || stockQuery.isLoading || stockQuery.isError || createBill.isPending}>Create invoice</Button>}</div>
      {mode === "receptionist" && bill && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-[#f8faf7] p-4">
        <div className="flex flex-wrap items-center gap-4">
-          {number(bill.duePaise) > 0 && <Button type="button" variant="primary" data-testid="button-open-prescription-payment" onClick={() => { setError(""); setPaymentDate(todayString()); setPaymentDialogOpen(true); }}>Record full payment</Button>}
+           {number(bill.duePaise) > 0 && <Button type="button" variant="primary" data-testid="button-open-prescription-payment" onClick={() => { setError(""); setPaymentAmount((number(bill.duePaise) / 100).toFixed(2)); setPaymentDate(todayString()); setPaymentDialogOpen(true); }}>Record payment</Button>}
           {hasMedicineLines && <label className="flex items-center gap-2 text-sm font-medium"><input data-testid="checkbox-medicines-provided" type="checkbox" checked={Boolean(bill.medicinesProvided)} onChange={(event) => setMedicinesProvided(event.target.checked)} disabled={updateMedicineProvided.isPending} /> Mark all invoiced medicines as provided</label>}
        </div>
        {hasMedicineLines && Boolean(bill.medicinesProvided) && <span className="text-xs text-muted-foreground">Marked provided {bill.medicinesProvidedAt ? `on ${text(bill.medicinesProvidedAt).slice(0, 10)}` : ""}</span>}
@@ -155,10 +165,12 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
          <h4 id="prescription-payment-title" className="text-lg font-semibold">Record payment</h4>
          <p className="mt-1 text-sm text-muted-foreground">Outstanding balance: {money(number(bill.duePaise))}</p>
          <div className="mt-4 grid gap-3">
+           <Field label="Payment amount (₹)"><input data-testid="input-prescription-payment-amount" className="input-control" type="number" min="0.01" step="0.01" max={(number(bill.duePaise) / 100).toFixed(2)} value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} /></Field>
+           <p className="text-xs text-muted-foreground">Enter any amount up to the balance to record a partial payment. Remaining after this payment: {money(remainingAfterPaymentPaise)}.</p>
            <Field label="Payment date"><input data-testid="input-prescription-payment-date" className="input-control" type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} /></Field>
            <Field label="Payment mode"><Select value={paymentMode} onChange={(value) => setPaymentMode(value as typeof paymentMode)}><option>Cash</option><option>UPI</option><option>Card</option></Select></Field>
          </div>
-          <div className="mt-5 flex justify-end gap-2"><Button type="button" data-testid="button-cancel-prescription-payment" onClick={() => setPaymentDialogOpen(false)}>Cancel</Button><Button type="button" variant="primary" data-testid="button-confirm-prescription-payment" onClick={recordOutstandingPayment} disabled={addPayment.isPending || number(bill.duePaise) <= 0}>{addPayment.isPending ? "Saving…" : "Confirm paid"}</Button></div>
+         <div className="mt-5 flex justify-end gap-2"><Button type="button" data-testid="button-cancel-prescription-payment" onClick={() => setPaymentDialogOpen(false)}>Cancel</Button><Button type="button" variant="primary" data-testid="button-confirm-prescription-payment" onClick={recordPayment} disabled={addPayment.isPending || number(bill.duePaise) <= 0}>{addPayment.isPending ? "Saving…" : enteredPaymentPaise === number(bill.duePaise) ? "Confirm full payment" : "Record partial payment"}</Button></div>
        </section>
      </div>}
     {billsQuery.isError && <ErrorNotice error={billsQuery.error} fallback="Existing invoices could not be checked." />}
