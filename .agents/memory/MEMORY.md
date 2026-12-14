@@ -2,3 +2,4 @@
 - [Clinic billing categories](clinic-billing-categories.md) — Keep Consultation, Procedure, and Medicines as separate invoices with independent payments; map “Other” services to Procedure.
 - [Admin medicine price basis](prescription-medicine-price-basis.md) — Admin and prescription invoices use selected batch MRP, tax-inclusive; never rewrite paid bills silently.
 - [Reception prescription read-only display](reception-prescription-readonly.md) — Billed prescriptions stay locked, but reception should see populated structured fields in a read-only form.
+- [Tablet use for clinic workflows](tablet-workspace.md) — Doctors and receptionists use SkinVeda on tablets, so every module needs touch-friendly portrait and landscape layouts.

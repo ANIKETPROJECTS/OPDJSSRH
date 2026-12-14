@@ -504,7 +504,7 @@ export function BillingPage() {
             ["pharmacy", "Pharmacy"],
           ] as const).map(([category, label]) => <button key={category} type="button" role="tab" aria-selected={invoiceCategoryTab === category} data-testid={`tab-invoice-category-${category}`} onClick={() => setInvoiceCategoryTab(category)} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceCategoryTab === category ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>{label}</button>)}
         </div>}
-        <div className={`mb-4 grid gap-3 ${invoiceTab === "register" ? "md:grid-cols-4" : "md:grid-cols-3"}`}>
+        <div className={`mb-4 grid gap-3 ${invoiceTab === "register" ? "md:grid-cols-2 lg:grid-cols-4" : "md:grid-cols-2 lg:grid-cols-3"}`}>
           <Field label={invoiceTab === "patients" ? "Search invoice" : "Search"}><input className="input-control" placeholder={invoiceTab === "patients" ? "Invoice number" : "Invoice, patient or phone"} value={search} onChange={(event) => setSearch(event.target.value)} /></Field>
           {invoiceTab === "patients" && <Field label="Invoice history"><Select value={patientInvoiceScope} onChange={(value) => setPatientInvoiceScope(value as typeof patientInvoiceScope)}><option value="all">All invoices</option><option value="latest">Latest date</option></Select></Field>}
           <Field label="Status"><Select value={statusFilter} onChange={setStatusFilter}><option value="all">All statuses</option><option>Paid</option><option>Partial</option><option>Due</option><option>Cancelled</option><option>Returned</option></Select></Field>
