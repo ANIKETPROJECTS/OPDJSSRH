@@ -125,6 +125,7 @@ export function BillingPage() {
   const [payments, setPayments] = useState<PaymentDraft[]>([blankPayment()]);
   const [billDiscount, setBillDiscount] = useState("");
   const [selectedBill, setSelectedBill] = useState<ApiRow | null>(null);
+  const [printOnNextRender, setPrintOnNextRender] = useState(false);
   const [screen, setScreen] = useState<"list" | "create" | "view" | "action">("list");
   const [action, setAction] = useState<{ type: "payment" | "return" | "cancel"; bill: ApiRow; line?: ApiRow } | null>(null);
   const [actionAmount, setActionAmount] = useState("");
@@ -196,6 +197,14 @@ export function BillingPage() {
     window.addEventListener("skinveda:new-invoice", open);
     return () => window.removeEventListener("skinveda:new-invoice", open);
   }, []);
+  useEffect(() => {
+    if (!printOnNextRender || !selectedBill) return;
+    const frame = window.requestAnimationFrame(() => {
+      window.print();
+      setPrintOnNextRender(false);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [printOnNextRender, selectedBill]);
 
   function updateLine(index: number, patch: Partial<LineDraft>) {
     setLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, ...patch } : line));
@@ -310,6 +319,10 @@ export function BillingPage() {
   function cancel(bill: ApiRow) {
     setAction({ type: "cancel", bill }); setActionAmount(""); setActionReason(""); setError(""); setScreen("action");
   }
+  function printInvoice(bill: ApiRow) {
+    setSelectedBill(bill);
+    setPrintOnNextRender(true);
+  }
   function submitAction(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!action) return;
@@ -362,7 +375,7 @@ export function BillingPage() {
         <td>{money(number(bill.totalPaise))}</td>
         <td>{bill.status !== "Cancelled" ? money(number(bill.duePaise)) : "—"}{number(bill.refundDuePaise) > 0 && <div className="text-sm text-destructive">Refund to handle: {money(number(bill.refundDuePaise))}</div>}</td>
         <td><div className="flex flex-col items-start gap-1"><StatusPill value={text(bill.status)} />{hasMedicineLines && <span className="text-[11px] text-muted-foreground" data-testid={`status-admin-medicines-provided-${text(bill._id)}`}>Medicines {bill.medicinesProvided ? "provided" : "pending"}</span>}</div></td>
-        <td><div className="flex flex-wrap gap-1"><Button type="button" onClick={() => { setSelectedBill(bill); setScreen("view"); }}><FileText size={13} />View</Button>{bill.status !== "Cancelled" && bill.status !== "Returned" && number(bill.duePaise) > 0 && <Button type="button" onClick={() => addBillPayment(bill)}>Payment</Button>}{bill.status !== "Cancelled" && bill.status !== "Returned" && (Array.isArray(bill.lines) ? (bill.lines as ApiRow[]).filter((line) => line.type === "medicine").map((line, index) => <Button key={index} type="button" onClick={() => recordReturn(bill, line)}><RotateCcw size={13} />Return {text(line.name, "medicine")}</Button>) : null)}{bill.status !== "Cancelled" && <Button type="button" onClick={() => cancel(bill)}>Cancel</Button>}</div></td>
+        <td><div className="flex flex-wrap gap-1"><Button type="button" onClick={() => { setSelectedBill(bill); setScreen("view"); }}><FileText size={13} />View</Button><Button type="button" onClick={() => printInvoice(bill)}><Printer size={13} />Print</Button>{bill.status !== "Cancelled" && bill.status !== "Returned" && number(bill.duePaise) > 0 && <Button type="button" onClick={() => addBillPayment(bill)}>Payment</Button>}{bill.status !== "Cancelled" && bill.status !== "Returned" && (Array.isArray(bill.lines) ? (bill.lines as ApiRow[]).filter((line) => line.type === "medicine").map((line, index) => <Button key={index} type="button" onClick={() => recordReturn(bill, line)}><RotateCcw size={13} />Return {text(line.name, "medicine")}</Button>) : null)}{bill.status !== "Cancelled" && <Button type="button" onClick={() => cancel(bill)}>Cancel</Button>}</div></td>
       </tr>;
     })}</tbody></table></div>;
   }
