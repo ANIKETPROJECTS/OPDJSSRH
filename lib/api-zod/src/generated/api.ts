@@ -145,7 +145,7 @@ export const GetReceptionistAccountResponse = zod.object({
  * @summary Update Tanya's receptionist login credentials
  */
 export const updateReceptionistAccountBodyUsernameMin = 3;
-export const updateReceptionistAccountBodyUsernameMax = 40;
+export const updateReceptionistAccountBodyUsernameMax = 120;
 
 export const updateReceptionistAccountBodyPasswordMin = 12;
 export const updateReceptionistAccountBodyPasswordMax = 200;

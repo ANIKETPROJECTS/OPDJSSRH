@@ -174,10 +174,12 @@ router.put("/receptionist", requireAdmin, async (req, res): Promise<void> => {
   const username = parsed.success ? parsed.data.username.trim().toLowerCase() : "";
   if (
     !parsed.success ||
-    !/^[a-z0-9._-]{3,40}$/.test(username) ||
+    username.length < 3 ||
+    username.length > 120 ||
+    /[\u0000-\u001f\u007f]/.test(username) ||
     (parsed.data.password !== undefined && parsed.data.password.length < 12)
   ) {
-    res.status(400).json({ error: "Use a 3–40 character username and, if changing the password, at least 12 characters." });
+    res.status(400).json({ error: "Use a 3–120 character username without control characters and, if changing the password, at least 12 characters." });
     return;
   }
 

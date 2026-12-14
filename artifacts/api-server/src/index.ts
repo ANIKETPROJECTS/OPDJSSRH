@@ -41,8 +41,21 @@ start().catch((err: unknown) => {
     typeof err === "object" && err !== null && "code" in err && typeof err.code === "number"
       ? err.code
       : undefined;
+  const safeFailureReasons = new Set([
+    "ADMIN_EMAIL and ADMIN_PASSWORD must be configured in Replit Secrets for first startup.",
+    "RECEPTIONIST_USERNAME and RECEPTIONIST_PASSWORD must both be configured.",
+    "RECEPTIONIST_USERNAME must be 3–40 characters using letters, numbers, dots, underscores, or hyphens.",
+    "RECEPTIONIST_PASSWORD must contain at least 12 characters.",
+  ]);
+  const safeFailureReason =
+    err instanceof Error && safeFailureReasons.has(err.message) ? err.message : undefined;
   logger.error(
-    { startupStep, errorName: err instanceof Error ? err.name : "UnknownError", ...(code === undefined ? {} : { errorCode: code }) },
+    {
+      startupStep,
+      errorName: err instanceof Error ? err.name : "UnknownError",
+      ...(code === undefined ? {} : { errorCode: code }),
+      ...(safeFailureReason ? { failureReason: safeFailureReason } : {}),
+    },
     "Server startup failed. Check secret configuration and Atlas connectivity.",
   );
   process.exit(1);

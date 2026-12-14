@@ -509,8 +509,8 @@ function ReceptionistAccountPanel() {
     setError('');
     setSuccess(false);
     const normalizedUsername = username.trim().toLowerCase();
-    if (!/^[a-z0-9._-]{3,40}$/.test(normalizedUsername)) {
-      setError('Use 3–40 characters: letters, numbers, dots, underscores, or hyphens.');
+    if (normalizedUsername.length < 3 || normalizedUsername.length > 120 || /[\u0000-\u001f\u007f]/.test(normalizedUsername)) {
+      setError('Use 3–120 characters without line breaks or control characters.');
       return;
     }
     if (password && password.length < 12) {
@@ -532,14 +532,14 @@ function ReceptionistAccountPanel() {
     <PanelHeading number="07" icon={<UserRound size={17} />} title="Receptionist account" description="Manage Tanya’s sign-in username and password. The password is never displayed." />
     {account.isLoading ? <div className="skeleton mt-5 h-12 rounded-lg" /> : account.isError && accountStatus === 404 ? <div className="mt-5 rounded-lg border border-dashed border-border bg-[#fbfaf7] p-4">
       <p className="text-sm font-semibold">Tanya’s account is not initialized.</p>
-      <p className="mt-1 text-xs leading-5 text-muted-foreground">Set RECEPTIONIST_USERNAME and RECEPTIONIST_PASSWORD in Replit Secrets, then restart the API server. The account will be created once and saved password changes will not be reset on restart.</p>
+      <p className="mt-1 text-xs leading-5 text-muted-foreground">Set RECEPTIONIST_USERNAME and RECEPTIONIST_PASSWORD in Replit Secrets (username 3–120 characters; password at least 12 characters), then restart the API server. The account is created once, and saved credential changes are not reset on restart.</p>
     </div> : account.isError ? <div className="mt-5 rounded-lg border border-border p-4">
       <p role="alert" className="text-sm font-semibold">Receptionist account settings could not be loaded.</p>
       <p className="mt-1 text-xs text-muted-foreground">{errorText(account.error, 'Try again in a moment.')}</p>
       <button type="button" className="button-secondary mt-3" onClick={() => account.refetch()}>Retry</button>
     </div> : <form onSubmit={submit} className="mt-5">
       <div className="grid gap-4 md:grid-cols-2">
-        <Field label="Username" htmlFor="receptionist-username"><input id="receptionist-username" data-testid="input-receptionist-username" className="input-control" autoComplete="username" minLength={3} maxLength={40} value={username} onChange={(event) => setUsername(event.target.value)} required /></Field>
+        <Field label="Username" htmlFor="receptionist-username"><input id="receptionist-username" data-testid="input-receptionist-username" className="input-control" autoComplete="username" minLength={3} maxLength={120} value={username} onChange={(event) => setUsername(event.target.value)} required /></Field>
         <Field label="New password" htmlFor="receptionist-password"><input id="receptionist-password" data-testid="input-receptionist-password" className="input-control" type="password" autoComplete="new-password" minLength={12} maxLength={200} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Leave blank to keep current password" /></Field>
       </div>
       {error && <p role="alert" data-testid="status-receptionist-account-error" className="mt-4 text-xs text-destructive">{error}</p>}

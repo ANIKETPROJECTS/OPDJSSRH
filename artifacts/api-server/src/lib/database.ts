@@ -84,14 +84,17 @@ async function initializeReceptionistAccount(): Promise<void> {
   const password = process.env.RECEPTIONIST_PASSWORD;
   if (!username && !password) return;
   if (!username || !password) {
-    throw new Error("RECEPTIONIST_USERNAME and RECEPTIONIST_PASSWORD must both be configured.");
+    logger.warn("Tanya's account was not initialized because both receptionist bootstrap secrets must be set.");
+    return;
   }
   if (existing) return;
-  if (username.length < 3 || username.length > 40 || !/^[a-z0-9._-]+$/.test(username)) {
-    throw new Error("RECEPTIONIST_USERNAME must be 3–40 characters using letters, numbers, dots, underscores, or hyphens.");
+  if (username.length < 3 || username.length > 120 || /[\u0000-\u001f\u007f]/.test(username)) {
+    logger.warn("Tanya's account was not initialized because the receptionist username does not meet the allowed format.");
+    return;
   }
   if (password.length < 12) {
-    throw new Error("RECEPTIONIST_PASSWORD must contain at least 12 characters.");
+    logger.warn("Tanya's account was not initialized because the receptionist password is shorter than 12 characters.");
+    return;
   }
 
   const passwordHash = await bcrypt.hash(password, 12);

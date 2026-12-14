@@ -437,7 +437,7 @@ export interface ReceptionistAccount {
 export interface ReceptionistAccountUpdate {
   /**
      * @minLength 3
-     * @maxLength 40
+     * @maxLength 120
      */
   username: string;
   /**

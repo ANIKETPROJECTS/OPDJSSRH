@@ -1371,7 +1371,7 @@ components:
     ReceptionistAccountUpdate:
       type: object
       properties:
-        username: { type: string, minLength: 3, maxLength: 40 }
+        username: { type: string, minLength: 3, maxLength: 120 }
         password: { type: string, minLength: 12, maxLength: 200 }
       required: [username]
     PasswordChangeInput:
