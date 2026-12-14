@@ -3,13 +3,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useSearch } from "wouter";
 import { ArrowLeft, FilePlus2, FolderOpen, PenLine, Printer, Save, Search, Trash2 } from "lucide-react";
 import {
-  deletePrescriptionHandwriting, getPatient, getPrescription, getListPrescriptionsQueryKey, updatePrescriptionHandwriting, useCreatePrescription, useGetClinicSettings,
+  deletePrescriptionHandwriting, getPatient, getPrescription, getGetPrescriptionQueryKey, getListPrescriptionsQueryKey, useCreatePrescription, useGetClinicSettings, useUpdatePrescriptionHandwriting,
   useListPatients, useListPrescriptions,
 } from "@workspace/api-client-react";
 import type { ClinicSettings, HandwritingStroke } from "@workspace/api-client-react";
 import { HandwritingPreview, PrescriptionHandwriting } from "@/components/prescription-handwriting";
 import { PrintPortal } from "@/components/print-portal";
 import { ConfirmationDialog } from "@/components/confirmation-dialog";
+import { ClinicServiceSelector } from "@/components/clinic-service-selector";
 import {
   Button, EmptyState, ErrorNotice, Notice, PageTitle, Select, displayDate, errorMessage, number, record, rows, text, todayString, type ApiRow,
 } from "@/components/clinic-ui";
@@ -81,6 +82,7 @@ export function HandwrittenPrescriptionsPage() {
   const patientsQuery = useListPatients({});
   const listQuery = useListPrescriptions({ handwritingOnly: true });
   const createMutation = useCreatePrescription();
+  const updateHandwritingMutation = useUpdatePrescriptionHandwriting();
   const [editor, setEditor] = useState<Editor | null>(null);
   const [strokes, setStrokes] = useState<HandwritingStroke[]>([]);
   const [dirty, setDirty] = useState(false);
@@ -95,11 +97,15 @@ export function HandwrittenPrescriptionsPage() {
   const [pendingDelete, setPendingDelete] = useState<SavedSheetDelete | null>(null);
   const [deletingId, setDeletingId] = useState("");
   const openedFromQuery = useRef("");
+  const [serviceIds, setServiceIds] = useState<string[]>([]);
 
   const patients = useMemo(() => rows(patientsQuery.data).filter((p) => p.archived !== true).map(toPatient).filter((p) => p.id), [patientsQuery.data]);
   const saved = useMemo(() => rows(listQuery.data), [listQuery.data]);
   const visible = saved.filter((r) => { const p = toPatient(r.patientId); const q = filter.trim().toLowerCase(); return !q || p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q); });
   const info = clinicInfo(settingsQuery.data);
+  const activeServices = settingsQuery.data?.services?.filter((service) => service.active) ?? [];
+  const inactiveSelectedIds = settingsQuery.isSuccess ? serviceIds.filter((id) => !activeServices.some((service) => service.id === id)) : [];
+  const cannotSaveServices = inactiveSelectedIds.length > 0 || (serviceIds.length > 0 && (settingsQuery.isLoading || settingsQuery.isError));
 
   useEffect(() => {
     if (!dirty) return;
@@ -147,6 +153,7 @@ export function HandwrittenPrescriptionsPage() {
       setEditorSession((n) => n + 1);
       setEditor({ id: null, patient: p, date: todayString(), version: 1, billed: false });
       setStrokes([]);
+      setServiceIds([]);
       setMessage(null);
       return;
     }
@@ -167,7 +174,9 @@ export function HandwrittenPrescriptionsPage() {
       const patient = toPatient(await getPatient(patientId));
       setEditorSession((n) => n + 1);
       setEditor({ id, patient, date: text(r.createdLocalDate) || todayString(), version: number(r.version, 1), billed: Boolean(r.isBilled) || number(r.billingRevision) > 0 });
-      setStrokes(Array.isArray(r.handwriting) ? r.handwriting as HandwritingStroke[] : []); setDirty(false);
+      setStrokes(Array.isArray(r.handwriting) ? r.handwriting as HandwritingStroke[] : []);
+      setServiceIds(Array.isArray(r.serviceIds) ? r.serviceIds.map(String) : []);
+      setDirty(false);
     } catch (error) { setMessage({ type: "error", text: errorMessage(error, "This prescription could not be opened.") }); }
     finally { setOpening(""); }
   }
@@ -194,15 +203,16 @@ export function HandwrittenPrescriptionsPage() {
     setSaving(true); setMessage(null);
     try {
       if (editor.id) {
-        const result = record(await updatePrescriptionHandwriting(editor.id, { handwriting: strokes }));
+        const result = record(await updateHandwritingMutation.mutateAsync({ id: editor.id, data: { handwriting: strokes, serviceIds } }));
         setEditor({ ...editor, id: text(result._id) || editor.id, date: text(result.createdLocalDate) || editor.date, version: number(result.version, editor.version) });
       } else {
-        const result = record(await createMutation.mutateAsync({ data: { patientId: editor.patient.id, items: [], handwriting: strokes } }));
+        const result = record(await createMutation.mutateAsync({ data: { patientId: editor.patient.id, items: [], handwriting: strokes, serviceIds } }));
         setEditor({ ...editor, id: text(result._id) || null, date: text(result.createdLocalDate) || editor.date });
       }
       setDirty(false); setMessage({ type: "success", text: strokes.length ? "Handwritten prescription saved." : "Handwriting removed. Other prescription details were kept." });
       await queryClient.invalidateQueries({ queryKey: getListPrescriptionsQueryKey() });
       await queryClient.invalidateQueries({ queryKey: getListPrescriptionsQueryKey({ handwritingOnly: true }) });
+      if (editor.id) await queryClient.invalidateQueries({ queryKey: getGetPrescriptionQueryKey(editor.id) });
     } catch (error) { setMessage({ type: "error", text: errorMessage(error, "Saving failed. Your writing is still on the page; try again.") }); }
     finally { setSaving(false); }
   }
@@ -292,12 +302,40 @@ export function HandwrittenPrescriptionsPage() {
           <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-border pb-3">
             <Button type="button" data-testid="button-close" disabled={saving} onClick={closeEditor}><ArrowLeft size={16} />All sheets</Button>
             <div className="mr-auto min-w-0 px-1"><p className="truncate font-semibold" data-testid="text-editor-patient">{editor.patient.name}</p><p className="text-xs text-muted-foreground">{editor.id ? `Saved · version ${editor.version}` : "New sheet"}{dirty ? " · Unsaved changes" : ""}</p></div>
-            <Button type="button" variant="primary" data-testid="button-save" disabled={saving || editor.billed || !dirty} onClick={() => void save()}>{saving ? <><span className="mini-loader" />Saving</> : <><Save size={16} />Save</>}</Button>
+            <Button type="button" variant="primary" data-testid="button-save" disabled={saving || editor.billed || !dirty || cannotSaveServices} onClick={() => void save()}>{saving ? <><span className="mini-loader" />Saving</> : <><Save size={16} />Save</>}</Button>
             <Button type="button" data-testid="button-print" disabled={saving || !strokes.length} onClick={() => window.print()}><Printer size={16} />Print</Button>
           </div>
           {editor.billed && <div className="mb-3"><Notice type="warning">This prescription has been billed. Handwriting is read-only.</Notice></div>}
-          {settingsQuery.isError && <div className="mb-3"><Notice type="warning">Clinic settings could not be loaded; demo placeholders are shown.</Notice></div>}
-          <PrescriptionHandwriting key={editorSession} value={strokes} onChange={(next) => { setStrokes(next); setDirty(true); }} disabled={saving || editor.billed} showZoom large title="Prescription sheet" description="Write with a finger or stylus. Use Move to drag the page while zoomed." sheetHeader={<SheetHeader info={info} editor={editor} />} />
+          <PrescriptionHandwriting
+            key={editorSession}
+            value={strokes}
+            onChange={(next) => { setStrokes(next); setDirty(true); }}
+            disabled={saving || editor.billed}
+            showZoom
+            large
+            title="Prescription sheet"
+            description="Write with a finger or stylus. Use Move to drag the page while zoomed."
+            sheetHeader={<SheetHeader info={info} editor={editor} />}
+            toolbarContent={
+              settingsQuery.isLoading ? <span className="text-xs text-muted-foreground">Loading services…</span>
+                : settingsQuery.isError ? <span className="inline-flex items-center gap-1 text-xs text-destructive">Services unavailable <Button type="button" className="!min-h-8 !px-2 text-xs" onClick={() => void settingsQuery.refetch()}>Retry</Button></span>
+                  : <ClinicServiceSelector
+                    services={(settingsQuery.data?.services ?? []).map(record)}
+                    selectedIds={serviceIds}
+                    compact
+                    disabled={saving || editor.billed}
+                    testId="handwriting-service"
+                    onToggle={(id, selected) => {
+                      setServiceIds((current) => selected ? (current.includes(id) ? current : [...current, id]) : current.filter((serviceId) => serviceId !== id));
+                      setDirty(true);
+                    }}
+                    onRemove={(id) => {
+                      setServiceIds((current) => current.filter((serviceId) => serviceId !== id));
+                      setDirty(true);
+                    }}
+                  />
+            }
+          />
           <PrintPortal paperSize={text(record(settingsQuery.data).printPreferences && record(record(settingsQuery.data).printPreferences).prescriptionPaper, "A4")}><div className="print-only" data-testid="print-sheet" style={{ border: "1px solid #cfdcd6", borderRadius: "2mm", overflow: "hidden" }}>
             <SheetHeader info={info} editor={editor} print />
             <div style={{ position: "relative" }}>

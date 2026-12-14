@@ -164,6 +164,8 @@ export interface HandwritingStroke {
 export interface HandwritingUpdate {
   /** @maxItems 600 */
   handwriting: HandwritingStroke[];
+  /** @maxItems 100 */
+  serviceIds?: string[];
 }
 
 export interface PrescriptionInput {

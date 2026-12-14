@@ -18,7 +18,7 @@ import {
   templateInput,
 } from "../lib/clinical-validation";
 import { addDays, clinicDate, nextPrescriptionNumber, nextSequence, serialize } from "../lib/clinic-utils";
-import { requireAdmin } from "../lib/auth";
+import { requireAdmin, requirePrescriptionEditor } from "../lib/auth";
 
 const router: IRouter = Router();
 router.use("/templates", requireAdmin);
@@ -31,6 +31,16 @@ function invalid(res: Response, message: string): void {
 
 function validId(id: string): boolean {
   return mongoose.isValidObjectId(id);
+}
+
+async function validateActiveServiceIds(serviceIds: string[]): Promise<string | null> {
+  if (!serviceIds.length) return null;
+  const settings = await ClinicSettingsModel.findOne({ key: "primary" }).select("services").lean();
+  const services = settings?.services as Array<{ id: string; active: boolean }> | undefined;
+  if (!services) return "Clinic service settings are not available.";
+  return serviceIds.every((id) => services.some((service) => service.id === id && service.active))
+    ? null
+    : "Choose only active clinic services.";
 }
 
 function hasStructuredPrescriptionData(prescription: {
@@ -527,6 +537,11 @@ router.post("/prescriptions", requireAdmin, async (req, res): Promise<void> => {
     res.status(404).json({ error: "Choose an active patient." });
     return;
   }
+  const serviceError = await validateActiveServiceIds(parsed.data.serviceIds ?? []);
+  if (serviceError) {
+    invalid(res, serviceError);
+    return;
+  }
   if (parsed.data.appointmentId) {
     if (!validId(parsed.data.appointmentId)) {
       invalid(res, "Choose a valid appointment.");
@@ -572,7 +587,7 @@ router.get("/prescriptions/:id", async (req, res): Promise<void> => {
   }));
 });
 
-router.put("/prescriptions/:id", requireAdmin, async (req, res): Promise<void> => {
+router.put("/prescriptions/:id", requirePrescriptionEditor, async (req, res): Promise<void> => {
   const prescriptionId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
   const parsed = prescriptionInput.safeParse(req.body);
   if (!validId(prescriptionId) || !parsed.success) {
@@ -582,6 +597,10 @@ router.put("/prescriptions/:id", requireAdmin, async (req, res): Promise<void> =
   const existing = await PrescriptionModel.findById(prescriptionId);
   if (!existing) {
     res.status(404).json({ error: "Prescription not found." });
+    return;
+  }
+  if (req.admin?.role === "receptionist" && (!existing.handwriting.length || String(existing.patientId) !== parsed.data.patientId)) {
+    res.status(403).json({ error: "Reception can edit only the existing handwritten prescription handoff." });
     return;
   }
   if (await prescriptionIsBilled(existing._id, existing.billingRevision)) {
@@ -594,6 +613,18 @@ router.put("/prescriptions/:id", requireAdmin, async (req, res): Promise<void> =
       : null;
     if (!appointment || String(appointment.patientId) !== parsed.data.patientId || ["Cancelled", "No-show"].includes(appointment.status)) {
       invalid(res, "The appointment does not belong to this patient or is no longer active.");
+      return;
+    }
+  }
+  const patient = await PatientModel.findById(parsed.data.patientId).select("_id archived");
+  if (!patient || patient.archived) {
+    res.status(404).json({ error: "Choose an active patient." });
+    return;
+  }
+  if (parsed.data.serviceIds) {
+    const serviceError = await validateActiveServiceIds(parsed.data.serviceIds);
+    if (serviceError) {
+      invalid(res, serviceError);
       return;
     }
   }
@@ -634,6 +665,20 @@ router.put("/prescriptions/:id/handwriting", requireAdmin, async (req, res): Pro
     invalid(res, parsed.success ? "Provide handwriting." : parsed.error.issues[0]?.message ?? "Review the handwriting.");
     return;
   }
+  const parsedServiceIds = req.body.serviceIds === undefined
+    ? undefined
+    : prescriptionInput.shape.serviceIds.safeParse(req.body.serviceIds);
+  if (parsedServiceIds && !parsedServiceIds.success) {
+    invalid(res, parsedServiceIds.error.issues[0]?.message ?? "Review the selected clinic services.");
+    return;
+  }
+  if (parsedServiceIds?.success) {
+    const serviceError = await validateActiveServiceIds(parsedServiceIds.data ?? []);
+    if (serviceError) {
+      invalid(res, serviceError);
+      return;
+    }
+  }
   const existing = await PrescriptionModel.findById(prescriptionId);
   if (!existing) {
     res.status(404).json({ error: "Prescription not found." });
@@ -644,7 +689,10 @@ router.put("/prescriptions/:id/handwriting", requireAdmin, async (req, res): Pro
     return;
   }
   if (existing.createdLocalDate === clinicDate()) {
-    existing.set({ handwriting: parsed.data });
+    existing.set({
+      handwriting: parsed.data,
+      ...(parsedServiceIds?.success ? { serviceIds: parsedServiceIds.data ?? [] } : {}),
+    });
     await existing.save();
     res.json(serialize(existing.toObject()));
     return;
@@ -655,6 +703,7 @@ router.put("/prescriptions/:id/handwriting", requireAdmin, async (req, res): Pro
     ...clinicalData,
     prescriptionNo: existing.prescriptionNo || await nextPrescriptionNumber(clinicDate()),
     handwriting: parsed.data,
+    ...(parsedServiceIds?.success ? { serviceIds: parsedServiceIds.data ?? [] } : {}),
     createdLocalDate: clinicDate(),
     version: existing.version + 1,
     previousId: originalId,

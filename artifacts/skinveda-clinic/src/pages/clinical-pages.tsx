@@ -39,6 +39,7 @@ import { PrescriptionAreaTabs } from "../components/prescription-area-tabs";
 import { PatientHistory } from "../components/patient-history";
 import { PrintPortal } from "../components/print-portal";
 import { HandwritingPreview } from "../components/prescription-handwriting";
+import { ClinicServiceSelector } from "../components/clinic-service-selector";
 import {
   Button,
   type ApiRow,
@@ -55,7 +56,6 @@ import {
   StatusPill,
   displayDate,
   errorMessage,
-  money,
   number,
   record,
   rows,
@@ -851,14 +851,23 @@ export function PrescriptionsPage() {
             <div className="grid gap-3 sm:grid-cols-2"><Field label="Procedures"><textarea className="input-control min-h-[64px] py-3" value={procedures} onChange={(event) => setProcedures(event.target.value)} /></Field><Field label="Investigations"><textarea className="input-control min-h-[64px] py-3" value={investigations} onChange={(event) => setInvestigations(event.target.value)} /></Field></div>
             <div className="space-y-3 border-t pt-4">
               <div><h3 className="text-base font-semibold">Consultation and procedures</h3><p className="text-sm text-muted-foreground">Select services for this visit. Prices are taken from Clinic settings and confirmed when invoiced.</p></div>
-              {serviceIds.filter((id) => !(Array.isArray(record(settingsQuery.data).services) ? record(settingsQuery.data).services as unknown[] : []).some((service) => text(record(service).id) === id)).map((id) => <div key={id} className="flex items-center gap-3 text-sm text-amber-700">A previously selected service was removed from the catalogue.<Button type="button" onClick={() => { setSavedPrescriptionId(""); setServiceIds((current) => current.filter((value) => value !== id)); }}>Remove unavailable service</Button></div>)}
-              {settingsQuery.isError ? <ErrorNotice error={settingsQuery.error} fallback="Service prices could not be loaded." /> : settingsQuery.isLoading ? <p>Loading services…</p> : (() => {
-                const services = (Array.isArray(record(settingsQuery.data).services) ? record(settingsQuery.data).services as unknown[] : []).map(record).filter((service) => service.active !== false || serviceIds.includes(text(service.id)));
-                return services.length ? (["consultation", "procedure", "other"] as const).map((category) => {
-                  const group = services.filter((service) => text(service.category, "other") === category);
-                  return group.length ? <fieldset key={category}><legend className="text-sm font-semibold">{category === "consultation" ? "Consultation" : category === "procedure" ? "Procedures" : "Other services"}</legend><div className="mt-2 flex flex-wrap gap-x-6 gap-y-2">{group.map((service) => { const id = text(service.id); return <label key={id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={serviceIds.includes(id)} onChange={(event) => { setSavedPrescriptionId(""); setServiceIds((current) => event.target.checked ? [...current, id] : current.filter((value) => value !== id)); }} />{text(service.name)} · {money(number(service.feePaise))}{number(service.gstPercent) > 0 ? ` + ${number(service.gstPercent)}% GST` : ""}{service.active === false ? " · inactive, remove before billing" : ""}</label>; })}</div></fieldset> : null;
-                }) : <p className="text-sm text-muted-foreground">No services yet. Add consultation and procedure fees in <Link className="text-primary underline" href="/settings">Clinic settings</Link>.</p>;
-              })()}
+              {settingsQuery.isError ? <ErrorNotice error={settingsQuery.error} fallback="Service prices could not be loaded." />
+                : settingsQuery.isLoading ? <p>Loading services…</p>
+                  : <>
+                    <ClinicServiceSelector
+                      services={(Array.isArray(record(settingsQuery.data).services) ? record(settingsQuery.data).services as unknown[] : []).map(record)}
+                      selectedIds={serviceIds}
+                      testId="admin-prescription-service"
+                      onToggle={(id, selected) => {
+                        setSavedPrescriptionId("");
+                        setServiceIds((current) => selected ? (current.includes(id) ? current : [...current, id]) : current.filter((value) => value !== id));
+                      }}
+                      onRemove={(id) => {
+                        setSavedPrescriptionId("");
+                        setServiceIds((current) => current.filter((value) => value !== id));
+                      }}
+                    />
+                  </>}
             </div>
             <div className="space-y-3">
               <div className="flex items-center justify-between"><h3 className="text-base font-semibold">Medicines</h3><Button type="button" onClick={() => { setSavedPrescriptionId(""); setItems((current) => [...current, emptyRxItem()]); }}><Plus size={14} />Add medicine</Button></div>

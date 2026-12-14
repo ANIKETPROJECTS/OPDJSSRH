@@ -93,7 +93,7 @@ export function HandwritingPreview({ strokes, className = "" }: { strokes: Handw
   </svg>;
 }
 
-export function PrescriptionHandwriting({ value, onChange, disabled = false, sheetHeader, title = "Handwritten prescription", description = "Write on the page with a stylus. Save the prescription to keep your handwriting.", showZoom = false, large = false }: { value: HandwritingStroke[]; onChange: (value: HandwritingStroke[]) => void; disabled?: boolean; sheetHeader?: ReactNode; title?: string; description?: string; showZoom?: boolean; large?: boolean }) {
+export function PrescriptionHandwriting({ value, onChange, disabled = false, sheetHeader, toolbarContent, title = "Handwritten prescription", description = "Write on the page with a stylus. Save the prescription to keep your handwriting.", showZoom = false, large = false }: { value: HandwritingStroke[]; onChange: (value: HandwritingStroke[]) => void; disabled?: boolean; sheetHeader?: ReactNode; toolbarContent?: ReactNode; title?: string; description?: string; showZoom?: boolean; large?: boolean }) {
   const [zoom, setZoom] = useState(1);
   const [scrollerWidth, setScrollerWidth] = useState(0);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
@@ -283,6 +283,7 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
         <p className="text-muted-foreground" aria-live="polite">{tool === "pan" ? "Move mode: drag anywhere on the page to reposition all handwriting together." : tool === "eraser" ? "Eraser removes a whole stroke. Undo restores it." : `Write with your finger or stylus. ${INK_COLORS.find((ink) => ink.value === color)?.name ?? "Ink"} pen selected.`}</p>
         <div className="flex flex-wrap items-center gap-2">
+          {toolbarContent}
           <label className="flex items-center gap-2 text-sm font-medium">Pen size <select aria-label="Pen size" className="input-control !min-h-10 !w-auto" value={width} onChange={(event) => setWidth(Number(event.target.value))}><option value={2}>Fine</option><option value={3}>Medium</option><option value={5}>Bold</option></select></label>
           <Button type="button" onClick={clearPage} disabled={!value.length}><Trash2 size={16} />Clear page</Button>
         </div>

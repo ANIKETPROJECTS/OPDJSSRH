@@ -10,4 +10,6 @@ import type { HandwritingStroke } from './handwritingStroke';
 export interface HandwritingUpdate {
   /** @maxItems 600 */
   handwriting: HandwritingStroke[];
+  /** @maxItems 100 */
+  serviceIds?: string[];
 }

@@ -690,6 +690,8 @@ export const updatePrescriptionHandwritingBodyHandwritingItemPointsMax = 1500;
 
 export const updatePrescriptionHandwritingBodyHandwritingMax = 600;
 
+export const updatePrescriptionHandwritingBodyServiceIdsMax = 100;
+
 
 
 export const UpdatePrescriptionHandwritingBody = zod.object({
@@ -701,7 +703,8 @@ export const UpdatePrescriptionHandwritingBody = zod.object({
   "y": zod.int().min(updatePrescriptionHandwritingBodyHandwritingItemPointsItemYMin).max(updatePrescriptionHandwritingBodyHandwritingItemPointsItemYMax),
   "pressure": zod.int().min(updatePrescriptionHandwritingBodyHandwritingItemPointsItemPressureMin).max(updatePrescriptionHandwritingBodyHandwritingItemPointsItemPressureMax)
 })).min(updatePrescriptionHandwritingBodyHandwritingItemPointsMin).max(updatePrescriptionHandwritingBodyHandwritingItemPointsMax)
-})).max(updatePrescriptionHandwritingBodyHandwritingMax)
+})).max(updatePrescriptionHandwritingBodyHandwritingMax),
+  "serviceIds": zod.array(zod.string()).max(updatePrescriptionHandwritingBodyServiceIdsMax).optional()
 })
 
 export const UpdatePrescriptionHandwritingResponse = zod.record(zod.string(), zod.unknown())

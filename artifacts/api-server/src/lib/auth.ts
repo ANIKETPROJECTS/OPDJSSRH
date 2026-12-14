@@ -128,6 +128,14 @@ export const requireAdmin: RequestHandler = (req, res, next) => {
   next();
 };
 
+export const requirePrescriptionEditor: RequestHandler = (req, res, next) => {
+  if (req.admin?.role !== "admin" && req.admin?.role !== "receptionist") {
+    res.status(403).json({ error: "Prescription editing access is required." });
+    return;
+  }
+  next();
+};
+
 declare global {
   namespace Express {
     interface Request {

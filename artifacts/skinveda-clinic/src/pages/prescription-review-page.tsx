@@ -3,10 +3,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import {
   getGetClinicSettingsQueryKey,
+  getGetPatientQueryKey,
   getGetPrescriptionQueryKey,
   getListBillsQueryKey,
   getListPrescriptionsQueryKey,
   useGetClinicSettings,
+  useGetPatient,
   useGetPrescription,
   useListBills,
   useListPrescriptions,
@@ -27,6 +29,8 @@ import {
 } from "lucide-react";
 import { PrescriptionBilling } from "../components/prescription-billing";
 import { HandwritingPreview } from "../components/prescription-handwriting";
+import { ReceptionPrescriptionEditor } from "../components/reception-prescription-editor";
+import skinVedaLogo from "@assets/image_1796997899164.png";
 import {
   Button,
   EmptyState,
@@ -123,10 +127,55 @@ function PrescriptionRow({
   );
 }
 
+function HandwrittenSheetPreview({ strokes, patient, settings, date }: {
+  strokes: HandwritingStroke[];
+  patient: ApiRow;
+  settings: ApiRow;
+  date: unknown;
+}) {
+  const clinic = record(settings.clinic);
+  const doctor = record(settings.doctor);
+  return (
+    <div className="mx-auto max-w-[760px] overflow-hidden rounded-lg border border-[#cfdcd6] bg-white shadow-sm" data-testid="preview-doctor-prescription-sheet">
+      <div className="select-none border-b border-[#cfdcd6] bg-[#fbfcfa]" data-testid="preview-sheet-header">
+        <div className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-4 pt-4 sm:grid-cols-[100px_minmax(150px,1fr)_minmax(250px,auto)] sm:gap-4 md:px-6">
+          <img src={skinVedaLogo} alt="SkinVeda clinic logo" className="h-auto max-h-[72px] w-[100px] object-contain" />
+          <div className="min-w-0">
+            <p className="font-display text-lg font-bold tracking-tight text-primary sm:text-xl">{text(clinic.name, "SkinVeda Skin, Hair and Laser Clinic")}</p>
+            {text(clinic.address) && <p className="mt-0.5 text-xs text-muted-foreground">{text(clinic.address)}</p>}
+          </div>
+          <div className="col-span-2 min-w-0 border-t border-[#dfe7e2] pt-2 sm:col-span-1 sm:border-0 sm:pt-0 sm:text-right">
+            <p className="font-semibold text-primary">{text(doctor.name, "Doctor name not set")}</p>
+            <p className="text-xs leading-snug text-muted-foreground">{text(doctor.qualification)}</p>
+            {text(doctor.registrationNumber) && <p className="mt-0.5 text-xs text-muted-foreground">Reg. No.: {text(doctor.registrationNumber)}</p>}
+            {text(clinic.phone) && <p className="mt-0.5 text-xs font-semibold text-primary">For Appointment: {text(clinic.phone)}</p>}
+          </div>
+        </div>
+        <div className="mx-4 mb-2 mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-t border-[#dfe7e2] pt-3 text-sm sm:mx-6 md:mx-8" data-testid="preview-sheet-patient">
+          <div className="min-w-0">
+            <p className="font-semibold"><b>Name:</b> {text(patient.name, "Patient details unavailable")}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">S/B: {text(doctor.name)}</p>
+            <p className="mt-1 text-[11px] text-muted-foreground">{text(patient.patientId) && <>Patient ID: {text(patient.patientId)}</>}{text(patient.patientId) && text(patient.phone) && " · "}{text(patient.phone) && <>Phone: {text(patient.phone)}</>}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-xs text-muted-foreground"><b>Age / Gender</b></p>
+            <p className="font-semibold">{patient.age == null ? "—" : String(patient.age)} / {text(patient.gender, "—")}</p>
+            <p className="mt-1 text-xs text-muted-foreground"><b>Date:</b> {displayDate(date)}</p>
+          </div>
+        </div>
+      </div>
+      {strokes.length > 0
+        ? <HandwritingPreview strokes={strokes} className="mx-auto max-w-[760px]" />
+        : <div className="aspect-[1000/1414] bg-white" aria-label="Blank handwritten prescription area" />}
+    </div>
+  );
+}
+
 export function PrescriptionReviewPage() {
   const queryClient = useQueryClient();
   const [location, setLocation] = useLocation();
   const [search, setSearch] = useState("");
+  const [handoffWarning, setHandoffWarning] = useState("");
   const [selectedId, setSelectedId] = useState(() => new URLSearchParams(window.location.search).get("prescriptionId") || "");
   const listQuery = useListPrescriptions({}, {
     query: {
@@ -158,6 +207,17 @@ export function PrescriptionReviewPage() {
       refetchOnWindowFocus: true,
     },
   });
+  const prescription = record(detailQuery.data);
+  const populatedPatient = record(prescription.patientId);
+  const patientId = readId(prescription.patientId);
+  const patientQuery = useGetPatient(patientId, {
+    query: {
+      enabled: Boolean(patientId),
+      queryKey: getGetPatientQueryKey(patientId),
+      refetchOnWindowFocus: true,
+    },
+  });
+  const patient = record(patientQuery.data ?? populatedPatient);
   const prescriptionRows = rows(listQuery.data);
   const billForPrescription = useMemo(() => {
     const byPrescription = new Map<string, ApiRow>();
@@ -201,6 +261,14 @@ export function PrescriptionReviewPage() {
     setLocation(`/prescription-review?prescriptionId=${encodeURIComponent(id)}`);
   }
 
+  function handleReceptionSave(savedPrescription: ApiRow) {
+    const nextId = text(savedPrescription._id);
+    if (nextId && nextId !== selectedId) {
+      setSelectedId(nextId);
+      setLocation(`/prescription-review?prescriptionId=${encodeURIComponent(nextId)}`);
+    }
+  }
+
   async function refreshAll() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: getListPrescriptionsQueryKey({}) }),
@@ -210,13 +278,12 @@ export function PrescriptionReviewPage() {
     ]);
   }
 
-  const prescription = record(detailQuery.data);
-  const patient = record(prescription.patientId);
   const items = Array.isArray(prescription.items) ? prescription.items.map(record) : [];
   const serviceIds = Array.isArray(prescription.serviceIds) ? prescription.serviceIds.map(String) : [];
   const settings = record(settingsQuery.data);
   const vitals = record(prescription.vitals);
   const handwriting = Array.isArray(prescription.handwriting) ? prescription.handwriting as HandwritingStroke[] : [];
+  const billed = Boolean(prescription.isBilled) || Number(prescription.billingRevision) > 0;
   const hasClinicalNotes = Boolean(
     text(prescription.complaints) || text(prescription.findings) || text(prescription.diagnosis) ||
     text(prescription.advice) || text(prescription.procedures) || text(prescription.investigations) ||
@@ -237,12 +304,13 @@ export function PrescriptionReviewPage() {
         }
       />
 
+      {handoffWarning && <div className="mb-4" role="alert"><Notice type="error">{handoffWarning}</Notice></div>}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dce8df] bg-[#f2f7f2] px-4 py-3">
         <div className="flex items-center gap-3">
           <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-primary shadow-sm"><ShieldCheck size={18} /></span>
           <div>
-            <p className="text-sm font-semibold text-[#27483e]">Clinical record is read-only</p>
-            <p className="text-xs text-[#64756d]">Prescription changes stay with the doctor. Reception can invoice and complete the handoff below.</p>
+            <p className="text-sm font-semibold text-[#27483e]">Doctor’s handwriting stays intact</p>
+            <p className="text-xs text-[#64756d]">Reception can update structured details, then invoice and complete the handoff below. Billed records remain read-only.</p>
           </div>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full border border-[#d4e2d7] bg-white px-3 py-1.5 text-[11px] font-medium text-[#4d685a]">
@@ -350,6 +418,20 @@ export function PrescriptionReviewPage() {
                   </div>
                 </div>
 
+                {!billed && <div className="px-5 pt-5 md:px-6">
+                  <ReceptionPrescriptionEditor
+                    prescription={prescription}
+                    services={Array.isArray(settings.services) ? settings.services.map(record) : []}
+                    servicesLoading={settingsQuery.isLoading}
+                    servicesError={settingsQuery.isError}
+                    onRetryServices={() => void settingsQuery.refetch()}
+                    billed={billed}
+                    onSaved={handleReceptionSave}
+                    onPartialSave={setHandoffWarning}
+                  />
+                </div>}
+
+                {billed && <>
                 <div className="space-y-5 px-5 py-5 md:px-6">
                   {!hasClinicalNotes && <Notice type="info">No clinical notes or vitals were recorded on this prescription.</Notice>}
                   {(text(prescription.complaints) || text(prescription.findings) || text(prescription.diagnosis) || Object.keys(vitals).length > 0) && (
@@ -377,8 +459,6 @@ export function PrescriptionReviewPage() {
                     </div>
                   )}
                 </div>
-              </section>
-
               <Panel
                 title="Prescribed medicines"
                 detail={`${items.length} item${items.length === 1 ? "" : "s"} · saved exactly as prescribed`}
@@ -409,15 +489,22 @@ export function PrescriptionReviewPage() {
                 )}
                 <p className="mt-3 flex items-center gap-1.5 text-[10px] text-[#7b8981]"><FileText size={12} /> Medicine names, directions and quantities are read-only here.</p>
               </Panel>
+                </>}
+              </section>
 
               {handwriting.length > 0 && (
                 <Panel
                   title="Handwritten prescription"
-                  detail="Read-only copy of the doctor’s handwritten notes"
+                  detail="Full sheet preview from the doctor’s saved handwriting"
                   className="rounded-xl border border-[#e2e7df] p-5 shadow-[0_4px_18px_rgba(37,62,50,.035)] md:p-6"
                 >
                   <div className="max-h-[680px] overflow-auto rounded-lg border border-[#e8ece6] bg-white">
-                    <HandwritingPreview strokes={handwriting} className="mx-auto max-w-[760px]" />
+                    <HandwrittenSheetPreview
+                      strokes={handwriting}
+                      patient={patient}
+                      settings={settings}
+                      date={text(prescription.createdLocalDate) || text(prescription.createdAt).slice(0, 10)}
+                    />
                   </div>
                 </Panel>
               )}
