@@ -1,2 +1,2 @@
 - [Node CLI bundling](node-cli-bundling.md) — Mongoose scripts should keep Node dependencies external and use CommonJS output to avoid ESM dynamic-require failures.
-- [Clinic billing categories](clinic-billing-categories.md) — The clinic distinguishes consultation, procedures, and pharmacy charges.
+- [Clinic billing categories](clinic-billing-categories.md) — Keep Consultation, Procedure, and Medicines as separate invoices with independent payments; map “Other” services to Procedure.

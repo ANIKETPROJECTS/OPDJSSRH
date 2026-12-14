@@ -1216,6 +1216,23 @@ export const CreateBillResponse = zod.record(zod.string(), zod.unknown())
 
 
 /**
+ * @summary Create separate category invoices from a saved prescription
+ */
+export const CreatePrescriptionInvoicesParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const CreatePrescriptionInvoicesBody = zod.object({
+  "includeMedicines": zod.boolean()
+})
+
+export const CreatePrescriptionInvoicesResponse = zod.object({
+  "items": zod.array(zod.record(zod.string(), zod.unknown())),
+  "total": zod.int()
+})
+
+
+/**
  * @summary Read a bill
  */
 export const GetBillParams = zod.object({

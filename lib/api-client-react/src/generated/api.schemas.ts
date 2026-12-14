@@ -404,6 +404,10 @@ export interface BillInput {
   payments?: PaymentLine[];
 }
 
+export interface PrescriptionInvoicesInput {
+  includeMedicines: boolean;
+}
+
 export interface ReasonInput {
   /** @minLength 1 */
   reason: string;

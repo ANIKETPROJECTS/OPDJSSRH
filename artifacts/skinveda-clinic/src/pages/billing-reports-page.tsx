@@ -4,10 +4,12 @@ import {
   useAddBillPayment,
   useCancelBill,
   useCreateBill,
+  useCreatePrescriptionInvoices,
   useExportClinicData,
   useGetClinicSettings,
   useGetReport,
   useGetStock,
+  getListBillsQueryKey,
   useListBills,
   useListMedicines,
   useListPatients,
@@ -83,6 +85,20 @@ function downloadCsv(data: unknown, fileName: string) {
   downloadFile(fileName, csv, "text/csv;charset=utf-8");
 }
 
+function invoiceCategoryLabel(bill: ApiRow, services: ApiRow[]) {
+  const category = text(bill.invoiceCategory);
+  const labels: Record<string, string> = { consultation: "Consultation", procedure: "Procedure", medicine: "Medicines", other: "Procedure", mixed: "Mixed" };
+  if (category && category !== "mixed") return labels[category] ?? "Other";
+  const lines = Array.isArray(bill.lines) ? bill.lines as ApiRow[] : [];
+  const categories = new Set(lines.map((line) => {
+    if (line.type === "medicine") return "medicine";
+    const service = services.find((entry) => text(entry.id) === text(line.serviceId));
+    const serviceCategory = text(service?.category);
+    return serviceCategory === "consultation" ? "consultation" : "procedure";
+  }));
+  return categories.size === 1 ? labels[[...categories][0] ?? ""] ?? "Other" : "Mixed";
+}
+
 export function BillingPage() {
   const queryClient = useQueryClient();
   const [patientId, setPatientId] = useState("");
@@ -99,6 +115,8 @@ export function BillingPage() {
   const [actionPaymentDate, setActionPaymentDate] = useState(todayString());
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [invoiceTab, setInvoiceTab] = useState<"register" | "patients">("register");
+  const [historyPatientId, setHistoryPatientId] = useState("");
   const [prescriptionId, setPrescriptionId] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -109,7 +127,9 @@ export function BillingPage() {
   const stockQuery = useGetStock();
   const settingsQuery = useGetClinicSettings();
   const billsQuery = useListBills(billRange);
+  const patientBillsQuery = useListBills({ patientId: historyPatientId }, { query: { enabled: invoiceTab === "patients" && Boolean(historyPatientId), queryKey: getListBillsQueryKey({ patientId: historyPatientId }), refetchInterval: 30_000, refetchOnWindowFocus: true } });
   const createBill = useCreateBill();
+  const createPrescriptionInvoices = useCreatePrescriptionInvoices();
   const addPayment = useAddBillPayment();
   const returnBill = useReturnBill();
   const cancelBill = useCancelBill();
@@ -118,13 +138,19 @@ export function BillingPage() {
   const medicineRows = rows(medicinesQuery.data).filter((medicine) => medicine.active !== false);
   const stockRows = rows(stockQuery.data);
   const settings = record(settingsQuery.data);
-  const serviceRows = Array.isArray(settings.services) ? settings.services.map((value) => record(value)).filter((service) => service.active !== false) : [];
+  const allServiceRows = Array.isArray(settings.services) ? settings.services.map((value) => record(value)) : [];
+  const serviceRows = allServiceRows.filter((service) => service.active !== false);
   const flatBatches = useMemo(() => stockRows.flatMap((entry) => Array.isArray(entry.batches) ? entry.batches as ApiRow[] : []), [stockRows]);
-  const filteredBills = rows(billsQuery.data).filter((bill) => {
+  const filterBills = (source: ApiRow[]) => source.filter((bill) => {
     const patient = record(bill.patientId);
     const query = search.trim().toLowerCase();
     return (!query || [bill.invoiceNo, patient.name, patient.patientId, patient.phone, bill.walkInName].some((value) => text(value).toLowerCase().includes(query))) && (statusFilter === "all" || text(bill.status) === statusFilter);
   });
+  const filteredBills = filterBills(rows(billsQuery.data));
+  const filteredPatientBills = filterBills(rows(patientBillsQuery.data));
+  const displayedBills = invoiceTab === "register" ? filteredBills : filteredPatientBills;
+  const displayedBillsLoading = invoiceTab === "register" ? billsQuery.isLoading : patientBillsQuery.isLoading;
+  const displayedBillsError = invoiceTab === "register" ? billsQuery.isError : patientBillsQuery.isError;
   useEffect(() => {
     const open = () => { setScreen("create"); setPatientId(""); setWalkInName(""); setPrescriptionId(""); setLines([emptyLine()]); setPayments([blankPayment()]); setBillDiscount(""); setError(""); setSuccess(""); };
     window.addEventListener("skinveda:new-invoice", open);
@@ -145,6 +171,8 @@ export function BillingPage() {
   }
   function loadPrescription(id: string) {
     setPrescriptionId(id);
+    setPayments([blankPayment()]);
+    setBillDiscount("");
     const prescription = prescriptionRows.find((item) => text(item._id) === id);
     if (!prescription) return;
     const patient = record(prescription.patientId);
@@ -171,7 +199,29 @@ export function BillingPage() {
     setError("");
     setSuccess("");
     if (!patientId && !walkInName.trim()) return setError("Choose a patient or enter a walk-in customer name.");
-    if (lines.some((line) => line.type === "medicine" ? !line.medicineId : !line.serviceId)) return setError("Choose a medicine or clinic service for each line.");
+    if (!prescriptionId && lines.some((line) => line.type === "medicine" ? !line.medicineId : !line.serviceId)) return setError("Choose a medicine or clinic service for each line.");
+    if (prescriptionId) {
+      const prescription = prescriptionRows.find((item) => text(item._id) === prescriptionId);
+      if (!prescription) return setError("The saved prescription could not be found. Refresh and try again.");
+      const rxItems = Array.isArray(prescription.items) ? prescription.items as ApiRow[] : [];
+      const includeMedicines = rxItems.some((item) => text(item.medicineId) || text(item.medicineName).trim());
+      createPrescriptionInvoices.mutate({ id: prescriptionId, data: { includeMedicines } }, {
+        onSuccess: (result) => {
+          const createdCount = rows(result).length;
+          setSuccess(`Created ${createdCount} separate category invoice${createdCount === 1 ? "" : "s"}. Record payment on each invoice individually.`);
+          setLines([emptyLine()]);
+          setPayments([blankPayment()]);
+          setBillDiscount("");
+          setPrescriptionId("");
+          setWalkInName("");
+          setInvoiceTab("register");
+          setScreen("list");
+          void queryClient.invalidateQueries();
+        },
+        onError: (mutationError) => setError(errorMessage(mutationError, "Separate category invoices could not be created.")),
+      });
+      return;
+    }
     const billPayments = payments.filter((payment) => Number(payment.amount) > 0).map((payment) => ({
       mode: payment.mode,
       amountPaise: Math.round(Number(payment.amount) * 100),
@@ -209,7 +259,7 @@ export function BillingPage() {
     });
   }
   function addBillPayment(bill: ApiRow) {
-    setAction({ type: "payment", bill }); setActionAmount(""); setActionReason(""); setActionMode("Cash"); setActionPaymentDate(todayString()); setError("");
+    setAction({ type: "payment", bill }); setActionAmount((number(bill.duePaise) / 100).toFixed(2)); setActionReason(""); setActionMode("Cash"); setActionPaymentDate(todayString()); setError("");
   }
   function recordReturn(bill: ApiRow, targetLine?: ApiRow) {
     const saleLines = Array.isArray(bill.lines) ? (bill.lines as ApiRow[]).filter((line) => line.type === "medicine" && line.batchId) : [];
@@ -224,15 +274,17 @@ export function BillingPage() {
     event.preventDefault();
     if (!action) return;
     setError("");
-    const amount = action.type === "payment" ? number(action.bill.duePaise) / 100 : Number(actionAmount);
+    const amount = Number(actionAmount);
     if (action.type !== "cancel" && (!Number.isFinite(amount) || amount <= 0 || (action.type === "return" && !Number.isInteger(amount)))) return setError("Enter a valid positive amount.");
+    if (action.type === "payment" && Math.abs(amount * 100 - Math.round(amount * 100)) > 0.0001) return setError("Enter a payment amount with up to two decimal places.");
     if (action.type !== "payment" && !actionReason.trim()) return setError("Enter a reason.");
     if (action.type === "payment" && !/^\d{4}-\d{2}-\d{2}$/.test(actionPaymentDate)) return setError("Choose a valid payment date.");
     const done = (message: string) => { setSuccess(message); setScreen("list"); setAction(null); setSelectedBill(null); void queryClient.invalidateQueries(); };
     const fail = (failure: unknown) => setError(errorMessage(failure, "Billing action could not be completed."));
     if (action.type === "payment") {
-      if (Math.round(amount * 100) > number(action.bill.duePaise)) return setError("Payment exceeds the outstanding balance.");
-      addPayment.mutate({ id: text(action.bill._id), data: { payments: [{ mode: actionMode, amountPaise: number(action.bill.duePaise), paidAt: actionPaymentDate }] } }, { onSuccess: () => done("Invoice marked paid and payment recorded."), onError: fail });
+      const amountPaise = Math.round(amount * 100);
+      if (amountPaise > number(action.bill.duePaise)) return setError("Payment exceeds the outstanding balance.");
+      addPayment.mutate({ id: text(action.bill._id), data: { payments: [{ mode: actionMode, amountPaise, paidAt: actionPaymentDate }] } }, { onSuccess: () => done(amountPaise === number(action.bill.duePaise) ? "Invoice fully paid and payment recorded." : "Partial payment recorded for this invoice."), onError: fail });
     } else if (action.type === "return") {
       returnBill.mutate({ id: text(action.bill._id), data: { items: [{ batchId: text(action.line?.batchId), quantity: amount }], reason: actionReason.trim() } }, { onSuccess: () => done("Return recorded and stock restored. Any refund due is shown in the register."), onError: fail });
     } else {
@@ -255,6 +307,9 @@ export function BillingPage() {
     for (let i = 0; i < bases.length && remaining > 0; i++) { const extra = Math.min(bases[i].base - allocations[i], remaining); allocations[i] += extra; remaining -= extra; }
     return bases.reduce((sum, line, index) => { const taxable = line.base - allocations[index]; return sum + taxable + Math.round(taxable * line.gst / 100); }, 0);
   };
+  const actionDuePaise = action?.type === "payment" ? number(action.bill.duePaise) : 0;
+  const actionEnteredPaise = Math.round(Number(actionAmount) * 100);
+  const actionRemainingPaise = Math.max(0, actionDuePaise - (Number.isFinite(actionEnteredPaise) ? actionEnteredPaise : 0));
 
   return pageFrame(
     <>
@@ -271,25 +326,38 @@ export function BillingPage() {
       </Panel>}
       {action?.type === "payment" && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !addPayment.isPending) { setAction(null); setError(""); } }}>
         <section role="dialog" aria-modal="true" aria-labelledby="payment-dialog-title" className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
-          <div className="mb-5"><h2 id="payment-dialog-title" className="text-xl font-semibold">Mark invoice as paid</h2><p className="mt-1 text-sm text-muted-foreground">Invoice {text(action.bill.invoiceNo)} · Outstanding {money(number(action.bill.duePaise))}</p></div>
+          <div className="mb-5"><h2 id="payment-dialog-title" className="text-xl font-semibold">Record invoice payment</h2><p className="mt-1 text-sm text-muted-foreground">Invoice {text(action.bill.invoiceNo)} · Outstanding {money(number(action.bill.duePaise))}</p></div>
           <form onSubmit={submitAction} className="space-y-4">
-            <Field label="Payment status"><div className="flex h-11 items-center rounded-md border border-border bg-muted/30 px-3 text-sm font-semibold text-primary">Paid · full outstanding balance</div></Field>
+            <Field label="Payment amount (₹)"><input className="input-control" type="number" required min="0.01" step="0.01" max={(number(action.bill.duePaise) / 100).toFixed(2)} value={actionAmount} onChange={(event) => setActionAmount(event.target.value)} /></Field>
+            <p className="text-xs text-muted-foreground">You can record a partial payment. Remaining after this payment: {money(actionRemainingPaise)}.</p>
             <Field label="Payment date"><input className="input-control" type="date" required value={actionPaymentDate} onChange={(event) => setActionPaymentDate(event.target.value)} /></Field>
             <Field label="Payment method"><Select value={actionMode} onChange={(value) => setActionMode(value as typeof actionMode)}><option>Cash</option><option>UPI</option><option>Card</option></Select></Field>
-            <p className="rounded-lg bg-[#f3f7f4] px-4 py-3 text-sm">This records the full outstanding balance of {money(number(action.bill.duePaise))} as paid.</p>
+            <p className="rounded-lg bg-[#f3f7f4] px-4 py-3 text-sm">This payment applies only to this {invoiceCategoryLabel(action.bill, allServiceRows).toLowerCase()} invoice.</p>
             {error && <ErrorNotice error={error} fallback="Payment could not be recorded." />}
-            <div className="flex justify-end gap-2"><Button type="button" onClick={() => { setAction(null); setError(""); }} disabled={addPayment.isPending}>Cancel</Button><Button type="submit" variant="primary" disabled={addPayment.isPending}>{addPayment.isPending ? "Saving…" : "Confirm paid"}</Button></div>
+            <div className="flex justify-end gap-2"><Button type="button" onClick={() => { setAction(null); setError(""); }} disabled={addPayment.isPending}>Cancel</Button><Button type="submit" variant="primary" disabled={addPayment.isPending}>{addPayment.isPending ? "Saving…" : actionEnteredPaise === actionDuePaise ? "Confirm full payment" : "Record partial payment"}</Button></div>
           </form>
         </section>
       </div>}
-      {screen === "create" && <Panel title="Create invoice" detail="Saving an invoice deducts medicine stock and records the payment." action={<Button type="button" onClick={() => { setScreen("list"); setError(""); }}>Back to invoices</Button>}>
+      {screen === "create" && <Panel title="Create invoice" detail="Prescription invoices are split by category. Manual invoices can include selected line items." action={<Button type="button" onClick={() => { setScreen("list"); setError(""); }}>Back to invoices</Button>}>
           <form onSubmit={submit} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Patient"><Select value={patientId} onChange={(value) => { setPatientId(value); setPrescriptionId(""); }}><option value="">Walk-in / no patient selected</option>{patientRows.map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}{demoSuffix(patient.isDemo)}</option>)}</Select></Field>
               {!patientId && <Field label="Walk-in customer name"><input className="input-control" value={walkInName} onChange={(event) => setWalkInName(event.target.value)} /></Field>}
             </div>
-            <Field label="Send prescription to pharmacy (optional)"><Select value={prescriptionId} onChange={loadPrescription}><option value="">Choose a prescription to load its medicines</option>{prescriptionRows.map((prescription) => <option key={text(prescription._id)} value={text(prescription._id)}>{text(record(prescription.patientId).name, "Patient")} · {displayDate(prescription.createdLocalDate)} · {text(prescription.diagnosis, "Prescription")}</option>)}</Select></Field>
-            <div className="space-y-3">
+            <Field label="Create from saved prescription (optional)"><Select value={prescriptionId} onChange={loadPrescription}><option value="">Choose a prescription</option>{prescriptionRows.map((prescription) => <option key={text(prescription._id)} value={text(prescription._id)}>{text(record(prescription.patientId).name, "Patient")} · {displayDate(prescription.createdLocalDate)} · {text(prescription.diagnosis, "Prescription")}</option>)}</Select></Field>
+            {prescriptionId ? <div className="space-y-3">
+              <Notice type="info">Saved prescription data will create separate Consultation, Procedure, Medicines, and Other invoices as applicable. Change the prescription before billing if its details need editing. Record payment on each invoice after creation.</Notice>
+              <div className="rounded-xl border border-border bg-[#fbfaf7] p-4">
+                <h3 className="text-sm font-semibold">Saved prescription items</h3>
+                <div className="mt-2 space-y-2">{lines.map((line, index) => {
+                  const medicine = medicineRows.find((entry) => text(entry._id) === line.medicineId);
+                  const service = serviceRows.find((entry) => text(entry.id) === line.serviceId);
+                  const category = line.type === "medicine" ? "Medicines" : text(service?.category) === "consultation" ? "Consultation" : "Procedure";
+                  const name = line.type === "medicine" ? text(medicine?.name, "Medicine") : text(service?.name, "Clinic service");
+                  return <div key={index} className="flex justify-between gap-3 border-b py-2 text-sm"><span>{category} · {name} · Qty {line.quantity}</span><span>{line.type === "service" ? money(number(service?.feePaise)) : ""}</span></div>;
+                })}</div>
+              </div>
+            </div> : <div className="space-y-3">
               {lines.map((line, index) => <div key={index} className="rounded-xl border border-border bg-[#fbfaf7] p-3">
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <Field label="Line type"><Select value={line.type} onChange={(value) => updateLine(index, { type: value as LineDraft["type"], medicineId: "", serviceId: "", batchId: "" })}><option value="medicine">Medicine</option><option value="service">Clinic service</option></Select></Field>
@@ -303,34 +371,54 @@ export function BillingPage() {
                 {lines.length > 1 && <button className="mt-2 text-[11px] font-semibold text-destructive" type="button" onClick={() => setLines((current) => current.filter((_, lineIndex) => lineIndex !== index))}>Remove line</button>}
               </div>)}
               <Button type="button" onClick={() => setLines((current) => [...current, emptyLine()])}><Plus size={14} />Add line</Button>
-            </div>
-            <Field label="Invoice discount (₹)"><input className="input-control max-w-xs" type="number" min="0" step="0.01" value={billDiscount} onChange={(event) => setBillDiscount(event.target.value)} /></Field>
+            </div>}
+            {!prescriptionId && <Field label="Invoice discount (₹)"><input className="input-control max-w-xs" type="number" min="0" step="0.01" value={billDiscount} onChange={(event) => setBillDiscount(event.target.value)} /></Field>}
             <div className="rounded-lg bg-[#f3f7f4] px-4 py-3"><p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Estimated total</p><p className="mt-1 text-xl font-bold text-primary">{money(Math.max(0, calculateEstimate()))}</p><p className="mt-1 text-[10px] text-muted-foreground">Final total, GST and discount allocation are verified by the server.</p></div>
-            <div className="space-y-2">
+            {!prescriptionId && <div className="space-y-2">
               <div className="flex items-center justify-between"><h3 className="text-xs font-bold">Payments</h3><Button type="button" onClick={() => setPayments((current) => [...current, blankPayment()])}><Plus size={13} />Add split payment</Button></div>
               {payments.map((payment, index) => <div key={index} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
                 <Field label={`Mode ${index + 1}`}><Select value={payment.mode} onChange={(value) => updatePayment(index, { mode: value as PaymentDraft["mode"] })}><option>Cash</option><option>UPI</option><option>Card</option></Select></Field>
                 <Field label="Amount (₹)"><input className="input-control" type="number" min="0" step="0.01" value={payment.amount} onChange={(event) => updatePayment(index, { amount: event.target.value })} /></Field>
                 {payments.length > 1 && <button type="button" className="self-end pb-3 text-[11px] font-semibold text-destructive" onClick={() => setPayments((current) => current.filter((_, paymentIndex) => paymentIndex !== index))}>Remove</button>}
               </div>)}
-            </div>
-            <Button type="submit" variant="primary" disabled={createBill.isPending}><ReceiptText size={15} />Create invoice</Button>
+            </div>}
+            <Button type="submit" variant="primary" disabled={createBill.isPending || createPrescriptionInvoices.isPending}><ReceiptText size={15} />{createPrescriptionInvoices.isPending ? "Creating category invoices…" : prescriptionId ? "Create separate invoices" : "Create invoice"}</Button>
           </form>
         </Panel>}
       {screen === "view" && selectedBill && <Panel title={`Invoice ${text(selectedBill.invoiceNo)}`} detail={`${displayDate(selectedBill.date)} · ${text(record(selectedBill.patientId).name, text(selectedBill.walkInName, "Walk-in"))}`} action={<div className="flex gap-2"><Button type="button" onClick={() => window.print()}><Printer size={15} />Print</Button><Button type="button" onClick={() => setScreen("list")}>Back to invoices</Button></div>}>
         <div className="table-scroll"><table className="data-table"><thead><tr><th>Item</th><th>Quantity</th><th>Rate</th><th>GST</th><th>Amount</th></tr></thead><tbody>{(Array.isArray(selectedBill.lines) ? selectedBill.lines as ApiRow[] : []).map((line, index) => <tr key={index}><td>{text(line.name)}</td><td>{number(line.quantity)}</td><td>{money(number(line.unitPricePaise))}</td><td>{money(number(line.gstPaise))}</td><td>{money(number(line.totalPaise))}</td></tr>)}</tbody></table></div>
-        <div className="mt-5 flex flex-wrap gap-x-8 gap-y-2 text-sm"><span>Total: <strong>{money(number(selectedBill.totalPaise))}</strong></span><span>Paid: <strong>{money(number(selectedBill.paidPaise))}</strong></span><span>Due: <strong>{money(number(selectedBill.duePaise))}</strong></span><span>Status: <strong>{text(selectedBill.status)}</strong></span></div>
+        <div className="mt-5 flex flex-wrap gap-x-8 gap-y-2 text-sm"><span>Category: <strong>{invoiceCategoryLabel(selectedBill, allServiceRows)}</strong></span><span>Total: <strong>{money(number(selectedBill.totalPaise))}</strong></span><span>Paid: <strong>{money(number(selectedBill.paidPaise))}</strong></span><span>Due: <strong>{money(number(selectedBill.duePaise))}</strong></span><span>Status: <strong>{text(selectedBill.status)}</strong></span>
+          {Array.isArray(selectedBill.lines) && (selectedBill.lines as ApiRow[]).some((line) => line.type === "medicine") && <span data-testid={`status-admin-medicines-provided-${text(selectedBill._id)}`}>Medicine handoff: <strong>{selectedBill.medicinesProvided ? "Provided" : "Pending"}</strong>{Boolean(selectedBill.medicinesProvided) && Boolean(text(selectedBill.medicinesProvidedAt)) && <span className="ml-1 text-muted-foreground">on {displayDate(text(selectedBill.medicinesProvidedAt))}</span>}</span>}
+        </div>
          {Array.isArray(selectedBill.payments) && selectedBill.payments.length > 0 && <div className="mt-5 border-t pt-4"><h3 className="mb-2 text-sm font-semibold">Payment history</h3><div className="space-y-2">{(selectedBill.payments as ApiRow[]).map((payment, index) => <div key={index} className="flex flex-wrap justify-between gap-2 border-b py-2 text-sm"><span>{displayDate(text(payment.paidAt).slice(0, 10))} · {text(payment.mode)}</span><strong>{money(number(payment.amountPaise))}</strong></div>)}</div></div>}
       </Panel>}
-      {screen === "list" && <Panel title="Invoice register" detail="Search invoices and record payments, returns or cancellations.">
-          <div className="mb-4 grid gap-3 md:grid-cols-4"><Field label="Search"><input className="input-control" placeholder="Invoice, patient or phone" value={search} onChange={(event) => setSearch(event.target.value)} /></Field><Field label="Status"><Select value={statusFilter} onChange={setStatusFilter}><option value="all">All statuses</option><option>Paid</option><option>Partial</option><option>Due</option><option>Cancelled</option><option>Returned</option></Select></Field><Field label="From"><input className="input-control" type="date" value={billRange.from} onChange={(event) => setBillRange((current) => ({ ...current, from: event.target.value }))} /></Field><Field label="To"><input className="input-control" type="date" value={billRange.to} onChange={(event) => setBillRange((current) => ({ ...current, to: event.target.value }))} /></Field></div>
-          {billsQuery.isLoading ? <LoadingBlock /> : billsQuery.isError ? <ErrorNotice error={billsQuery.error} fallback="Bills could not be loaded." /> : filteredBills.length === 0 ? <EmptyState title="No matching invoices" detail="Change the filters or create an invoice." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Invoice / date</th><th>Patient</th><th>Total</th><th>Due / refund</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filteredBills.map((bill) => {
-            const patient = record(bill.patientId);
-            return <tr key={text(bill._id)}><td><strong>{text(bill.invoiceNo)}</strong><div className="text-sm text-muted-foreground">{displayDate(bill.date)}</div></td><td>{text(patient.name, text(bill.walkInName, "Walk-in"))} <DemoTag value={bill.isDemo || patient.isDemo} /></td><td>{money(number(bill.totalPaise))}</td><td>{bill.status !== "Cancelled" ? money(number(bill.duePaise)) : "—"}{number(bill.refundDuePaise) > 0 && <div className="text-sm text-destructive">Refund to handle: {money(number(bill.refundDuePaise))}</div>}</td><td><StatusPill value={text(bill.status)} /></td><td><div className="flex flex-wrap gap-1"><Button type="button" onClick={() => { setSelectedBill(bill); setScreen("view"); }}><FileText size={13} />View</Button>{bill.status !== "Cancelled" && bill.status !== "Returned" && number(bill.duePaise) > 0 && <Button type="button" onClick={() => addBillPayment(bill)}>Payment</Button>}{bill.status !== "Cancelled" && bill.status !== "Returned" && (Array.isArray(bill.lines) ? (bill.lines as ApiRow[]).filter((line) => line.type === "medicine").map((line, index) => <Button key={index} type="button" onClick={() => recordReturn(bill, line)}><RotateCcw size={13} />Return {text(line.name, "medicine")}</Button>) : null)}{bill.status !== "Cancelled" && <Button type="button" onClick={() => cancel(bill)}>Cancel</Button>}</div></td></tr>;
-          })}</tbody></table></div>}
-        </Panel>}
+      {screen === "list" && <Panel title={invoiceTab === "register" ? "Invoice register" : "Patient invoices"} detail={invoiceTab === "register" ? "Search invoices and record payments, returns or cancellations." : "Choose a patient to see all of their invoices and payment history."}>
+        <div className="mb-5 flex flex-wrap gap-2 border-b border-border" role="tablist" aria-label="Invoice views">
+          <button type="button" role="tab" aria-selected={invoiceTab === "register"} data-testid="tab-all-invoices" onClick={() => setInvoiceTab("register")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "register" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Invoices</button>
+          <button type="button" role="tab" aria-selected={invoiceTab === "patients"} data-testid="tab-patient-invoices" onClick={() => setInvoiceTab("patients")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "patients" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Patient invoices</button>
+        </div>
+        <div className={`mb-4 grid gap-3 ${invoiceTab === "register" ? "md:grid-cols-4" : "md:grid-cols-3"}`}>
+          {invoiceTab === "patients" && <Field label="Patient"><Select value={historyPatientId} onChange={setHistoryPatientId}><option value="">Choose a patient</option>{patientRows.map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.name, "Patient")} · {text(patient.patientId)}</option>)}</Select></Field>}
+          <Field label="Search"><input className="input-control" placeholder="Invoice, patient or phone" value={search} onChange={(event) => setSearch(event.target.value)} /></Field>
+          <Field label="Status"><Select value={statusFilter} onChange={setStatusFilter}><option value="all">All statuses</option><option>Paid</option><option>Partial</option><option>Due</option><option>Cancelled</option><option>Returned</option></Select></Field>
+          {invoiceTab === "register" && <><Field label="From"><input className="input-control" type="date" value={billRange.from} onChange={(event) => setBillRange((current) => ({ ...current, from: event.target.value }))} /></Field><Field label="To"><input className="input-control" type="date" value={billRange.to} onChange={(event) => setBillRange((current) => ({ ...current, to: event.target.value }))} /></Field></>}
+        </div>
+        {invoiceTab === "patients" && !historyPatientId ? <EmptyState title="Choose a patient" detail="Select a patient above to view all of their invoices." /> : displayedBillsLoading ? <LoadingBlock /> : displayedBillsError ? <ErrorNotice error={invoiceTab === "register" ? billsQuery.error : patientBillsQuery.error} fallback="Bills could not be loaded." /> : displayedBills.length === 0 ? <EmptyState title="No matching invoices" detail={invoiceTab === "patients" ? "This patient has no invoices matching these filters." : "Change the filters or create an invoice."} /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Invoice / date</th><th>Category</th><th>Patient</th><th>Total</th><th>Due / refund</th><th>Status</th><th>Actions</th></tr></thead><tbody>{displayedBills.map((bill) => {
+          const patient = record(bill.patientId);
+          const hasMedicineLines = Array.isArray(bill.lines) && (bill.lines as ApiRow[]).some((line) => line.type === "medicine");
+          return <tr key={text(bill._id)}>
+            <td><strong>{text(bill.invoiceNo)}</strong><div className="text-sm text-muted-foreground">{displayDate(bill.date)}</div></td>
+            <td><span className="inline-flex rounded-full bg-[#edf4ef] px-2 py-1 text-[11px] font-semibold text-[#3d6251]" data-testid={`text-invoice-category-${text(bill._id)}`}>{invoiceCategoryLabel(bill, allServiceRows)}</span></td>
+            <td>{text(patient.name, text(bill.walkInName, "Walk-in"))} <DemoTag value={bill.isDemo || patient.isDemo} /></td>
+            <td>{money(number(bill.totalPaise))}</td>
+            <td>{bill.status !== "Cancelled" ? money(number(bill.duePaise)) : "—"}{number(bill.refundDuePaise) > 0 && <div className="text-sm text-destructive">Refund to handle: {money(number(bill.refundDuePaise))}</div>}</td>
+            <td><div className="flex flex-col items-start gap-1"><StatusPill value={text(bill.status)} />{hasMedicineLines && <span className="text-[11px] text-muted-foreground" data-testid={`status-admin-medicines-provided-${text(bill._id)}`}>Medicines {bill.medicinesProvided ? "provided" : "pending"}</span>}</div></td>
+            <td><div className="flex flex-wrap gap-1"><Button type="button" onClick={() => { setSelectedBill(bill); setScreen("view"); }}><FileText size={13} />View</Button>{bill.status !== "Cancelled" && bill.status !== "Returned" && number(bill.duePaise) > 0 && <Button type="button" onClick={() => addBillPayment(bill)}>Payment</Button>}{bill.status !== "Cancelled" && bill.status !== "Returned" && (Array.isArray(bill.lines) ? (bill.lines as ApiRow[]).filter((line) => line.type === "medicine").map((line, index) => <Button key={index} type="button" onClick={() => recordReturn(bill, line)}><RotateCcw size={13} />Return {text(line.name, "medicine")}</Button>) : null)}{bill.status !== "Cancelled" && <Button type="button" onClick={() => cancel(bill)}>Cancel</Button>}</div></td>
+          </tr>;
+        })}</tbody></table></div>}
+      </Panel>}
       {selectedBill && <PrintPortal paperSize={text(record(settings.printPreferences).prescriptionPaper, "A4")}><div className="print-only invoice-paper">
-        <header className="mb-7 flex justify-between border-b pb-4"><div><h1 className="text-2xl font-bold">{text(record(settings.clinic).name, "SkinVeda Clinic")}</h1><p>{text(record(settings.clinic).address)}</p><p>{text(record(settings.clinic).phone)}</p><p>GSTIN: {text(record(settings.clinic).gstin)}</p></div><div className="text-right"><h2 className="text-xl font-semibold">Tax Invoice</h2><p>Invoice {text(selectedBill.invoiceNo)}</p><p>Date {displayDate(selectedBill.date)}</p></div></header>
+        <header className="mb-7 flex justify-between border-b pb-4"><div><h1 className="text-2xl font-bold">{text(record(settings.clinic).name, "SkinVeda Clinic")}</h1><p>{text(record(settings.clinic).address)}</p><p>{text(record(settings.clinic).phone)}</p><p>GSTIN: {text(record(settings.clinic).gstin)}</p></div><div className="text-right"><h2 className="text-xl font-semibold">Tax Invoice</h2><p>{invoiceCategoryLabel(selectedBill, allServiceRows)}</p><p>Invoice {text(selectedBill.invoiceNo)}</p><p>Date {displayDate(selectedBill.date)}</p></div></header>
         <p className="mb-5"><strong>Bill to:</strong> {text(record(selectedBill.patientId).name, text(selectedBill.walkInName, "Walk-in"))} · {text(record(selectedBill.patientId).phone)}</p>
         <table className="w-full border-collapse text-sm"><thead><tr className="border-b text-left"><th className="py-2">Description</th><th>Qty</th><th>Rate</th><th>GST</th><th className="text-right">Amount</th></tr></thead><tbody>{(Array.isArray(selectedBill.lines) ? selectedBill.lines as ApiRow[] : []).map((line, index) => <tr key={index} className="border-b"><td className="py-2">{text(line.name)}</td><td>{number(line.quantity)}</td><td>{money(number(line.unitPricePaise))}</td><td>{money(number(line.gstPaise))}</td><td className="text-right">{money(number(line.totalPaise))}</td></tr>)}</tbody></table>
         <div className="ml-auto mt-5 w-[280px] space-y-1 text-right text-sm"><p>Discount: {money(number(selectedBill.discountPaise))}</p><p>GST: {money(number(selectedBill.gstPaise))}</p><p className="border-t pt-2 text-lg font-bold">Total: {money(number(selectedBill.totalPaise))}</p><p>Paid: {money(number(selectedBill.paidPaise))}</p><p>Due: {money(number(selectedBill.duePaise))}</p></div>

@@ -921,6 +921,33 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RecordResponse" }
+  /prescriptions/{id}/invoices:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    post:
+      operationId: createPrescriptionInvoices
+      tags: [pharmacy]
+      summary: Create separate category invoices from a saved prescription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PrescriptionInvoicesInput" }
+      responses:
+        "201":
+          description: Category invoices created atomically
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectionResponse" }
+        "400":
+          description: Prescription cannot be invoiced
+        "404":
+          description: Prescription or patient was not found
+        "409":
+          description: Active invoices already exist or stock changed
   /bills/{id}:
     parameters:
       - in: path
@@ -1369,6 +1396,11 @@ components:
           type: array
           items: { $ref: "#/components/schemas/PaymentLine" }
       required: [lines]
+    PrescriptionInvoicesInput:
+      type: object
+      properties:
+        includeMedicines: { type: boolean }
+      required: [includeMedicines]
     ReasonInput:
       type: object
       properties:

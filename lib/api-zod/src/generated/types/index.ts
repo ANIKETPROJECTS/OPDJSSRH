@@ -49,6 +49,7 @@ export * from './paymentInput';
 export * from './paymentLine';
 export * from './paymentLineMode';
 export * from './prescriptionInput';
+export * from './prescriptionInvoicesInput';
 export * from './printPreferences';
 export * from './printPreferencesPrescriptionPaper';
 export * from './purchaseInput';

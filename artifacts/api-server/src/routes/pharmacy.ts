@@ -25,7 +25,7 @@ import {
   stockAdjustmentInput,
   supplierInput,
 } from "../lib/clinical-validation";
-import { UpdateBillMedicineProvidedBody } from "@workspace/api-zod";
+import { CreatePrescriptionInvoicesBody, UpdateBillMedicineProvidedBody } from "@workspace/api-zod";
 import {
   calculateTaxable,
   clinicDate,
@@ -33,6 +33,7 @@ import {
   nextSequence,
   serialize,
 } from "../lib/clinic-utils";
+import { createBillInSession, type InvoiceCategory } from "../lib/bill-creation";
 
 const router: IRouter = Router();
 
@@ -797,6 +798,80 @@ router.get("/bills", async (req, res): Promise<void> => {
   res.json({ items: serialize(items), total: items.length });
 });
 
+router.post("/prescriptions/:id/invoices", async (req, res): Promise<void> => {
+  const prescriptionId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
+  const parsed = CreatePrescriptionInvoicesBody.safeParse(req.body);
+  if (!validId(prescriptionId) || !parsed.success) {
+    invalid(res, parsed.success ? "Choose a valid prescription." : parsed.error.issues[0]?.message ?? "Review invoice options.");
+    return;
+  }
+  const invoices = await transaction(async (session) => {
+    const prescription = await PrescriptionModel.findByIdAndUpdate(
+      prescriptionId,
+      { $inc: { billingRevision: 1 } },
+      { returnDocument: "after", session },
+    );
+    if (!prescription) throw Object.assign(new Error("Prescription not found."), { statusCode: 404 });
+    const patient = await PatientModel.findById(prescription.patientId).session(session);
+    if (!patient || patient.archived) throw Object.assign(new Error("Choose an active patient."), { statusCode: 404 });
+    const existingBill = await BillModel.exists({ prescriptionId: prescription._id, status: { $nin: ["Cancelled", "Returned"] } }).session(session);
+    if (existingBill) throw Object.assign(new Error("Active invoices already exist for this prescription."), { statusCode: 409 });
+    const settings = await ClinicSettingsModel.findOne({ key: "primary" }).session(session).lean();
+    if (!settings) throw new Error("Clinic settings are not available.");
+
+    const services = settings.services as Array<{ id: string; category?: string; active: boolean }>;
+    const serviceIds = Array.isArray(prescription.serviceIds) ? [...new Set(prescription.serviceIds.map(String))] : [];
+    const selectedServices = serviceIds.map((id) => services.find((service) => service.id === id));
+    if (selectedServices.some((service) => !service || !service.active)) {
+      throw Object.assign(new Error("A selected clinic service is no longer active. Update the prescription before invoicing."), { statusCode: 400 });
+    }
+
+    type BillLine = ReturnType<typeof billInput.parse>["lines"][number];
+    const groups = new Map<InvoiceCategory, BillLine[]>();
+    const addLine = (category: InvoiceCategory, line: BillLine) => {
+      const categoryLines = groups.get(category) ?? [];
+      categoryLines.push(line);
+      groups.set(category, categoryLines);
+    };
+    for (const service of selectedServices) {
+      if (!service) continue;
+      const category: InvoiceCategory = service.category === "consultation" ? "consultation" : "procedure";
+      addLine(category, { type: "service", serviceId: service.id, quantity: 1, discountPaise: 0 });
+    }
+    if (parsed.data.includeMedicines) {
+      const items = Array.isArray(prescription.items) ? prescription.items as Array<{ medicineId?: unknown; medicineName?: unknown; quantity?: unknown }> : [];
+      for (const item of items) {
+        if (!String(item.medicineName ?? "").trim()) continue;
+        const medicineId = String(item.medicineId ?? "");
+        if (!validId(medicineId)) {
+          throw Object.assign(new Error("Select a catalog medicine for every prescribed medicine before creating the medicine invoice."), { statusCode: 400 });
+        }
+        const quantity = Math.max(1, Math.ceil(Number(item.quantity) || 1));
+        addLine("medicine", { type: "medicine", medicineId, quantity, discountPaise: 0 });
+      }
+    }
+    if (groups.size === 0) throw Object.assign(new Error("This prescription has no services or medicines to invoice."), { statusCode: 400 });
+
+    const invoices = [];
+    const patientId = String(prescription.patientId);
+    const categoryOrder: InvoiceCategory[] = ["consultation", "procedure", "medicine"];
+    for (const category of categoryOrder) {
+      const lines = groups.get(category);
+      if (!lines?.length) continue;
+      invoices.push(await createBillInSession({
+        patientId,
+        walkInName: "",
+        prescriptionId,
+        discountPaise: 0,
+        lines,
+        payments: [],
+      }, session, category));
+    }
+    return invoices;
+  });
+  res.status(201).json({ items: invoices, total: invoices.length });
+});
+
 router.post("/bills", async (req, res): Promise<void> => {
   const parsed = billInput.safeParse(req.body);
   if (!parsed.success) {
@@ -807,181 +882,16 @@ router.post("/bills", async (req, res): Promise<void> => {
     invalid(res, "Choose a patient or enter a walk-in customer name.");
     return;
   }
+  if (parsed.data.prescriptionId) {
+    invalid(res, "Prescription billing must use the separate category invoice workflow.");
+    return;
+  }
   const result = await transaction(async (session) => {
     if (parsed.data.patientId) {
       const patient = await PatientModel.findById(parsed.data.patientId).session(session);
       if (!patient || patient.archived) throw Object.assign(new Error("Choose an active patient."), { statusCode: 404 });
     }
-    if (parsed.data.prescriptionId) {
-      if (!validId(parsed.data.prescriptionId)) throw Object.assign(new Error("Choose a valid prescription."), { statusCode: 400 });
-      const prescription = await PrescriptionModel.findByIdAndUpdate(parsed.data.prescriptionId, { $inc: { billingRevision: 1 } }, { returnDocument: "after", session });
-      if (!prescription || String(prescription.patientId) !== String(parsed.data.patientId)) {
-        throw Object.assign(new Error("The selected prescription does not belong to this patient."), { statusCode: 400 });
-      }
-      const existingBill = await BillModel.exists({ prescriptionId: prescription._id, status: { $nin: ["Cancelled", "Returned"] } }).session(session);
-      if (existingBill) throw Object.assign(new Error("An active invoice already exists for this prescription."), { statusCode: 409 });
-    }
-    const settings = await ClinicSettingsModel.findOne({ key: "primary" }).session(session).lean();
-    if (!settings) throw new Error("Clinic settings are not available.");
-    const today = clinicDate();
-    const lines: Array<{
-      type: "medicine" | "service";
-      medicineId?: mongoose.Types.ObjectId;
-      serviceId?: string;
-      batchId?: mongoose.Types.ObjectId;
-      name: string;
-      quantity: number;
-      unitPricePaise: number;
-      discountPaise: number;
-      gstPercent: number;
-      gstPaise: number;
-      totalPaise: number;
-    }> = [];
-    let subtotalPaise = 0;
-    let lineDiscountPaise = 0;
-    let gstPaise = 0;
-    for (const requested of parsed.data.lines) {
-      if (requested.type === "medicine") {
-        if (!requested.medicineId || !validId(requested.medicineId)) {
-          throw Object.assign(new Error("Choose a valid medicine."), { statusCode: 400 });
-        }
-        const medicine = await MedicineModel.findById(requested.medicineId).session(session);
-        if (!medicine || !medicine.active) throw Object.assign(new Error("This medicine is not active."), { statusCode: 404 });
-        const batches = await BatchModel.find({
-          medicineId: medicine._id,
-          expiry: { $gte: today },
-          quantity: { $gte: requested.quantity },
-          ...(requested.batchId && validId(requested.batchId) ? { _id: requested.batchId } : {}),
-        }).sort({ expiry: 1, createdAt: 1 }).session(session);
-        let selected = batches[0];
-        if (!selected) {
-          const anyAvailable = await BatchModel.findOne({
-            medicineId: medicine._id,
-            expiry: { $gte: today },
-            quantity: { $gt: 0 },
-            ...(requested.batchId && validId(requested.batchId) ? { _id: requested.batchId } : {}),
-          }).session(session);
-          if (anyAvailable) throw Object.assign(new Error("The selected batch does not have enough stock."), { statusCode: 409 });
-          throw Object.assign(new Error("No unexpired batch has enough stock for this medicine."), { statusCode: 409 });
-        }
-        const decremented = await BatchModel.findOneAndUpdate(
-          { _id: selected._id, expiry: { $gte: today }, quantity: { $gte: requested.quantity } },
-          { $inc: { quantity: -requested.quantity } },
-          { returnDocument: "after", session },
-        );
-        if (!decremented) throw Object.assign(new Error("Stock changed while the bill was being saved. Retry the bill."), { statusCode: 409 });
-        const gross = selected.sellingPricePaise * requested.quantity;
-        const lineDiscount = Math.min(gross, requested.discountPaise);
-        const tax = calculateTaxable(gross, lineDiscount, medicine.gstPercent);
-        subtotalPaise += gross;
-        lineDiscountPaise += lineDiscount;
-        gstPaise += tax.gstPaise;
-        lines.push({
-          type: "medicine",
-          medicineId: medicine._id,
-          batchId: selected._id,
-          name: medicine.name,
-          quantity: requested.quantity,
-          unitPricePaise: selected.sellingPricePaise,
-          discountPaise: lineDiscount,
-          gstPercent: medicine.gstPercent,
-          gstPaise: tax.gstPaise,
-          totalPaise: tax.totalPaise,
-        });
-      } else {
-        const service = (settings.services as Array<{ id: string; name: string; feePaise: number; gstPercent: number; active: boolean }>).find(
-          (entry) => entry.id === requested.serviceId && entry.active,
-        );
-        if (!service) throw Object.assign(new Error("Choose an active clinic service."), { statusCode: 400 });
-        const gross = service.feePaise * requested.quantity;
-        const lineDiscount = Math.min(gross, requested.discountPaise);
-        const tax = calculateTaxable(gross, lineDiscount, service.gstPercent);
-        subtotalPaise += gross;
-        lineDiscountPaise += lineDiscount;
-        gstPaise += tax.gstPaise;
-        lines.push({
-          type: "service",
-          serviceId: service.id,
-          name: service.name,
-          quantity: requested.quantity,
-          unitPricePaise: service.feePaise,
-          discountPaise: lineDiscount,
-          gstPercent: service.gstPercent,
-          gstPaise: tax.gstPaise,
-          totalPaise: tax.totalPaise,
-        });
-      }
-    }
-    const remainingDiscount = Math.min(
-      parsed.data.discountPaise,
-      Math.max(0, subtotalPaise - lineDiscountPaise),
-    );
-    const taxableBasePaise = lines.map((line) =>
-      Math.max(0, Number(line.unitPricePaise) * Number(line.quantity) - Number(line.discountPaise)),
-    );
-    const taxableTotalPaise = taxableBasePaise.reduce((sum, value) => sum + value, 0);
-    const allocations = taxableBasePaise.map((base) =>
-      taxableTotalPaise > 0 ? Math.floor((remainingDiscount * base) / taxableTotalPaise) : 0,
-    );
-    let discountLeft = remainingDiscount - allocations.reduce((sum, value) => sum + value, 0);
-    for (let index = 0; index < allocations.length && discountLeft > 0; index += 1) {
-      const room = taxableBasePaise[index] - allocations[index];
-      const extra = Math.min(room, discountLeft);
-      allocations[index] += extra;
-      discountLeft -= extra;
-    }
-    let adjustedGstPaise = 0;
-    const adjustedLines = lines.map((line, index) => {
-      const additionalDiscount = allocations[index] ?? 0;
-      const taxablePaise = Math.max(0, (taxableBasePaise[index] ?? 0) - additionalDiscount);
-      const lineGstPaise = Math.round(taxablePaise * Number(line.gstPercent) / 100);
-      adjustedGstPaise += lineGstPaise;
-      return {
-        ...line,
-        discountPaise: Number(line.discountPaise) + additionalDiscount,
-        gstPaise: lineGstPaise,
-        totalPaise: taxablePaise + lineGstPaise,
-      };
-    });
-    const totalPaise = adjustedLines.reduce((sum, line) => sum + Number(line.totalPaise), 0);
-    const paidPaise = paymentTotal(parsed.data.payments);
-    if (paidPaise > totalPaise) throw Object.assign(new Error("Payments cannot exceed the bill total."), { statusCode: 400 });
-    const year = financialYear(today);
-    const invoiceSequence = await nextSequence(`invoice:${year}`, session);
-    const invoiceNo = `SV/${year}/${String(invoiceSequence).padStart(4, "0")}`;
-    const [bill] = await BillModel.create(
-      [{
-        invoiceNo,
-        financialYear: year,
-        patientId: parsed.data.patientId ?? null,
-        walkInName: parsed.data.patientId ? "" : parsed.data.walkInName,
-        prescriptionId: parsed.data.prescriptionId ?? null,
-        date: today,
-        lines: adjustedLines,
-        discountPaise: lineDiscountPaise + remainingDiscount,
-        gstPaise: adjustedGstPaise,
-        totalPaise,
-        payments: parsed.data.payments,
-        paidPaise,
-        duePaise: totalPaise - paidPaise,
-        status: balanceStatus(totalPaise, paidPaise),
-      }],
-      { session },
-    );
-    for (const line of adjustedLines) {
-      if (line.type !== "medicine" || !line.medicineId || !line.batchId) continue;
-      await StockMovementModel.create(
-        [{
-          medicineId: line.medicineId,
-          batchId: line.batchId,
-          type: "sale",
-          quantityChange: -Number(line.quantity),
-          referenceId: bill._id,
-        }],
-        { session },
-      );
-    }
-    return serialize(bill.toObject());
+    return createBillInSession(parsed.data, session);
   });
   res.status(201).json(result);
 });

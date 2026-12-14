@@ -51,6 +51,7 @@ import type {
   PatientInput,
   PaymentInput,
   PrescriptionInput,
+  PrescriptionInvoicesInput,
   PurchaseInput,
   PurchaseInvoiceCommitInput,
   PurchaseInvoiceExtraction,
@@ -4539,6 +4540,79 @@ export const useCreateBill = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getCreateBillMutationOptions(options), queryClient);
+    }
+
+export const getCreatePrescriptionInvoicesUrl = (id: string,) => {
+
+
+
+
+  return `/api/prescriptions/${id}/invoices`
+}
+
+/**
+ * @summary Create separate category invoices from a saved prescription
+ */
+export const createPrescriptionInvoices = async (id: string,
+    prescriptionInvoicesInput: PrescriptionInvoicesInput, options?: Parameters<typeof customFetch>[1]): Promise<CollectionResponse> => {
+
+  return customFetch<CollectionResponse>(getCreatePrescriptionInvoicesUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(prescriptionInvoicesInput)
+  }
+);}
+
+
+
+
+
+export const getCreatePrescriptionInvoicesMutationKey = () => ['createPrescriptionInvoices'] as const;
+
+export const getCreatePrescriptionInvoicesMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPrescriptionInvoices>>, TError,CreatePrescriptionInvoicesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createPrescriptionInvoices>>, TError,CreatePrescriptionInvoicesMutationVariables, TContext> => {
+
+const mutationKey = getCreatePrescriptionInvoicesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createPrescriptionInvoices>>, CreatePrescriptionInvoicesMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  createPrescriptionInvoices(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreatePrescriptionInvoicesMutationResult = NonNullable<Awaited<ReturnType<typeof createPrescriptionInvoices>>>
+    export type CreatePrescriptionInvoicesMutationBody = BodyType<PrescriptionInvoicesInput>
+    export type CreatePrescriptionInvoicesMutationError = ErrorType<void>
+    export type CreatePrescriptionInvoicesMutationVariables = {id: string;data: BodyType<PrescriptionInvoicesInput>}
+
+    /** @summary Create separate category invoices from a saved prescription */
+export const useCreatePrescriptionInvoices = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPrescriptionInvoices>>, TError,CreatePrescriptionInvoicesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createPrescriptionInvoices>>,
+        TError,
+        CreatePrescriptionInvoicesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreatePrescriptionInvoicesMutationOptions(options), queryClient);
     }
 
 export const getGetBillUrl = (id: string,) => {
