@@ -16,6 +16,7 @@ import {
 } from "@workspace/api-client-react";
 import {
   ArrowUpRight,
+  ArrowLeft,
   CalendarDays,
   Check,
   ClipboardList,
@@ -43,6 +44,7 @@ import {
   record,
   rows,
   text,
+  todayString,
   type ApiRow,
 } from "../components/clinic-ui";
 
@@ -76,13 +78,11 @@ function PrescriptionRow({
   prescription,
   bill,
   billingUnavailable,
-  selected,
   onSelect,
 }: {
   prescription: ApiRow;
   bill?: ApiRow;
   billingUnavailable: boolean;
-  selected: boolean;
   onSelect: () => void;
 }) {
   const patient = record(prescription.patientId);
@@ -95,25 +95,17 @@ function PrescriptionRow({
       type="button"
       data-testid={`button-select-prescription-${id}`}
       onClick={onSelect}
-      aria-current={selected ? "true" : undefined}
-      className={`group w-full border-b border-[#e9ece6] px-4 py-3.5 text-left transition-colors last:border-b-0 hover:bg-[#f5f8f4] ${
-        selected ? "bg-[#edf4ef] shadow-[inset_3px_0_0_#28675c]" : "bg-transparent"
-      }`}
+      className="group grid w-full grid-cols-1 gap-3 rounded-xl border border-[#e3e9e3] bg-white px-4 py-3.5 text-left shadow-[0_3px_12px_rgba(37,62,50,.025)] transition hover:border-[#b8d2c1] hover:bg-[#f8faf7] sm:grid-cols-[minmax(0,1.4fr)_minmax(140px,.7fr)_minmax(190px,1fr)_auto] sm:items-center"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-[#273b35]" data-testid={`text-prescription-patient-${id}`}>{patientName}</p>
-          <p className="mt-1 truncate font-mono text-[11px] tracking-wide text-muted-foreground">
-            {patientCode || "Patient ID pending"} · {text(prescription.prescriptionNo, "Prescription ID pending")}
-          </p>
-        </div>
-        <ArrowUpRight size={15} className={`mt-0.5 shrink-0 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 ${selected ? "text-primary" : "text-[#9aa7a0]"}`} />
+      <div className="min-w-0">
+        <p className="truncate text-sm font-semibold text-[#273b35]" data-testid={`text-prescription-patient-${id}`}>{patientName}</p>
+        <p className="mt-1 truncate font-mono text-[11px] tracking-wide text-muted-foreground">{patientCode || "Patient ID pending"} · {text(prescription.prescriptionNo, "Prescription ID pending")}</p>
       </div>
-      <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+      <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground sm:block">
         <span className="inline-flex items-center gap-1.5"><CalendarDays size={12} />{displayDate(created.slice(0, 10))}</span>
-        <span>{Array.isArray(prescription.items) ? prescription.items.length : 0} medicines</span>
+        <span className="sm:mt-1 sm:block">{Array.isArray(prescription.items) ? prescription.items.length : 0} medicines</span>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px]">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px]">
         <span className={`rounded-full px-2 py-1 font-semibold ${bill ? "bg-[#edf4ef] text-[#28675c]" : "bg-[#f4f3ed] text-[#786e51]"}`} data-testid={`status-invoice-${id}`}>
           {billingUnavailable ? "Invoice status unavailable" : bill ? `${text(bill.invoiceNo, "Invoice")} · ${text(bill.status, "Unknown")}` : "Not invoiced"}
         </span>
@@ -123,6 +115,7 @@ function PrescriptionRow({
           </span>
         )}
       </div>
+      <ArrowUpRight size={16} className="hidden shrink-0 text-[#9aa7a0] transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 sm:block" aria-hidden="true" />
     </button>
   );
 }
@@ -175,8 +168,12 @@ export function PrescriptionReviewPage() {
   const queryClient = useQueryClient();
   const [location, setLocation] = useLocation();
   const [search, setSearch] = useState("");
+  const [activeQueue, setActiveQueue] = useState<"today" | "previous">("today");
   const [handoffWarning, setHandoffWarning] = useState("");
-  const [selectedId, setSelectedId] = useState(() => new URLSearchParams(window.location.search).get("prescriptionId") || "");
+  const locationPath = location.split("?")[0] || "/prescription-review";
+  const legacyQueryId = new URLSearchParams(location.split("?")[1] || "").get("prescriptionId") || "";
+  const routePrescriptionId = locationPath.match(/^\/prescription-review\/([^/]+)\/?$/)?.[1] ?? "";
+  const selectedId = routePrescriptionId ? decodeURIComponent(routePrescriptionId) : legacyQueryId;
   const [receptionDraft, setReceptionDraft] = useState<ReceptionBillingDraft | null>(null);
   const handleReceptionDraftChange = useCallback((draft: ReceptionBillingDraft) => setReceptionDraft(draft), []);
   const listQuery = useListPrescriptions({}, {
@@ -230,10 +227,15 @@ export function PrescriptionReviewPage() {
     }
     return byPrescription;
   }, [billsQuery.data]);
+  const sortedPrescriptions = useMemo(() => [...prescriptionRows].sort((left, right) => {
+    const leftDate = text(left.createdLocalDate) || text(left.createdAt).slice(0, 10);
+    const rightDate = text(right.createdLocalDate) || text(right.createdAt).slice(0, 10);
+    return rightDate.localeCompare(leftDate) || text(right.createdAt).localeCompare(text(left.createdAt));
+  }), [prescriptionRows]);
   const filteredRows = useMemo(() => {
     const needle = search.trim().toLowerCase();
-    if (!needle) return prescriptionRows;
-    return prescriptionRows.filter((prescription) => {
+    if (!needle) return sortedPrescriptions;
+    return sortedPrescriptions.filter((prescription) => {
       const patient = record(prescription.patientId);
       return [
         text(patient.name),
@@ -243,31 +245,34 @@ export function PrescriptionReviewPage() {
         text(prescription.diagnosis),
       ].some((value) => value.toLowerCase().includes(needle));
     });
-  }, [prescriptionRows, search]);
+  }, [sortedPrescriptions, search]);
+  const today = todayString();
+  const todaysRows = filteredRows.filter((prescription) => (text(prescription.createdLocalDate) || text(prescription.createdAt).slice(0, 10)) === today);
+  const previousRows = filteredRows.filter((prescription) => (text(prescription.createdLocalDate) || text(prescription.createdAt).slice(0, 10)) !== today);
+  const visibleRows = activeQueue === "today" ? todaysRows : previousRows;
+  const todayCount = sortedPrescriptions.filter((prescription) => (text(prescription.createdLocalDate) || text(prescription.createdAt).slice(0, 10)) === today).length;
+  const previousCount = sortedPrescriptions.length - todayCount;
 
   useEffect(() => {
-    const queryId = new URLSearchParams(location.split("?")[1] || "").get("prescriptionId");
-    if (queryId && queryId !== selectedId) setSelectedId(queryId);
-  }, [location, selectedId]);
-
-  useEffect(() => {
-    if (selectedId || !prescriptionRows.length) return;
-    const firstId = text(prescriptionRows[0]?._id);
-    if (!firstId) return;
-    setSelectedId(firstId);
-    setLocation(`/prescription-review?prescriptionId=${encodeURIComponent(firstId)}`);
-  }, [prescriptionRows, selectedId, setLocation]);
+    if (legacyQueryId && !routePrescriptionId) {
+      setLocation(`/prescription-review/${encodeURIComponent(legacyQueryId)}`);
+    }
+  }, [legacyQueryId, routePrescriptionId, setLocation]);
 
   function selectPrescription(id: string) {
-    setSelectedId(id);
-    setLocation(`/prescription-review?prescriptionId=${encodeURIComponent(id)}`);
+    setHandoffWarning("");
+    setLocation(`/prescription-review/${encodeURIComponent(id)}`);
+  }
+
+  function returnToQueue() {
+    setHandoffWarning("");
+    setLocation("/prescription-review");
   }
 
   function handleReceptionSave(savedPrescription: ApiRow) {
     const nextId = text(savedPrescription._id);
     if (nextId && nextId !== selectedId) {
-      setSelectedId(nextId);
-      setLocation(`/prescription-review?prescriptionId=${encodeURIComponent(nextId)}`);
+      setLocation(`/prescription-review/${encodeURIComponent(nextId)}`);
     }
   }
 
@@ -303,13 +308,15 @@ export function PrescriptionReviewPage() {
   return (
     <div className="w-full px-4 pb-12 pt-5 sm:px-6 md:px-8">
       <PageTitle
-        title="Prescription review"
-        detail="A clear handoff from the doctor’s saved plan to payment and medicine delivery."
+        title={selectedId ? "Prescription details" : "Prescription review"}
+        detail={selectedId ? "Review this patient’s saved prescription and complete the reception handoff." : "Choose today’s or a previous prescription to continue the handoff."}
         action={
-          <Button type="button" data-testid="button-refresh-prescription-review" onClick={() => void refreshAll()} disabled={listQuery.isFetching || detailQuery.isFetching}>
-            <RefreshCw size={15} className={listQuery.isFetching || detailQuery.isFetching ? "animate-spin" : ""} />
-            Refresh
-          </Button>
+          selectedId
+            ? <Button type="button" data-testid="button-back-to-prescription-list" onClick={returnToQueue}><ArrowLeft size={15} />Back to prescriptions</Button>
+            : <Button type="button" data-testid="button-refresh-prescription-review" onClick={() => void refreshAll()} disabled={listQuery.isFetching || detailQuery.isFetching}>
+              <RefreshCw size={15} className={listQuery.isFetching || detailQuery.isFetching ? "animate-spin" : ""} />
+              Refresh
+            </Button>
         }
       />
 
@@ -327,24 +334,15 @@ export function PrescriptionReviewPage() {
         </span>
       </div>
 
-      {listQuery.isError && (
-        <div className="mb-5 flex items-start justify-between gap-4 rounded-xl border border-[#efd0cc] bg-[#fff8f6] p-4">
-          <ErrorNotice error={listQuery.error} fallback="Saved prescriptions could not be loaded." />
-          <Button type="button" data-testid="button-retry-prescriptions" onClick={() => void listQuery.refetch()}>Retry</Button>
-        </div>
-      )}
-
-      <div className="grid items-start gap-5 lg:grid-cols-[310px_minmax(0,1fr)]">
-        <aside className="overflow-hidden rounded-xl border border-[#e2e7df] bg-white shadow-[0_4px_18px_rgba(37,62,50,.035)]">
-          <div className="border-b border-[#e9ece6] px-4 pb-3.5 pt-4">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-[.15em] text-primary">Handoff queue</p>
-                <h2 className="mt-1 text-base font-semibold text-[#273b35]">Saved prescriptions</h2>
-              </div>
-              <span className="rounded-full bg-[#edf4ef] px-2.5 py-1 font-mono text-xs font-semibold text-primary" data-testid="text-prescription-count">{prescriptionRows.length}</span>
+      {!selectedId ? (
+        <section className="rounded-xl border border-[#e2e7df] bg-white p-4 shadow-[0_4px_18px_rgba(37,62,50,.035)] sm:p-5" data-testid="panel-prescription-queue">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[.15em] text-primary">Reception handoff</p>
+              <h2 className="mt-1 text-lg font-semibold text-[#273b35]">Prescriptions</h2>
+              <p className="mt-1 text-xs text-muted-foreground">Open a patient’s prescription to review details and continue billing.</p>
             </div>
-            <label className="relative block">
+            <label className="relative block w-full sm:max-w-sm">
               <Search size={15} className="field-icon !left-3" />
               <input
                 aria-label="Search prescriptions"
@@ -356,32 +354,57 @@ export function PrescriptionReviewPage() {
               />
             </label>
           </div>
-          {listQuery.isLoading ? (
-            <div className="space-y-3 p-4" aria-label="Loading prescriptions">
-              {[0, 1, 2, 3].map((item) => <div key={item} className="space-y-2 border-b border-[#eef0eb] pb-3"><span className="skeleton h-3 w-2/3 rounded" /><span className="skeleton h-2.5 w-1/2 rounded" /></div>)}
-            </div>
-          ) : listQuery.isError ? (
-            <div className="px-4 py-7 text-center text-xs text-muted-foreground">Queue unavailable. Retry to load the latest saved work.</div>
-          ) : filteredRows.length === 0 ? (
-            <div className="px-4 py-8 text-center">
-              <ClipboardList size={22} className="mx-auto text-[#91a69b]" />
-              <p className="mt-2 text-sm font-semibold text-[#344941]">{prescriptionRows.length ? "No matching prescriptions" : "No saved prescriptions yet"}</p>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">{prescriptionRows.length ? "Try another patient name or identifier." : "Saved doctor prescriptions will appear here for reception handoff."}</p>
-            </div>
-          ) : (
-            <div className="max-h-[min(68vh,760px)] overflow-y-auto" data-testid="list-prescriptions">
-              {filteredRows.map((row) => <PrescriptionRow key={text(row._id)} prescription={row} bill={billForPrescription.get(text(row._id))} billingUnavailable={billsQuery.isError} selected={text(row._id) === selectedId} onSelect={() => selectPrescription(text(row._id))} />)}
-            </div>
-          )}
-          <div className="border-t border-[#e9ece6] bg-[#fbfcfa] px-4 py-2.5 text-[10px] text-muted-foreground">
-            Updated {listQuery.dataUpdatedAt ? dateTime(listQuery.dataUpdatedAt) : "when opened"}
-          </div>
-        </aside>
 
+          <div className="mb-5 grid gap-2 sm:grid-cols-2" role="tablist" aria-label="Prescription date">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeQueue === "today"}
+              aria-controls="panel-prescriptions"
+              data-testid="tab-todays-prescriptions"
+              onClick={() => setActiveQueue("today")}
+              className={`flex min-h-12 items-center justify-between rounded-lg border px-4 text-left text-sm font-semibold transition ${activeQueue === "today" ? "border-[#b8d2c1] bg-[#edf5ef] text-[#254f43]" : "border-[#e3e9e3] bg-white text-[#53675d] hover:bg-[#f8faf7]"}`}
+            >
+              <span>Today’s prescriptions</span><span className="rounded-full bg-white/80 px-2.5 py-1 text-xs">{todayCount}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeQueue === "previous"}
+              aria-controls="panel-prescriptions"
+              data-testid="tab-previous-prescriptions"
+              onClick={() => setActiveQueue("previous")}
+              className={`flex min-h-12 items-center justify-between rounded-lg border px-4 text-left text-sm font-semibold transition ${activeQueue === "previous" ? "border-[#b8d2c1] bg-[#edf5ef] text-[#254f43]" : "border-[#e3e9e3] bg-white text-[#53675d] hover:bg-[#f8faf7]"}`}
+            >
+              <span>Previous prescriptions</span><span className="rounded-full bg-white/80 px-2.5 py-1 text-xs">{previousCount}</span>
+            </button>
+          </div>
+
+          <div id="panel-prescriptions" role="tabpanel" data-testid="list-prescriptions">
+            {listQuery.isLoading ? (
+              <div className="space-y-2" aria-label="Loading prescriptions">
+                {[0, 1, 2].map((item) => <div key={item} className="skeleton h-[70px] rounded-xl" />)}
+              </div>
+            ) : listQuery.isError ? (
+              <div className="rounded-lg border border-[#efd0cc] bg-[#fff8f6] p-4">
+                <ErrorNotice error={listQuery.error} fallback="Saved prescriptions could not be loaded." />
+                <Button type="button" data-testid="button-retry-prescriptions" className="mt-3" onClick={() => void listQuery.refetch()}>Retry</Button>
+              </div>
+            ) : visibleRows.length === 0 ? (
+              <EmptyState
+                title={search.trim() ? "No matching prescriptions" : activeQueue === "today" ? "No prescriptions for today" : "No previous prescriptions"}
+                detail={search.trim() ? "Try another patient name, ID or diagnosis." : "Prescriptions in this section will appear here when available."}
+              />
+            ) : (
+              <div className="space-y-2" data-testid="list-prescriptions-items">
+                {visibleRows.map((row) => <PrescriptionRow key={text(row._id)} prescription={row} bill={billForPrescription.get(text(row._id))} billingUnavailable={billsQuery.isError} onSelect={() => selectPrescription(text(row._id))} />)}
+              </div>
+            )}
+          </div>
+          <div className="mt-4 border-t border-[#e9ece6] pt-3 text-[10px] text-muted-foreground">Updated {listQuery.dataUpdatedAt ? dateTime(listQuery.dataUpdatedAt) : "when opened"}</div>
+        </section>
+      ) : (
         <main className="min-w-0">
-          {!selectedId && !listQuery.isLoading && !listQuery.isError && (
-            <EmptyState title="Choose a prescription" detail="Select a saved prescription from the handoff queue to review the doctor’s plan and continue to billing." />
-          )}
           {loadingDetail && (
             <section className="rounded-xl border border-[#e2e7df] bg-white p-5">
               <LoadingBlock label="Opening saved prescription" />
@@ -549,7 +572,7 @@ export function PrescriptionReviewPage() {
             </div>
           )}
         </main>
-      </div>
+      )}
     </div>
   );
 }

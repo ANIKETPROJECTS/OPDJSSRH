@@ -96,6 +96,7 @@ function AppRoutes() {
         <Route path="/appointments" component={AppointmentsRoute} />
         <Route path="/prescriptions" component={PrescriptionsRoute} />
         <Route path="/prescription-review" component={PrescriptionReviewRoute} />
+        <Route path="/prescription-review/:id" component={PrescriptionReviewRoute} />
         <Route path="/handwritten-prescriptions" component={HandwrittenPrescriptionsRoute} />
         <Route path="/pharmacy" component={PharmacyRoute} />
         <Route path="/billing" component={BillingRoute} />
