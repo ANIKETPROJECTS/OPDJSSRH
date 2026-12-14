@@ -10,6 +10,7 @@ import type { ClinicSettings, HandwritingStroke } from "@workspace/api-client-re
 import { HandwritingPreview, PrescriptionHandwriting } from "@/components/prescription-handwriting";
 import { PrintPortal } from "@/components/print-portal";
 import { ConfirmationDialog } from "@/components/confirmation-dialog";
+import { PrescriptionAreaTabs } from "@/components/prescription-area-tabs";
 import {
   Button, EmptyState, ErrorNotice, Notice, PageTitle, Select, displayDate, errorMessage, number, record, rows, text, todayString, type ApiRow,
 } from "@/components/clinic-ui";
@@ -253,6 +254,7 @@ export function HandwrittenPrescriptionsPage() {
       onConfirm={() => void deleteSavedSheet()}
     />}
     {!editor && <PageTitle title="Handwritten prescriptions" detail="Choose a patient to start writing, or open a saved sheet." />}
+    <PrescriptionAreaTabs active="handwritten" />
     {message && <div className="mb-4"><Notice type={message.type}>{message.text}</Notice></div>}
     <div className="min-w-0">
       <aside className={editor ? "hidden" : "grid items-start gap-4 lg:grid-cols-[minmax(260px,340px)_minmax(0,1fr)]"}>

@@ -34,6 +34,7 @@ import type {
 import { CalendarDays, ClipboardPlus, History, Plus, Printer, Search, ShieldAlert, SlidersHorizontal, UserPlus } from "lucide-react";
 import skinVedaLogo from "@assets/image_1796997899164.png";
 import { PrescriptionBilling } from "../components/prescription-billing";
+import { PrescriptionAreaTabs } from "../components/prescription-area-tabs";
 import { PatientHistory } from "../components/patient-history";
 import { PrintPortal } from "../components/print-portal";
 import { HandwritingPreview } from "../components/prescription-handwriting";
@@ -723,6 +724,7 @@ export function PrescriptionsPage() {
 
   return pageFrame(
     <>
+      {!formOpen && <PrescriptionAreaTabs active="prescriptions" />}
       {saved && !formOpen && <div className="mb-4"><Notice type="success">{saved}</Notice></div>}
       {error && !formOpen && <div className="mb-4"><ErrorNotice error={error} fallback="Prescription details could not be loaded." /></div>}
       {formOpen && <div>
