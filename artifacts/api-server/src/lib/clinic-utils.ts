@@ -36,6 +36,12 @@ export async function nextSequence(key: string, session?: ClientSession): Promis
   return counter.sequence;
 }
 
+export async function nextPrescriptionNumber(date = clinicDate()): Promise<string> {
+  const year = financialYear(date);
+  const sequence = await nextSequence(`prescription:${year}`);
+  return `RX/${year}/${String(sequence).padStart(4, "0")}`;
+}
+
 export function serialize<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }

@@ -145,6 +145,7 @@ const prescriptionItemSchema = new Schema(
 
 const prescriptionSchema = new Schema(
   {
+    prescriptionNo: { type: String, default: "" },
     patientId: { type: Schema.Types.ObjectId, ref: "Patient", required: true, index: true },
     appointmentId: { type: Schema.Types.ObjectId, ref: "Appointment", default: null },
     complaints: { type: String, default: "" },

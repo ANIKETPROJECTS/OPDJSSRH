@@ -100,7 +100,7 @@ function PrescriptionRow({
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-[#273b35]" data-testid={`text-prescription-patient-${id}`}>{patientName}</p>
           <p className="mt-1 truncate font-mono text-[11px] tracking-wide text-muted-foreground">
-            {patientCode || "Patient ID pending"} · Rx {id.slice(-7).toUpperCase()}
+            {patientCode || "Patient ID pending"} · {text(prescription.prescriptionNo, "Prescription ID pending")}
           </p>
         </div>
         <ArrowUpRight size={15} className={`mt-0.5 shrink-0 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 ${selected ? "text-primary" : "text-[#9aa7a0]"}`} />
@@ -177,7 +177,7 @@ export function PrescriptionReviewPage() {
         text(patient.name),
         text(patient.patientId),
         text(patient.phone),
-        text(prescription._id),
+        text(prescription.prescriptionNo),
         text(prescription.diagnosis),
       ].some((value) => value.toLowerCase().includes(needle));
     });
@@ -331,7 +331,7 @@ export function PrescriptionReviewPage() {
                   </div>
                   <div className="rounded-lg border border-[#e3e8e1] bg-white/80 px-3 py-2 text-right">
                     <p className="text-[9px] font-bold uppercase tracking-[.14em] text-muted-foreground">Prescription ID</p>
-                    <p className="mt-1 font-mono text-xs font-semibold text-[#39564b]" data-testid="text-prescription-id">{text(prescription._id)}</p>
+                    <p className="mt-1 font-mono text-xs font-semibold text-[#39564b]" data-testid="text-prescription-id">{text(prescription.prescriptionNo, "Prescription ID pending")}</p>
                   </div>
                 </div>
 

@@ -17,7 +17,7 @@ import {
   prescriptionInput,
   templateInput,
 } from "../lib/clinical-validation";
-import { addDays, clinicDate, nextSequence, serialize } from "../lib/clinic-utils";
+import { addDays, clinicDate, nextPrescriptionNumber, nextSequence, serialize } from "../lib/clinic-utils";
 import { requireAdmin } from "../lib/auth";
 
 const router: IRouter = Router();
@@ -542,9 +542,11 @@ router.post("/prescriptions", requireAdmin, async (req, res): Promise<void> => {
     ...parsed.data,
     items: parsed.data.items.map((item) => ({ ...item, quantity: calculatedQuantity(item) })),
   };
+  const createdLocalDate = clinicDate();
   const prescription = await PrescriptionModel.create({
     ...prescriptionData,
-    createdLocalDate: clinicDate(),
+    prescriptionNo: await nextPrescriptionNumber(createdLocalDate),
+    createdLocalDate,
     version: 1,
   });
   await markAppointmentComplete(parsed.data.appointmentId);
@@ -611,6 +613,7 @@ router.put("/prescriptions/:id", requireAdmin, async (req, res): Promise<void> =
   }
   const version = await PrescriptionModel.create({
     ...prescriptionData,
+    prescriptionNo: existing.prescriptionNo || await nextPrescriptionNumber(clinicDate()),
     createdLocalDate: clinicDate(),
     version: existing.version + 1,
     previousId: existing._id,
@@ -650,6 +653,7 @@ router.put("/prescriptions/:id/handwriting", requireAdmin, async (req, res): Pro
   const { _id: originalId, createdAt: _created, updatedAt: _updated, __v: _revision, billingRevision: _billingRevision, ...clinicalData } = copy;
   const version = await PrescriptionModel.create({
     ...clinicalData,
+    prescriptionNo: existing.prescriptionNo || await nextPrescriptionNumber(clinicDate()),
     handwriting: parsed.data,
     createdLocalDate: clinicDate(),
     version: existing.version + 1,

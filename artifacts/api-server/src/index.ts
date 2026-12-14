@@ -2,6 +2,7 @@ import app from "./app";
 import { logger } from "./lib/logger";
 import { connectDatabase, initializeAdmin } from "./lib/database";
 import { getJwtSecret } from "./lib/auth";
+import { backfillPrescriptionNumbers } from "./lib/prescription-numbering";
 import { migratePicturedInvoiceForDevelopment } from "./lib/split-bill";
 
 const rawPort = process.env["PORT"];
@@ -25,6 +26,11 @@ async function start(): Promise<void> {
   await connectDatabase();
   startupStep = "initializing the administrator and clinic settings";
   await initializeAdmin();
+  startupStep = "assigning readable prescription numbers";
+  const numberedPrescriptions = await backfillPrescriptionNumbers();
+  if (numberedPrescriptions > 0) {
+    logger.info({ count: numberedPrescriptions }, "Assigned readable IDs to existing prescriptions");
+  }
   try {
     const migration = await migratePicturedInvoiceForDevelopment();
     if (migration.status === "split" || migration.status === "already-split") {
