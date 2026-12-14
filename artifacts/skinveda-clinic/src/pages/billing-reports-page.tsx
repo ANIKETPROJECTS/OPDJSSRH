@@ -99,6 +99,24 @@ function invoiceCategoryLabel(bill: ApiRow, services: ApiRow[]) {
   return categories.size === 1 ? labels[[...categories][0] ?? ""] ?? "Other" : "Mixed";
 }
 
+function sortInvoiceRows(source: ApiRow[]) {
+  const rank = (bill: ApiRow) => {
+    const category = text(bill.invoiceCategory);
+    if (category === "consultation") return 0;
+    if (category === "procedure" || category === "other") return 1;
+    if (category === "medicine") return 2;
+    return 3;
+  };
+  return [...source].sort((left, right) => {
+    const dateOrder = text(right.date).localeCompare(text(left.date));
+    if (dateOrder) return dateOrder;
+    const samePrescription = text(left.prescriptionId) && text(left.prescriptionId) === text(right.prescriptionId);
+    if (samePrescription) return rank(left) - rank(right);
+    const nameOrder = text(record(left.patientId).name).localeCompare(text(record(right.patientId).name));
+    return nameOrder || text(left.invoiceNo).localeCompare(text(right.invoiceNo));
+  });
+}
+
 export function BillingPage() {
   const queryClient = useQueryClient();
   const [patientId, setPatientId] = useState("");
@@ -117,6 +135,7 @@ export function BillingPage() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [invoiceTab, setInvoiceTab] = useState<"register" | "patients">("register");
   const [historyPatientId, setHistoryPatientId] = useState("");
+  const [historyPatientSearch, setHistoryPatientSearch] = useState("");
   const [prescriptionId, setPrescriptionId] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -146,8 +165,11 @@ export function BillingPage() {
     const query = search.trim().toLowerCase();
     return (!query || [bill.invoiceNo, patient.name, patient.patientId, patient.phone, bill.walkInName].some((value) => text(value).toLowerCase().includes(query))) && (statusFilter === "all" || text(bill.status) === statusFilter);
   });
-  const filteredBills = filterBills(rows(billsQuery.data));
-  const filteredPatientBills = filterBills(rows(patientBillsQuery.data));
+  const matchingHistoryPatients = historyPatientSearch.trim() ? patientRows.filter((patient) =>
+    [patient.name, patient.patientId, patient.phone].some((value) => text(value).toLowerCase().includes(historyPatientSearch.trim().toLowerCase())),
+  ).slice(0, 8) : [];
+  const filteredBills = sortInvoiceRows(filterBills(rows(billsQuery.data)));
+  const filteredPatientBills = sortInvoiceRows(filterBills(rows(patientBillsQuery.data)));
   const displayedBills = invoiceTab === "register" ? filteredBills : filteredPatientBills;
   const displayedBillsLoading = invoiceTab === "register" ? billsQuery.isLoading : patientBillsQuery.isLoading;
   const displayedBillsError = invoiceTab === "register" ? billsQuery.isError : patientBillsQuery.isError;
@@ -398,12 +420,25 @@ export function BillingPage() {
           <button type="button" role="tab" aria-selected={invoiceTab === "patients"} data-testid="tab-patient-invoices" onClick={() => setInvoiceTab("patients")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "patients" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Patient invoices</button>
         </div>
         <div className={`mb-4 grid gap-3 ${invoiceTab === "register" ? "md:grid-cols-4" : "md:grid-cols-3"}`}>
-          {invoiceTab === "patients" && <Field label="Patient"><Select value={historyPatientId} onChange={setHistoryPatientId}><option value="">Choose a patient</option>{patientRows.map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.name, "Patient")} · {text(patient.patientId)}</option>)}</Select></Field>}
-          <Field label="Search"><input className="input-control" placeholder="Invoice, patient or phone" value={search} onChange={(event) => setSearch(event.target.value)} /></Field>
+          {invoiceTab === "patients" && <div className="relative">
+            <Field label="Find patient"><input className="input-control" autoComplete="off" placeholder="Name, patient ID, or phone" value={historyPatientSearch} onChange={(event) => { setHistoryPatientSearch(event.target.value); setHistoryPatientId(""); }} /></Field>
+            {historyPatientSearch.trim() && !historyPatientId && <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-64 overflow-auto rounded-md border border-border bg-white p-1 shadow-lg">
+              {matchingHistoryPatients.length > 0 ? matchingHistoryPatients.map((patient) => <button key={text(patient._id)} type="button" className="flex w-full flex-col rounded px-3 py-2 text-left hover:bg-muted" onClick={() => {
+                setHistoryPatientId(text(patient._id));
+                setHistoryPatientSearch(`${text(patient.name, "Patient")} · ${text(patient.patientId)}`);
+                setSearch("");
+              }}>
+                <span className="text-sm font-medium">{text(patient.name, "Patient")}</span>
+                <span className="text-xs text-muted-foreground">{text(patient.patientId)} · {text(patient.phone)}</span>
+              </button>) : <p className="px-3 py-2 text-sm text-muted-foreground">No matching patients.</p>}
+            </div>}
+            {historyPatientId && <p className="mt-1 text-xs text-muted-foreground">Showing invoices for {text(patientRows.find((patient) => text(patient._id) === historyPatientId)?.name, "selected patient")}.</p>}
+          </div>}
+          <Field label={invoiceTab === "patients" ? "Search invoice" : "Search"}><input className="input-control" placeholder={invoiceTab === "patients" ? "Invoice number" : "Invoice, patient or phone"} value={search} onChange={(event) => setSearch(event.target.value)} /></Field>
           <Field label="Status"><Select value={statusFilter} onChange={setStatusFilter}><option value="all">All statuses</option><option>Paid</option><option>Partial</option><option>Due</option><option>Cancelled</option><option>Returned</option></Select></Field>
           {invoiceTab === "register" && <><Field label="From"><input className="input-control" type="date" value={billRange.from} onChange={(event) => setBillRange((current) => ({ ...current, from: event.target.value }))} /></Field><Field label="To"><input className="input-control" type="date" value={billRange.to} onChange={(event) => setBillRange((current) => ({ ...current, to: event.target.value }))} /></Field></>}
         </div>
-        {invoiceTab === "patients" && !historyPatientId ? <EmptyState title="Choose a patient" detail="Select a patient above to view all of their invoices." /> : displayedBillsLoading ? <LoadingBlock /> : displayedBillsError ? <ErrorNotice error={invoiceTab === "register" ? billsQuery.error : patientBillsQuery.error} fallback="Bills could not be loaded." /> : displayedBills.length === 0 ? <EmptyState title="No matching invoices" detail={invoiceTab === "patients" ? "This patient has no invoices matching these filters." : "Change the filters or create an invoice."} /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Invoice / date</th><th>Category</th><th>Patient</th><th>Total</th><th>Due / refund</th><th>Status</th><th>Actions</th></tr></thead><tbody>{displayedBills.map((bill) => {
+        {invoiceTab === "patients" && !historyPatientId ? <EmptyState title="Search for a patient" detail="Choose a patient to view and search their invoices." /> : displayedBillsLoading ? <LoadingBlock /> : displayedBillsError ? <ErrorNotice error={invoiceTab === "register" ? billsQuery.error : patientBillsQuery.error} fallback="Bills could not be loaded." /> : displayedBills.length === 0 ? <EmptyState title="No matching invoices" detail={invoiceTab === "patients" ? "This patient has no invoices matching these filters." : "Change the filters or create an invoice."} /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Invoice / date</th><th>Category</th><th>Patient</th><th>Total</th><th>Due / refund</th><th>Status</th><th>Actions</th></tr></thead><tbody>{displayedBills.map((bill) => {
           const patient = record(bill.patientId);
           const hasMedicineLines = Array.isArray(bill.lines) && (bill.lines as ApiRow[]).some((line) => line.type === "medicine");
           return <tr key={text(bill._id)}>
