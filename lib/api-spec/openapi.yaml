@@ -1222,6 +1222,7 @@ components:
       type: object
       properties:
         width: { type: integer, minimum: 1, maximum: 12 }
+        color: { type: string, enum: ["#152b30", "#1d4ed8", "#d14343", "#26805a", "#7655a0"] }
         points:
           type: array
           minItems: 1

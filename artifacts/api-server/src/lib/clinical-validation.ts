@@ -60,6 +60,7 @@ export const prescriptionInput = z.object({
   serviceIds: z.array(z.string().min(1).max(100)).max(100).optional(),
   handwriting: z.array(z.object({
     width: z.number().int().min(1).max(12),
+    color: z.enum(["#152b30", "#1d4ed8", "#d14343", "#26805a", "#7655a0"]).optional(),
     points: z.array(z.object({
       x: z.number().int().min(0).max(10000),
       y: z.number().int().min(0).max(10000),

@@ -588,6 +588,7 @@ export const CreatePrescriptionBody = zod.looseObject({
   "serviceIds": zod.array(zod.string()).max(createPrescriptionBodyServiceIdsMax).optional(),
   "handwriting": zod.array(zod.object({
   "width": zod.int().min(createPrescriptionBodyHandwritingItemWidthMin).max(createPrescriptionBodyHandwritingItemWidthMax),
+  "color": zod.enum(['#152b30', '#1d4ed8', '#d14343', '#26805a', '#7655a0']).optional(),
   "points": zod.array(zod.object({
   "x": zod.int().min(createPrescriptionBodyHandwritingItemPointsItemXMin).max(createPrescriptionBodyHandwritingItemPointsItemXMax),
   "y": zod.int().min(createPrescriptionBodyHandwritingItemPointsItemYMin).max(createPrescriptionBodyHandwritingItemPointsItemYMax),
@@ -652,6 +653,7 @@ export const UpdatePrescriptionBody = zod.looseObject({
   "serviceIds": zod.array(zod.string()).max(updatePrescriptionBodyServiceIdsMax).optional(),
   "handwriting": zod.array(zod.object({
   "width": zod.int().min(updatePrescriptionBodyHandwritingItemWidthMin).max(updatePrescriptionBodyHandwritingItemWidthMax),
+  "color": zod.enum(['#152b30', '#1d4ed8', '#d14343', '#26805a', '#7655a0']).optional(),
   "points": zod.array(zod.object({
   "x": zod.int().min(updatePrescriptionBodyHandwritingItemPointsItemXMin).max(updatePrescriptionBodyHandwritingItemPointsItemXMax),
   "y": zod.int().min(updatePrescriptionBodyHandwritingItemPointsItemYMin).max(updatePrescriptionBodyHandwritingItemPointsItemYMax),
@@ -693,6 +695,7 @@ export const updatePrescriptionHandwritingBodyHandwritingMax = 600;
 export const UpdatePrescriptionHandwritingBody = zod.object({
   "handwriting": zod.array(zod.object({
   "width": zod.int().min(updatePrescriptionHandwritingBodyHandwritingItemWidthMin).max(updatePrescriptionHandwritingBodyHandwritingItemWidthMax),
+  "color": zod.enum(['#152b30', '#1d4ed8', '#d14343', '#26805a', '#7655a0']).optional(),
   "points": zod.array(zod.object({
   "x": zod.int().min(updatePrescriptionHandwritingBodyHandwritingItemPointsItemXMin).max(updatePrescriptionHandwritingBodyHandwritingItemPointsItemXMax),
   "y": zod.int().min(updatePrescriptionHandwritingBodyHandwritingItemPointsItemYMin).max(updatePrescriptionHandwritingBodyHandwritingItemPointsItemYMax),

@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { HandwritingPoint } from './handwritingPoint';
+import type { HandwritingStrokeColor } from './handwritingStrokeColor';
 
 export interface HandwritingStroke {
   /**
@@ -13,6 +14,7 @@ export interface HandwritingStroke {
      * @maximum 12
      */
   width: number;
+  color?: HandwritingStrokeColor;
   /**
      * @minItems 1
      * @maxItems 1500

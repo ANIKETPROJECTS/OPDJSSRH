@@ -136,12 +136,24 @@ export interface HandwritingPoint {
   pressure: number;
 }
 
+export type HandwritingStrokeColor = typeof HandwritingStrokeColor[keyof typeof HandwritingStrokeColor];
+
+
+export const HandwritingStrokeColor = {
+  '#152b30': '#152b30',
+  '#1d4ed8': '#1d4ed8',
+  '#d14343': '#d14343',
+  '#26805a': '#26805a',
+  '#7655a0': '#7655a0',
+} as const;
+
 export interface HandwritingStroke {
   /**
      * @minimum 1
      * @maximum 12
      */
   width: number;
+  color?: HandwritingStrokeColor;
   /**
      * @minItems 1
      * @maxItems 1500
