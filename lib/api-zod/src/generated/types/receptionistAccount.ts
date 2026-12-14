@@ -6,8 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export interface AdminCredentials {
-  email: string;
-  /** @minLength 1 */
-  password: string;
+export interface ReceptionistAccount {
+  username: string;
+  displayName: string;
 }

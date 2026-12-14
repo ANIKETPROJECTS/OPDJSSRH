@@ -405,14 +405,46 @@ export interface ReasonInput {
   reason: string;
 }
 
-export interface AdminCredentials {
-  email: string;
+export interface LoginCredentials {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  identifier: string;
   /** @minLength 1 */
   password: string;
 }
 
+export type AdminSessionRole = typeof AdminSessionRole[keyof typeof AdminSessionRole];
+
+
+export const AdminSessionRole = {
+  admin: 'admin',
+  receptionist: 'receptionist',
+} as const;
+
 export interface AdminSession {
-  email: string;
+  identifier: string;
+  displayName: string;
+  role: AdminSessionRole;
+}
+
+export interface ReceptionistAccount {
+  username: string;
+  displayName: string;
+}
+
+export interface ReceptionistAccountUpdate {
+  /**
+     * @minLength 3
+     * @maxLength 40
+     */
+  username: string;
+  /**
+     * @minLength 12
+     * @maxLength 200
+     */
+  password?: string;
 }
 
 export interface PasswordChangeInput {

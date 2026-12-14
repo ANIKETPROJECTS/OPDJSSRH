@@ -16,6 +16,7 @@ import {
   TemplateModel,
 } from "../lib/models";
 import { addDays, clinicDate, serialize } from "../lib/clinic-utils";
+import { requireAdmin } from "../lib/auth";
 
 const router: IRouter = Router();
 
@@ -23,7 +24,7 @@ function sumPayments(payments: Array<{ amountPaise: number }>): number {
   return payments.reduce((sum, payment) => sum + payment.amountPaise, 0);
 }
 
-router.get("/dashboard", async (_req, res): Promise<void> => {
+router.get("/dashboard", async (req, res): Promise<void> => {
   const today = clinicDate();
   const in90Days = addDays(today, 90);
   const [appointments, bills, medicines, batches, followups] = await Promise.all([
@@ -31,7 +32,9 @@ router.get("/dashboard", async (_req, res): Promise<void> => {
     BillModel.find({ status: { $ne: "Cancelled" }, "payments.paidAt": { $gte: new Date(`${today}T00:00:00+05:30`), $lte: new Date(`${today}T23:59:59.999+05:30`) } }).select("payments").lean(),
     MedicineModel.find({ active: true }).select("name reorderLevel").lean(),
     BatchModel.find({ quantity: { $gt: 0 }, expiry: { $lte: in90Days } }).select("quantity expiry").lean(),
-    PrescriptionModel.countDocuments({ followUpDate: { $gte: today, $lte: addDays(today, 30) } }),
+    req.admin?.role === "admin"
+      ? PrescriptionModel.countDocuments({ followUpDate: { $gte: today, $lte: addDays(today, 30) } })
+      : Promise.resolve(0),
   ]);
   const lowStock = await BatchModel.aggregate([
     { $match: { expiry: { $gte: today } } },
@@ -62,7 +65,7 @@ router.get("/dashboard", async (_req, res): Promise<void> => {
   });
 });
 
-router.get("/reports", async (req, res): Promise<void> => {
+router.get("/reports", requireAdmin, async (req, res): Promise<void> => {
   const type = typeof req.query.type === "string" ? req.query.type : "";
   const from = typeof req.query.from === "string" ? req.query.from : "";
   const to = typeof req.query.to === "string" ? req.query.to : "";
@@ -234,7 +237,7 @@ router.get("/reports", async (req, res): Promise<void> => {
   res.status(400).json({ error: "Choose a supported report type." });
 });
 
-router.get("/export", async (_req, res): Promise<void> => {
+router.get("/export", requireAdmin, async (_req, res): Promise<void> => {
   const [
     settings,
     patients,

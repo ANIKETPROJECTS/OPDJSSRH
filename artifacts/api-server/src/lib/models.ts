@@ -12,6 +12,19 @@ const adminSchema = new Schema(
   { timestamps: true },
 );
 
+const receptionistAccountSchema = new Schema(
+  {
+    singleton: { type: String, required: true, unique: true, default: "tanya" },
+    displayName: { type: String, required: true, default: "Tanya" },
+    username: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    passwordHash: { type: String, required: true },
+    sessionVersion: { type: Number, required: true, default: 0 },
+    failedAttempts: { type: Number, required: true, default: 0 },
+    lockedUntil: { type: Date, default: null },
+  },
+  { timestamps: true },
+);
+
 const serviceSchema = new Schema(
   {
     id: { type: String, required: true },
@@ -373,6 +386,9 @@ const demoSeedSchema = new Schema(
 
 export const AdminModel =
   mongoose.models.Admin ?? mongoose.model("Admin", adminSchema);
+export const ReceptionistAccountModel =
+  mongoose.models.ReceptionistAccount ??
+  mongoose.model("ReceptionistAccount", receptionistAccountSchema);
 export const ClinicSettingsModel =
   mongoose.models.ClinicSettings ??
   mongoose.model("ClinicSettings", settingsSchema);

@@ -25,7 +25,6 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
-  AdminCredentials,
   AdminSession,
   AppointmentInput,
   AppointmentStatusInput,
@@ -45,6 +44,7 @@ import type {
   ListMedicinesParams,
   ListPatientsParams,
   ListPrescriptionsParams,
+  LoginCredentials,
   MedicineInput,
   PasswordChangeInput,
   PatientInput,
@@ -55,6 +55,8 @@ import type {
   PurchaseInvoiceExtraction,
   PurchaseInvoiceUploadInput,
   ReasonInput,
+  ReceptionistAccount,
+  ReceptionistAccountUpdate,
   RecordResponse,
   ReturnInput,
   StockAdjustmentInput,
@@ -555,14 +557,14 @@ export const getLoginAdminUrl = () => {
 /**
  * @summary Start an admin session
  */
-export const loginAdmin = async (adminCredentials: AdminCredentials, options?: Parameters<typeof customFetch>[1]): Promise<AdminSession> => {
+export const loginAdmin = async (loginCredentials: LoginCredentials, options?: Parameters<typeof customFetch>[1]): Promise<AdminSession> => {
 
   return customFetch<AdminSession>(getLoginAdminUrl(),
   {
     ...options,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(adminCredentials)
+    body: JSON.stringify(loginCredentials)
   }
 );}
 
@@ -600,9 +602,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type LoginAdminMutationResult = NonNullable<Awaited<ReturnType<typeof loginAdmin>>>
-    export type LoginAdminMutationBody = BodyType<AdminCredentials>
+    export type LoginAdminMutationBody = BodyType<LoginCredentials>
     export type LoginAdminMutationError = ErrorType<void>
-    export type LoginAdminMutationVariables = {data: BodyType<AdminCredentials>}
+    export type LoginAdminMutationVariables = {data: BodyType<LoginCredentials>}
 
     /** @summary Start an admin session */
 export const useLoginAdmin = <TError = ErrorType<void>,
@@ -859,6 +861,179 @@ export const useChangeAdminPassword = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getChangeAdminPasswordMutationOptions(options), queryClient);
+    }
+
+export const getGetReceptionistAccountUrl = () => {
+
+
+
+
+  return `/api/auth/receptionist`
+}
+
+/**
+ * @summary Read Tanya's receptionist account settings
+ */
+export const getReceptionistAccount = async ( options?: Parameters<typeof customFetch>[1]): Promise<ReceptionistAccount> => {
+
+  return customFetch<ReceptionistAccount>(getGetReceptionistAccountUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetReceptionistAccountQueryKey = () => {
+    return [
+    `/api/auth/receptionist`
+    ] as const;
+    }
+
+
+export const getGetReceptionistAccountQueryOptions = <TData = Awaited<ReturnType<typeof getReceptionistAccount>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceptionistAccount>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetReceptionistAccountQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getReceptionistAccount>>> = ({ signal }) => getReceptionistAccount({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getReceptionistAccount>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetReceptionistAccountQueryResult = NonNullable<Awaited<ReturnType<typeof getReceptionistAccount>>>
+export type GetReceptionistAccountQueryError = ErrorType<void>
+
+
+/** @summary Read Tanya's receptionist account settings */
+export function useGetReceptionistAccount<TData = Awaited<ReturnType<typeof getReceptionistAccount>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceptionistAccount>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceptionistAccount>>,
+          TError,
+          Awaited<ReturnType<typeof getReceptionistAccount>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read Tanya's receptionist account settings */
+export function useGetReceptionistAccount<TData = Awaited<ReturnType<typeof getReceptionistAccount>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceptionistAccount>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceptionistAccount>>,
+          TError,
+          Awaited<ReturnType<typeof getReceptionistAccount>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read Tanya's receptionist account settings */
+export function useGetReceptionistAccount<TData = Awaited<ReturnType<typeof getReceptionistAccount>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceptionistAccount>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read Tanya's receptionist account settings */
+export function useGetReceptionistAccount<TData = Awaited<ReturnType<typeof getReceptionistAccount>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceptionistAccount>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetReceptionistAccountQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateReceptionistAccountUrl = () => {
+
+
+
+
+  return `/api/auth/receptionist`
+}
+
+/**
+ * @summary Update Tanya's receptionist login credentials
+ */
+export const updateReceptionistAccount = async (receptionistAccountUpdate: ReceptionistAccountUpdate, options?: Parameters<typeof customFetch>[1]): Promise<ReceptionistAccount> => {
+
+  return customFetch<ReceptionistAccount>(getUpdateReceptionistAccountUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(receptionistAccountUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateReceptionistAccountMutationKey = () => ['updateReceptionistAccount'] as const;
+
+export const getUpdateReceptionistAccountMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateReceptionistAccount>>, TError,UpdateReceptionistAccountMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateReceptionistAccount>>, TError,UpdateReceptionistAccountMutationVariables, TContext> => {
+
+const mutationKey = getUpdateReceptionistAccountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateReceptionistAccount>>, UpdateReceptionistAccountMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateReceptionistAccount(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateReceptionistAccountMutationResult = NonNullable<Awaited<ReturnType<typeof updateReceptionistAccount>>>
+    export type UpdateReceptionistAccountMutationBody = BodyType<ReceptionistAccountUpdate>
+    export type UpdateReceptionistAccountMutationError = ErrorType<void>
+    export type UpdateReceptionistAccountMutationVariables = {data: BodyType<ReceptionistAccountUpdate>}
+
+    /** @summary Update Tanya's receptionist login credentials */
+export const useUpdateReceptionistAccount = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateReceptionistAccount>>, TError,UpdateReceptionistAccountMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateReceptionistAccount>>,
+        TError,
+        UpdateReceptionistAccountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateReceptionistAccountMutationOptions(options), queryClient);
     }
 
 export const getGetClinicSettingsUrl = () => {

@@ -1,9 +1,16 @@
 import type { RequestHandler } from "express";
 import jwt, { type JwtPayload } from "jsonwebtoken";
-import { AdminModel } from "./models";
+import { AdminModel, ReceptionistAccountModel } from "./models";
 
 export const SESSION_COOKIE = "skinveda_session";
 const SESSION_DURATION_SECONDS = 12 * 60 * 60;
+export type SessionRole = "admin" | "receptionist";
+export type SessionUser = {
+  id: string;
+  identifier: string;
+  displayName: string;
+  role: SessionRole;
+};
 
 export function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET;
@@ -14,12 +21,14 @@ export function getJwtSecret(): string {
 }
 
 export function createSessionToken(
-  adminId: string,
-  email: string,
+  userId: string,
+  identifier: string,
+  displayName: string,
+  role: SessionRole,
   sessionVersion: number,
 ): string {
-  return jwt.sign({ email, version: sessionVersion }, getJwtSecret(), {
-    subject: adminId,
+  return jwt.sign({ identifier, displayName, role, version: sessionVersion }, getJwtSecret(), {
+    subject: userId,
     expiresIn: SESSION_DURATION_SECONDS,
   });
 }
@@ -57,23 +66,46 @@ export const requireSession: RequestHandler = async (req, res, next) => {
       return;
     }
 
-    const admin = await AdminModel.findById(payload.sub).select("_id email sessionVersion");
-    if (!admin || payload.version !== admin.sessionVersion) {
-      res.status(401).json({ error: "Sign in to continue." });
-      return;
+    const role = payload.role === "receptionist" ? "receptionist" : "admin";
+    if (role === "admin") {
+      const account = await AdminModel.findById(payload.sub).select("_id email sessionVersion");
+      if (!account || payload.version !== account.sessionVersion) {
+        res.status(401).json({ error: "Sign in to continue." });
+        return;
+      }
+      req.admin = { id: account.id, identifier: account.email, displayName: "Administrator", role };
+    } else {
+      const account = await ReceptionistAccountModel.findById(payload.sub)
+        .select("_id username displayName sessionVersion");
+      if (!account || payload.version !== account.sessionVersion) {
+        res.status(401).json({ error: "Sign in to continue." });
+        return;
+      }
+      req.admin = {
+        id: account.id,
+        identifier: account.username,
+        displayName: account.displayName,
+        role,
+      };
     }
-
-    req.admin = { id: admin.id, email: admin.email };
     next();
   } catch {
     res.status(401).json({ error: "Sign in to continue." });
   }
 };
 
+export const requireAdmin: RequestHandler = (req, res, next) => {
+  if (req.admin?.role !== "admin") {
+    res.status(403).json({ error: "Administrator access is required." });
+    return;
+  }
+  next();
+};
+
 declare global {
   namespace Express {
     interface Request {
-      admin?: { id: string; email: string };
+      admin?: SessionUser;
     }
   }
 }

@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import { logger } from "./logger";
-import { AdminModel, ClinicSettingsModel, PatientModel } from "./models";
+import { AdminModel, ClinicSettingsModel, PatientModel, ReceptionistAccountModel } from "./models";
 
 export async function connectDatabase(): Promise<void> {
   const uri = process.env.MONGODB_URI;
@@ -69,9 +69,50 @@ export async function initializeAdmin(): Promise<void> {
     }
   }
 
+  await initializeReceptionistAccount();
+
   await ClinicSettingsModel.updateOne(
     { key: "primary" },
     { $setOnInsert: { key: "primary" } },
     { upsert: true },
   );
+}
+
+async function initializeReceptionistAccount(): Promise<void> {
+  const existing = await ReceptionistAccountModel.findOne({ singleton: "tanya" }).select("_id");
+  const username = process.env.RECEPTIONIST_USERNAME?.trim().toLowerCase();
+  const password = process.env.RECEPTIONIST_PASSWORD;
+  if (!username && !password) return;
+  if (!username || !password) {
+    throw new Error("RECEPTIONIST_USERNAME and RECEPTIONIST_PASSWORD must both be configured.");
+  }
+  if (existing) return;
+  if (username.length < 3 || username.length > 40 || !/^[a-z0-9._-]+$/.test(username)) {
+    throw new Error("RECEPTIONIST_USERNAME must be 3–40 characters using letters, numbers, dots, underscores, or hyphens.");
+  }
+  if (password.length < 12) {
+    throw new Error("RECEPTIONIST_PASSWORD must contain at least 12 characters.");
+  }
+
+  const passwordHash = await bcrypt.hash(password, 12);
+  try {
+    await ReceptionistAccountModel.create({
+      singleton: "tanya",
+      displayName: "Tanya",
+      username,
+      passwordHash,
+    });
+    logger.info("Initialized Tanya's receptionist account");
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === 11000
+    ) {
+      logger.info("Tanya's receptionist account was initialized by another process");
+    } else {
+      throw error;
+    }
+  }
 }

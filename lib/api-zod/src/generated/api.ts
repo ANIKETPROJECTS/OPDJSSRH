@@ -74,17 +74,22 @@ export const HealthCheckResponse = zod.object({
 /**
  * @summary Start an admin session
  */
+export const loginAdminBodyIdentifierMin = 1;
+export const loginAdminBodyIdentifierMax = 120;
+
 export const loginAdminBodyPasswordMin = 1;
 
 
 
 export const LoginAdminBody = zod.object({
-  "email": zod.email(),
+  "identifier": zod.string().min(loginAdminBodyIdentifierMin).max(loginAdminBodyIdentifierMax),
   "password": zod.string().min(loginAdminBodyPasswordMin)
 })
 
 export const LoginAdminResponse = zod.object({
-  "email": zod.email()
+  "identifier": zod.string(),
+  "displayName": zod.string(),
+  "role": zod.enum(['admin', 'receptionist'])
 })
 
 
@@ -101,7 +106,9 @@ export const LogoutAdminResponse = zod.object({
  * @summary Read the current admin session
  */
 export const GetAdminSessionResponse = zod.object({
-  "email": zod.email()
+  "identifier": zod.string(),
+  "displayName": zod.string(),
+  "role": zod.enum(['admin', 'receptionist'])
 })
 
 
@@ -122,6 +129,37 @@ export const ChangeAdminPasswordBody = zod.object({
 export const ChangeAdminPasswordResponse = zod.object({
   "success": zod.boolean(),
   "message": zod.string()
+})
+
+
+/**
+ * @summary Read Tanya's receptionist account settings
+ */
+export const GetReceptionistAccountResponse = zod.object({
+  "username": zod.string(),
+  "displayName": zod.string()
+})
+
+
+/**
+ * @summary Update Tanya's receptionist login credentials
+ */
+export const updateReceptionistAccountBodyUsernameMin = 3;
+export const updateReceptionistAccountBodyUsernameMax = 40;
+
+export const updateReceptionistAccountBodyPasswordMin = 12;
+export const updateReceptionistAccountBodyPasswordMax = 200;
+
+
+
+export const UpdateReceptionistAccountBody = zod.object({
+  "username": zod.string().min(updateReceptionistAccountBodyUsernameMin).max(updateReceptionistAccountBodyUsernameMax),
+  "password": zod.string().min(updateReceptionistAccountBodyPasswordMin).max(updateReceptionistAccountBodyPasswordMax).optional()
+})
+
+export const UpdateReceptionistAccountResponse = zod.object({
+  "username": zod.string(),
+  "displayName": zod.string()
 })
 
 

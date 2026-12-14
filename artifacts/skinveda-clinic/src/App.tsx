@@ -8,11 +8,11 @@ import {
 } from 'lucide-react';
 import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import {
-  getGetAdminSessionQueryKey, getGetClinicSettingsQueryKey, useChangeAdminPassword,
-  useGetAdminSession, useGetClinicSettings, useLoginAdmin, useLogoutAdmin,
-  useUpdateClinicSettings,
+  getGetAdminSessionQueryKey, getGetClinicSettingsQueryKey, getGetReceptionistAccountQueryKey,
+  useChangeAdminPassword, useGetAdminSession, useGetClinicSettings, useGetReceptionistAccount,
+  useLoginAdmin, useLogoutAdmin, useUpdateClinicSettings, useUpdateReceptionistAccount,
 } from '@workspace/api-client-react';
-import type { ClinicSettings, ClinicService } from '@workspace/api-client-react';
+import type { AdminSession, ClinicSettings, ClinicService } from '@workspace/api-client-react';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -112,14 +112,15 @@ function LoginPage() {
   const session = useGetAdminSession({ query: { retry: false } });
   const login = useLoginAdmin();
   const [showPassword, setShowPassword] = useState(false);
-  const { register, handleSubmit, formState: { errors } } = useForm<{ email: string; password: string }>();
+  const { register, handleSubmit, formState: { errors } } = useForm<{ identifier: string; password: string }>();
   useEffect(() => {
     if (session.data) setLocation('/');
   }, [session.data, setLocation]);
 
-  function submit(values: { email: string; password: string }) {
-    login.mutate({ data: { email: values.email.trim(), password: values.password } }, {
+  function submit(values: { identifier: string; password: string }) {
+    login.mutate({ data: { identifier: values.identifier.trim(), password: values.password } }, {
       onSuccess: (data) => {
+        queryClient.clear();
         queryClient.setQueryData(getGetAdminSessionQueryKey(), data);
         setLocation('/');
       },
@@ -136,10 +137,10 @@ function LoginPage() {
               <h1>Sign in</h1>
             </div>
             <form onSubmit={handleSubmit(submit)} className="login-form" noValidate>
-              <Field label="Email address" htmlFor="login-email">
+              <Field label="Email or username" htmlFor="login-identifier">
                 <div className="login-input-row">
                   <img className="login-field-icon" src={emailIcon} alt="" aria-hidden="true" />
-                  <input id="login-email" data-testid="input-email" type="email" autoComplete="username" {...register('email', { required: 'Enter your email address.', pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: 'Enter a valid email address.' } })} placeholder="admin@clinic.in" className="login-field-control" />
+                  <input id="login-identifier" data-testid="input-email" type="text" autoComplete="username" {...register('identifier', { required: 'Enter your email address or username.' })} placeholder="Admin email or receptionist username" className="login-field-control" />
                 </div>
               </Field>
               <Field label="Password" htmlFor="login-password">
@@ -151,7 +152,7 @@ function LoginPage() {
                   </button>
                 </div>
               </Field>
-              {(errors.email || errors.password || login.isError) && <div role="alert" data-testid="status-login-error" className="notice notice-error">{errors.email?.message || errors.password?.message || errorText(login.error, 'Sign in could not be completed. Check your details and try again.')}</div>}
+              {(errors.identifier || errors.password || login.isError) && <div role="alert" data-testid="status-login-error" className="notice notice-error">{errors.identifier?.message || errors.password?.message || errorText(login.error, 'Sign in could not be completed. Check your details and try again.')}</div>}
               <button data-testid="button-login" type="submit" disabled={login.isPending} className="button-primary w-full">
                 {login.isPending ? <><span className="mini-loader" /> Signing in…</> : <>Sign in <ArrowRight size={17} /></>}
               </button>
@@ -175,7 +176,7 @@ function DeskRoute() {
   }, [session.isLoading, session.data, setLocation]);
   if (session.isLoading) return <LoadingPage label="Opening your desk" />;
   if (!session.data) return <LoadingPage label="Taking you to sign in" />;
-  return <AppShell email={session.data.email}><DashboardPage /></AppShell>;
+  return <AppShell session={session.data}><DashboardPage /></AppShell>;
 }
 
 function SettingsRoute() {
@@ -184,37 +185,45 @@ function SettingsRoute() {
   useEffect(() => {
     if (!session.isLoading && !session.data) setLocation('/login');
   }, [session.isLoading, session.data, setLocation]);
+  useEffect(() => {
+    if (session.data?.role === 'receptionist') setLocation('/');
+  }, [session.data, setLocation]);
   if (session.isLoading) return <LoadingPage label="Loading clinic workspace" />;
   if (!session.data) return <LoadingPage label="Taking you to sign in" />;
-  return <AppShell email={session.data.email}><SettingsPage /></AppShell>;
+  if (session.data.role !== 'admin') return <LoadingPage label="Returning to the receptionist desk" />;
+  return <AppShell session={session.data}><SettingsPage /></AppShell>;
 }
 
-function ProtectedRoute({ children }: { children: ReactNode }) {
+function ProtectedRoute({ children, adminOnly = false }: { children: ReactNode; adminOnly?: boolean }) {
   const session = useGetAdminSession({ query: { retry: false } });
   const [, setLocation] = useLocation();
+  useEffect(() => {
+    if (adminOnly && session.data?.role === 'receptionist') setLocation('/');
+  }, [adminOnly, session.data, setLocation]);
   useEffect(() => {
     if (!session.isLoading && !session.data) setLocation('/login');
   }, [session.isLoading, session.data, setLocation]);
   if (session.isLoading) return <LoadingPage label="Loading clinic workspace" />;
   if (!session.data) return <LoadingPage label="Taking you to sign in" />;
-  return <AppShell email={session.data.email}>{children}</AppShell>;
+  if (adminOnly && session.data.role !== 'admin') return <LoadingPage label="Returning to the receptionist desk" />;
+  return <AppShell session={session.data}>{children}</AppShell>;
 }
 
 function PatientNewRoute() { return <ProtectedRoute><PatientFormPage /></ProtectedRoute>; }
 function PatientsRoute() { return <ProtectedRoute><PatientsPage /></ProtectedRoute>; }
 function AppointmentsRoute() { return <ProtectedRoute><AppointmentsPage /></ProtectedRoute>; }
-function PrescriptionsRoute() { return <ProtectedRoute><PrescriptionsPage /></ProtectedRoute>; }
-function HandwrittenPrescriptionsRoute() { return <ProtectedRoute><HandwrittenPrescriptionsPage /></ProtectedRoute>; }
+function PrescriptionsRoute() { return <ProtectedRoute adminOnly><PrescriptionsPage /></ProtectedRoute>; }
+function HandwrittenPrescriptionsRoute() { return <ProtectedRoute adminOnly><HandwrittenPrescriptionsPage /></ProtectedRoute>; }
 function PharmacyRoute() { return <ProtectedRoute><PharmacyPage /></ProtectedRoute>; }
 function BillingRoute() { return <ProtectedRoute><BillingPage /></ProtectedRoute>; }
-function ReportsRoute() { return <ProtectedRoute><ReportsPage /></ProtectedRoute>; }
+function ReportsRoute() { return <ProtectedRoute adminOnly><ReportsPage /></ProtectedRoute>; }
 
-function AppShell({ email, children }: { email: string; children: ReactNode }) {
+function AppShell({ session, children }: { session: AdminSession; children: ReactNode }) {
   const [location, setLocation] = useLocation();
   const queryClient = useQueryClient();
   const logout = useLogoutAdmin();
-  const links = [
-    { href: '/', label: 'Desk', icon: deskNavIcon },
+  const allLinks = [
+    { href: '/', label: session.role === 'receptionist' ? 'Receptionist desk' : 'Desk', icon: deskNavIcon },
     { href: '/patients', label: 'Patients', icon: patientsNavIcon },
     { href: '/appointments', label: 'Appointments', icon: appointmentsNavIcon },
     { href: '/prescriptions', label: 'Prescriptions', icon: prescriptionsNavIcon },
@@ -224,12 +233,15 @@ function AppShell({ email, children }: { email: string; children: ReactNode }) {
     { href: '/reports', label: 'Reports', icon: reportsNavIcon },
     { href: '/settings', label: 'Clinic settings', icon: settingsNavIcon },
   ];
+  const receptionistBlocked = ['/prescriptions', '/handwritten-prescriptions', '/reports', '/settings'];
+  const links = session.role === 'admin'
+    ? allLinks
+    : allLinks.filter((item) => !receptionistBlocked.includes(item.href));
   const activeLink = links.find((item) => item.href === location || (item.href !== '/' && location.startsWith(item.href + '/')));
   function signOut() {
     logout.mutate(undefined, {
       onSuccess: () => {
-        queryClient.setQueryData(getGetAdminSessionQueryKey(), undefined);
-        queryClient.removeQueries({ queryKey: getGetClinicSettingsQueryKey() });
+        queryClient.clear();
         setLocation('/login');
       },
     });
@@ -243,8 +255,8 @@ function AppShell({ email, children }: { email: string; children: ReactNode }) {
         </nav>
         <div className="clinic-sidebar-account">
           <div className="clinic-sidebar-user">
-            <div className="clinic-sidebar-avatar">{(email[0] || 'A').toUpperCase()}</div>
-            <div className="clinic-sidebar-user-copy"><p className="truncate text-sm font-medium text-foreground" data-testid="text-admin-email">{email}</p><p className="text-xs text-muted-foreground">Administrator</p></div>
+            <div className="clinic-sidebar-avatar">{(session.displayName[0] || 'A').toUpperCase()}</div>
+            <div className="clinic-sidebar-user-copy"><p className="truncate text-sm font-medium text-foreground" data-testid="text-admin-email">{session.identifier}</p><p className="text-xs text-muted-foreground">{session.role === 'admin' ? 'Administrator' : 'Receptionist'}</p></div>
           </div>
           <button type="button" data-testid="button-logout" aria-label="Sign out" title={logout.isPending ? 'Signing out…' : 'Sign out'} onClick={signOut} disabled={logout.isPending} className="clinic-sidebar-logout">
             <img src={powerOffIcon} alt="" aria-hidden="true" />
@@ -428,6 +440,7 @@ function SettingsPage() {
         </div>
       </form>
       <PasswordPanel />
+      <ReceptionistAccountPanel />
     </div>
   );
 }
@@ -472,6 +485,67 @@ function PasswordPanel() {
       {success && <p role="status" data-testid="status-password-success" className="mt-4 flex items-center gap-2 text-xs font-medium text-primary"><Check size={15} /> Password changed. Use the new password the next time you sign in.</p>}
       <button type="submit" data-testid="button-change-password" disabled={changePassword.isPending || !currentPassword || !newPassword || !confirmPassword} className="button-secondary mt-5">{changePassword.isPending ? <><span className="mini-loader" /> Updating…</> : <><KeyRound size={15} /> Update password</>}</button>
     </form>
+  </section>;
+}
+
+function ReceptionistAccountPanel() {
+  const account = useGetReceptionistAccount({ query: { retry: false } });
+  const update = useUpdateReceptionistAccount();
+  const queryClient = useQueryClient();
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState(false);
+  const accountStatus = account.error && typeof account.error === 'object' && 'status' in account.error
+    ? account.error.status
+    : undefined;
+
+  useEffect(() => {
+    if (account.data) setUsername(account.data.username);
+  }, [account.data?.username]);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError('');
+    setSuccess(false);
+    const normalizedUsername = username.trim().toLowerCase();
+    if (!/^[a-z0-9._-]{3,40}$/.test(normalizedUsername)) {
+      setError('Use 3–40 characters: letters, numbers, dots, underscores, or hyphens.');
+      return;
+    }
+    if (password && password.length < 12) {
+      setError('A new password must be at least 12 characters.');
+      return;
+    }
+    update.mutate({ data: { username: normalizedUsername, ...(password ? { password } : {}) } }, {
+      onSuccess: (saved) => {
+        setUsername(saved.username);
+        setPassword('');
+        setSuccess(true);
+        void queryClient.invalidateQueries({ queryKey: getGetReceptionistAccountQueryKey() });
+      },
+      onError: (reason) => setError(errorText(reason, 'Receptionist credentials could not be updated.')),
+    });
+  }
+
+  return <section className="panel mt-5 p-5 md:p-7">
+    <PanelHeading number="07" icon={<UserRound size={17} />} title="Receptionist account" description="Manage Tanya’s sign-in username and password. The password is never displayed." />
+    {account.isLoading ? <div className="skeleton mt-5 h-12 rounded-lg" /> : account.isError && accountStatus === 404 ? <div className="mt-5 rounded-lg border border-dashed border-border bg-[#fbfaf7] p-4">
+      <p className="text-sm font-semibold">Tanya’s account is not initialized.</p>
+      <p className="mt-1 text-xs leading-5 text-muted-foreground">Set RECEPTIONIST_USERNAME and RECEPTIONIST_PASSWORD in Replit Secrets, then restart the API server. The account will be created once and saved password changes will not be reset on restart.</p>
+    </div> : account.isError ? <div className="mt-5 rounded-lg border border-border p-4">
+      <p role="alert" className="text-sm font-semibold">Receptionist account settings could not be loaded.</p>
+      <p className="mt-1 text-xs text-muted-foreground">{errorText(account.error, 'Try again in a moment.')}</p>
+      <button type="button" className="button-secondary mt-3" onClick={() => account.refetch()}>Retry</button>
+    </div> : <form onSubmit={submit} className="mt-5">
+      <div className="grid gap-4 md:grid-cols-2">
+        <Field label="Username" htmlFor="receptionist-username"><input id="receptionist-username" data-testid="input-receptionist-username" className="input-control" autoComplete="username" minLength={3} maxLength={40} value={username} onChange={(event) => setUsername(event.target.value)} required /></Field>
+        <Field label="New password" htmlFor="receptionist-password"><input id="receptionist-password" data-testid="input-receptionist-password" className="input-control" type="password" autoComplete="new-password" minLength={12} maxLength={200} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Leave blank to keep current password" /></Field>
+      </div>
+      {error && <p role="alert" data-testid="status-receptionist-account-error" className="mt-4 text-xs text-destructive">{error}</p>}
+      {success && <p role="status" data-testid="status-receptionist-account-saved" className="mt-4 text-xs font-medium text-primary">Tanya’s sign-in credentials were updated. She will need to sign in again.</p>}
+      <button type="submit" data-testid="button-save-receptionist-account" disabled={update.isPending || account.isLoading || username.trim().length < 3} className="button-secondary mt-5">{update.isPending ? <><span className="mini-loader" /> Updating…</> : <><KeyRound size={15} /> Save receptionist account</>}</button>
+    </form>}
   </section>;
 }
 

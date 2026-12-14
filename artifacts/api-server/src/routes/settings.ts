@@ -5,8 +5,10 @@ import {
   UpdateClinicSettingsResponse,
 } from "@workspace/api-zod";
 import { ClinicSettingsModel } from "../lib/models";
+import { requireAdmin } from "../lib/auth";
 
 const router: IRouter = Router();
+router.use(requireAdmin);
 
 router.get("/settings", async (_req, res): Promise<void> => {
   const settings = await ClinicSettingsModel.findOne({ key: "primary" }).lean();

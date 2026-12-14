@@ -129,7 +129,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/AdminCredentials"
+              $ref: "#/components/schemas/LoginCredentials"
       responses:
         "200":
           description: Authenticated admin
@@ -189,6 +189,51 @@ paths:
           description: Current password or new password is invalid
         "401":
           description: No valid session
+  /auth/receptionist:
+    get:
+      operationId: getReceptionistAccount
+      tags: [auth]
+      summary: Read Tanya's receptionist account settings
+      responses:
+        "200":
+          description: Current receptionist login name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceptionistAccount"
+        "401":
+          description: No valid session
+        "403":
+          description: Administrator access required
+        "404":
+          description: Receptionist account is not configured
+    put:
+      operationId: updateReceptionistAccount
+      tags: [auth]
+      summary: Update Tanya's receptionist login credentials
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReceptionistAccountUpdate"
+      responses:
+        "200":
+          description: Receptionist credentials updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceptionistAccount"
+        "400":
+          description: Username or password is invalid
+        "401":
+          description: No valid session
+        "403":
+          description: Administrator access required
+        "404":
+          description: Receptionist account is not configured
+        "409":
+          description: Username is already in use
   /settings:
     get:
       operationId: getClinicSettings
@@ -1299,23 +1344,36 @@ components:
       properties:
         reason: { type: string, minLength: 1 }
       required: [reason]
-    AdminCredentials:
+    LoginCredentials:
       type: object
       properties:
-        email:
+        identifier:
           type: string
-          format: email
+          minLength: 1
+          maxLength: 120
         password:
           type: string
           minLength: 1
-      required: [email, password]
+      required: [identifier, password]
     AdminSession:
       type: object
       properties:
-        email:
-          type: string
-          format: email
-      required: [email]
+        identifier: { type: string }
+        displayName: { type: string }
+        role: { type: string, enum: [admin, receptionist] }
+      required: [identifier, displayName, role]
+    ReceptionistAccount:
+      type: object
+      properties:
+        username: { type: string }
+        displayName: { type: string }
+      required: [username, displayName]
+    ReceptionistAccountUpdate:
+      type: object
+      properties:
+        username: { type: string, minLength: 3, maxLength: 40 }
+        password: { type: string, minLength: 12, maxLength: 200 }
+      required: [username]
     PasswordChangeInput:
       type: object
       properties:

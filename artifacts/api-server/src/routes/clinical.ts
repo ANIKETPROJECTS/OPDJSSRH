@@ -18,8 +18,11 @@ import {
   templateInput,
 } from "../lib/clinical-validation";
 import { addDays, clinicDate, nextSequence, serialize } from "../lib/clinic-utils";
+import { requireAdmin } from "../lib/auth";
 
 const router: IRouter = Router();
+router.use("/prescriptions", requireAdmin);
+router.use("/templates", requireAdmin);
 const appointmentStatuses = ["Booked", "Waiting", "In consultation", "Completed", "Cancelled", "No-show"];
 
 function invalid(res: Response, message: string): void {
@@ -175,7 +178,9 @@ router.get("/patients/:id/history", async (req, res): Promise<void> => {
   }
   const [appointments, prescriptions, bills] = await Promise.all([
     AppointmentModel.find({ patientId: id }).lean(),
-    PrescriptionModel.find({ patientId: id }).select("-handwriting").lean(),
+    req.admin?.role === "admin"
+      ? PrescriptionModel.find({ patientId: id }).select("-handwriting").lean()
+      : Promise.resolve([]),
     BillModel.find({ patientId: id }).lean(),
   ]);
   const returns = await ReturnModel.find({ type: "sale", referenceId: { $in: bills.map((bill) => bill._id) } }).lean();

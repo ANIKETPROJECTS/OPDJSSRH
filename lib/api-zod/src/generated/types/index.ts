@@ -6,8 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export * from './adminCredentials';
 export * from './adminSession';
+export * from './adminSessionRole';
 export * from './appointmentInput';
 export * from './appointmentInputType';
 export * from './appointmentStatusInput';
@@ -38,6 +38,7 @@ export * from './listFollowupsParams';
 export * from './listMedicinesParams';
 export * from './listPatientsParams';
 export * from './listPrescriptionsParams';
+export * from './loginCredentials';
 export * from './medicineInput';
 export * from './medicineInputSchedule';
 export * from './passwordChangeInput';
@@ -57,6 +58,8 @@ export * from './purchaseInvoiceExtraction';
 export * from './purchaseInvoiceExtractionData';
 export * from './purchaseInvoiceUploadInput';
 export * from './reasonInput';
+export * from './receptionistAccount';
+export * from './receptionistAccountUpdate';
 export * from './recordResponse';
 export * from './returnInput';
 export * from './returnItem';
