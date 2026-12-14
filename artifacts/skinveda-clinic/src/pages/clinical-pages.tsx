@@ -4,6 +4,7 @@ import { Link, useLocation } from "wouter";
 import {
   useDeletePatient,
   getPrescription,
+  useGetAdminSession,
   useCreateAppointment,
   useCreatePatient,
   useCreatePrescription,
@@ -238,6 +239,7 @@ export function PatientFormPage({ id }: { id?: string }) {
 }
 
 export function PatientRecordPage({ id }: { id: string }) {
+  const sessionQuery = useGetAdminSession();
   const patientQuery = useGetPatient(id);
   const historyQuery = useGetPatientHistory(id);
   const activePatient = record(patientQuery.data);
@@ -256,7 +258,7 @@ export function PatientRecordPage({ id }: { id: string }) {
             <div><p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Registered on</p><p className="mt-1 text-sm">{text(activePatient.createdAt) ? new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }).format(new Date(text(activePatient.createdAt))) : "Not available"}</p></div>
           </div>
           <div className="border-t border-border pt-6">
-            <div className="mb-4 flex flex-wrap items-center gap-2"><History size={18} className="text-primary" /><h2 className="text-lg font-semibold">Visit history</h2><Link href={`/prescriptions?patientId=${encodeURIComponent(id)}`} className="button-secondary ml-auto">View prescriptions</Link></div>
+            <div className="mb-4 flex flex-wrap items-center gap-2"><History size={18} className="text-primary" /><h2 className="text-lg font-semibold">Visit history</h2>{sessionQuery.data?.role === "admin" && <Link href={`/prescriptions?patientId=${encodeURIComponent(id)}`} className="button-secondary ml-auto">View prescriptions</Link>}</div>
             {historyQuery.isLoading ? <LoadingBlock /> : historyQuery.isError ? <ErrorNotice error={historyQuery.error} fallback="Patient history could not be loaded." /> : <PatientHistory events={rows(historyQuery.data)} patientId={id} />}
           </div>
         </div>
@@ -276,9 +278,11 @@ function dateRange(date: string, days: number): { from: string; to: string } {
 
 export function AppointmentsPage() {
   const queryClient = useQueryClient();
+  const sessionQuery = useGetAdminSession();
+  const isAdmin = sessionQuery.data?.role === "admin";
   const [date, setDate] = useState(todayString());
   const [view, setView] = useState<"day" | "week" | "month">("day");
-  const [section, setSection] = useState<"schedule" | "followups">(() => new URLSearchParams(window.location.search).get("section") === "followups" ? "followups" : "schedule");
+  const [section, setSection] = useState<"schedule" | "followups">(() => isAdmin && new URLSearchParams(window.location.search).get("section") === "followups" ? "followups" : "schedule");
   const [formOpen, setFormOpen] = useState(false);
   const [patientMode, setPatientMode] = useState<"existing" | "new">("existing");
   const [newName, setNewName] = useState("");
@@ -302,13 +306,17 @@ export function AppointmentsPage() {
   const range = view === "month" ? dateRange(gridStart, 42) : dateRange(date, view === "day" ? 1 : 7);
   const appointmentsQuery = useListAppointments(range);
   const patientsQuery = useListPatients({});
-  const followupsQuery = useListFollowups(followupRange);
+  const followupsQuery = useListFollowups(followupRange, { query: { enabled: isAdmin } });
   const settingsQuery = useGetClinicSettings();
   const createAppointment = useCreateAppointment();
   const createPatient = useCreatePatient();
   const updateAppointment = useUpdateAppointment();
   const updateStatus = useUpdateAppointmentStatus();
   const activePatients = rows(patientsQuery.data).filter((patient) => patient.archived !== true);
+
+  useEffect(() => {
+    if (!isAdmin && section === "followups") setSection("schedule");
+  }, [isAdmin, section]);
 
   useEffect(() => {
     const open = () => {
@@ -390,7 +398,7 @@ export function AppointmentsPage() {
   return pageFrame(
     <>
       <div className="mb-6 flex gap-2 overflow-x-auto border-b border-border" aria-label="Appointment sections">
-        {([["schedule", "Schedule"], ["followups", "Follow-ups"]] as const).map(([key, label]) => <button key={key} type="button" aria-current={section === key ? "page" : undefined} className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium ${section === key ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`} onClick={() => setSection(key)}>{label}</button>)}
+        {(isAdmin ? [["schedule", "Schedule"], ["followups", "Follow-ups"]] as const : [["schedule", "Schedule"]] as const).map(([key, label]) => <button key={key} type="button" aria-current={section === key ? "page" : undefined} className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium ${section === key ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`} onClick={() => setSection(key)}>{label}</button>)}
       </div>
       {formOpen && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-4" onClick={(event) => { if (event.target === event.currentTarget) setFormOpen(false); }}>
       <section role="dialog" aria-modal="true" aria-labelledby="appointment-form-title" className="my-auto w-full max-w-2xl rounded-xl bg-white p-6 shadow-xl">
@@ -436,12 +444,12 @@ export function AppointmentsPage() {
               <td><Link href={`/patients/${text(patient._id)}`} className="font-semibold hover:text-primary">{text(patient.name, "Unknown patient")}</Link> <DemoTag value={patient.isDemo || appointment.isDemo} /><div className="mt-1 text-sm text-muted-foreground">{text(patient.patientId)}</div>{Array.isArray(patient.allergies) && patient.allergies.length > 0 && <div className="mt-1 text-sm font-semibold text-destructive">Allergies: {(patient.allergies as string[]).join(", ")}</div>}</td>
               <td>{text(appointment.type)}{Boolean(appointment.note) && <div className="mt-1 max-w-[220px] text-sm text-muted-foreground">{text(appointment.note)}</div>}</td>
               <td><Select aria-label={`Status for ${text(patient.name, "patient")}`} className="!w-auto" value={text(appointment.status)} onChange={(value) => changeStatus(text(appointment._id), value as AppointmentStatusInput["status"])} disabled={updateStatus.isPending}><option>Booked</option><option>Waiting</option><option>In consultation</option><option>Completed</option><option>Cancelled</option><option>No-show</option></Select></td>
-              <td><div className="flex flex-wrap gap-2"><Link className="button-secondary" href={`/prescriptions?patientId=${encodeURIComponent(text(patient._id, text(appointment.patientId)))}&appointmentId=${encodeURIComponent(text(appointment._id))}`}>Prescription</Link><Button type="button" onClick={() => reschedule(appointment)} disabled={["Completed", "Cancelled"].includes(text(appointment.status))}>Reschedule</Button></div></td>
+              <td><div className="flex flex-wrap gap-2">{isAdmin && <Link className="button-secondary" href={`/prescriptions?patientId=${encodeURIComponent(text(patient._id, text(appointment.patientId)))}&appointmentId=${encodeURIComponent(text(appointment._id))}`}>Prescription</Link>}<Button type="button" onClick={() => reschedule(appointment)} disabled={["Completed", "Cancelled"].includes(text(appointment.status))}>Reschedule</Button></div></td>
             </tr>;
           })}
         </tbody></table></div>}
       </section>}
-      {section === "followups" && <section>
+      {isAdmin && section === "followups" && <section>
         <div className="mb-5 flex flex-wrap items-center gap-2"><input type="date" aria-label="Follow-up date" className="input-control !w-auto" value={followupDate} onChange={(event) => { if (event.target.value) setFollowupDate(event.target.value); }} />{(["day", "week", "month", "next30"] as const).map((option) => <Button key={option} className="!min-h-[46px]" type="button" variant={followupView === option ? "primary" : "secondary"} aria-pressed={followupView === option} onClick={() => setFollowupView(option)}>{option === "next30" ? "Next 30 days" : option[0]!.toUpperCase() + option.slice(1)}</Button>)}<span className="text-sm text-muted-foreground">{displayDate(followupRange.from)}{followupRange.from !== followupRange.to ? ` – ${displayDate(followupRange.to)}` : ""}</span></div>
         {followupsQuery.isLoading ? <LoadingBlock /> : followupsQuery.isError ? <ErrorNotice error={followupsQuery.error} fallback="Follow-ups could not be loaded." /> : rows(followupsQuery.data).length === 0 ? <EmptyState title="No follow-ups found" detail="Choose another date or range." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Patient</th><th>Phone</th><th>Follow-up date</th><th>Action</th></tr></thead><tbody>{rows(followupsQuery.data).map((followup) => {
           const patient = record(followup.patientId);

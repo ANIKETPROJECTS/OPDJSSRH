@@ -267,6 +267,8 @@ paths:
                 $ref: "#/components/schemas/ClinicSettings"
         "401":
           description: No valid session
+        "403":
+          description: Administrator access required
   /patients:
     get:
       operationId: listPatients
@@ -500,6 +502,8 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CollectionResponse" }
+        "403":
+          description: Administrator access required
   /prescriptions:
     get:
       operationId: listPrescriptions

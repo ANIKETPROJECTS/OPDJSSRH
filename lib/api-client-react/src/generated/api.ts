@@ -2282,7 +2282,7 @@ export const getListFollowupsQueryKey = (params?: ListFollowupsParams,) => {
     }
 
 
-export const getListFollowupsQueryOptions = <TData = Awaited<ReturnType<typeof listFollowups>>, TError = ErrorType<unknown>>(params?: ListFollowupsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listFollowups>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getListFollowupsQueryOptions = <TData = Awaited<ReturnType<typeof listFollowups>>, TError = ErrorType<void>>(params?: ListFollowupsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listFollowups>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -2301,11 +2301,11 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type ListFollowupsQueryResult = NonNullable<Awaited<ReturnType<typeof listFollowups>>>
-export type ListFollowupsQueryError = ErrorType<unknown>
+export type ListFollowupsQueryError = ErrorType<void>
 
 
 /** @summary List follow-ups due */
-export function useListFollowups<TData = Awaited<ReturnType<typeof listFollowups>>, TError = ErrorType<unknown>>(
+export function useListFollowups<TData = Awaited<ReturnType<typeof listFollowups>>, TError = ErrorType<void>>(
  params: undefined |  ListFollowupsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listFollowups>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof listFollowups>>,
@@ -2316,7 +2316,7 @@ export function useListFollowups<TData = Awaited<ReturnType<typeof listFollowups
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary List follow-ups due */
-export function useListFollowups<TData = Awaited<ReturnType<typeof listFollowups>>, TError = ErrorType<unknown>>(
+export function useListFollowups<TData = Awaited<ReturnType<typeof listFollowups>>, TError = ErrorType<void>>(
  params?: ListFollowupsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listFollowups>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof listFollowups>>,
@@ -2327,12 +2327,12 @@ export function useListFollowups<TData = Awaited<ReturnType<typeof listFollowups
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary List follow-ups due */
-export function useListFollowups<TData = Awaited<ReturnType<typeof listFollowups>>, TError = ErrorType<unknown>>(
+export function useListFollowups<TData = Awaited<ReturnType<typeof listFollowups>>, TError = ErrorType<void>>(
  params?: ListFollowupsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listFollowups>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary List follow-ups due */
-export function useListFollowups<TData = Awaited<ReturnType<typeof listFollowups>>, TError = ErrorType<unknown>>(
+export function useListFollowups<TData = Awaited<ReturnType<typeof listFollowups>>, TError = ErrorType<void>>(
  params?: ListFollowupsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listFollowups>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {

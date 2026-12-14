@@ -23,6 +23,7 @@ import { requireAdmin } from "../lib/auth";
 const router: IRouter = Router();
 router.use("/prescriptions", requireAdmin);
 router.use("/templates", requireAdmin);
+router.use("/followups", requireAdmin);
 const appointmentStatuses = ["Booked", "Waiting", "In consultation", "Completed", "Cancelled", "No-show"];
 
 function invalid(res: Response, message: string): void {

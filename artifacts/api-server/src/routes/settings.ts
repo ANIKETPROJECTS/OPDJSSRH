@@ -8,7 +8,6 @@ import { ClinicSettingsModel } from "../lib/models";
 import { requireAdmin } from "../lib/auth";
 
 const router: IRouter = Router();
-router.use(requireAdmin);
 
 router.get("/settings", async (_req, res): Promise<void> => {
   const settings = await ClinicSettingsModel.findOne({ key: "primary" }).lean();
@@ -21,7 +20,7 @@ router.get("/settings", async (_req, res): Promise<void> => {
   res.json(GetClinicSettingsResponse.parse(response));
 });
 
-router.put("/settings", async (req, res): Promise<void> => {
+router.put("/settings", requireAdmin, async (req, res): Promise<void> => {
   const parsed = UpdateClinicSettingsBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Review the clinic settings and try again." });

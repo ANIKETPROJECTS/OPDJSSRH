@@ -39,7 +39,7 @@ function Retry({ message, onRetry }: { message: string; onRetry: () => void }) {
   return <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#edcfca] bg-[#fff8f6] p-4 text-sm"><span className="text-[#8c3e35]">{message}</span><button type="button" onClick={onRetry} className="button-secondary"><RefreshCw size={15} />Retry</button></div>;
 }
 
-export function DashboardPage() {
+export function DashboardPage({ isReceptionist = false }: { isReceptionist?: boolean }) {
   const settings = useGetClinicSettings({ query: refresh });
   const dashboard = useGetDashboard({ query: refresh });
   const data = record(dashboard.data);
@@ -92,9 +92,9 @@ export function DashboardPage() {
       </div>
       <div className="space-y-5">
         <section className="overflow-hidden rounded-xl border border-border bg-white">
-          <SectionTitle title="Needs attention" subtitle="Follow-ups and pharmacy stock" href="/pharmacy" action="Open pharmacy" />
+          <SectionTitle title="Needs attention" subtitle={isReceptionist ? "Appointments and pharmacy stock" : "Follow-ups and pharmacy stock"} href="/pharmacy" action="Open pharmacy" />
           {dashboard.isLoading ? <div className="space-y-3 p-5">{[1, 2, 3].map((i) => <div key={i} className="skeleton h-12 rounded" />)}</div> : dashboard.isError ? <p className="p-5 text-sm text-muted-foreground">Attention items are unavailable until the summary reloads.</p> : <div className="divide-y divide-border">
-            <Link href="/appointments?section=followups&range=next30" className="flex items-center gap-3 px-5 py-4 hover:bg-[#f8fbf9]"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#edf3fa] text-[#436585]"><CalendarCheck size={18} /></span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold">Follow-ups due</span><span className="block text-xs text-muted-foreground">Prescription records due today through 30 days ahead</span></span><strong className="text-base">{number(data.followupsDue)}</strong><ArrowRight size={15} className="text-muted-foreground" /></Link>
+            {!isReceptionist && <Link href="/appointments?section=followups&range=next30" className="flex items-center gap-3 px-5 py-4 hover:bg-[#f8fbf9]"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#edf3fa] text-[#436585]"><CalendarCheck size={18} /></span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold">Follow-ups due</span><span className="block text-xs text-muted-foreground">Prescription records due today through 30 days ahead</span></span><strong className="text-base">{number(data.followupsDue)}</strong><ArrowRight size={15} className="text-muted-foreground" /></Link>}
             <Link href="/pharmacy" className="flex items-center gap-3 px-5 py-4 hover:bg-[#f8fbf9]"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#fff3de] text-[#9a6412]"><AlertTriangle size={18} /></span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold">Expiring within 90 days</span><span className="block text-xs text-muted-foreground">Batches with stock</span></span><strong className="text-base">{number(data.expiringCount)}</strong><ArrowRight size={15} className="text-muted-foreground" /></Link>
             <Link href="/pharmacy" className="flex items-center gap-3 px-5 py-4 hover:bg-[#f8fbf9]"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#fbece9] text-[#a04f45]"><Package2 size={18} /></span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold">Expired batches</span><span className="block text-xs text-muted-foreground">Batches still holding stock</span></span><strong className="text-base">{number(data.expiredCount)}</strong><ArrowRight size={15} className="text-muted-foreground" /></Link>
           </div>}
@@ -103,10 +103,10 @@ export function DashboardPage() {
           <div className="mb-4"><h2 className="font-display text-lg font-semibold">Quick access</h2><p className="mt-1 text-xs text-muted-foreground">Open the tools you use most.</p></div>
           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
             <QuickAction href="/patients/new" icon={<Users size={17} />} label="Register patient" detail="Add a patient record" />
-            <QuickAction href="/prescriptions" icon={<ClipboardPlus size={17} />} label="Prescriptions" detail="Create or review prescriptions" />
-            <QuickAction href="/handwritten-prescriptions" icon={<PenLine size={17} />} label="Handwritten Rx" detail="Open the writing workspace" />
+            {!isReceptionist && <QuickAction href="/prescriptions" icon={<ClipboardPlus size={17} />} label="Prescriptions" detail="Create or review prescriptions" />}
+            {!isReceptionist && <QuickAction href="/handwritten-prescriptions" icon={<PenLine size={17} />} label="Handwritten Rx" detail="Open the writing workspace" />}
             <QuickAction href="/billing" icon={<ReceiptText size={17} />} label="Billing" detail="Manage invoices and payments" />
-            <QuickAction href="/reports" icon={<FileText size={17} />} label="Reports" detail="Review clinic activity" />
+            {!isReceptionist && <QuickAction href="/reports" icon={<FileText size={17} />} label="Reports" detail="Review clinic activity" />}
           </div>
         </section>
       </div>

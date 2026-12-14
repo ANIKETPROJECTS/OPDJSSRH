@@ -176,7 +176,7 @@ function DeskRoute() {
   }, [session.isLoading, session.data, setLocation]);
   if (session.isLoading) return <LoadingPage label="Opening your desk" />;
   if (!session.data) return <LoadingPage label="Taking you to sign in" />;
-  return <AppShell session={session.data}><DashboardPage /></AppShell>;
+  return <AppShell session={session.data}><DashboardPage isReceptionist={session.data.role === 'receptionist'} /></AppShell>;
 }
 
 function SettingsRoute() {
