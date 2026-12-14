@@ -467,9 +467,19 @@ export function AppointmentsPage() {
 
 type RxItemDraft = { medicineId: string | null; medicineName: string; dose: string; frequency: string; timing: string; duration: string; quantity: number; instructions: string };
 const emptyRxItem = (): RxItemDraft => ({ medicineId: null, medicineName: "", dose: "", frequency: "1-0-0", timing: "", duration: "7 days", quantity: 7, instructions: "" });
+function isHandwritingOnlyPrescription(source: ApiRow): boolean {
+  if (!Array.isArray(source.handwriting) || source.handwriting.length === 0) return false;
+  const items = Array.isArray(source.items) ? source.items : [];
+  const serviceIds = Array.isArray(source.serviceIds) ? source.serviceIds : [];
+  const vitals = Object.values(record(source.vitals)).some((value) => Boolean(text(value).trim()));
+  const clinicalNotes = ["complaints", "findings", "diagnosis", "advice", "procedures", "investigations"]
+    .some((key) => Boolean(text(source[key]).trim()));
+  return !clinicalNotes && items.length === 0 && serviceIds.length === 0 && !vitals;
+}
 
 export function PrescriptionsPage() {
   const queryClient = useQueryClient();
+  const [, setLocation] = useLocation();
   const [patientId, setPatientId] = useState(() => new URLSearchParams(window.location.search).get("patientId") ?? "");
   const [appointmentId, setAppointmentId] = useState(() => new URLSearchParams(window.location.search).get("appointmentId") ?? "");
   const [filterPatientId, setFilterPatientId] = useState(() => new URLSearchParams(window.location.search).get("patientId") ?? "");
@@ -685,9 +695,15 @@ export function PrescriptionsPage() {
     setError("");
     try {
       const detail = record(await getPrescription(id));
-      const full = { ...detail, patientId: source.patientId ?? detail.patientId };
+      const full: ApiRow = { ...detail, patientId: source.patientId ?? detail.patientId };
       if (action === "view") setViewedPrescription(full);
-      else if (action === "edit") applyPrescription(full, id);
+      else if (action === "edit") {
+        if (Boolean(full.isBilled) || number(full.billingRevision) > 0) {
+          setError("This prescription has been billed and is read-only.");
+        } else if (isHandwritingOnlyPrescription(full)) {
+          setLocation(`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(id)}`);
+        } else applyPrescription(full, id);
+      }
       else printPrescription(full);
     } catch (failure) {
       setError(errorMessage(failure, "Prescription details could not be loaded."));
@@ -779,7 +795,8 @@ export function PrescriptionsPage() {
       {!formOpen && <><div className="mb-5 grid gap-3 md:grid-cols-4"><Field label="Search"><input className="input-control" placeholder="Name, patient ID, phone or diagnosis" value={searchPrescription} onChange={(event) => setSearchPrescription(event.target.value)} /></Field><Field label="Patient"><Select value={filterPatientId} onChange={setFilterPatientId}><option value="">All patients</option>{rows(patientsQuery.data).map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}</option>)}</Select></Field><Field label="From date"><input className="input-control" type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></Field><Field label="To date"><input className="input-control" type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></Field></div>
           {prescriptionsQuery.isLoading ? <LoadingBlock /> : prescriptionsQuery.isError ? <ErrorNotice error={prescriptionsQuery.error} fallback="Prescriptions could not be loaded." /> : prescriptions.length === 0 ? <EmptyState title="No prescriptions found" detail="Saved prescriptions appear here." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Date</th><th>Patient</th><th>Diagnosis</th><th>Follow-up</th><th>Version</th><th>Actions</th></tr></thead><tbody>{prescriptions.map((prescription) => {
             const patient = record(prescription.patientId);
-            return <tr key={text(prescription._id)}><td>{displayDate(prescription.createdLocalDate)}</td><td className="font-semibold">{text(patient.name, "Patient")} <DemoTag value={prescription.isDemo || patient.isDemo} /></td><td>{text(prescription.diagnosis) || "—"}</td><td>{displayDate(prescription.followUpDate)}</td><td>{number(prescription.version, 1)}</td><td><div className="flex flex-wrap gap-2"><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(prescription, "view")}>{loadingPrescriptionId === text(prescription._id) ? "Loading…" : "View"}</Button><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(prescription, "edit")}>Edit</Button><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(prescription, "print")}><Printer size={15} />Print</Button></div></td></tr>;
+            const billed = Boolean(prescription.isBilled) || number(prescription.billingRevision) > 0;
+            return <tr key={text(prescription._id)}><td>{displayDate(prescription.createdLocalDate)}</td><td className="font-semibold">{text(patient.name, "Patient")} <DemoTag value={prescription.isDemo || patient.isDemo} /></td><td>{text(prescription.diagnosis) || "—"}</td><td>{displayDate(prescription.followUpDate)}</td><td>{number(prescription.version, 1)}</td><td><div className="flex flex-wrap gap-2"><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(prescription, "view")}>{loadingPrescriptionId === text(prescription._id) ? "Loading…" : "View"}</Button><Button type="button" disabled={Boolean(loadingPrescriptionId) || billed} title={billed ? "Billed prescriptions are read-only" : undefined} onClick={() => void openPrescription(prescription, "edit")}>Edit</Button><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(prescription, "print")}><Printer size={15} />Print</Button></div></td></tr>;
           })}</tbody></table></div>}</>}
       {viewedPrescription && <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4" onClick={(event) => { if (event.target === event.currentTarget) setViewedPrescription(null); }}>
         <section role="dialog" aria-modal="true" aria-labelledby="prescription-view-title" className="my-6 w-full max-w-2xl rounded-xl bg-white p-6 shadow-xl">
@@ -788,7 +805,8 @@ export function PrescriptionsPage() {
           {Array.isArray(viewedPrescription.serviceIds) && viewedPrescription.serviceIds.length > 0 && <div className="mt-6"><h3 className="text-base font-semibold">Consultation and procedures</h3><p className="mt-2 text-sm">{viewedPrescription.serviceIds.map((id) => { const service = (Array.isArray(record(settingsQuery.data).services) ? record(settingsQuery.data).services as unknown[] : []).map(record).find((entry) => text(entry.id) === text(id)); return service ? text(service.name) : "Unavailable service"; }).join(" · ")}</p></div>}
           {Array.isArray(viewedPrescription.handwriting) && viewedPrescription.handwriting.length > 0 && <div className="mt-6"><h3 className="mb-2 text-base font-semibold">Handwritten prescription</h3><HandwritingPreview strokes={viewedPrescription.handwriting as HandwritingStroke[]} className="rounded border border-border" /></div>}
           <h3 className="mt-6 text-base font-semibold">Medicines</h3><div className="mt-2 space-y-2">{(Array.isArray(viewedPrescription.items) ? viewedPrescription.items as ApiRow[] : []).map((item, index) => <div key={index} className="border-b border-border py-2 text-sm"><strong>{text(item.medicineName)}</strong><p className="mt-1 text-muted-foreground">{[text(item.dose), text(item.frequency), text(item.timing), text(item.duration), `Qty ${number(item.quantity)}`, text(item.instructions)].filter(Boolean).join(" · ")}</p></div>)}</div>
-          <div className="mt-6 flex flex-wrap gap-2"><Button type="button" onClick={() => applyPrescription(viewedPrescription, text(viewedPrescription._id))}>Edit</Button>{Array.isArray(viewedPrescription.handwriting) && viewedPrescription.handwriting.length > 0 && <Link className="button-secondary" href={`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(text(viewedPrescription._id))}`}>Edit handwriting</Link>}<Button type="button" onClick={() => printPrescription(viewedPrescription)}><Printer size={15} />Print</Button><Button type="button" onClick={() => setViewedPrescription(null)}>Close</Button></div>
+          {Boolean(viewedPrescription.isBilled) && <div className="mt-5"><Notice type="warning">This prescription has been billed and is read-only.</Notice></div>}
+          <div className="mt-6 flex flex-wrap gap-2"><Button type="button" disabled={Boolean(viewedPrescription.isBilled)} title={Boolean(viewedPrescription.isBilled) ? "Billed prescriptions are read-only" : undefined} onClick={() => void openPrescription(viewedPrescription, "edit")}>Edit</Button>{Array.isArray(viewedPrescription.handwriting) && viewedPrescription.handwriting.length > 0 && <Link className="button-secondary" href={`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(text(viewedPrescription._id))}`}>{Boolean(viewedPrescription.isBilled) ? "View handwriting" : "Edit handwriting"}</Link>}<Button type="button" onClick={() => printPrescription(viewedPrescription)}><Printer size={15} />Print</Button><Button type="button" onClick={() => setViewedPrescription(null)}>Close</Button></div>
         </section>
       </div>}
       {selectedPrescription && <PrintPortal paperSize={text(record(record(settingsQuery.data).printPreferences).prescriptionPaper, "A4")}><div className="print-only prescription-paper rx-prescription">

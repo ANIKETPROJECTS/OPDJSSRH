@@ -5,6 +5,7 @@ type ConfirmationDialogProps = {
   title: string;
   description: string;
   confirmLabel: string;
+  cancelLabel?: string;
   onCancel: () => void;
   onConfirm: () => void;
   testId: string;
@@ -14,6 +15,7 @@ export function ConfirmationDialog({
   title,
   description,
   confirmLabel,
+  cancelLabel = "Keep editing",
   onCancel,
   onConfirm,
   testId,
@@ -45,7 +47,7 @@ export function ConfirmationDialog({
         <h2 id={titleId} className="text-lg font-semibold text-foreground" data-testid={`${testId}-title`}>{title}</h2>
         <p id={descriptionId} className="mt-2 text-sm leading-6 text-muted-foreground" data-testid={`${testId}-description`}>{description}</p>
         <div className="mt-6 flex flex-wrap justify-end gap-2">
-          <Button type="button" data-testid={`${testId}-cancel`} onClick={onCancel} autoFocus>Keep editing</Button>
+          <Button type="button" data-testid={`${testId}-cancel`} onClick={onCancel} autoFocus>{cancelLabel}</Button>
           <Button type="button" variant="danger" data-testid={`${testId}-confirm`} onClick={onConfirm}>{confirmLabel}</Button>
         </div>
       </section>

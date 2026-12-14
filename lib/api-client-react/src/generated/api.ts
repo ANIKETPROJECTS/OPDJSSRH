@@ -2662,7 +2662,7 @@ export const updatePrescription = async (id: string,
 
 export const getUpdatePrescriptionMutationKey = () => ['updatePrescription'] as const;
 
-export const getUpdatePrescriptionMutationOptions = <TError = ErrorType<unknown>,
+export const getUpdatePrescriptionMutationOptions = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePrescription>>, TError,UpdatePrescriptionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof updatePrescription>>, TError,UpdatePrescriptionMutationVariables, TContext> => {
 
@@ -2691,11 +2691,11 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type UpdatePrescriptionMutationResult = NonNullable<Awaited<ReturnType<typeof updatePrescription>>>
     export type UpdatePrescriptionMutationBody = BodyType<PrescriptionInput>
-    export type UpdatePrescriptionMutationError = ErrorType<unknown>
+    export type UpdatePrescriptionMutationError = ErrorType<void>
     export type UpdatePrescriptionMutationVariables = {id: string;data: BodyType<PrescriptionInput>}
 
     /** @summary Edit a same-day prescription or create a new version */
-export const useUpdatePrescription = <TError = ErrorType<unknown>,
+export const useUpdatePrescription = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePrescription>>, TError,UpdatePrescriptionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof updatePrescription>>,
@@ -2735,7 +2735,7 @@ export const updatePrescriptionHandwriting = async (id: string,
 
 export const getUpdatePrescriptionHandwritingMutationKey = () => ['updatePrescriptionHandwriting'] as const;
 
-export const getUpdatePrescriptionHandwritingMutationOptions = <TError = ErrorType<unknown>,
+export const getUpdatePrescriptionHandwritingMutationOptions = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePrescriptionHandwriting>>, TError,UpdatePrescriptionHandwritingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof updatePrescriptionHandwriting>>, TError,UpdatePrescriptionHandwritingMutationVariables, TContext> => {
 
@@ -2764,11 +2764,11 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type UpdatePrescriptionHandwritingMutationResult = NonNullable<Awaited<ReturnType<typeof updatePrescriptionHandwriting>>>
     export type UpdatePrescriptionHandwritingMutationBody = BodyType<HandwritingUpdate>
-    export type UpdatePrescriptionHandwritingMutationError = ErrorType<unknown>
+    export type UpdatePrescriptionHandwritingMutationError = ErrorType<void>
     export type UpdatePrescriptionHandwritingMutationVariables = {id: string;data: BodyType<HandwritingUpdate>}
 
     /** @summary Update handwriting without changing clinical details */
-export const useUpdatePrescriptionHandwriting = <TError = ErrorType<unknown>,
+export const useUpdatePrescriptionHandwriting = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePrescriptionHandwriting>>, TError,UpdatePrescriptionHandwritingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof updatePrescriptionHandwriting>>,
@@ -2777,6 +2777,78 @@ export const useUpdatePrescriptionHandwriting = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getUpdatePrescriptionHandwritingMutationOptions(options), queryClient);
+    }
+
+export const getDeletePrescriptionHandwritingUrl = (id: string,) => {
+
+
+
+
+  return `/api/prescriptions/${id}/handwriting`
+}
+
+/**
+ * @summary Remove saved handwriting while preserving prescription details
+ */
+export const deletePrescriptionHandwriting = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<SuccessMessage> => {
+
+  return customFetch<SuccessMessage>(getDeletePrescriptionHandwritingUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeletePrescriptionHandwritingMutationKey = () => ['deletePrescriptionHandwriting'] as const;
+
+export const getDeletePrescriptionHandwritingMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePrescriptionHandwriting>>, TError,DeletePrescriptionHandwritingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deletePrescriptionHandwriting>>, TError,DeletePrescriptionHandwritingMutationVariables, TContext> => {
+
+const mutationKey = getDeletePrescriptionHandwritingMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deletePrescriptionHandwriting>>, DeletePrescriptionHandwritingMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deletePrescriptionHandwriting(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeletePrescriptionHandwritingMutationResult = NonNullable<Awaited<ReturnType<typeof deletePrescriptionHandwriting>>>
+
+    export type DeletePrescriptionHandwritingMutationError = ErrorType<void>
+    export type DeletePrescriptionHandwritingMutationVariables = {id: string}
+
+    /** @summary Remove saved handwriting while preserving prescription details */
+export const useDeletePrescriptionHandwriting = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePrescriptionHandwriting>>, TError,DeletePrescriptionHandwritingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deletePrescriptionHandwriting>>,
+        TError,
+        DeletePrescriptionHandwritingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeletePrescriptionHandwritingMutationOptions(options), queryClient);
     }
 
 export const getListTemplatesUrl = () => {

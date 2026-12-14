@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useSearch } from "wouter";
-import { ArrowLeft, FilePlus2, FolderOpen, PenLine, Printer, Save, Search } from "lucide-react";
+import { ArrowLeft, FilePlus2, FolderOpen, PenLine, Printer, Save, Search, Trash2 } from "lucide-react";
 import {
-  getPatient, getPrescription, getListPrescriptionsQueryKey, updatePrescriptionHandwriting, useCreatePrescription, useGetClinicSettings,
+  deletePrescriptionHandwriting, getPatient, getPrescription, getListPrescriptionsQueryKey, updatePrescriptionHandwriting, useCreatePrescription, useGetClinicSettings,
   useListPatients, useListPrescriptions,
 } from "@workspace/api-client-react";
 import type { ClinicSettings, HandwritingStroke } from "@workspace/api-client-react";
@@ -16,7 +16,8 @@ import {
 import skinVedaLogo from "@assets/image_1796997899164.png";
 
 type Patient = { id: string; code: string; name: string; age: string; gender: string; phone: string };
-type Editor = { id: string | null; patient: Patient; date: string; version: number };
+type Editor = { id: string | null; patient: Patient; date: string; version: number; billed: boolean };
+type SavedSheetDelete = { id: string; patientName: string; version: number };
 type PendingLeave = { type: "close" } | { type: "new"; patientId: string } | { type: "open"; id: string } | { type: "navigate"; href: string };
 
 function toPatient(value: unknown): Patient {
@@ -44,8 +45,8 @@ function SheetHeader({ info, editor, print = false }: { info: ReturnType<typeof 
   const p = editor.patient;
   return <div className={print ? "" : "select-none border-b border-[#cfdcd6] bg-[#fbfcfa]"} data-testid="sheet-header" style={print ? { borderBottom: "1.5px solid #222", paddingBottom: "4mm", marginBottom: "3mm" } : undefined}>
     {info.anyDemo && <div className={print ? "" : "bg-[#fff1c7] px-4 py-2 text-center text-xs font-semibold text-[#6d5410]"} style={print ? { border: "1.5px dashed #000", textAlign: "center", fontWeight: 700, padding: "1.5mm", marginBottom: "3mm", letterSpacing: ".1em" } : undefined} data-testid="text-demo-warning">Demo details — not valid credentials. Update Clinic settings before clinical use.</div>}
-    <div className={print ? "" : "grid grid-cols-[76px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-4 pt-4 sm:grid-cols-[88px_minmax(0,1fr)_minmax(210px,auto)] sm:gap-4 md:px-6"} style={print ? { display: "grid", gridTemplateColumns: "25mm minmax(0,1fr) 54mm", alignItems: "center", gap: "4mm" } : undefined}>
-      <img src={skinVedaLogo} alt="SkinVeda clinic logo" className={print ? "rx-clinic-logo" : "h-14 w-[76px] object-contain sm:h-16 sm:w-[88px]"} style={print ? { display: "block", width: "25mm", maxHeight: "19mm", objectFit: "contain" } : undefined} />
+    <div className={print ? "" : "grid grid-cols-[76px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-4 pt-4 sm:grid-cols-[100px_minmax(150px,1fr)_minmax(250px,auto)] sm:gap-4 md:px-6"} style={print ? { display: "grid", gridTemplateColumns: "27mm minmax(0,1fr) 65mm", alignItems: "center", gap: "4mm" } : undefined}>
+      <img src={skinVedaLogo} alt="SkinVeda clinic logo" className={print ? "rx-clinic-logo" : "h-auto max-h-[72px] w-[100px] object-contain"} style={print ? { display: "block", width: "27mm", maxHeight: "18mm", objectFit: "contain" } : undefined} />
       <div className="min-w-0">
         <p className={print ? "" : "font-display text-lg font-bold tracking-tight text-primary sm:text-xl"} style={print ? { fontSize: "13pt", fontWeight: 700, color: "#25473d" } : undefined} data-testid="text-sheet-clinic">{mark(info.clinic)}</p>
         {info.address.value && <p className={print ? "" : "mt-0.5 text-xs text-muted-foreground"} style={print ? { marginTop: "1mm", fontSize: "8pt" } : undefined}>{mark(info.address)}</p>}
@@ -69,7 +70,6 @@ function SheetHeader({ info, editor, print = false }: { info: ReturnType<typeof 
         <p className={print ? "" : "mt-1 text-xs text-muted-foreground"}><b>Date:</b> {displayDate(editor.date)}</p>
       </div>
     </div>
-    {!print && <p className="px-5 pb-1 font-display text-2xl font-bold italic text-primary/70 md:px-8" aria-hidden="true">Rx</p>}
   </div>;
 }
 
@@ -92,6 +92,8 @@ export function HandwrittenPrescriptionsPage() {
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [pendingLeave, setPendingLeave] = useState<PendingLeave | null>(null);
   const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<SavedSheetDelete | null>(null);
+  const [deletingId, setDeletingId] = useState("");
   const openedFromQuery = useRef("");
 
   const patients = useMemo(() => rows(patientsQuery.data).filter((p) => p.archived !== true).map(toPatient).filter((p) => p.id), [patientsQuery.data]);
@@ -143,7 +145,7 @@ export function HandwrittenPrescriptionsPage() {
       const p = patients.find((x) => x.id === action.patientId);
       if (!p) return;
       setEditorSession((n) => n + 1);
-      setEditor({ id: null, patient: p, date: todayString(), version: 1 });
+      setEditor({ id: null, patient: p, date: todayString(), version: 1, billed: false });
       setStrokes([]);
       setMessage(null);
       return;
@@ -164,7 +166,7 @@ export function HandwrittenPrescriptionsPage() {
       if (!patientId) throw new Error("This prescription has no patient linked to it.");
       const patient = toPatient(await getPatient(patientId));
       setEditorSession((n) => n + 1);
-      setEditor({ id, patient, date: text(r.createdLocalDate) || todayString(), version: number(r.version, 1) });
+      setEditor({ id, patient, date: text(r.createdLocalDate) || todayString(), version: number(r.version, 1), billed: Boolean(r.isBilled) || number(r.billingRevision) > 0 });
       setStrokes(Array.isArray(r.handwriting) ? r.handwriting as HandwritingStroke[] : []); setDirty(false);
     } catch (error) { setMessage({ type: "error", text: errorMessage(error, "This prescription could not be opened.") }); }
     finally { setOpening(""); }
@@ -185,6 +187,7 @@ export function HandwrittenPrescriptionsPage() {
 
   async function save(confirmRemoval = false) {
     if (!editor || saving) return;
+    if (editor.billed) { setMessage({ type: "error", text: "This prescription has been billed and is read-only." }); return; }
     if (!strokes.length && !editor.id) { setMessage({ type: "error", text: "Write something on the page before saving." }); return; }
     if (!strokes.length && editor.id && !confirmRemoval) { setConfirmRemoveOpen(true); return; }
     setConfirmRemoveOpen(false);
@@ -204,6 +207,25 @@ export function HandwrittenPrescriptionsPage() {
     finally { setSaving(false); }
   }
 
+  async function deleteSavedSheet() {
+    if (!pendingDelete || deletingId) return;
+    const target = pendingDelete;
+    setDeletingId(target.id);
+    setMessage(null);
+    try {
+      await deletePrescriptionHandwriting(target.id);
+      await queryClient.invalidateQueries({ queryKey: getListPrescriptionsQueryKey() });
+      await queryClient.invalidateQueries({ queryKey: getListPrescriptionsQueryKey({ handwritingOnly: true }) });
+      setPendingDelete(null);
+      setMessage({ type: "success", text: `Saved sheet for ${target.patientName} deleted. Other prescription details were kept.` });
+    } catch (error) {
+      setPendingDelete(null);
+      setMessage({ type: "error", text: errorMessage(error, "The saved sheet could not be deleted.") });
+    } finally {
+      setDeletingId("");
+    }
+  }
+
   return <div className="w-full px-3 pb-10 pt-4 sm:px-5 md:px-8">
     {pendingLeave && <ConfirmationDialog
       title="Leave without saving?"
@@ -221,6 +243,15 @@ export function HandwrittenPrescriptionsPage() {
       onCancel={() => setConfirmRemoveOpen(false)}
       onConfirm={() => void save(true)}
     />}
+    {pendingDelete && <ConfirmationDialog
+      title="Delete saved sheet?"
+      description={`This removes the handwriting from ${pendingDelete.patientName}’s saved sheet. Other prescription details and medicine entries will remain. This cannot be undone.`}
+      confirmLabel={deletingId === pendingDelete.id ? "Deleting…" : "Delete sheet"}
+      cancelLabel="Keep sheet"
+      testId="dialog-delete-handwriting"
+      onCancel={() => { if (!deletingId) setPendingDelete(null); }}
+      onConfirm={() => void deleteSavedSheet()}
+    />}
     {!editor && <PageTitle title="Handwritten prescriptions" detail="Choose a patient to start writing, or open a saved sheet." />}
     {message && <div className="mb-4"><Notice type={message.type}>{message.text}</Notice></div>}
     <div className="min-w-0">
@@ -235,7 +266,25 @@ export function HandwrittenPrescriptionsPage() {
         <section className="rounded-xl border border-border p-4">
           <h2 className="mb-3 flex items-center gap-2 font-semibold"><FolderOpen size={17} className="text-primary" />Saved sheets <span className="ml-auto text-sm font-normal text-muted-foreground">{saved.length}</span></h2>
           <div className="relative mb-3"><Search size={16} className="field-icon" /><input className="input-control" style={{ paddingLeft: "40px" }} placeholder="Filter by patient" value={filter} onChange={(e) => setFilter(e.target.value)} data-testid="input-filter-saved" /></div>
-          {listQuery.isLoading ? <div className="space-y-2">{[1, 2, 3].map((i) => <div key={i} className="skeleton h-16 rounded-lg" />)}</div> : listQuery.isError ? <div className="space-y-2"><ErrorNotice error={listQuery.error} fallback="Saved prescriptions could not be loaded." /><Button type="button" onClick={() => listQuery.refetch()}>Retry</Button></div> : visible.length === 0 ? <EmptyState title={saved.length ? "No matches" : "No handwritten sheets"} detail={saved.length ? "Try another name or ID." : "Saved handwritten prescriptions appear here."} /> : <ul className="max-h-[60dvh] space-y-2 overflow-y-auto">{visible.map((r: ApiRow) => { const id = text(r._id); const p = toPatient(r.patientId); const active = editor?.id === id; return <li key={id}><button type="button" data-testid={`button-open-${id}`} disabled={Boolean(opening) || saving} onClick={() => void openRecord(id)} className={`flex min-h-[60px] w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition ${active ? "border-primary bg-accent" : "border-border bg-white hover:border-[#9bbdaf]"}`}><span className="min-w-0"><span className="block truncate font-semibold">{p.name}</span><span className="text-xs text-muted-foreground">{displayDate(r.createdLocalDate)}{p.code ? ` · ${p.code}` : ""} · v{number(r.version, 1)}</span></span><span className="text-sm font-semibold text-primary">{opening === id ? "Opening" : "Open"}</span></button></li>; })}</ul>}
+          {listQuery.isLoading ? <div className="space-y-2">{[1, 2, 3].map((i) => <div key={i} className="skeleton h-16 rounded-lg" />)}</div>
+            : listQuery.isError ? <div className="space-y-2"><ErrorNotice error={listQuery.error} fallback="Saved prescriptions could not be loaded." /><Button type="button" onClick={() => listQuery.refetch()}>Retry</Button></div>
+              : visible.length === 0 ? <EmptyState title={saved.length ? "No matches" : "No handwritten sheets"} detail={saved.length ? "Try another name or ID." : "Saved handwritten prescriptions appear here."} />
+                : <ul className="max-h-[60dvh] space-y-2 overflow-y-auto">{visible.map((r: ApiRow) => {
+                  const id = text(r._id);
+                  const p = toPatient(r.patientId);
+                  const active = editor?.id === id;
+                  const billed = Boolean(r.isBilled) || number(r.billingRevision) > 0;
+                  return <li key={id} className="flex items-stretch gap-2">
+                    <button type="button" data-testid={`button-open-${id}`} disabled={Boolean(opening) || Boolean(deletingId) || saving} onClick={() => void openRecord(id)} className={`flex min-h-[60px] min-w-0 flex-1 items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition ${active ? "border-primary bg-accent" : "border-border bg-white hover:border-[#9bbdaf]"}`}>
+                      <span className="min-w-0">
+                        <span className="block truncate font-semibold">{p.name}</span>
+                        <span className="text-xs text-muted-foreground">{displayDate(r.createdLocalDate)}{p.code ? ` · ${p.code}` : ""} · v{number(r.version, 1)}{billed ? " · Billed · read-only" : ""}</span>
+                      </span>
+                      <span className="text-sm font-semibold text-primary">{opening === id ? "Opening" : billed ? "View" : "Edit"}</span>
+                    </button>
+                    <Button type="button" variant="secondary" className="shrink-0 self-center !px-3 text-[#9e3932]" aria-label={`Delete saved sheet for ${p.name}`} title={billed ? "Billed sheets are read-only" : "Delete saved sheet"} data-testid={`button-delete-${id}`} disabled={Boolean(opening) || Boolean(deletingId) || saving || billed} onClick={() => setPendingDelete({ id, patientName: p.name, version: number(r.version, 1) })}><Trash2 size={16} /><span className="hidden sm:inline">Delete</span></Button>
+                  </li>;
+                })}</ul>}
         </section>
       </aside>
       <section className="min-w-0">
@@ -243,16 +292,19 @@ export function HandwrittenPrescriptionsPage() {
           <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-border pb-3">
             <Button type="button" data-testid="button-close" disabled={saving} onClick={closeEditor}><ArrowLeft size={16} />All sheets</Button>
             <div className="mr-auto min-w-0 px-1"><p className="truncate font-semibold" data-testid="text-editor-patient">{editor.patient.name}</p><p className="text-xs text-muted-foreground">{editor.id ? `Saved · version ${editor.version}` : "New sheet"}{dirty ? " · Unsaved changes" : ""}</p></div>
-            <Button type="button" variant="primary" data-testid="button-save" disabled={saving || !dirty} onClick={() => void save()}>{saving ? <><span className="mini-loader" />Saving</> : <><Save size={16} />Save</>}</Button>
+            <Button type="button" variant="primary" data-testid="button-save" disabled={saving || editor.billed || !dirty} onClick={() => void save()}>{saving ? <><span className="mini-loader" />Saving</> : <><Save size={16} />Save</>}</Button>
             <Button type="button" data-testid="button-print" disabled={saving || !strokes.length} onClick={() => window.print()}><Printer size={16} />Print{dirty ? " draft" : ""}</Button>
           </div>
+          {editor.billed && <div className="mb-3"><Notice type="warning">This prescription has been billed. Handwriting is read-only.</Notice></div>}
           {settingsQuery.isError && <div className="mb-3"><Notice type="warning">Clinic settings could not be loaded; demo placeholders are shown.</Notice></div>}
-          <PrescriptionHandwriting key={editorSession} value={strokes} onChange={(next) => { setStrokes(next); setDirty(true); }} disabled={saving} showZoom large title="Prescription sheet" description="Stylus writes, finger drawing is off by default. Use zoom for fine detail and scroll around the page." sheetHeader={<SheetHeader info={info} editor={editor} />} />
+          <PrescriptionHandwriting key={editorSession} value={strokes} onChange={(next) => { setStrokes(next); setDirty(true); }} disabled={saving || editor.billed} showZoom large title="Prescription sheet" description="Write with a finger or stylus. Use Move to drag the page while zoomed." sheetHeader={<SheetHeader info={info} editor={editor} />} />
           <PrintPortal paperSize={text(record(settingsQuery.data).printPreferences && record(record(settingsQuery.data).printPreferences).prescriptionPaper, "A4")}><div className="print-only" data-testid="print-sheet">
             {dirty && <p style={{ border: "2px solid #000", padding: "2mm", textAlign: "center", fontWeight: 700 }}>DRAFT — UNSAVED PRESCRIPTION</p>}
             <SheetHeader info={info} editor={editor} print />
-            <div style={{ fontSize: "16pt", fontStyle: "italic", fontWeight: 700 }}>Rx</div>
-            <HandwritingPreview strokes={strokes} className="handwriting-print" />
+            <div style={{ position: "relative" }}>
+              <HandwritingPreview strokes={strokes} className="handwriting-print" />
+              <div aria-hidden="true" style={{ position: "absolute", left: "3mm", bottom: "2mm", borderRadius: "1mm", background: "rgba(255,255,255,.9)", padding: "0 2mm", color: "#315e52", fontSize: "16pt", fontStyle: "italic", fontWeight: 700 }}>Rx</div>
+            </div>
             <p style={{ marginTop: "2mm", fontSize: "8pt", color: "#444" }}>Handwritten prescription{info.anyDemo ? " - DEMO clinic/doctor details, not valid credentials" : ""}.</p>
           </div></PrintPortal>
         </>}

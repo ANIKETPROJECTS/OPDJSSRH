@@ -708,6 +708,19 @@ export const UpdatePrescriptionHandwritingResponse = zod.record(zod.string(), zo
 
 
 /**
+ * @summary Remove saved handwriting while preserving prescription details
+ */
+export const DeletePrescriptionHandwritingParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const DeletePrescriptionHandwritingResponse = zod.object({
+  "success": zod.boolean(),
+  "message": zod.string()
+})
+
+
+/**
  * @summary List prescription templates
  */
 export const ListTemplatesResponse = zod.object({

@@ -33,6 +33,11 @@ function validId(id: string): boolean {
   return mongoose.isValidObjectId(id);
 }
 
+async function prescriptionIsBilled(id: mongoose.Types.ObjectId, billingRevision = 0): Promise<boolean> {
+  if (billingRevision > 0) return true;
+  return Boolean(await BillModel.exists({ prescriptionId: id }));
+}
+
 async function markAppointmentComplete(appointmentId?: string | null): Promise<void> {
   if (!appointmentId || !validId(appointmentId)) return;
   await AppointmentModel.updateOne(
@@ -462,7 +467,14 @@ router.get("/prescriptions", async (req, res): Promise<void> => {
     .sort({ createdAt: -1 })
     .limit(500)
     .lean();
-  res.json({ items: serialize(prescriptions), total: prescriptions.length });
+  const ids = prescriptions.map((prescription) => prescription._id);
+  const billedIds = ids.length ? await BillModel.distinct("prescriptionId", { prescriptionId: { $in: ids } }) : [];
+  const billedSet = new Set(billedIds.map(String));
+  const items = prescriptions.map((prescription) => ({
+    ...prescription,
+    isBilled: prescription.billingRevision > 0 || billedSet.has(String(prescription._id)),
+  }));
+  res.json({ items: serialize(items), total: items.length });
 });
 
 router.post("/prescriptions", requireAdmin, async (req, res): Promise<void> => {
@@ -512,7 +524,7 @@ router.get("/prescriptions/:id", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Prescription not found." });
     return;
   }
-  res.json(serialize(prescription));
+  res.json(serialize({ ...prescription, isBilled: await prescriptionIsBilled(prescription._id, prescription.billingRevision) }));
 });
 
 router.put("/prescriptions/:id", requireAdmin, async (req, res): Promise<void> => {
@@ -525,6 +537,10 @@ router.put("/prescriptions/:id", requireAdmin, async (req, res): Promise<void> =
   const existing = await PrescriptionModel.findById(prescriptionId);
   if (!existing) {
     res.status(404).json({ error: "Prescription not found." });
+    return;
+  }
+  if (await prescriptionIsBilled(existing._id, existing.billingRevision)) {
+    res.status(409).json({ error: "This prescription has been billed and can no longer be edited." });
     return;
   }
   if (parsed.data.appointmentId) {
@@ -577,6 +593,10 @@ router.put("/prescriptions/:id/handwriting", requireAdmin, async (req, res): Pro
     res.status(404).json({ error: "Prescription not found." });
     return;
   }
+  if (await prescriptionIsBilled(existing._id, existing.billingRevision)) {
+    res.status(409).json({ error: "This prescription has been billed and can no longer be edited." });
+    return;
+  }
   if (existing.createdLocalDate === clinicDate()) {
     existing.set({ handwriting: parsed.data });
     await existing.save();
@@ -593,6 +613,26 @@ router.put("/prescriptions/:id/handwriting", requireAdmin, async (req, res): Pro
     previousId: originalId,
   });
   res.json(serialize(version.toObject()));
+});
+
+router.delete("/prescriptions/:id/handwriting", requireAdmin, async (req, res): Promise<void> => {
+  const prescriptionId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
+  if (!validId(prescriptionId)) {
+    res.status(404).json({ error: "Prescription not found." });
+    return;
+  }
+  const prescription = await PrescriptionModel.findById(prescriptionId);
+  if (!prescription) {
+    res.status(404).json({ error: "Prescription not found." });
+    return;
+  }
+  if (await prescriptionIsBilled(prescription._id, prescription.billingRevision)) {
+    res.status(409).json({ error: "This prescription has been billed and can no longer be edited." });
+    return;
+  }
+  prescription.set({ handwriting: [] });
+  await prescription.save();
+  res.json({ success: true, message: "Saved handwriting removed. Prescription details were kept." });
 });
 
 router.get("/templates", async (_req, res): Promise<void> => {

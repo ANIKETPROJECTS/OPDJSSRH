@@ -568,6 +568,8 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RecordResponse" }
+        "409":
+          description: The prescription has already been billed and is read-only
   /prescriptions/{id}/handwriting:
     put:
       operationId: updatePrescriptionHandwriting
@@ -589,6 +591,25 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RecordResponse" }
+        "409":
+          description: The prescription has already been billed and is read-only
+    delete:
+      operationId: deletePrescriptionHandwriting
+      tags: [prescriptions]
+      summary: Remove saved handwriting while preserving prescription details
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Handwriting removed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SuccessMessage" }
+        "409":
+          description: The prescription has already been billed and is read-only
   /templates:
     get:
       operationId: listTemplates
