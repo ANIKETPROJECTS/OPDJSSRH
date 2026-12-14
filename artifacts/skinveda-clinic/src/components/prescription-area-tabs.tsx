@@ -1,22 +1,20 @@
-import { Link } from "wouter";
-
 type PrescriptionArea = "prescriptions" | "handwritten";
 
-const tabs: { id: PrescriptionArea; label: string; href: string }[] = [
-  { id: "prescriptions", label: "Prescriptions", href: "/prescriptions" },
-  { id: "handwritten", label: "Handwritten Rx", href: "/handwritten-prescriptions" },
+const tabs: { id: PrescriptionArea; label: string }[] = [
+  { id: "prescriptions", label: "Prescriptions" },
+  { id: "handwritten", label: "Handwritten Rx" },
 ];
 
-export function PrescriptionAreaTabs({ active }: { active: PrescriptionArea }) {
+export function PrescriptionAreaTabs({ active, onChange }: { active: PrescriptionArea; onChange: (value: PrescriptionArea) => void }) {
   return (
-    <nav aria-label="Prescription sections" className="mb-5 border-b border-border">
-      <div className="flex flex-wrap gap-1">
+    <div aria-label="Filter prescription list" className="mb-5 flex flex-wrap gap-1 border-b border-border" role="group">
         {tabs.map((tab) => (
-          <Link
+          <button
             key={tab.id}
-            href={tab.href}
-            aria-current={active === tab.id ? "page" : undefined}
+            type="button"
+            aria-pressed={active === tab.id}
             data-testid={`tab-${tab.id}`}
+            onClick={() => onChange(tab.id)}
             className={`inline-flex min-h-11 items-center border-b-2 px-4 text-sm font-semibold transition-colors ${
               active === tab.id
                 ? "border-primary text-primary"
@@ -24,9 +22,8 @@ export function PrescriptionAreaTabs({ active }: { active: PrescriptionArea }) {
             }`}
           >
             {tab.label}
-          </Link>
+          </button>
         ))}
-      </div>
-    </nav>
+    </div>
   );
 }

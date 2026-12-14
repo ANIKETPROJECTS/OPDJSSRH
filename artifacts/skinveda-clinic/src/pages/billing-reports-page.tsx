@@ -20,6 +20,7 @@ import {
 } from "@workspace/api-client-react";
 import { ChevronDown, Download, FileText, Plus, Printer, ReceiptText, RotateCcw } from "lucide-react";
 import skinVedaLogo from "@assets/image_1796997899164.png";
+import { ConfirmationDialog } from "../components/confirmation-dialog";
 import { PrintPortal } from "../components/print-portal";
 import {
   type ApiRow,
@@ -566,17 +567,30 @@ export function ReportsPage() {
   const [to, setTo] = useState(todayString());
   const [applied, setApplied] = useState<GetReportParams | null>(null);
   const [filterError, setFilterError] = useState("");
+  const [exportConfirmOpen, setExportConfirmOpen] = useState(false);
+  const [exportError, setExportError] = useState("");
   const params: GetReportParams = applied ?? { type, from, to };
   const reportQuery = useGetReport(params, { query: { enabled: Boolean(applied) } });
   const exportQuery = useExportClinicData({ query: { enabled: false } });
   const settingsQuery = useGetClinicSettings();
   const settings = record(settingsQuery.data);
   function exportData() {
-    if (!window.confirm("This download contains sensitive patient, prescription and billing data. Download it only to an approved device. Continue?")) return;
-    void exportQuery.refetch().then((result) => {
-      if (!result.data) return;
-      downloadFile(`skinveda-clinic-export-${todayString()}.json`, JSON.stringify(result.data, null, 2), "application/json");
-    });
+    setExportError("");
+    setExportConfirmOpen(true);
+  }
+  async function confirmExport() {
+    setExportError("");
+    const result = await exportQuery.refetch();
+    if (result.error) {
+      setExportError(errorMessage(result.error, "Data export could not be downloaded."));
+      return;
+    }
+    if (!result.data) {
+      setExportError("No export data was returned.");
+      return;
+    }
+    downloadFile(`skinveda-clinic-export-${todayString()}.json`, JSON.stringify(result.data, null, 2), "application/json");
+    setExportConfirmOpen(false);
   }
   const reportData = record(reportQuery.data);
   const reportRows = rows(reportQuery.data);
@@ -614,8 +628,20 @@ export function ReportsPage() {
       </Panel>
       <Panel className="mt-7 border-t pt-5" title="Clinic data export" detail="Download a full copy of the clinic's stored records." action={<Button type="button" onClick={exportData} disabled={exportQuery.isFetching}><Download size={15} />Export clinic data</Button>}>
         <Notice type="warning">The JSON export contains sensitive clinic and patient data. Only download it to an approved, access-controlled device.</Notice>
-        {exportQuery.isError && <div className="mt-3"><ErrorNotice error={exportQuery.error} fallback="Data export could not be downloaded." /></div>}
+        {(exportError || exportQuery.isError) && <div className="mt-3"><ErrorNotice error={exportError || exportQuery.error} fallback="Data export could not be downloaded." /></div>}
       </Panel>
+      {exportConfirmOpen && <ConfirmationDialog
+        title="Export sensitive clinic data?"
+        description="This download contains patient, prescription, and billing data. Continue only on an approved, access-controlled device."
+        confirmLabel={exportQuery.isFetching ? "Preparing export…" : "Download export"}
+        cancelLabel="Cancel"
+        onCancel={() => setExportConfirmOpen(false)}
+        onConfirm={() => void confirmExport()}
+        testId="clinic-data-export"
+        confirmDisabled={exportQuery.isFetching}
+      >
+        {exportError && <ErrorNotice error={exportError} fallback="Data export could not be downloaded." />}
+      </ConfirmationDialog>}
       {applied && <PrintPortal paperSize={text(record(settings.printPreferences).prescriptionPaper, "A4")}><div className="print-only report-paper">
         <h1 className="mb-2 text-2xl font-bold">{text(record(settings.clinic).name, "SkinVeda Clinic")}</h1>
         <p className="mb-5">{label} · {["stock", "dues"].includes(applied.type) ? "Current snapshot" : `${displayDate(applied.from)} – ${displayDate(applied.to)}`}</p>

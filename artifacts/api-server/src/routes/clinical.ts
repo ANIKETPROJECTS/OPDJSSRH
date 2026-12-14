@@ -509,6 +509,7 @@ router.get("/prescriptions", async (req, res): Promise<void> => {
   const billedSet = new Set(billedIds.map(String));
   const items = visiblePrescriptions.map((prescription) => ({
     ...prescription,
+    hasHandwriting: handwrittenSet.has(String(prescription._id)),
     isHandwrittenOnly: handwrittenSet.has(String(prescription._id)) && !hasStructuredPrescriptionData(prescription),
     isBilled: prescription.billingRevision > 0 || billedSet.has(String(prescription._id)),
   }));

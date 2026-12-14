@@ -33,6 +33,7 @@ import type {
 } from "@workspace/api-client-react";
 import { CalendarDays, ClipboardPlus, History, Plus, Printer, Search, ShieldAlert, SlidersHorizontal, UserPlus } from "lucide-react";
 import skinVedaLogo from "@assets/image_1796997899164.png";
+import { ConfirmationDialog } from "../components/confirmation-dialog";
 import { PrescriptionBilling } from "../components/prescription-billing";
 import { PrescriptionAreaTabs } from "../components/prescription-area-tabs";
 import { PatientHistory } from "../components/patient-history";
@@ -121,6 +122,7 @@ export function PatientsPage() {
   const [registeredFrom, setRegisteredFrom] = useState("");
   const [registeredTo, setRegisteredTo] = useState("");
   const [deleteError, setDeleteError] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
   const patientsQuery = useListPatients({
     q: search, gender: gender || undefined,
     minAge: minAge === "" ? undefined : Number(minAge),
@@ -131,10 +133,17 @@ export function PatientsPage() {
   const patientRows = rows(patientsQuery.data);
 
   function removePatient(id: string, name: string) {
-    if (!window.confirm(`Permanently delete ${name} and all linked appointments, prescriptions, invoices and returns? This cannot be undone and will remove these invoices from reports. Stock quantities will not be changed.`)) return;
     setDeleteError("");
-    deletePatient.mutate({ id }, {
-      onSuccess: () => void queryClient.invalidateQueries(),
+    setPendingDelete({ id, name });
+  }
+
+  function confirmDeletePatient() {
+    if (!pendingDelete) return;
+    deletePatient.mutate({ id: pendingDelete.id }, {
+      onSuccess: () => {
+        setPendingDelete(null);
+        void queryClient.invalidateQueries();
+      },
       onError: (error) => setDeleteError(errorMessage(error, "Patient could not be deleted.")),
     });
   }
@@ -153,7 +162,6 @@ export function PatientsPage() {
         <Field label="Registered to"><input className="input-control" type="date" value={registeredTo} onChange={(e) => setRegisteredTo(e.target.value)} /></Field>
         <button type="button" className="text-left text-sm font-medium text-primary" onClick={() => { setGender(""); setMinAge(""); setMaxAge(""); setRegisteredFrom(""); setRegisteredTo(""); }}>Clear filters</button>
       </div>}
-      {deleteError && <div className="mb-4"><ErrorNotice error={deleteError} fallback="Patient could not be deleted." /></div>}
       {patientsQuery.isLoading ? <LoadingBlock /> : patientsQuery.isError ? <ErrorNotice error={patientsQuery.error} fallback="Patients could not be loaded." /> : patientRows.length === 0 ? <EmptyState title="No matching patients" detail="Register a new patient or adjust the search." /> : (
         <div className="table-scroll"><table className="data-table"><thead><tr><th>Patient ID</th><th>Name</th><th>Number</th><th>Age</th><th>Gender</th><th>Actions</th></tr></thead><tbody>
           {patientRows.map((patient) => <tr key={text(patient._id)}>
@@ -163,6 +171,18 @@ export function PatientsPage() {
           </tr>)}
         </tbody></table></div>
       )}
+      {pendingDelete && <ConfirmationDialog
+        title={`Delete ${pendingDelete.name}?`}
+        description="This permanently deletes the patient and linked appointments, prescriptions, invoices, and returns. The invoices will be removed from reports. Stock quantities will not change."
+        confirmLabel={deletePatient.isPending ? "Deleting…" : "Delete patient"}
+        cancelLabel="Keep patient"
+        onCancel={() => { setPendingDelete(null); setDeleteError(""); }}
+        onConfirm={confirmDeletePatient}
+        testId="delete-patient"
+        confirmDisabled={deletePatient.isPending}
+      >
+        {deleteError && <ErrorNotice error={deleteError} fallback="Patient could not be deleted." />}
+      </ConfirmationDialog>}
     </>,
   );
 }
@@ -294,6 +314,10 @@ export function AppointmentsPage() {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   const [statusError, setStatusError] = useState("");
+  const [duplicatePhoneDialogOpen, setDuplicatePhoneDialogOpen] = useState(false);
+  const [cancellationTarget, setCancellationTarget] = useState<{ id: string; patientName: string } | null>(null);
+  const [cancellationReason, setCancellationReason] = useState("");
+  const [cancellationReasonError, setCancellationReasonError] = useState("");
   const [followupDate, setFollowupDate] = useState(todayString());
   const [followupView, setFollowupView] = useState<"day" | "week" | "month" | "next30">(() => new URLSearchParams(window.location.search).get("range") === "next30" ? "next30" : "month");
   const followupMonthStart = `${followupDate.slice(0, 7)}-01`;
@@ -329,8 +353,7 @@ export function AppointmentsPage() {
     return () => window.removeEventListener("skinveda:new-appointment", open);
   }, [date]);
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function saveAppointment(allowDuplicatePhone = false) {
     setError("");
     setSaved("");
     if (!form.date || !form.slot) return setError("Choose an appointment date and time.");
@@ -338,7 +361,10 @@ export function AppointmentsPage() {
     try {
       if (!editingId && patientMode === "new") {
         if (!newName.trim() || !newPhone.trim()) return setError("Enter the patient’s name and phone number.");
-        if (activePatients.some((patient) => text(patient.phone).trim() === newPhone.trim()) && !window.confirm("A patient already uses this phone number. Create a separate patient anyway?")) return;
+        if (!allowDuplicatePhone && activePatients.some((patient) => text(patient.phone).trim() === newPhone.trim())) {
+          setDuplicatePhoneDialogOpen(true);
+          return;
+        }
         const result = record(await createPatient.mutateAsync({ data: { name: newName.trim(), phone: newPhone.trim() } }));
         const patient = record(result.patient);
         patientId = text(patient._id);
@@ -360,6 +386,10 @@ export function AppointmentsPage() {
     } catch (mutationError) {
       setError(`${errorMessage(mutationError, "Appointment could not be saved.")}${patientId && patientMode === "new" ? " The patient was added to the directory; select an available time and retry." : ""}`);
     }
+  }
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void saveAppointment();
   }
   function moveCalendar(direction: number) {
     const current = new Date(`${date}T12:00:00Z`);
@@ -389,10 +419,32 @@ export function AppointmentsPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
   function changeStatus(id: string, status: AppointmentStatusInput["status"]) {
-    const reason = status === "Cancelled" ? window.prompt("Enter the cancellation reason:") : "";
-    if (status === "Cancelled" && !reason?.trim()) return;
-    updateStatus.mutate({ id, data: { status, reason: reason ?? "" } }, {
+    if (status === "Cancelled") {
+      const appointment = rows(appointmentsQuery.data).find((item) => text(item._id) === id);
+      setCancellationTarget({ id, patientName: text(record(appointment?.patientId).name, "this patient") });
+      setCancellationReason("");
+      setCancellationReasonError("");
+      setStatusError("");
+      return;
+    }
+    updateStatus.mutate({ id, data: { status, reason: "" } }, {
       onSuccess: () => { setStatusError(""); void queryClient.invalidateQueries(); },
+      onError: (mutationError) => setStatusError(errorMessage(mutationError, "Appointment status could not be changed.")),
+    });
+  }
+  function confirmCancellation() {
+    if (!cancellationTarget) return;
+    const reason = cancellationReason.trim();
+    if (!reason) {
+      setCancellationReasonError("Enter a cancellation reason.");
+      return;
+    }
+    updateStatus.mutate({ id: cancellationTarget.id, data: { status: "Cancelled", reason } }, {
+      onSuccess: () => {
+        setStatusError("");
+        setCancellationTarget(null);
+        void queryClient.invalidateQueries();
+      },
       onError: (mutationError) => setStatusError(errorMessage(mutationError, "Appointment status could not be changed.")),
     });
   }
@@ -458,6 +510,47 @@ export function AppointmentsPage() {
           return <tr key={text(followup._id)}><td className="font-semibold">{text(patient.name)} <DemoTag value={followup.isDemo || patient.isDemo} /></td><td>{text(patient.phone)}</td><td>{displayDate(followup.followUpDate)}</td><td><Button type="button" onClick={() => { setEditingId(""); setError(""); setPatientMode("existing"); setForm({ ...blankAppointment(), patientId: text(patient._id), type: "Follow-up", date: text(followup.followUpDate, todayString()), isWalkIn: false }); setFormOpen(true); }}>Book follow-up</Button></td></tr>;
         })}</tbody></table></div>}
       </section>}
+      {duplicatePhoneDialogOpen && <ConfirmationDialog
+        title="Phone number already exists"
+        description="A patient already uses this phone number. Creating another patient will make a separate record with the same number."
+        confirmLabel="Create separate patient"
+        cancelLabel="Review appointment"
+        onCancel={() => setDuplicatePhoneDialogOpen(false)}
+        onConfirm={() => {
+          setDuplicatePhoneDialogOpen(false);
+          void saveAppointment(true);
+        }}
+        testId="duplicate-patient-phone"
+      />}
+      {cancellationTarget && <ConfirmationDialog
+        title={`Cancel appointment for ${cancellationTarget.patientName}?`}
+        description="Enter the reason for cancellation. This reason will be saved with the appointment."
+        confirmLabel={updateStatus.isPending ? "Cancelling…" : "Cancel appointment"}
+        cancelLabel="Keep appointment"
+        onCancel={() => {
+          setCancellationTarget(null);
+          setCancellationReason("");
+          setCancellationReasonError("");
+        }}
+        onConfirm={confirmCancellation}
+        testId="cancel-appointment"
+        confirmDisabled={updateStatus.isPending}
+      >
+        {statusError && <div className="mb-3"><ErrorNotice error={statusError} fallback="Appointment status could not be changed." /></div>}
+        <label className="block text-sm font-medium text-foreground" htmlFor="appointment-cancellation-reason">Cancellation reason</label>
+        <textarea
+          id="appointment-cancellation-reason"
+          className="input-control mt-2 min-h-[96px] resize-y py-3"
+          maxLength={500}
+          value={cancellationReason}
+          onChange={(event) => {
+            setCancellationReason(event.target.value);
+            setCancellationReasonError("");
+          }}
+          aria-describedby={cancellationReasonError ? "appointment-cancellation-error" : undefined}
+        />
+        {cancellationReasonError && <p id="appointment-cancellation-error" className="mt-1 text-sm text-destructive" role="alert">{cancellationReasonError}</p>}
+      </ConfirmationDialog>}
       <PrintPortal paperSize={text(record(record(settingsQuery.data).printPreferences).prescriptionPaper, "A4")}><div className="print-only">
         <h1 className="mb-4 text-2xl font-bold">Appointments · {displayDate(range.from)}{range.to !== range.from ? ` – ${displayDate(range.to)}` : ""}</h1>
         <table className="w-full border-collapse text-sm"><thead><tr className="border-b text-left"><th className="py-2">Date / time</th><th>Patient</th><th>Phone</th><th>Type</th><th>Status</th></tr></thead><tbody>{rows(appointmentsQuery.data).map((appointment) => { const patient = record(appointment.patientId); return <tr key={text(appointment._id)} className="border-b"><td className="py-2">{displayDate(appointment.date)} · {text(appointment.slot, text(appointment.token, "Walk-in"))}</td><td>{text(patient.name)}</td><td>{text(patient.phone)}</td><td>{text(appointment.type)}</td><td>{text(appointment.status)}</td></tr>; })}</tbody></table>
@@ -484,6 +577,7 @@ export function PrescriptionsPage() {
   const [appointmentId, setAppointmentId] = useState(() => new URLSearchParams(window.location.search).get("appointmentId") ?? "");
   const [filterPatientId, setFilterPatientId] = useState(() => new URLSearchParams(window.location.search).get("patientId") ?? "");
   const [searchPrescription, setSearchPrescription] = useState("");
+  const [prescriptionListType, setPrescriptionListType] = useState<"prescriptions" | "handwritten">("prescriptions");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [savedPrescriptionId, setSavedPrescriptionId] = useState("");
@@ -520,8 +614,10 @@ export function PrescriptionsPage() {
     const patient = record(prescription.patientId);
     const query = searchPrescription.trim().toLowerCase();
     const matches = !query || [patient.name, patient.patientId, patient.phone, prescription.diagnosis].some((value) => text(value).toLowerCase().includes(query));
+    const isHandwritten = Boolean(prescription.hasHandwriting);
+    const matchesType = prescriptionListType === "handwritten" ? isHandwritten : !isHandwritten;
     const date = text(prescription.createdLocalDate);
-    return matches && (!dateFrom || date >= dateFrom) && (!dateTo || date <= dateTo);
+    return matchesType && matches && (!dateFrom || date >= dateFrom) && (!dateTo || date <= dateTo);
   });
   const medicines = rows(medicinesQuery.data);
   const templates = rows(templatesQuery.data);
@@ -724,7 +820,7 @@ export function PrescriptionsPage() {
 
   return pageFrame(
     <>
-      {!formOpen && <PrescriptionAreaTabs active="prescriptions" />}
+      {!formOpen && <PrescriptionAreaTabs active={prescriptionListType} onChange={setPrescriptionListType} />}
       {saved && !formOpen && <div className="mb-4"><Notice type="success">{saved}</Notice></div>}
       {error && !formOpen && <div className="mb-4"><ErrorNotice error={error} fallback="Prescription details could not be loaded." /></div>}
       {formOpen && <div>
@@ -794,10 +890,10 @@ export function PrescriptionsPage() {
           <PrescriptionBilling patientId={patientId} prescriptionId={savedPrescriptionId} items={items} settings={record(settingsQuery.data)} serviceIds={serviceIds} />
         </section></div>}
       {!formOpen && <><div className="mb-5 grid gap-3 md:grid-cols-4"><Field label="Search"><input className="input-control" placeholder="Name, patient ID, phone or diagnosis" value={searchPrescription} onChange={(event) => setSearchPrescription(event.target.value)} /></Field><Field label="Patient"><Select value={filterPatientId} onChange={setFilterPatientId}><option value="">All patients</option>{rows(patientsQuery.data).map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}</option>)}</Select></Field><Field label="From date"><input className="input-control" type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></Field><Field label="To date"><input className="input-control" type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></Field></div>
-           {prescriptionsQuery.isLoading ? <LoadingBlock /> : prescriptionsQuery.isError ? <ErrorNotice error={prescriptionsQuery.error} fallback="Prescriptions could not be loaded." /> : prescriptions.length === 0 ? <EmptyState title="No prescriptions found" detail="Saved prescriptions appear here." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Date</th><th>Patient</th><th>Type</th><th>Diagnosis</th><th>Follow-up</th><th>Version</th><th>Actions</th></tr></thead><tbody>{prescriptions.map((prescription) => {
+           {prescriptionsQuery.isLoading ? <LoadingBlock /> : prescriptionsQuery.isError ? <ErrorNotice error={prescriptionsQuery.error} fallback="Prescriptions could not be loaded." /> : prescriptions.length === 0 ? <EmptyState title={prescriptionListType === "handwritten" ? "No handwritten Rx found" : "No prescriptions found"} detail="Saved prescriptions appear here." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Date</th><th>Patient</th><th>Type</th><th>Diagnosis</th><th>Follow-up</th><th>Version</th><th>Actions</th></tr></thead><tbody>{prescriptions.map((prescription) => {
             const patient = record(prescription.patientId);
             const billed = Boolean(prescription.isBilled) || number(prescription.billingRevision) > 0;
-             return <tr key={text(prescription._id)}><td>{displayDate(prescription.createdLocalDate)}</td><td className="font-semibold">{text(patient.name, "Patient")} <DemoTag value={prescription.isDemo || patient.isDemo} /></td><td>{Boolean(prescription.isHandwrittenOnly) ? <span className="rounded-full bg-[#edf4ef] px-2 py-1 text-xs font-semibold text-primary">Handwritten Rx</span> : "Prescription"}</td><td>{text(prescription.diagnosis) || "—"}</td><td>{displayDate(prescription.followUpDate)}</td><td>{number(prescription.version, 1)}</td><td><div className="flex flex-wrap gap-2"><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(prescription, "view")}>{loadingPrescriptionId === text(prescription._id) ? "Loading…" : "View"}</Button><Button type="button" disabled={Boolean(loadingPrescriptionId) || billed} title={billed ? "Billed prescriptions are read-only" : undefined} onClick={() => void openPrescription(prescription, "edit")}>Edit</Button><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(prescription, "print")}><Printer size={15} />Print</Button></div></td></tr>;
+             return <tr key={text(prescription._id)}><td>{displayDate(prescription.createdLocalDate)}</td><td className="font-semibold">{text(patient.name, "Patient")} <DemoTag value={prescription.isDemo || patient.isDemo} /></td><td>{Boolean(prescription.hasHandwriting) ? <span className="rounded-full bg-[#edf4ef] px-2 py-1 text-xs font-semibold text-primary">Handwritten Rx</span> : "Prescription"}</td><td>{text(prescription.diagnosis) || "—"}</td><td>{displayDate(prescription.followUpDate)}</td><td>{number(prescription.version, 1)}</td><td><div className="flex flex-wrap gap-2"><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(prescription, "view")}>{loadingPrescriptionId === text(prescription._id) ? "Loading…" : "View"}</Button><Button type="button" disabled={Boolean(loadingPrescriptionId) || billed} title={billed ? "Billed prescriptions are read-only" : undefined} onClick={() => void openPrescription(prescription, "edit")}>Edit</Button><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(prescription, "print")}><Printer size={15} />Print</Button></div></td></tr>;
           })}</tbody></table></div>}</>}
       {viewedPrescription && <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4" onClick={(event) => { if (event.target === event.currentTarget) setViewedPrescription(null); }}>
          <section role="dialog" aria-modal="true" aria-labelledby="prescription-view-title" className="my-6 w-full max-w-2xl rounded-xl bg-white p-6 shadow-xl">

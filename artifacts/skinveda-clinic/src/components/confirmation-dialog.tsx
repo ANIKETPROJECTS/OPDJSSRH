@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { Button } from "./clinic-ui";
 
 type ConfirmationDialogProps = {
@@ -9,6 +9,8 @@ type ConfirmationDialogProps = {
   onCancel: () => void;
   onConfirm: () => void;
   testId: string;
+  children?: ReactNode;
+  confirmDisabled?: boolean;
 };
 
 export function ConfirmationDialog({
@@ -19,6 +21,8 @@ export function ConfirmationDialog({
   onCancel,
   onConfirm,
   testId,
+  children,
+  confirmDisabled = false,
 }: ConfirmationDialogProps) {
   const titleId = useId();
   const descriptionId = useId();
@@ -46,9 +50,10 @@ export function ConfirmationDialog({
       >
         <h2 id={titleId} className="text-lg font-semibold text-foreground" data-testid={`${testId}-title`}>{title}</h2>
         <p id={descriptionId} className="mt-2 text-sm leading-6 text-muted-foreground" data-testid={`${testId}-description`}>{description}</p>
+        {children && <div className="mt-4">{children}</div>}
         <div className="mt-6 flex flex-wrap justify-end gap-2">
           <Button type="button" data-testid={`${testId}-cancel`} onClick={onCancel} autoFocus>{cancelLabel}</Button>
-          <Button type="button" variant="danger" data-testid={`${testId}-confirm`} onClick={onConfirm}>{confirmLabel}</Button>
+          <Button type="button" variant="danger" data-testid={`${testId}-confirm`} onClick={onConfirm} disabled={confirmDisabled}>{confirmLabel}</Button>
         </div>
       </section>
     </div>

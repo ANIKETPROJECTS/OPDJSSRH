@@ -22,6 +22,7 @@ import {
   type SupplierInput,
 } from "@workspace/api-client-react";
 import { FileUp, PackagePlus, Plus, RefreshCw, Truck } from "lucide-react";
+import { ConfirmationDialog } from "../components/confirmation-dialog";
 import { InvoiceImport, type InvoiceData } from "../components/invoice-import";
 import {
   type ApiRow,
@@ -146,6 +147,7 @@ export function PharmacyPage() {
   const [inventoryDetailView, setInventoryDetailView] = useState<"current" | "expired">("current");
   const [formError, setFormError] = useState("");
   const [success, setSuccess] = useState("");
+  const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
   const medicinesQuery = useListMedicines({ includeInactive: true });
   const stockQuery = useGetStock();
   const alertsQuery = useGetStockAlerts();
@@ -290,9 +292,15 @@ export function PharmacyPage() {
     setScreen("medicine");
     setFormError("");
   }
-  async function importCsv(file?: File) {
+  function importCsv(file?: File) {
     if (!file) return;
-    if (!window.confirm("Importing a CSV updates existing medicines with matching names. Continue?")) return;
+    setPendingImportFile(file);
+  }
+
+  async function confirmImportCsv() {
+    const file = pendingImportFile;
+    if (!file) return;
+    setPendingImportFile(null);
     setFormError("");
     setSuccess("");
     try {
@@ -822,7 +830,7 @@ export function PharmacyPage() {
               </div>
               <div className="flex gap-2"><Button type="submit" variant="primary" disabled={createMedicine.isPending || updateMedicine.isPending}><PackagePlus size={15} />{editingMedicineId ? "Save medicine" : "Add medicine"}</Button>{editingMedicineId && <Button type="button" onClick={() => { setEditingMedicineId(""); setMedicineDraft(emptyMedicine()); }}>Cancel</Button>}</div>
             </form>
-            <div className="mt-5 border-t border-border pt-4"><label className="button-secondary cursor-pointer"><FileUp size={15} />Import medicine CSV<input className="sr-only" type="file" accept=".csv,text/csv" onChange={(event) => void importCsv(event.target.files?.[0])} /></label><p className="mt-2 text-[10px] leading-4 text-muted-foreground">Required headers: name, category, unit, pack size. Optional columns: generic name, manufacturer, GST, HSN, schedule, rack, reorder level.</p></div>
+            <div className="mt-5 border-t border-border pt-4"><label className="button-secondary cursor-pointer"><FileUp size={15} />Import medicine CSV<input className="sr-only" type="file" accept=".csv,text/csv" onChange={(event) => { void importCsv(event.target.files?.[0]); event.currentTarget.value = ""; }} /></label><p className="mt-2 text-[10px] leading-4 text-muted-foreground">Required headers: name, category, unit, pack size. Optional columns: generic name, manufacturer, GST, HSN, schedule, rack, reorder level.</p></div>
           </Panel>}
           {screen === "list" && <Panel title="Medicine catalog" detail="Medicines in this catalog are available throughout prescriptions, purchasing and billing.">
             {medicinesQuery.isLoading ? <LoadingBlock /> : medicinesQuery.isError ? <ErrorNotice error={medicinesQuery.error} fallback="Medicines could not be loaded." /> : filteredMedicines.length === 0 ? <EmptyState title="No matching medicines" detail="Change the search or add a medicine." /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine name</th><th>Category</th><th>Actions</th></tr></thead><tbody>{filteredMedicines.map((medicine) => <tr key={text(medicine._id)}><td><strong>{text(medicine.name)}</strong> <DemoTag value={medicine.isDemo} /></td><td>{text(medicine.category)}</td><td><Button type="button" onClick={() => editMedicine(medicine)}>Edit</Button></td></tr>)}</tbody></table></div>}
@@ -1021,6 +1029,16 @@ export function PharmacyPage() {
           </tr>)}</tbody></table></div>}
         </Panel>
       )}
+      {pendingImportFile && <ConfirmationDialog
+        title="Import medicine CSV?"
+        description="Rows with matching medicine names update existing records. Review the file before continuing."
+        confirmLabel={importMedicines.isPending ? "Importing…" : "Import medicines"}
+        cancelLabel="Choose another file"
+        onCancel={() => setPendingImportFile(null)}
+        onConfirm={() => void confirmImportCsv()}
+        testId="medicine-csv-import"
+        confirmDisabled={importMedicines.isPending}
+      />}
     </>,
   );
 }

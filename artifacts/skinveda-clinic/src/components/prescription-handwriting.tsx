@@ -68,6 +68,22 @@ function isNearStroke(stroke: HandwritingStroke, point: HandwritingPoint) {
   });
 }
 
+function translateHandwriting(strokes: HandwritingStroke[], dx: number, dy: number): HandwritingStroke[] {
+  const points = strokes.flatMap((stroke) => stroke.points);
+  if (!points.length) return strokes;
+  const minX = Math.min(...points.map((point) => point.x));
+  const maxX = Math.max(...points.map((point) => point.x));
+  const minY = Math.min(...points.map((point) => point.y));
+  const maxY = Math.max(...points.map((point) => point.y));
+  const offsetX = Math.max(-minX, Math.min(10000 - maxX, dx));
+  const offsetY = Math.max(-minY, Math.min(10000 - maxY, dy));
+  if (!offsetX && !offsetY) return strokes;
+  return strokes.map((stroke) => ({
+    ...stroke,
+    points: stroke.points.map((point) => ({ ...point, x: point.x + offsetX, y: point.y + offsetY })),
+  }));
+}
+
 export function HandwritingPreview({ strokes, className = "" }: { strokes: HandwritingStroke[]; className?: string }) {
   if (!strokes.length) return null;
   return <svg viewBox={`0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}`} role="img" aria-label="Handwritten prescription" className={`w-full bg-white ${className}`} xmlns="http://www.w3.org/2000/svg">
@@ -84,7 +100,7 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
   const baseRef = useRef<HTMLCanvasElement>(null);
   const liveRef = useRef<HTMLCanvasElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
-  const panDrag = useRef<{ pointerId: number; x: number; y: number; left: number; top: number } | null>(null);
+  const panDrag = useRef<{ pointerId: number; x: number; y: number; before: HandwritingStroke[] } | null>(null);
   const valueRef = useRef(value);
   const active = useRef<{ pointerId: number; stroke: HandwritingStroke; before: HandwritingStroke[]; working: HandwritingStroke[]; erased: boolean } | null>(null);
   const history = useRef<HandwritingStroke[][]>([]);
@@ -167,9 +183,10 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
     if (tool === "pan") {
       event.preventDefault();
       updatePanCursor(event);
-      if (scrollerRef.current) {
+      if (valueRef.current.length) {
+        const point = pointFrom(event);
         event.currentTarget.setPointerCapture(event.pointerId);
-        panDrag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, left: scrollerRef.current.scrollLeft, top: scrollerRef.current.scrollTop };
+        panDrag.current = { pointerId: event.pointerId, x: point.x, y: point.y, before: valueRef.current };
         setPanning(true);
       }
       return;
@@ -193,9 +210,11 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
   function pointerMove(event: ReactPointerEvent<HTMLCanvasElement>) {
     if (tool === "pan") {
       updatePanCursor(event);
-      if (panDrag.current?.pointerId === event.pointerId && scrollerRef.current) {
-        scrollerRef.current.scrollLeft = panDrag.current.left - (event.clientX - panDrag.current.x);
-        scrollerRef.current.scrollTop = panDrag.current.top - (event.clientY - panDrag.current.y);
+      const drag = panDrag.current;
+      if (drag?.pointerId === event.pointerId) {
+        event.preventDefault();
+        const point = pointFrom(event);
+        render(baseRef.current, translateHandwriting(drag.before, point.x - drag.x, point.y - drag.y));
       }
       return;
     }
@@ -214,9 +233,13 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
     if (tool === "pen") scheduleLive();
   }
   function pointerEnd(event: ReactPointerEvent<HTMLCanvasElement>) {
-    if (panDrag.current?.pointerId === event.pointerId) {
+    const drag = panDrag.current;
+    if (drag?.pointerId === event.pointerId) {
+      const point = pointFrom(event);
+      const next = translateHandwriting(drag.before, point.x - drag.x, point.y - drag.y);
       panDrag.current = null;
       setPanning(false);
+      if (next !== drag.before) commit(next, drag.before);
       if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
       return;
     }
@@ -258,7 +281,7 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
     <h2 className="sr-only">{title}</h2><p className="sr-only">{description}</p>
     <fieldset disabled={disabled} className="min-w-0 border-0 p-0">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
-        <p className="text-muted-foreground" aria-live="polite">{tool === "pan" ? "Move mode: drag with your finger or stylus to move around the page." : tool === "eraser" ? "Eraser removes a whole stroke. Undo restores it." : `Write with your finger or stylus. ${INK_COLORS.find((ink) => ink.value === color)?.name ?? "Ink"} pen selected.`}</p>
+        <p className="text-muted-foreground" aria-live="polite">{tool === "pan" ? "Move mode: drag anywhere on the page to reposition all handwriting together." : tool === "eraser" ? "Eraser removes a whole stroke. Undo restores it." : `Write with your finger or stylus. ${INK_COLORS.find((ink) => ink.value === color)?.name ?? "Ink"} pen selected.`}</p>
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2 text-sm font-medium">Pen size <select aria-label="Pen size" className="input-control !min-h-10 !w-auto" value={width} onChange={(event) => setWidth(Number(event.target.value))}><option value={2}>Fine</option><option value={3}>Medium</option><option value={5}>Bold</option></select></label>
           <Button type="button" onClick={clearPage} disabled={!value.length}><Trash2 size={16} />Clear page</Button>
