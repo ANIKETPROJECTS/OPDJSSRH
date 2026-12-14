@@ -136,6 +136,7 @@ export function BillingPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [invoiceTab, setInvoiceTab] = useState<"register" | "patients">("register");
+  const [invoiceCategoryTab, setInvoiceCategoryTab] = useState<"consultation" | "procedure" | "pharmacy">("consultation");
   const [patientInvoiceScope, setPatientInvoiceScope] = useState<"latest" | "all">("all");
   const [expandedPatientIds, setExpandedPatientIds] = useState<Set<string>>(() => new Set());
   const [prescriptionId, setPrescriptionId] = useState("");
@@ -169,8 +170,15 @@ export function BillingPage() {
     const searchable = invoiceTab === "register" ? [bill.invoiceNo, patient.name, patient.patientId, patient.phone, bill.walkInName] : [bill.invoiceNo];
     return (!query || searchable.some((value) => text(value).toLowerCase().includes(query))) && (statusFilter === "all" || text(bill.status) === statusFilter);
   });
-  const filteredBills = sortInvoiceRows(filterBills(rows(billsQuery.data)));
-  const allFilteredPatientBills = sortInvoiceRows(filterBills(rows(allPatientBillsQuery.data)));
+  const matchesInvoiceCategory = (bill: ApiRow) => {
+    const category = invoiceCategoryLabel(bill, allServiceRows);
+    if (category === "Consultation") return invoiceCategoryTab === "consultation";
+    if (category === "Procedure") return invoiceCategoryTab === "procedure";
+    if (category === "Medicines") return invoiceCategoryTab === "pharmacy";
+    return false;
+  };
+  const filteredBills = sortInvoiceRows(filterBills(rows(billsQuery.data)).filter(matchesInvoiceCategory));
+  const allFilteredPatientBills = sortInvoiceRows(filterBills(rows(allPatientBillsQuery.data)).filter(matchesInvoiceCategory));
   const patientGroups = new Map<string, { name: string; patientId: string; isDemo: unknown; bills: ApiRow[] }>();
   for (const bill of allFilteredPatientBills) {
     const patient = record(bill.patientId);
@@ -466,10 +474,17 @@ export function BillingPage() {
         </div>
          {Array.isArray(selectedBill.payments) && selectedBill.payments.length > 0 && <div className="mt-5 border-t pt-4"><h3 className="mb-2 text-sm font-semibold">Payment history</h3><div className="space-y-2">{(selectedBill.payments as ApiRow[]).map((payment, index) => <div key={index} className="flex flex-wrap justify-between gap-2 border-b py-2 text-sm"><span>{displayDate(text(payment.paidAt).slice(0, 10))} · {text(payment.mode)}</span><strong>{money(number(payment.amountPaise))}</strong></div>)}</div></div>}
       </Panel>}
-      {screen === "list" && <Panel title={invoiceTab === "register" ? "Invoice register" : "Patient invoices"} detail={invoiceTab === "register" ? "A flat register of invoices across the clinic." : "All patients are listed below. Expand a patient to view their invoices."}>
+      {screen === "list" && <Panel title={invoiceTab === "register" ? "Invoice register" : "Patient invoices"} detail={invoiceTab === "register" ? "A flat register of invoices across the clinic, filtered by category." : "All patients are listed below. Expand a patient to view invoices in the selected category."}>
         <div className="mb-5 flex flex-wrap gap-2 border-b border-border" role="tablist" aria-label="Invoice views">
           <button type="button" role="tab" aria-selected={invoiceTab === "register"} data-testid="tab-all-invoices" onClick={() => setInvoiceTab("register")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "register" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Invoices</button>
           <button type="button" role="tab" aria-selected={invoiceTab === "patients"} data-testid="tab-patient-invoices" onClick={() => setInvoiceTab("patients")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "patients" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Patient invoices</button>
+        </div>
+        <div className="mb-4 flex flex-wrap gap-2 border-b border-border" role="tablist" aria-label="Invoice categories">
+          {([
+            ["consultation", "Consultation"],
+            ["procedure", "Procedure"],
+            ["pharmacy", "Pharmacy"],
+          ] as const).map(([category, label]) => <button key={category} type="button" role="tab" aria-selected={invoiceCategoryTab === category} data-testid={`tab-invoice-category-${category}`} onClick={() => setInvoiceCategoryTab(category)} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceCategoryTab === category ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>{label}</button>)}
         </div>
         <div className={`mb-4 grid gap-3 ${invoiceTab === "register" ? "md:grid-cols-4" : "md:grid-cols-3"}`}>
           <Field label={invoiceTab === "patients" ? "Search invoice" : "Search"}><input className="input-control" placeholder={invoiceTab === "patients" ? "Invoice number" : "Invoice, patient or phone"} value={search} onChange={(event) => setSearch(event.target.value)} /></Field>
