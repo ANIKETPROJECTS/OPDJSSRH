@@ -3,19 +3,21 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Save, Trash2 } from "lucide-react";
 import { ClinicServiceSelector } from "./clinic-service-selector";
 import {
+  getGetStockQueryKey,
   getGetPatientQueryKey,
   getGetPrescriptionQueryKey,
   getListPatientsQueryKey,
   getListPrescriptionsQueryKey,
   getListMedicinesQueryKey,
   useGetPatient,
+  useGetStock,
   useListMedicines,
   useUpdatePatient,
   useUpdatePrescription,
   type PatientInput,
   type PrescriptionInput,
 } from "@workspace/api-client-react";
-import { Button, ErrorNotice, Field, Notice, Panel, Select, number, record, rows, text, type ApiRow } from "./clinic-ui";
+import { Button, ErrorNotice, Field, Notice, Panel, Select, money, number, record, rows, text, todayString, type ApiRow } from "./clinic-ui";
 
 type MedicineRow = {
   medicineId: string;
@@ -75,6 +77,18 @@ function medicineDraft(item: ApiRow): MedicineRow {
   };
 }
 
+function stockDetails(stock: ApiRow | undefined, requiredQuantity: number) {
+  const batches = Array.isArray(stock?.batches) ? stock.batches.map(record) : [];
+  const unexpired = batches
+    .filter((batch) => text(batch.expiry) >= todayString())
+    .sort((a, b) => text(a.expiry).localeCompare(text(b.expiry)) || text(a.createdAt).localeCompare(text(b.createdAt)));
+  const batch = unexpired.find((item) => number(item.quantity) >= requiredQuantity) ?? unexpired.find((item) => number(item.quantity) > 0);
+  return {
+    available: unexpired.reduce((sum, item) => sum + Math.max(0, number(item.quantity)), 0),
+    mrpPaise: batch ? number(batch.mrpPaise) : 0,
+  };
+}
+
 function InputField({ label, value, onChange, id, type = "text" }: { label: string; value: string; onChange: (value: string) => void; id: string; type?: string }) {
   return <Field label={label}><input id={id} data-testid={`input-review-${id}`} className="input-control !min-h-10 !text-sm" type={type} value={value} onChange={(event) => onChange(event.target.value)} /></Field>;
 }
@@ -96,7 +110,12 @@ export function ReceptionPrescriptionEditor({ prescription, services, servicesLo
   const updatePrescription = useUpdatePrescription();
   const updatePatient = useUpdatePatient();
   const medicineQuery = useListMedicines({}, { query: { queryKey: getListMedicinesQueryKey({}), refetchOnWindowFocus: true } });
+  const stockQuery = useGetStock({ query: { queryKey: getGetStockQueryKey(), refetchInterval: 30_000, refetchOnWindowFocus: true } });
   const catalog = rows(medicineQuery.data).filter((medicine) => medicine.active !== false);
+  const stockByMedicine = new Map(rows(stockQuery.data).map((entry) => {
+    const stock = record(entry);
+    return [text(record(stock.medicine)._id), stock] as const;
+  }));
   const currentPatient = record(patientQuery.data);
   const activeServices = services.filter((service) => service.active !== false);
   const [draftPatient, setDraftPatient] = useState<PatientDraft>(() => patientDraft(currentPatient));
@@ -285,10 +304,17 @@ export function ReceptionPrescriptionEditor({ prescription, services, servicesLo
     <section className="py-5" data-testid="section-review-medicine-editor">
        <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-semibold text-[#30483d]">Prescribed medicines</h3><p className="text-xs text-muted-foreground">Choose a catalog item for each row and confirm complete directions.</p></div><Button type="button" data-testid="button-add-review-medicine" disabled={medicineQuery.isLoading || medicineQuery.isError} onClick={() => { setMedicineRows((current) => [...current, blankMedicine()]); changed(); }}><Plus size={15} />Add medicine</Button></div>
        {medicineQuery.isError && <div className="mb-3"><ErrorNotice error={medicineQuery.error} fallback="Medicine catalog could not be loaded." /><Button type="button" className="mt-2" onClick={() => void medicineQuery.refetch()}>Retry medicine catalog</Button></div>}
+       {stockQuery.isError && <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-amber-800"><span>Available stock could not be loaded.</span><Button type="button" className="!min-h-8 !px-2 text-xs" onClick={() => void stockQuery.refetch()}>Retry stock</Button></div>}
       {medicineQuery.isLoading && <div className="mb-3 skeleton h-12 rounded-lg" aria-label="Loading medicine catalog" />}
       {medicineRows.length === 0 && <p className="rounded-lg border border-dashed border-[#dfe7df] bg-[#fafbf8] px-4 py-5 text-center text-xs text-muted-foreground" data-testid="empty-review-medicines">No medicine rows. Add a row if a medicine is prescribed.</p>}
       <div className="space-y-3">{medicineRows.map((item, index) => <article key={`${index}-${item.medicineId}`} className="rounded-lg border border-[#e3e9e2] bg-[#fbfcfa] p-3" data-testid={`card-review-medicine-${index}`}>
-        <div className="mb-3 flex items-center gap-2"><div className="min-w-0 flex-1"><Field label={`Medicine ${index + 1}`}><Select data-testid={`select-review-medicine-${index}`} value={item.medicineId} onChange={(value) => medicineField(index, "medicineId", value)}><option value="">Select catalog medicine</option>{item.medicineId && !catalog.some((entry) => (text(entry._id) || text(entry.id)) === item.medicineId) && <option value={item.medicineId}>{item.medicineName || "Previously selected medicine — unavailable"}</option>}{catalog.map((medicine) => { const id = text(medicine._id) || text(medicine.id); return <option key={id} value={id}>{text(medicine.name, "Unnamed medicine")}{text(medicine.genericName) ? ` · ${text(medicine.genericName)}` : ""}</option>; })}</Select></Field></div><Button type="button" variant="danger" className="!min-h-10 !px-3" data-testid={`button-remove-review-medicine-${index}`} aria-label={`Remove medicine row ${index + 1}`} onClick={() => { setMedicineRows((current) => current.filter((_, rowIndex) => rowIndex !== index)); changed(); }}><Trash2 size={15} /></Button></div>
+        <div className="mb-3 flex items-center gap-2"><div className="min-w-0 flex-1"><Field label={`Medicine ${index + 1}`}><Select data-testid={`select-review-medicine-${index}`} value={item.medicineId} onChange={(value) => medicineField(index, "medicineId", value)}><option value="">Select catalog medicine</option>{item.medicineId && !catalog.some((entry) => (text(entry._id) || text(entry.id)) === item.medicineId) && <option value={item.medicineId}>{item.medicineName || "Previously selected medicine — unavailable"}</option>}{catalog.map((medicine) => {
+          const id = text(medicine._id) || text(medicine.id);
+          const stock = stockDetails(stockByMedicine.get(id), Math.max(1, Number(item.quantity) || 1));
+          const availability = stockQuery.isLoading ? "checking stock" : stockQuery.isError ? "stock unavailable" : `${stock.available} available`;
+          const mrp = stock.mrpPaise > 0 ? ` · MRP ${money(stock.mrpPaise)}` : "";
+          return <option key={id} value={id}>{text(medicine.name, "Unnamed medicine")}{text(medicine.genericName) ? ` · ${text(medicine.genericName)}` : ""} · {availability}{mrp}</option>;
+        })}</Select></Field></div><Button type="button" variant="danger" className="!min-h-10 !px-3" data-testid={`button-remove-review-medicine-${index}`} aria-label={`Remove medicine row ${index + 1}`} onClick={() => { setMedicineRows((current) => current.filter((_, rowIndex) => rowIndex !== index)); changed(); }}><Trash2 size={15} /></Button></div>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {(["dose", "frequency", "timing", "duration", "quantity"] as const).map((key) => <InputField key={key} label={key === "quantity" ? "Quantity" : key[0].toUpperCase() + key.slice(1)} id={`medicine-${index}-${key}`} type={key === "quantity" ? "number" : "text"} value={item[key]} onChange={(value) => medicineField(index, key, value)} />)}
           <Field label="Instructions"><input data-testid={`input-review-medicine-${index}-instructions`} className="input-control !min-h-10 !text-sm" value={item.instructions} onChange={(event) => medicineField(index, "instructions", event.target.value)} /></Field>

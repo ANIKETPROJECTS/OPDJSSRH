@@ -43,11 +43,12 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
     const medicine = medicineRows.find((row) => text(row._id) === item.medicineId);
     const medicineBatches = batches
       .filter((row) => text(row.medicineId) === item.medicineId && text(row.expiry) >= todayString())
-      .sort((a, b) => text(a.expiry).localeCompare(text(b.expiry)));
+      .sort((a, b) => text(a.expiry).localeCompare(text(b.expiry)) || text(a.createdAt).localeCompare(text(b.createdAt)));
     const availableQuantity = medicineBatches.reduce((sum, row) => sum + Math.max(0, number(row.quantity)), 0);
     const batch = medicineBatches.find((row) => number(row.quantity) >= item.quantity);
     const base = number(batch?.sellingPricePaise) * item.quantity;
-    return { item, batch, availableQuantity, total: base + Math.round(base * number(medicine?.gstPercent) / 100) };
+    const mrpBatch = batch ?? medicineBatches.find((row) => number(row.quantity) > 0) ?? medicineBatches[0];
+    return { item, batch, availableQuantity, mrpPaise: number(mrpBatch?.mrpPaise), total: base + Math.round(base * number(medicine?.gstPercent) / 100) };
   });
   const serviceTotal = selectedServices.reduce((sum, service) => {
     const base = number(service.feePaise);
@@ -149,7 +150,11 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
           </div>
           {Array.isArray(invoice.lines) && <div className="mt-3 space-y-1.5 border-t pt-3">{invoice.lines.map((value, index) => {
             const line = record(value);
-            return <div key={`${invoiceId}-${index}`} className="flex justify-between gap-3 text-xs"><span>{text(line.name)} · Qty {number(line.quantity)}</span><span>{money(number(line.totalPaise))}</span></div>;
+            const batch = line.type === "medicine" ? batches.find((entry) => text(entry._id) === text(line.batchId)) : undefined;
+            return <div key={`${invoiceId}-${index}`} className="flex justify-between gap-3 text-xs">
+              <span>{text(line.name)} · Qty {number(line.quantity)}{batch && <span className="block text-[11px] text-muted-foreground">MRP {money(number(batch.mrpPaise))} · invoice rate {money(number(line.unitPricePaise))}/unit</span>}</span>
+              <span>{money(number(line.totalPaise))}</span>
+            </div>;
           })}</div>}
           {mode === "receptionist" && <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-3">
             <div className="flex flex-wrap items-center gap-3">
@@ -176,7 +181,13 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
       })}</div>}
       {selectedServices.length !== serviceIds.length && <p className="mt-3 text-sm text-amber-700">A selected service is no longer available. Update and save the prescription before billing.</p>}
       {mode === "doctor" && <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={includeMedicines} onChange={(event) => setIncludeMedicines(event.target.checked)} /> Create a separate medicine invoice</label>}
-      {includeMedicines && <div className="mt-3 space-y-2">{estimates.map(({ item, batch, availableQuantity }, index) => <div key={index} className="flex flex-wrap justify-between gap-2 border-b py-2 text-sm" data-testid={`stock-estimate-${item.medicineId ?? index}`}><span>Medicines · {item.medicineName} · Qty {item.quantity}</span><span className={batch ? "text-right" : "text-right text-amber-700"}>{batch ? `${availableQuantity} available` : availableQuantity === 0 ? "0 available · no unexpired stock" : availableQuantity < item.quantity ? `${availableQuantity} available · ${item.quantity} required` : `${availableQuantity} available across batches · no single batch has ${item.quantity}`}</span></div>)}{missingCatalog.length > 0 && <p className="text-sm text-amber-700">Free-text medicines need a catalog item before creating a medicine invoice.</p>}</div>}
+      {includeMedicines && <div className="mt-3 space-y-2">{estimates.map(({ item, batch, availableQuantity, mrpPaise }, index) => <div key={index} className="flex flex-wrap justify-between gap-2 border-b py-2 text-sm" data-testid={`stock-estimate-${item.medicineId ?? index}`}>
+        <span>Medicines · {item.medicineName} · Qty {item.quantity}</span>
+        <span className={batch ? "text-right" : "text-right text-amber-700"}>
+          {batch ? `${availableQuantity} available` : availableQuantity === 0 ? "0 available · no unexpired stock" : availableQuantity < item.quantity ? `${availableQuantity} available · ${item.quantity} required` : `${availableQuantity} available across batches · no single batch has ${item.quantity}`}
+          {mrpPaise > 0 && <span className="block text-xs text-muted-foreground">MRP {money(mrpPaise)}{batch ? ` · invoice rate ${money(number(batch.sellingPricePaise))}/unit` : ""}</span>}
+        </span>
+      </div>)}{missingCatalog.length > 0 && <p className="text-sm text-amber-700">Free-text medicines need a catalog item before creating a medicine invoice.</p>}</div>}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
         <div><span className="text-sm text-muted-foreground">Estimated total across invoices</span><p className="text-xl font-semibold">{money(total)}</p><p className="text-xs text-muted-foreground">Each category will have its own invoice and payment status.</p></div>
         {mode === "receptionist" && prescriptionId && billsQuery.isSuccess && <p className="text-xs text-[#63746b]" data-testid="status-reception-invoice-next-step">Creating these invoices will not change the doctor’s saved prescription.</p>}
