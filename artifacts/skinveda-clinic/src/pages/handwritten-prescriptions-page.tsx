@@ -43,12 +43,12 @@ function clinicInfo(settings?: ClinicSettings) {
 function SheetHeader({ info, editor, print = false }: { info: ReturnType<typeof clinicInfo>; editor: Editor; print?: boolean }) {
   const mark = (f: { value: string; demo: boolean }) => <span className={f.demo ? "italic text-[#8a6a14]" : ""}>{f.value}{f.demo && " [DEMO]"}</span>;
   const p = editor.patient;
-  return <div className={print ? "" : "select-none border-b border-[#cfdcd6] bg-[#fbfcfa]"} data-testid="sheet-header" style={print ? { borderBottom: "1.5px solid #222", paddingBottom: "4mm", marginBottom: "3mm" } : undefined}>
+  return <div className={print ? "" : "select-none border-b border-[#cfdcd6] bg-[#fbfcfa]"} data-testid="sheet-header" style={print ? { borderBottom: "1px solid #cfdcd6", background: "#fbfcfa", paddingBottom: "2mm" } : undefined}>
     {info.anyDemo && <div className={print ? "" : "bg-[#fff1c7] px-4 py-2 text-center text-xs font-semibold text-[#6d5410]"} style={print ? { border: "1.5px dashed #000", textAlign: "center", fontWeight: 700, padding: "1.5mm", marginBottom: "3mm", letterSpacing: ".1em" } : undefined} data-testid="text-demo-warning">Demo details — not valid credentials. Update Clinic settings before clinical use.</div>}
-    <div className={print ? "" : "grid grid-cols-[76px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-4 pt-4 sm:grid-cols-[100px_minmax(150px,1fr)_minmax(250px,auto)] sm:gap-4 md:px-6"} style={print ? { display: "grid", gridTemplateColumns: "27mm minmax(0,1fr) 65mm", alignItems: "center", gap: "4mm" } : undefined}>
+    <div className={print ? "" : "grid grid-cols-[76px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-4 pt-4 sm:grid-cols-[100px_minmax(150px,1fr)_minmax(250px,auto)] sm:gap-4 md:px-6"} style={print ? { display: "grid", gridTemplateColumns: "27mm minmax(0,1fr) 65mm", alignItems: "center", gap: "4mm", padding: "4mm 6mm 0" } : undefined}>
       <img src={skinVedaLogo} alt="SkinVeda clinic logo" className={print ? "rx-clinic-logo" : "h-auto max-h-[72px] w-[100px] object-contain"} style={print ? { display: "block", width: "27mm", maxHeight: "18mm", objectFit: "contain" } : undefined} />
-      <div className="min-w-0">
-        <p className={print ? "" : "font-display text-lg font-bold tracking-tight text-primary sm:text-xl"} style={print ? { fontSize: "13pt", fontWeight: 700, color: "#25473d" } : undefined} data-testid="text-sheet-clinic">{mark(info.clinic)}</p>
+      <div className="min-w-0" style={print ? { maxWidth: "63mm" } : undefined}>
+        <p className={print ? "" : "font-display text-lg font-bold tracking-tight text-primary sm:text-xl"} style={print ? { fontSize: "14pt", lineHeight: 1.2, fontWeight: 700, color: "#25473d" } : undefined} data-testid="text-sheet-clinic">{mark(info.clinic)}</p>
         {info.address.value && <p className={print ? "" : "mt-0.5 text-xs text-muted-foreground"} style={print ? { marginTop: "1mm", fontSize: "8pt" } : undefined}>{mark(info.address)}</p>}
       </div>
       <div className="col-span-2 min-w-0 border-t border-[#dfe7e2] pt-2 sm:col-span-1 sm:border-0 sm:pt-0 sm:text-right" style={print ? { gridColumn: "auto", borderTop: 0, paddingTop: 0, textAlign: "right", fontSize: "8pt", lineHeight: 1.4 } : undefined}>
@@ -58,7 +58,7 @@ function SheetHeader({ info, editor, print = false }: { info: ReturnType<typeof 
         <p className={print ? "" : "mt-0.5 text-xs font-semibold text-primary"}>For Appointment: {mark(info.phone)}</p>
       </div>
     </div>
-    <div className={print ? "" : "mx-4 mb-2 mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-t border-[#dfe7e2] pt-3 text-sm sm:mx-6 md:mx-8"} style={print ? { display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: "3mm 8mm", marginTop: "3mm", fontSize: "9pt" } : undefined} data-testid="sheet-patient">
+    <div className={print ? "" : "mx-4 mb-2 mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-t border-[#dfe7e2] pt-3 text-sm sm:mx-6 md:mx-8"} style={print ? { display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: "3mm 8mm", margin: "3mm 6mm 2mm", paddingTop: "3mm", borderTop: "1px solid #dfe7e2", fontSize: "9pt" } : undefined} data-testid="sheet-patient">
       <div className="min-w-0">
         <p className={print ? "" : "font-semibold"}><b>Name:</b> {p.name}</p>
         <p className={print ? "" : "mt-0.5 text-xs text-muted-foreground"}>S/B: {mark(info.doctor)}</p>
@@ -200,7 +200,7 @@ export function HandwrittenPrescriptionsPage() {
         const result = record(await createMutation.mutateAsync({ data: { patientId: editor.patient.id, items: [], handwriting: strokes } }));
         setEditor({ ...editor, id: text(result._id) || null, date: text(result.createdLocalDate) || editor.date });
       }
-      setDirty(false); setMessage({ type: "success", text: strokes.length ? "Handwritten prescription saved." : "Handwriting removed. The prescription remains in the prescription list." });
+      setDirty(false); setMessage({ type: "success", text: strokes.length ? "Handwritten prescription saved." : "Handwriting removed. Other prescription details were kept." });
       await queryClient.invalidateQueries({ queryKey: getListPrescriptionsQueryKey() });
       await queryClient.invalidateQueries({ queryKey: getListPrescriptionsQueryKey({ handwritingOnly: true }) });
     } catch (error) { setMessage({ type: "error", text: errorMessage(error, "Saving failed. Your writing is still on the page; try again.") }); }
@@ -293,19 +293,17 @@ export function HandwrittenPrescriptionsPage() {
             <Button type="button" data-testid="button-close" disabled={saving} onClick={closeEditor}><ArrowLeft size={16} />All sheets</Button>
             <div className="mr-auto min-w-0 px-1"><p className="truncate font-semibold" data-testid="text-editor-patient">{editor.patient.name}</p><p className="text-xs text-muted-foreground">{editor.id ? `Saved · version ${editor.version}` : "New sheet"}{dirty ? " · Unsaved changes" : ""}</p></div>
             <Button type="button" variant="primary" data-testid="button-save" disabled={saving || editor.billed || !dirty} onClick={() => void save()}>{saving ? <><span className="mini-loader" />Saving</> : <><Save size={16} />Save</>}</Button>
-            <Button type="button" data-testid="button-print" disabled={saving || !strokes.length} onClick={() => window.print()}><Printer size={16} />Print{dirty ? " draft" : ""}</Button>
+            <Button type="button" data-testid="button-print" disabled={saving || !strokes.length} onClick={() => window.print()}><Printer size={16} />Print</Button>
           </div>
           {editor.billed && <div className="mb-3"><Notice type="warning">This prescription has been billed. Handwriting is read-only.</Notice></div>}
           {settingsQuery.isError && <div className="mb-3"><Notice type="warning">Clinic settings could not be loaded; demo placeholders are shown.</Notice></div>}
           <PrescriptionHandwriting key={editorSession} value={strokes} onChange={(next) => { setStrokes(next); setDirty(true); }} disabled={saving || editor.billed} showZoom large title="Prescription sheet" description="Write with a finger or stylus. Use Move to drag the page while zoomed." sheetHeader={<SheetHeader info={info} editor={editor} />} />
-          <PrintPortal paperSize={text(record(settingsQuery.data).printPreferences && record(record(settingsQuery.data).printPreferences).prescriptionPaper, "A4")}><div className="print-only" data-testid="print-sheet">
-            {dirty && <p style={{ border: "2px solid #000", padding: "2mm", textAlign: "center", fontWeight: 700 }}>DRAFT — UNSAVED PRESCRIPTION</p>}
+          <PrintPortal paperSize={text(record(settingsQuery.data).printPreferences && record(record(settingsQuery.data).printPreferences).prescriptionPaper, "A4")}><div className="print-only" data-testid="print-sheet" style={{ border: "1px solid #cfdcd6", borderRadius: "2mm", overflow: "hidden" }}>
             <SheetHeader info={info} editor={editor} print />
             <div style={{ position: "relative" }}>
               <HandwritingPreview strokes={strokes} className="handwriting-print" />
               <div aria-hidden="true" style={{ position: "absolute", left: "3mm", bottom: "2mm", borderRadius: "1mm", background: "rgba(255,255,255,.9)", padding: "0 2mm", color: "#315e52", fontSize: "16pt", fontStyle: "italic", fontWeight: 700 }}>Rx</div>
             </div>
-            <p style={{ marginTop: "2mm", fontSize: "8pt", color: "#444" }}>Handwritten prescription{info.anyDemo ? " - DEMO clinic/doctor details, not valid credentials" : ""}.</p>
           </div></PrintPortal>
         </>}
       </section>

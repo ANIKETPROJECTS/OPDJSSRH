@@ -33,6 +33,35 @@ function validId(id: string): boolean {
   return mongoose.isValidObjectId(id);
 }
 
+function hasStructuredPrescriptionData(prescription: {
+  complaints?: unknown;
+  findings?: unknown;
+  diagnosis?: unknown;
+  advice?: unknown;
+  procedures?: unknown;
+  investigations?: unknown;
+  vitals?: unknown;
+  serviceIds?: unknown[];
+  items?: unknown[];
+}): boolean {
+  const textFields = [
+    prescription.complaints,
+    prescription.findings,
+    prescription.diagnosis,
+    prescription.advice,
+    prescription.procedures,
+    prescription.investigations,
+  ];
+  const hasText = textFields.some((value) => String(value ?? "").trim().length > 0);
+  const hasServices = Array.isArray(prescription.serviceIds) && prescription.serviceIds.length > 0;
+  const hasItems = Array.isArray(prescription.items) && prescription.items.length > 0;
+  const vitals = prescription.vitals && typeof prescription.vitals === "object"
+    ? Object.values(prescription.vitals as Record<string, unknown>)
+    : [];
+  const hasVitals = vitals.some((value) => String(value ?? "").trim().length > 0);
+  return hasText || hasServices || hasItems || hasVitals;
+}
+
 async function prescriptionIsBilled(id: mongoose.Types.ObjectId, billingRevision = 0): Promise<boolean> {
   if (billingRevision > 0) return true;
   return Boolean(await BillModel.exists({ prescriptionId: id }));
@@ -468,10 +497,19 @@ router.get("/prescriptions", async (req, res): Promise<void> => {
     .limit(500)
     .lean();
   const ids = prescriptions.map((prescription) => prescription._id);
-  const billedIds = ids.length ? await BillModel.distinct("prescriptionId", { prescriptionId: { $in: ids } }) : [];
+  const handwrittenRows = ids.length
+    ? await PrescriptionModel.find({ _id: { $in: ids }, "handwriting.0": { $exists: true } }).select("_id").lean()
+    : [];
+  const handwrittenSet = new Set(handwrittenRows.map((prescription) => String(prescription._id)));
+  const visiblePrescriptions = prescriptions.filter((prescription) =>
+    hasStructuredPrescriptionData(prescription) || handwrittenSet.has(String(prescription._id)),
+  );
+  const visibleIds = visiblePrescriptions.map((prescription) => prescription._id);
+  const billedIds = visibleIds.length ? await BillModel.distinct("prescriptionId", { prescriptionId: { $in: visibleIds } }) : [];
   const billedSet = new Set(billedIds.map(String));
-  const items = prescriptions.map((prescription) => ({
+  const items = visiblePrescriptions.map((prescription) => ({
     ...prescription,
+    isHandwrittenOnly: handwrittenSet.has(String(prescription._id)) && !hasStructuredPrescriptionData(prescription),
     isBilled: prescription.billingRevision > 0 || billedSet.has(String(prescription._id)),
   }));
   res.json({ items: serialize(items), total: items.length });
@@ -524,7 +562,11 @@ router.get("/prescriptions/:id", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Prescription not found." });
     return;
   }
-  res.json(serialize({ ...prescription, isBilled: await prescriptionIsBilled(prescription._id, prescription.billingRevision) }));
+  res.json(serialize({
+    ...prescription,
+    isHandwrittenOnly: !hasStructuredPrescriptionData(prescription),
+    isBilled: await prescriptionIsBilled(prescription._id, prescription.billingRevision),
+  }));
 });
 
 router.put("/prescriptions/:id", requireAdmin, async (req, res): Promise<void> => {
