@@ -137,6 +137,7 @@ export function BillingPage() {
   const [historyPatientId, setHistoryPatientId] = useState("");
   const [historyPatientSearch, setHistoryPatientSearch] = useState("");
   const [patientInvoiceScope, setPatientInvoiceScope] = useState<"latest" | "all">("latest");
+  const [patientInvoicesExpanded, setPatientInvoicesExpanded] = useState(true);
   const [prescriptionId, setPrescriptionId] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -422,7 +423,7 @@ export function BillingPage() {
         </div>
          {Array.isArray(selectedBill.payments) && selectedBill.payments.length > 0 && <div className="mt-5 border-t pt-4"><h3 className="mb-2 text-sm font-semibold">Payment history</h3><div className="space-y-2">{(selectedBill.payments as ApiRow[]).map((payment, index) => <div key={index} className="flex flex-wrap justify-between gap-2 border-b py-2 text-sm"><span>{displayDate(text(payment.paidAt).slice(0, 10))} · {text(payment.mode)}</span><strong>{money(number(payment.amountPaise))}</strong></div>)}</div></div>}
       </Panel>}
-      {screen === "list" && <Panel title={invoiceTab === "register" ? "Invoice register" : "Patient invoices"} detail={invoiceTab === "register" ? "Search invoices and record payments, returns or cancellations." : "Choose a patient, then view the latest or all of their invoices."}>
+      {screen === "list" && <Panel title={invoiceTab === "register" ? "Invoice register" : "Patient invoices"} detail={invoiceTab === "register" ? "A flat register of invoices across the clinic." : "Choose a patient to expand their invoice history."}>
         <div className="mb-5 flex flex-wrap gap-2 border-b border-border" role="tablist" aria-label="Invoice views">
           <button type="button" role="tab" aria-selected={invoiceTab === "register"} data-testid="tab-all-invoices" onClick={() => setInvoiceTab("register")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "register" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Invoices</button>
           <button type="button" role="tab" aria-selected={invoiceTab === "patients"} data-testid="tab-patient-invoices" onClick={() => setInvoiceTab("patients")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "patients" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Patient invoices</button>
@@ -435,6 +436,7 @@ export function BillingPage() {
                 setHistoryPatientId(text(patient._id));
                 setHistoryPatientSearch(`${text(patient.name, "Patient")} · ${text(patient.patientId)}`);
                 setPatientInvoiceScope("latest");
+                 setPatientInvoicesExpanded(true);
                 setSearch("");
               }}>
                 <span className="text-sm font-medium">{text(patient.name, "Patient")}</span>
@@ -448,19 +450,25 @@ export function BillingPage() {
           <Field label="Status"><Select value={statusFilter} onChange={setStatusFilter}><option value="all">All statuses</option><option>Paid</option><option>Partial</option><option>Due</option><option>Cancelled</option><option>Returned</option></Select></Field>
           {invoiceTab === "register" && <><Field label="From"><input className="input-control" type="date" value={billRange.from} onChange={(event) => setBillRange((current) => ({ ...current, from: event.target.value }))} /></Field><Field label="To"><input className="input-control" type="date" value={billRange.to} onChange={(event) => setBillRange((current) => ({ ...current, to: event.target.value }))} /></Field></>}
         </div>
-        {invoiceTab === "patients" && !historyPatientId ? <EmptyState title="Search for a patient" detail="Choose a patient to view and search their invoices." /> : displayedBillsLoading ? <LoadingBlock /> : displayedBillsError ? <ErrorNotice error={invoiceTab === "register" ? billsQuery.error : patientBillsQuery.error} fallback="Bills could not be loaded." /> : displayedBills.length === 0 ? <EmptyState title="No matching invoices" detail={invoiceTab === "patients" ? "This patient has no invoices matching these filters." : "Change the filters or create an invoice."} /> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Invoice / date</th><th>Category</th><th>Patient</th><th>Total</th><th>Due / refund</th><th>Status</th><th>Actions</th></tr></thead><tbody>{displayedBills.map((bill) => {
+        {invoiceTab === "patients" && !historyPatientId ? <EmptyState title="Search for a patient" detail="Choose a patient to view and search their invoices." /> : displayedBillsLoading ? <LoadingBlock /> : displayedBillsError ? <ErrorNotice error={invoiceTab === "register" ? billsQuery.error : patientBillsQuery.error} fallback="Bills could not be loaded." /> : displayedBills.length === 0 ? <EmptyState title="No matching invoices" detail={invoiceTab === "patients" ? "This patient has no invoices matching these filters." : "Change the filters or create an invoice."} /> : <>
+          {invoiceTab === "patients" && <button type="button" aria-expanded={patientInvoicesExpanded} data-testid="toggle-patient-invoices" onClick={() => setPatientInvoicesExpanded((expanded) => !expanded)} className="mb-3 flex w-full items-center justify-between rounded-lg border border-border bg-muted/30 px-4 py-3 text-left hover:bg-muted/50">
+            <span><strong className="block">{text(patientRows.find((patient) => text(patient._id) === historyPatientId)?.name, "Patient")} · {text(patientRows.find((patient) => text(patient._id) === historyPatientId)?.patientId)}</strong><span className="text-xs text-muted-foreground">{displayedBills.length} invoice{displayedBills.length === 1 ? "" : "s"} · {patientInvoiceScope === "latest" ? "Latest" : "All"}</span></span>
+            <span className="text-sm font-medium text-primary">{patientInvoicesExpanded ? "Hide invoices" : "Show invoices"}</span>
+          </button>}
+          {(invoiceTab !== "patients" || patientInvoicesExpanded) && <div className="table-scroll"><table className="data-table"><thead><tr><th>Invoice / date</th><th>Category</th>{invoiceTab === "register" && <th>Patient</th>}<th>Total</th><th>Due / refund</th><th>Status</th><th>Actions</th></tr></thead><tbody>{displayedBills.map((bill) => {
           const patient = record(bill.patientId);
           const hasMedicineLines = Array.isArray(bill.lines) && (bill.lines as ApiRow[]).some((line) => line.type === "medicine");
           return <tr key={text(bill._id)}>
             <td><strong>{text(bill.invoiceNo)}</strong><div className="text-sm text-muted-foreground">{displayDate(bill.date)}</div></td>
             <td><span className="inline-flex rounded-full bg-[#edf4ef] px-2 py-1 text-[11px] font-semibold text-[#3d6251]" data-testid={`text-invoice-category-${text(bill._id)}`}>{Array.isArray(bill.replacedByInvoiceNos) && bill.replacedByInvoiceNos.length > 0 ? "Replaced" : invoiceCategoryLabel(bill, allServiceRows)}</span></td>
-            <td>{text(patient.name, text(bill.walkInName, "Walk-in"))} <DemoTag value={bill.isDemo || patient.isDemo} /></td>
+            {invoiceTab === "register" && <td>{text(patient.name, text(bill.walkInName, "Walk-in"))} <DemoTag value={bill.isDemo || patient.isDemo} /></td>}
             <td>{money(number(bill.totalPaise))}</td>
             <td>{bill.status !== "Cancelled" ? money(number(bill.duePaise)) : "—"}{number(bill.refundDuePaise) > 0 && <div className="text-sm text-destructive">Refund to handle: {money(number(bill.refundDuePaise))}</div>}</td>
             <td><div className="flex flex-col items-start gap-1"><StatusPill value={text(bill.status)} />{hasMedicineLines && <span className="text-[11px] text-muted-foreground" data-testid={`status-admin-medicines-provided-${text(bill._id)}`}>Medicines {bill.medicinesProvided ? "provided" : "pending"}</span>}</div></td>
             <td><div className="flex flex-wrap gap-1"><Button type="button" onClick={() => { setSelectedBill(bill); setScreen("view"); }}><FileText size={13} />View</Button>{bill.status !== "Cancelled" && bill.status !== "Returned" && number(bill.duePaise) > 0 && <Button type="button" onClick={() => addBillPayment(bill)}>Payment</Button>}{bill.status !== "Cancelled" && bill.status !== "Returned" && (Array.isArray(bill.lines) ? (bill.lines as ApiRow[]).filter((line) => line.type === "medicine").map((line, index) => <Button key={index} type="button" onClick={() => recordReturn(bill, line)}><RotateCcw size={13} />Return {text(line.name, "medicine")}</Button>) : null)}{bill.status !== "Cancelled" && <Button type="button" onClick={() => cancel(bill)}>Cancel</Button>}</div></td>
           </tr>;
         })}</tbody></table></div>}
+        </>}
       </Panel>}
       {selectedBill && <PrintPortal paperSize={text(record(settings.printPreferences).prescriptionPaper, "A4")}><div className="print-only invoice-paper">
         <header className="mb-7 flex justify-between border-b pb-4"><div><h1 className="text-2xl font-bold">{text(record(settings.clinic).name, "SkinVeda Clinic")}</h1><p>{text(record(settings.clinic).address)}</p><p>{text(record(settings.clinic).phone)}</p><p>GSTIN: {text(record(settings.clinic).gstin)}</p></div><div className="text-right"><h2 className="text-xl font-semibold">Tax Invoice</h2><p>{invoiceCategoryLabel(selectedBill, allServiceRows)}</p><p>Invoice {text(selectedBill.invoiceNo)}</p><p>Date {displayDate(selectedBill.date)}</p></div></header>
