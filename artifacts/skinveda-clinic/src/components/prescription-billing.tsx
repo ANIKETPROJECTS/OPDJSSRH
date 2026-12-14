@@ -38,9 +38,13 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
   const selectedServices = services.filter((service) => serviceIds.includes(text(service.id)));
   const estimates = billable.map((item) => {
     const medicine = medicineRows.find((row) => text(row._id) === item.medicineId);
-    const batch = batches.filter((row) => text(row.medicineId) === item.medicineId && text(row.expiry) >= todayString() && number(row.quantity) >= item.quantity).sort((a, b) => text(a.expiry).localeCompare(text(b.expiry)))[0];
+    const medicineBatches = batches
+      .filter((row) => text(row.medicineId) === item.medicineId && text(row.expiry) >= todayString())
+      .sort((a, b) => text(a.expiry).localeCompare(text(b.expiry)));
+    const availableQuantity = medicineBatches.reduce((sum, row) => sum + Math.max(0, number(row.quantity)), 0);
+    const batch = medicineBatches.find((row) => number(row.quantity) >= item.quantity);
     const base = number(batch?.sellingPricePaise) * item.quantity;
-    return { item, batch, total: base + Math.round(base * number(medicine?.gstPercent) / 100) };
+    return { item, batch, availableQuantity, total: base + Math.round(base * number(medicine?.gstPercent) / 100) };
   });
   const serviceTotal = selectedServices.reduce((sum, service) => {
     const base = number(service.feePaise);
@@ -119,7 +123,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
       {selectedServices.length > 0 && <div className="mt-4 space-y-2"><h4 className="text-sm font-semibold">Selected services</h4>{selectedServices.map((service) => <div key={text(service.id)} className="flex justify-between gap-3 border-b py-2 text-sm"><span>{text(service.name)}</span><span>{money(number(service.feePaise) + Math.round(number(service.feePaise) * number(service.gstPercent) / 100))}</span></div>)}</div>}
       {selectedServices.length !== serviceIds.length && <p className="mt-3 text-sm text-amber-700">A selected service is no longer available. Update the prescription before billing.</p>}
       {mode === "doctor" && <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={includeMedicines} onChange={(event) => setIncludeMedicines(event.target.checked)} /> Include prescribed medicines in invoice</label>}
-      {includeMedicines && <div className="mt-3 space-y-2">{estimates.map(({ item, batch, total: lineTotal }, index) => <div key={index} className="flex justify-between gap-3 border-b py-2 text-sm"><span>{item.medicineName} · Qty {item.quantity}</span><span>{batch ? money(lineTotal) : "No suitable stock"}</span></div>)}{missingCatalog.length > 0 && <p className="text-sm text-amber-700">Free-text medicines cannot be billed until selected from the medicine catalog.</p>}</div>}
+      {includeMedicines && <div className="mt-3 space-y-2">{estimates.map(({ item, batch, availableQuantity }, index) => <div key={index} className="flex flex-wrap justify-between gap-2 border-b py-2 text-sm" data-testid={`stock-estimate-${item.medicineId ?? index}`}><span>{item.medicineName} · Qty {item.quantity}</span><span className={batch ? "text-right" : "text-right text-amber-700"}>{batch ? `${availableQuantity} available` : availableQuantity === 0 ? "0 available · no unexpired stock" : availableQuantity < item.quantity ? `${availableQuantity} available · ${item.quantity} required` : `${availableQuantity} available across batches · no single batch has ${item.quantity}`}</span></div>)}{missingCatalog.length > 0 && <p className="text-sm text-amber-700">Free-text medicines cannot be billed until selected from the medicine catalog.</p>}</div>}
     </>}
      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4"><div><span className="text-sm text-muted-foreground">{bill ? "Invoice total" : "Estimated total including GST"}</span><p className="text-xl font-semibold">{money(bill ? number(bill.totalPaise) : total)}</p><p className="text-xs text-muted-foreground">{bill ? `${money(number(bill.paidPaise))} paid · ${money(number(bill.duePaise))} outstanding` : "The server verifies prices, tax and stock when the invoice is created."}</p></div>{!bill && <Button type="button" variant="primary" onClick={issueInvoice} disabled={!prescriptionId || billsQuery.isLoading || billsQuery.isError || medicinesQuery.isLoading || medicinesQuery.isError || stockQuery.isLoading || stockQuery.isError || createBill.isPending}>Create invoice</Button>}</div>
      {mode === "receptionist" && bill && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-[#f8faf7] p-4">

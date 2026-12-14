@@ -32,6 +32,7 @@ import type {
   TemplateInput,
 } from "@workspace/api-client-react";
 import { CalendarDays, ClipboardPlus, History, Plus, Printer, Search, ShieldAlert, SlidersHorizontal, UserPlus } from "lucide-react";
+import skinVedaLogo from "@assets/image_1796997899164.png";
 import { PrescriptionBilling } from "../components/prescription-billing";
 import { PatientHistory } from "../components/patient-history";
 import { PrintPortal } from "../components/print-portal";
@@ -696,6 +697,14 @@ export function PrescriptionsPage() {
   }
   const printPatientRef = selectedPrescription?.patientId;
   const printPatient = rows(patientsQuery.data).find((patient) => text(patient._id) === text(record(printPatientRef)._id, text(printPatientRef))) ?? record(printPatientRef);
+  const printSettings = record(settingsQuery.data);
+  const printClinic = record(printSettings.clinic);
+  const printDoctor = record(printSettings.doctor);
+  const printVitals = Object.entries(record(selectedPrescription?.vitals)).filter(([, value]) => Boolean(value));
+  const printAllergies = Array.isArray(printPatient.allergies) ? printPatient.allergies.map(String).filter(Boolean) : [];
+  const printServices = (Array.isArray(selectedPrescription?.serviceIds) ? selectedPrescription.serviceIds : [])
+    .map((id) => (Array.isArray(printSettings.services) ? printSettings.services as unknown[] : []).map(record).find((service) => text(service.id) === text(id)))
+    .filter((service): service is ApiRow => Boolean(service));
 
   return pageFrame(
     <>
@@ -782,20 +791,95 @@ export function PrescriptionsPage() {
           <div className="mt-6 flex flex-wrap gap-2"><Button type="button" onClick={() => applyPrescription(viewedPrescription, text(viewedPrescription._id))}>Edit</Button>{Array.isArray(viewedPrescription.handwriting) && viewedPrescription.handwriting.length > 0 && <Link className="button-secondary" href={`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(text(viewedPrescription._id))}`}>Edit handwriting</Link>}<Button type="button" onClick={() => printPrescription(viewedPrescription)}><Printer size={15} />Print</Button><Button type="button" onClick={() => setViewedPrescription(null)}>Close</Button></div>
         </section>
       </div>}
-      {selectedPrescription && <PrintPortal paperSize={text(record(record(settingsQuery.data).printPreferences).prescriptionPaper, "A4")}><div className="print-only prescription-paper">
-        <header className="mb-8 flex justify-between border-b pb-4"><div><h1 className="text-2xl font-bold">{text(record(settingsQuery.data).clinic && record(record(settingsQuery.data).clinic).name, "SkinVeda Clinic")}</h1><p>{text(record(record(settingsQuery.data).clinic).address)}</p><p>{text(record(record(settingsQuery.data).clinic).phone)}</p></div><div className="text-right"><p className="font-semibold">{text(record(record(settingsQuery.data).doctor).name)}</p><p>{text(record(record(settingsQuery.data).doctor).qualification)}</p><p>{text(record(record(settingsQuery.data).doctor).registrationNumber)}</p></div></header>
-        <h2 className="mb-2 text-xl font-bold">Prescription</h2>
-        <p>Patient: {text(printPatient.name, "Patient")} · ID: {text(printPatient.patientId, "—")} · Date: {displayDate(selectedPrescription.createdLocalDate)}</p>
-        <p>{typeof printPatient.age === "number" ? `Age: ${printPatient.age}` : ""}{printPatient.gender ? ` · Gender: ${text(printPatient.gender)}` : ""}{printPatient.phone ? ` · Phone: ${text(printPatient.phone)}` : ""}</p>
-        {Boolean(selectedPrescription.complaints) && <p className="mt-3">Complaints: {text(selectedPrescription.complaints)}</p>}
-        {Boolean(selectedPrescription.findings) && <p>Findings: {text(selectedPrescription.findings)}</p>}
-        {Boolean(selectedPrescription.diagnosis) && <p className="mt-4">Diagnosis: {text(selectedPrescription.diagnosis)}</p>}
-        {Object.values(record(selectedPrescription.vitals)).some(Boolean) && <p>Vitals: {Object.entries(record(selectedPrescription.vitals)).filter(([, value]) => Boolean(value)).map(([key, value]) => `${key}: ${text(value)}`).join(" · ")}</p>}
-        {Boolean(selectedPrescription.procedures) && <p>Procedures: {text(selectedPrescription.procedures)}</p>}
-        {Boolean(selectedPrescription.investigations) && <p>Investigations: {text(selectedPrescription.investigations)}</p>}
-        {Array.isArray(selectedPrescription.handwriting) && selectedPrescription.handwriting.length > 0 && <div className="mt-4" style={{ breakInside: "avoid" }}><p className="font-semibold">Handwritten prescription</p><HandwritingPreview strokes={selectedPrescription.handwriting as HandwritingStroke[]} className="handwriting-print" /></div>}
-        <div className="my-5 space-y-3">{(Array.isArray(selectedPrescription.items) ? selectedPrescription.items as unknown[] : []).map((value: unknown, index: number) => { const item = record(value); return <div key={index} className="border-b pb-2"><strong>{index + 1}. {text(item.medicineName)}</strong><p>{[text(item.dose), text(item.frequency), text(item.timing), text(item.duration), `Qty ${number(item.quantity)}`].filter(Boolean).join(" · ")}</p><p>{text(item.instructions)}</p></div>; })}</div>
-        <p>{text(selectedPrescription.advice)}</p><p className="mt-3">Follow-up: {displayDate(selectedPrescription.followUpDate)}</p><footer className="mt-20 border-t pt-4 text-right">Doctor signature</footer>
+      {selectedPrescription && <PrintPortal paperSize={text(record(record(settingsQuery.data).printPreferences).prescriptionPaper, "A4")}><div className="print-only prescription-paper rx-prescription">
+        <header className="rx-letterhead">
+          <div className="rx-brand">
+            <img src={skinVedaLogo} alt="SkinVeda clinic logo" className="rx-clinic-logo" />
+            <div className="rx-clinic-details">
+              <h1>{text(printClinic.name, "SkinVeda Skin, Hair and Laser Clinic")}</h1>
+              {text(printClinic.address) && <p>{text(printClinic.address)}</p>}
+              {text(printClinic.phone) && <p>Phone: {text(printClinic.phone)}</p>}
+            </div>
+          </div>
+          <div className="rx-doctor-details">
+            <span className="rx-overline">Prescribing doctor</span>
+            <strong>{text(printDoctor.name)}</strong>
+            {text(printDoctor.qualification) && <span>{text(printDoctor.qualification)}</span>}
+            {text(printDoctor.registrationNumber) && <span>Reg. No. {text(printDoctor.registrationNumber)}</span>}
+          </div>
+        </header>
+
+        <div className="rx-title-row">
+          <div><span className="rx-overline">Clinical record</span><h2>Prescription</h2></div>
+          <div className="rx-date-block"><span>Prescription date</span><strong>{displayDate(selectedPrescription.createdLocalDate)}</strong></div>
+        </div>
+
+        <section className="rx-section rx-patient-section">
+          <h3>Patient information</h3>
+          <div className="rx-patient-grid">
+            <div className="rx-patient-name"><span>Patient name</span><strong>{text(printPatient.name, "Patient")}</strong></div>
+            <div><span>Patient ID</span><strong>{text(printPatient.patientId, "—")}</strong></div>
+            {typeof printPatient.age === "number" && <div><span>Age</span><strong>{printPatient.age} years</strong></div>}
+            {text(printPatient.gender) && <div><span>Gender</span><strong>{text(printPatient.gender)}</strong></div>}
+            {text(printPatient.phone) && <div><span>Phone</span><strong>{text(printPatient.phone)}</strong></div>}
+          </div>
+          {printAllergies.length > 0 && <p className="rx-allergy-note"><strong>Known allergies:</strong> {printAllergies.join(", ")}</p>}
+        </section>
+
+        {(Boolean(selectedPrescription.complaints) || Boolean(selectedPrescription.findings) || Boolean(selectedPrescription.diagnosis) || printVitals.length > 0 || printServices.length > 0 || Boolean(selectedPrescription.procedures) || Boolean(selectedPrescription.investigations)) && (
+          <section className="rx-section">
+            <h3>Consultation and assessment</h3>
+            <div className="rx-clinical-grid">
+              {Boolean(selectedPrescription.complaints) && <div className="rx-detail"><span>Chief complaints</span><p>{text(selectedPrescription.complaints)}</p></div>}
+              {Boolean(selectedPrescription.findings) && <div className="rx-detail"><span>Examination findings</span><p>{text(selectedPrescription.findings)}</p></div>}
+              {Boolean(selectedPrescription.diagnosis) && <div className="rx-detail"><span>Diagnosis</span><p>{text(selectedPrescription.diagnosis)}</p></div>}
+              {printVitals.length > 0 && <div className="rx-detail"><span>Vitals</span><p>{printVitals.map(([key, value]) => `${key.replace(/([A-Z])/g, " $1")}: ${text(value)}`).join(" · ")}</p></div>}
+              {printServices.length > 0 && <div className="rx-detail"><span>Consultation and selected services</span><p>{printServices.map((service) => text(service.name)).join(" · ")}</p></div>}
+              {Boolean(selectedPrescription.procedures) && <div className="rx-detail"><span>Procedures</span><p>{text(selectedPrescription.procedures)}</p></div>}
+              {Boolean(selectedPrescription.investigations) && <div className="rx-detail"><span>Investigations</span><p>{text(selectedPrescription.investigations)}</p></div>}
+            </div>
+          </section>
+        )}
+
+        <section className="rx-section rx-medicine-section">
+          <div className="rx-section-title"><span className="rx-rx-mark">Rx</span><div><span className="rx-overline">Treatment plan</span><h3>Medicines</h3></div></div>
+          {Array.isArray(selectedPrescription.items) && selectedPrescription.items.length > 0 ? (
+            <table className="rx-medicine-table">
+              <thead><tr><th>Medicine</th><th>Dose and instructions</th><th>Frequency and timing</th><th>Duration</th><th>Qty</th></tr></thead>
+              <tbody>{(selectedPrescription.items as unknown[]).map((value: unknown, index: number) => {
+                const item = record(value);
+                return <tr key={index}>
+                  <td><strong>{text(item.medicineName, "Medicine")}</strong></td>
+                  <td>{text(item.dose) || "—"}{text(item.instructions) && <small>{text(item.instructions)}</small>}</td>
+                  <td>{[text(item.frequency), text(item.timing)].filter(Boolean).join(" · ") || "—"}</td>
+                  <td>{text(item.duration) || "—"}</td>
+                  <td className="rx-quantity">{number(item.quantity)}</td>
+                </tr>;
+              })}</tbody>
+            </table>
+          ) : <p className="rx-empty-medicines">No typed medicines were recorded.</p>}
+        </section>
+
+        {(Boolean(selectedPrescription.advice) || Boolean(selectedPrescription.followUpDate)) && (
+          <section className="rx-advice-section">
+            {Boolean(selectedPrescription.advice) && <div className="rx-detail"><span>Advice and care instructions</span><p>{text(selectedPrescription.advice)}</p></div>}
+            {Boolean(selectedPrescription.followUpDate) && <div className="rx-follow-up"><span>Next follow-up</span><strong>{displayDate(selectedPrescription.followUpDate)}</strong></div>}
+          </section>
+        )}
+
+        {Array.isArray(selectedPrescription.handwriting) && selectedPrescription.handwriting.length > 0 && (
+          <section className="rx-section rx-handwriting-section">
+            <h3>Handwritten prescription</h3>
+            <HandwritingPreview strokes={selectedPrescription.handwriting as HandwritingStroke[]} className="handwriting-print" />
+          </section>
+        )}
+
+        <footer className="rx-signature">
+          <div className="rx-signature-line" />
+          <strong>{text(printDoctor.name, "Prescribing doctor")}</strong>
+          <span>Doctor’s signature and clinic stamp</span>
+        </footer>
+        <p className="rx-document-footer">{text(printClinic.name, "SkinVeda Skin, Hair and Laser Clinic")} · Patient copy</p>
       </div></PrintPortal>}
     </>,
   );
