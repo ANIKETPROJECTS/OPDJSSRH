@@ -171,6 +171,7 @@ export function BillingPage() {
     return (!query || searchable.some((value) => text(value).toLowerCase().includes(query))) && (statusFilter === "all" || text(bill.status) === statusFilter);
   });
   const matchesInvoiceCategory = (bill: ApiRow) => {
+    if (invoiceTab === "patients") return true;
     const category = invoiceCategoryLabel(bill, allServiceRows);
     if (category === "Consultation") return invoiceCategoryTab === "consultation";
     if (category === "Procedure") return invoiceCategoryTab === "procedure";
@@ -474,18 +475,18 @@ export function BillingPage() {
         </div>
          {Array.isArray(selectedBill.payments) && selectedBill.payments.length > 0 && <div className="mt-5 border-t pt-4"><h3 className="mb-2 text-sm font-semibold">Payment history</h3><div className="space-y-2">{(selectedBill.payments as ApiRow[]).map((payment, index) => <div key={index} className="flex flex-wrap justify-between gap-2 border-b py-2 text-sm"><span>{displayDate(text(payment.paidAt).slice(0, 10))} · {text(payment.mode)}</span><strong>{money(number(payment.amountPaise))}</strong></div>)}</div></div>}
       </Panel>}
-      {screen === "list" && <Panel title={invoiceTab === "register" ? "Invoice register" : "Patient invoices"} detail={invoiceTab === "register" ? "A flat register of invoices across the clinic, filtered by category." : "All patients are listed below. Expand a patient to view invoices in the selected category."}>
+      {screen === "list" && <Panel title={invoiceTab === "register" ? "Invoice register" : "Patient invoices"} detail={invoiceTab === "register" ? "A flat register of invoices across the clinic, filtered by category." : "All patients are listed below. Expand a patient to view all invoice categories together."}>
         <div className="mb-5 flex flex-wrap gap-2 border-b border-border" role="tablist" aria-label="Invoice views">
           <button type="button" role="tab" aria-selected={invoiceTab === "register"} data-testid="tab-all-invoices" onClick={() => setInvoiceTab("register")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "register" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Invoices</button>
           <button type="button" role="tab" aria-selected={invoiceTab === "patients"} data-testid="tab-patient-invoices" onClick={() => setInvoiceTab("patients")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "patients" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Patient invoices</button>
         </div>
-        <div className="mb-4 flex flex-wrap gap-2 border-b border-border" role="tablist" aria-label="Invoice categories">
+        {invoiceTab === "register" && <div className="mb-4 flex flex-wrap gap-2 border-b border-border" role="tablist" aria-label="Invoice categories">
           {([
             ["consultation", "Consultation"],
             ["procedure", "Procedure"],
             ["pharmacy", "Pharmacy"],
           ] as const).map(([category, label]) => <button key={category} type="button" role="tab" aria-selected={invoiceCategoryTab === category} data-testid={`tab-invoice-category-${category}`} onClick={() => setInvoiceCategoryTab(category)} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceCategoryTab === category ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>{label}</button>)}
-        </div>
+        </div>}
         <div className={`mb-4 grid gap-3 ${invoiceTab === "register" ? "md:grid-cols-4" : "md:grid-cols-3"}`}>
           <Field label={invoiceTab === "patients" ? "Search invoice" : "Search"}><input className="input-control" placeholder={invoiceTab === "patients" ? "Invoice number" : "Invoice, patient or phone"} value={search} onChange={(event) => setSearch(event.target.value)} /></Field>
           {invoiceTab === "patients" && <Field label="Invoice history"><Select value={patientInvoiceScope} onChange={(value) => setPatientInvoiceScope(value as typeof patientInvoiceScope)}><option value="all">All invoices</option><option value="latest">Latest date</option></Select></Field>}
