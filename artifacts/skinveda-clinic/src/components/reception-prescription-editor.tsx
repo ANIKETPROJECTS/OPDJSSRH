@@ -174,6 +174,10 @@ export function ReceptionPrescriptionEditor({ prescription, services, servicesLo
 
   async function save() {
     if (!prescriptionId || !patientId || updatePrescription.isPending || updatePatient.isPending) return;
+    if (billed) {
+      setNotice({ type: "error", text: "This prescription has been billed and is read-only." });
+      return;
+    }
     if (!draftPatient.name.trim() || !draftPatient.phone.trim()) {
       setNotice({ type: "error", text: "Patient name and phone are required." });
       return;
@@ -257,15 +261,16 @@ export function ReceptionPrescriptionEditor({ prescription, services, servicesLo
     }
   }
 
-  if (billed) return null;
   if (patientQuery.isLoading) return <Panel title="Reception edits" detail="Loading the full patient record before editing." className="rounded-xl border border-[#dce5dc] p-5"><p className="text-sm text-muted-foreground">Loading patient details…</p></Panel>;
   if (patientQuery.isError || !patientQuery.data) return <Panel title="Reception edits" detail="The full patient record is required before editing." className="rounded-xl border border-[#dce5dc] p-5">
     <ErrorNotice error={patientQuery.error} fallback="Patient details could not be loaded." />
     <Button type="button" className="mt-3" onClick={() => void patientQuery.refetch()}>Retry patient details</Button>
   </Panel>;
 
-  return <Panel title="Reception edits" detail="Update the patient record and structured plan while keeping the doctor’s handwriting intact." className="rounded-xl border border-[#dce5dc] p-5 shadow-[0_4px_18px_rgba(37,62,50,.035)] md:p-6">
+  return <Panel title={billed ? "Prescription details" : "Reception edits"} detail={billed ? "Saved patient and prescription details are shown below in read-only form." : "Update the patient record and structured plan while keeping the doctor’s handwriting intact."} className="rounded-xl border border-[#dce5dc] p-5 shadow-[0_4px_18px_rgba(37,62,50,.035)] md:p-6">
     {notice && <div className="mb-4"><Notice type={notice.type}>{notice.text}</Notice></div>}
+    {billed && <div className="mb-4"><Notice type="warning">This prescription has been billed and cannot be edited.</Notice></div>}
+    <fieldset disabled={billed} aria-label={billed ? "Read-only prescription details" : "Editable prescription details"} className="space-y-5 disabled:opacity-90">
     <section className="border-b border-[#e9eee8] pb-5" data-testid="section-review-patient-editor">
       <h3 className="mb-3 text-sm font-semibold text-[#30483d]">Patient details</h3>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -297,7 +302,7 @@ export function ReceptionPrescriptionEditor({ prescription, services, servicesLo
         <div className="grid gap-3 sm:grid-cols-3">{[...new Set([...vitalsNames, ...Object.keys(draftRx.vitals)])].map((key) => <InputField key={key} label={vitalsLabels[key] || key.replace(/([A-Z])/g, " $1")} id={`vital-${key}`} value={draftRx.vitals[key] || ""} onChange={(v) => vitalField(key, v)} />)}</div>
       </div>
       <div className="mt-5">
-        <div className="mb-2 flex items-center justify-between"><div><p className="text-sm font-semibold text-[#30483d]">Visit services</p><p className="text-xs text-muted-foreground">Choose services and fees from Clinic Settings. Prices include configured GST.</p></div><span className="text-xs font-semibold text-primary">{serviceIds.length} selected</span></div>
+        <div className="mb-2 flex items-center justify-between"><div><p className="text-sm font-semibold text-[#30483d]">Visit services</p><p className="text-xs text-muted-foreground">{billed ? "Services saved on this prescription." : "Choose services and fees from Clinic Settings. Prices include configured GST."}</p></div><span className="text-xs font-semibold text-primary">{serviceIds.length} selected</span></div>
         {servicesError ? <div className="rounded-lg bg-[#fff8f6] p-3"><p className="text-xs text-destructive">Clinic services could not be loaded.</p><Button type="button" className="mt-2" onClick={onRetryServices}>Retry services</Button></div>
           : servicesLoading ? <div className="skeleton h-11 rounded-lg" aria-label="Loading clinic services" />
           : <ClinicServiceSelector
@@ -315,7 +320,7 @@ export function ReceptionPrescriptionEditor({ prescription, services, servicesLo
     </section>
 
     <section className="py-5" data-testid="section-review-medicine-editor">
-       <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-semibold text-[#30483d]">Prescribed medicines</h3><p className="text-xs text-muted-foreground">Choose a catalog item for each row and confirm complete directions.</p></div><Button type="button" data-testid="button-add-review-medicine" disabled={medicineQuery.isLoading || medicineQuery.isError} onClick={() => { setMedicineRows((current) => [...current, blankMedicine()]); changed(); }}><Plus size={15} />Add medicine</Button></div>
+       <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-semibold text-[#30483d]">Prescribed medicines</h3><p className="text-xs text-muted-foreground">{billed ? "Saved medicine directions and quantities." : "Choose a catalog item for each row and confirm complete directions."}</p></div><Button type="button" data-testid="button-add-review-medicine" disabled={medicineQuery.isLoading || medicineQuery.isError} onClick={() => { setMedicineRows((current) => [...current, blankMedicine()]); changed(); }}><Plus size={15} />Add medicine</Button></div>
        {medicineQuery.isError && <div className="mb-3"><ErrorNotice error={medicineQuery.error} fallback="Medicine catalog could not be loaded." /><Button type="button" className="mt-2" onClick={() => void medicineQuery.refetch()}>Retry medicine catalog</Button></div>}
        {stockQuery.isError && <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-amber-800"><span>Available stock could not be loaded.</span><Button type="button" className="!min-h-8 !px-2 text-xs" onClick={() => void stockQuery.refetch()}>Retry stock</Button></div>}
       {medicineQuery.isLoading && <div className="mb-3 skeleton h-12 rounded-lg" aria-label="Loading medicine catalog" />}
@@ -334,9 +339,10 @@ export function ReceptionPrescriptionEditor({ prescription, services, servicesLo
     </section>
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e9eee8] pt-4">
       <p className="text-xs text-muted-foreground">The original stylus-written page remains preserved as a separate preview.</p>
-      <Button type="button" variant="primary" data-testid="button-save-reception-edits" disabled={!dirty || updatePrescription.isPending || updatePatient.isPending} onClick={() => void save()}>
+      <Button type="button" variant="primary" data-testid="button-save-reception-edits" disabled={billed || !dirty || updatePrescription.isPending || updatePatient.isPending} onClick={() => void save()}>
         {updatePrescription.isPending || updatePatient.isPending ? <><span className="mini-loader" />Saving record</> : <><Save size={15} />Save patient & prescription</>}
       </Button>
     </div>
+    </fieldset>
   </Panel>;
 }

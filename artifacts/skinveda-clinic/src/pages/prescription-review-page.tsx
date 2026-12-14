@@ -21,7 +21,6 @@ import {
   Check,
   ClipboardList,
   Clock3,
-  FileText,
   Phone,
   RefreshCw,
   Search,
@@ -63,16 +62,6 @@ function dateTime(value: unknown): string {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(parsed);
-}
-
-function ReadonlyBlock({ label, value }: { label: string; value: unknown }) {
-  const content = text(value).trim();
-  return (
-    <div className="min-w-0 border-l-2 border-[#c9dcd2] pl-3">
-      <p className="text-[10px] font-bold uppercase tracking-[.13em] text-muted-foreground">{label}</p>
-      <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-foreground">{content || "Not recorded"}</p>
-    </div>
-  );
 }
 
 function PrescriptionRow({
@@ -302,14 +291,8 @@ export function PrescriptionReviewPage() {
   }));
   const billingServiceIds = currentReceptionDraft?.serviceIds ?? serviceIds;
   const settings = record(settingsQuery.data);
-  const vitals = record(prescription.vitals);
   const handwriting = Array.isArray(prescription.handwriting) ? prescription.handwriting as HandwritingStroke[] : [];
   const billed = Boolean(prescription.isBilled) || Number(prescription.billingRevision) > 0;
-  const hasClinicalNotes = Boolean(
-    text(prescription.complaints) || text(prescription.findings) || text(prescription.diagnosis) ||
-    text(prescription.advice) || text(prescription.procedures) || text(prescription.investigations) ||
-    Object.keys(vitals).length,
-  );
   const loadingDetail = Boolean(selectedId && detailQuery.isLoading);
 
   return (
@@ -333,7 +316,7 @@ export function PrescriptionReviewPage() {
           <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-primary shadow-sm"><ShieldCheck size={18} /></span>
           <div>
             <p className="text-sm font-semibold text-[#27483e]">Doctor’s handwriting stays intact</p>
-            <p className="text-xs text-[#64756d]">Reception can update structured details, then invoice and complete the handoff below. Billed records remain read-only.</p>
+            <p className="text-xs text-[#64756d]">{billed ? "Reception can review the structured details below. Billed records remain read-only." : "Reception can update structured details, then invoice and complete the handoff below."}</p>
           </div>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full border border-[#d4e2d7] bg-white px-3 py-1.5 text-[11px] font-medium text-[#4d685a]">
@@ -459,7 +442,7 @@ export function PrescriptionReviewPage() {
                   </div>
                 </div>
 
-                {!billed && <div className="px-5 pt-5 md:px-6">
+                <div className="px-5 pt-5 md:px-6">
                   <ReceptionPrescriptionEditor
                     prescription={prescription}
                     services={Array.isArray(settings.services) ? settings.services.map(record) : []}
@@ -471,67 +454,8 @@ export function PrescriptionReviewPage() {
                     onPartialSave={setHandoffWarning}
                     onDraftChange={handleReceptionDraftChange}
                   />
-                </div>}
-
-                {billed && <>
-                <div className="space-y-5 px-5 py-5 md:px-6">
-                  {!hasClinicalNotes && <Notice type="info">No clinical notes or vitals were recorded on this prescription.</Notice>}
-                  {(text(prescription.complaints) || text(prescription.findings) || text(prescription.diagnosis) || Object.keys(vitals).length > 0) && (
-                    <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
-                      <ReadonlyBlock label="Chief complaints" value={prescription.complaints} />
-                      <ReadonlyBlock label="Examination findings" value={prescription.findings} />
-                      <ReadonlyBlock label="Diagnosis" value={prescription.diagnosis} />
-                      {Object.keys(vitals).length > 0 && (
-                        <div className="min-w-0 border-l-2 border-[#c9dcd2] pl-3">
-                          <p className="text-[10px] font-bold uppercase tracking-[.13em] text-muted-foreground">Vitals</p>
-                          <div className="mt-1 flex flex-wrap gap-2">
-                            {Object.entries(vitals).map(([key, value]) => <span key={key} data-testid={`text-vital-${key}`} className="rounded-md bg-[#f2f6f2] px-2 py-1 text-xs text-[#3d594e]"><span className="font-medium">{key.replace(/([A-Z])/g, " $1")}</span> {String(value)}</span>)}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {(text(prescription.procedures) || text(prescription.investigations) || text(prescription.advice) || text(prescription.followUpDate)) && (
-                    <div className="grid gap-x-6 gap-y-4 border-t border-[#edf0eb] pt-4 sm:grid-cols-2">
-                      <ReadonlyBlock label="Procedures" value={prescription.procedures} />
-                      <ReadonlyBlock label="Investigations" value={prescription.investigations} />
-                      <ReadonlyBlock label="Doctor’s advice" value={prescription.advice} />
-                      <ReadonlyBlock label="Follow-up" value={prescription.followUpDate ? displayDate(prescription.followUpDate) : ""} />
-                    </div>
-                  )}
                 </div>
-              <Panel
-                title="Prescribed medicines"
-                detail={`${items.length} item${items.length === 1 ? "" : "s"} · saved exactly as prescribed`}
-                className="rounded-xl border border-[#e2e7df] p-5 shadow-[0_4px_18px_rgba(37,62,50,.035)] md:p-6"
-              >
-                {items.length ? (
-                  <div className="overflow-x-auto rounded-lg border border-[#e8ece6]">
-                    <table className="w-full min-w-[680px] border-collapse text-left">
-                      <thead className="bg-[#f6f8f4]">
-                        <tr className="text-[9px] font-bold uppercase tracking-[.12em] text-[#708077]">
-                          <th className="px-3 py-2.5">Medicine</th><th className="px-3 py-2.5">Dose / timing</th><th className="px-3 py-2.5">Frequency</th><th className="px-3 py-2.5">Duration</th><th className="px-3 py-2.5 text-right">Qty</th><th className="px-3 py-2.5">Instructions</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {items.map((item, index) => <tr key={`${text(item.medicineId)}-${index}`} data-testid={`row-prescribed-medicine-${index}`} className="border-t border-[#edf0eb] text-xs hover:bg-[#fbfcfa]">
-                          <td className="px-3 py-3 font-semibold text-[#31483e]">{text(item.medicineName, "Medicine name unavailable")}</td>
-                          <td className="px-3 py-3 text-[#53675d]">{[text(item.dose), text(item.timing)].filter(Boolean).join(" · ") || "—"}</td>
-                          <td className="px-3 py-3 text-[#53675d]">{text(item.frequency, "—")}</td>
-                          <td className="px-3 py-3 text-[#53675d]">{text(item.duration, "—")}</td>
-                          <td className="px-3 py-3 text-right font-mono text-[#31483e]">{item.quantity == null ? "—" : String(item.quantity)}</td>
-                          <td className="max-w-[180px] whitespace-pre-wrap px-3 py-3 text-[#53675d]">{text(item.instructions, "—")}</td>
-                        </tr>)}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <div className="rounded-lg border border-dashed border-[#dfe7df] bg-[#fafbf8] px-4 py-5 text-center text-xs text-muted-foreground">No medicine items are attached to this prescription.</div>
-                )}
-                <p className="mt-3 flex items-center gap-1.5 text-[10px] text-[#7b8981]"><FileText size={12} /> Medicine names, directions and quantities are read-only here.</p>
-              </Panel>
-                </>}
+
               </section>
 
               {handwriting.length > 0 && (
