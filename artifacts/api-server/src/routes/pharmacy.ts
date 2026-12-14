@@ -26,6 +26,7 @@ import {
   supplierInput,
 } from "../lib/clinical-validation";
 import { CreatePrescriptionInvoicesBody, UpdateBillMedicineProvidedBody } from "@workspace/api-zod";
+import { requireAdmin } from "../lib/auth";
 import {
   calculateTaxable,
   clinicDate,
@@ -34,6 +35,7 @@ import {
   serialize,
 } from "../lib/clinic-utils";
 import { createBillInSession, type InvoiceCategory } from "../lib/bill-creation";
+import { splitUnpaidBillInSession } from "../lib/split-bill";
 
 const router: IRouter = Router();
 
@@ -796,6 +798,16 @@ router.get("/bills", async (req, res): Promise<void> => {
     return { ...bill, returnedPaise, refundDuePaise: bill.status === "Cancelled" ? bill.paidPaise : Math.max(0, bill.paidPaise - Math.max(0, bill.totalPaise - returnedPaise)) };
   });
   res.json({ items: serialize(items), total: items.length });
+});
+
+router.post("/bills/:id/split", requireAdmin, async (req, res): Promise<void> => {
+  const billId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
+  if (!validId(billId)) {
+    invalid(res, "Choose a valid invoice.");
+    return;
+  }
+  const result = await transaction((session) => splitUnpaidBillInSession(billId, session));
+  res.status(result.alreadySplit ? 200 : 201).json({ items: result.items, total: result.total });
 });
 
 router.post("/prescriptions/:id/invoices", async (req, res): Promise<void> => {

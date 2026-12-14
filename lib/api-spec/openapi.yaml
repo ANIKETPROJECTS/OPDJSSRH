@@ -964,6 +964,33 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RecordResponse" }
+  /bills/{id}/split:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    post:
+      operationId: splitUnpaidBill
+      tags: [pharmacy]
+      summary: Replace an unpaid mixed bill with category invoices
+      responses:
+        "200":
+          description: Category invoices were already created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectionResponse" }
+        "201":
+          description: Mixed bill replaced by category invoices
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectionResponse" }
+        "400":
+          description: Bill cannot be split
+        "404":
+          description: Bill not found
+        "409":
+          description: Bill has payments, returns, or inconsistent stock history
   /bills/{id}/payments:
     parameters:
       - in: path

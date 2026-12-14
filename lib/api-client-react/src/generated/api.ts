@@ -4716,6 +4716,78 @@ export function useGetBill<TData = Awaited<ReturnType<typeof getBill>>, TError =
 
 
 
+export const getSplitUnpaidBillUrl = (id: string,) => {
+
+
+
+
+  return `/api/bills/${id}/split`
+}
+
+/**
+ * @summary Replace an unpaid mixed bill with category invoices
+ */
+export const splitUnpaidBill = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<CollectionResponse> => {
+
+  return customFetch<CollectionResponse>(getSplitUnpaidBillUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getSplitUnpaidBillMutationKey = () => ['splitUnpaidBill'] as const;
+
+export const getSplitUnpaidBillMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof splitUnpaidBill>>, TError,SplitUnpaidBillMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof splitUnpaidBill>>, TError,SplitUnpaidBillMutationVariables, TContext> => {
+
+const mutationKey = getSplitUnpaidBillMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof splitUnpaidBill>>, SplitUnpaidBillMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  splitUnpaidBill(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SplitUnpaidBillMutationResult = NonNullable<Awaited<ReturnType<typeof splitUnpaidBill>>>
+
+    export type SplitUnpaidBillMutationError = ErrorType<void>
+    export type SplitUnpaidBillMutationVariables = {id: string}
+
+    /** @summary Replace an unpaid mixed bill with category invoices */
+export const useSplitUnpaidBill = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof splitUnpaidBill>>, TError,SplitUnpaidBillMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof splitUnpaidBill>>,
+        TError,
+        SplitUnpaidBillMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSplitUnpaidBillMutationOptions(options), queryClient);
+    }
+
 export const getAddBillPaymentUrl = (id: string,) => {
 
 

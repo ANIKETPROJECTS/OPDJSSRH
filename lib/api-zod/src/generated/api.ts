@@ -1243,6 +1243,19 @@ export const GetBillResponse = zod.record(zod.string(), zod.unknown())
 
 
 /**
+ * @summary Replace an unpaid mixed bill with category invoices
+ */
+export const SplitUnpaidBillParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const SplitUnpaidBillResponse = zod.object({
+  "items": zod.array(zod.record(zod.string(), zod.unknown())),
+  "total": zod.int()
+})
+
+
+/**
  * @summary Add a bill payment
  */
 export const AddBillPaymentParams = zod.object({

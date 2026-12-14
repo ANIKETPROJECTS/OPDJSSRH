@@ -318,6 +318,8 @@ const billSchema = new Schema(
     patientId: { type: Schema.Types.ObjectId, ref: "Patient", default: null, index: true },
     walkInName: { type: String, default: "" },
     prescriptionId: { type: Schema.Types.ObjectId, ref: "Prescription", default: null },
+    splitFromInvoiceNo: { type: String, default: "" },
+    replacedByInvoiceNos: { type: [String], default: [] },
     date: { type: String, required: true, index: true },
     lines: { type: [billLineSchema], required: true },
     discountPaise: { type: Number, required: true, min: 0 },
