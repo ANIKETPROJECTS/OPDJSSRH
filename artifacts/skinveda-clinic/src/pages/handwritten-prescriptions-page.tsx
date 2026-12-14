@@ -13,6 +13,7 @@ import { ConfirmationDialog } from "@/components/confirmation-dialog";
 import {
   Button, EmptyState, ErrorNotice, Notice, PageTitle, Select, displayDate, errorMessage, number, record, rows, text, todayString, type ApiRow,
 } from "@/components/clinic-ui";
+import skinVedaLogo from "@assets/image_1796997899164.png";
 
 type Patient = { id: string; code: string; name: string; age: string; gender: string; phone: string };
 type Editor = { id: string | null; patient: Patient; date: string; version: number };
@@ -26,14 +27,14 @@ function toPatient(value: unknown): Patient {
 
 function clinicInfo(settings?: ClinicSettings) {
   const c = settings?.clinic; const d = settings?.doctor;
-  const pick = (v: string | undefined, demo: string) => (v && v.trim() ? { value: v.trim(), demo: false } : { value: demo, demo: true });
+  const pick = (v: string | undefined, fallback: string) => ({ value: v?.trim() || fallback, demo: false });
   const fields = {
-    clinic: pick(c?.name, "Demo Clinic Name"),
-    address: pick(c?.address, "Demo address - set in Clinic settings"),
-    phone: pick(c?.phone, "Demo phone"),
-    doctor: pick(d?.name, "Dr. Demo Doctor"),
-    qualification: pick(d?.qualification, "Demo qualification"),
-    registration: pick(d?.registrationNumber, "DEMO-REG-0000"),
+    clinic: pick(c?.name, "SkinVeda Skin, Hair and Laser Clinic"),
+    address: { value: c?.address?.trim() || "", demo: false },
+    phone: pick(c?.phone, "93715 66551"),
+    doctor: pick(d?.name, "Dr. Megha Patil Mahajan"),
+    qualification: pick(d?.qualification, "B.A.M.S. (EMS), Diploma in Cosmetology, Trichology & Obesity Management"),
+    registration: pick(d?.registrationNumber, "I-87325-A"),
   };
   return { ...fields, anyDemo: Object.values(fields).some((f) => f.demo) };
 }
@@ -43,25 +44,30 @@ function SheetHeader({ info, editor, print = false }: { info: ReturnType<typeof 
   const p = editor.patient;
   return <div className={print ? "" : "select-none border-b border-[#cfdcd6] bg-[#fbfcfa]"} data-testid="sheet-header" style={print ? { borderBottom: "1.5px solid #222", paddingBottom: "4mm", marginBottom: "3mm" } : undefined}>
     {info.anyDemo && <div className={print ? "" : "bg-[#fff1c7] px-4 py-2 text-center text-xs font-semibold text-[#6d5410]"} style={print ? { border: "1.5px dashed #000", textAlign: "center", fontWeight: 700, padding: "1.5mm", marginBottom: "3mm", letterSpacing: ".1em" } : undefined} data-testid="text-demo-warning">Demo details — not valid credentials. Update Clinic settings before clinical use.</div>}
-    <div className={print ? "" : "px-5 pt-4 md:px-8"} style={print ? { display: "flex", justifyContent: "space-between", gap: "6mm" } : undefined}>
-      <div className={print ? "" : "grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-5"} style={print ? { display: "contents" } : undefined}>
-        <div>
-          <p className={print ? "" : "font-display text-xl font-bold tracking-tight text-primary md:text-2xl"} style={print ? { fontSize: "16pt", fontWeight: 700 } : undefined} data-testid="text-sheet-clinic">{mark(info.clinic)}</p>
-          <p className={print ? "" : "mt-0.5 text-xs text-muted-foreground md:text-sm"}>{mark(info.address)} · Ph {mark(info.phone)}</p>
-        </div>
-        <div className={print ? "" : "sm:text-right"} style={print ? { textAlign: "right" } : undefined}>
-          <p className={print ? "" : "font-semibold"} style={print ? { fontWeight: 700 } : undefined} data-testid="text-sheet-doctor">{mark(info.doctor)}</p>
-          <p className={print ? "" : "text-xs text-muted-foreground md:text-sm"}>{mark(info.qualification)}</p>
-          <p className={print ? "" : "text-xs text-muted-foreground md:text-sm"}>Reg. no. {mark(info.registration)}</p>
-        </div>
+    <div className={print ? "" : "grid grid-cols-[76px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-4 pt-4 sm:grid-cols-[88px_minmax(0,1fr)_minmax(210px,auto)] sm:gap-4 md:px-6"} style={print ? { display: "grid", gridTemplateColumns: "25mm minmax(0,1fr) 54mm", alignItems: "center", gap: "4mm" } : undefined}>
+      <img src={skinVedaLogo} alt="SkinVeda clinic logo" className={print ? "rx-clinic-logo" : "h-14 w-[76px] object-contain sm:h-16 sm:w-[88px]"} style={print ? { display: "block", width: "25mm", maxHeight: "19mm", objectFit: "contain" } : undefined} />
+      <div className="min-w-0">
+        <p className={print ? "" : "font-display text-lg font-bold tracking-tight text-primary sm:text-xl"} style={print ? { fontSize: "13pt", fontWeight: 700, color: "#25473d" } : undefined} data-testid="text-sheet-clinic">{mark(info.clinic)}</p>
+        {info.address.value && <p className={print ? "" : "mt-0.5 text-xs text-muted-foreground"} style={print ? { marginTop: "1mm", fontSize: "8pt" } : undefined}>{mark(info.address)}</p>}
+      </div>
+      <div className="col-span-2 min-w-0 border-t border-[#dfe7e2] pt-2 sm:col-span-1 sm:border-0 sm:pt-0 sm:text-right" style={print ? { gridColumn: "auto", borderTop: 0, paddingTop: 0, textAlign: "right", fontSize: "8pt", lineHeight: 1.4 } : undefined}>
+        <p className={print ? "" : "font-semibold text-primary"} style={print ? { fontWeight: 700, color: "#25473d" } : undefined} data-testid="text-sheet-doctor">{mark(info.doctor)}</p>
+        <p className={print ? "" : "text-xs leading-snug text-muted-foreground"}>{mark(info.qualification)}</p>
+        <p className={print ? "" : "mt-0.5 text-xs text-muted-foreground"}>Reg. No.: {mark(info.registration)}</p>
+        <p className={print ? "" : "mt-0.5 text-xs font-semibold text-primary"}>For Appointment: {mark(info.phone)}</p>
       </div>
     </div>
-    <div className={print ? "" : "mx-5 mb-2 mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-[#dfe7e2] pt-2 text-sm md:mx-8"} style={print ? { display: "flex", flexWrap: "wrap", gap: "2mm 8mm", marginTop: "3mm", fontSize: "10pt" } : undefined} data-testid="sheet-patient">
-      <span><b>Patient:</b> {p.name}</span>
-      <span><b>ID:</b> {p.code || "-"}</span>
-      <span><b>Age / Sex:</b> {p.age || "-"} / {p.gender || "-"}</span>
-      <span><b>Date:</b> {displayDate(editor.date)}</span>
-      {p.phone && <span><b>Phone:</b> {p.phone}</span>}
+    <div className={print ? "" : "mx-4 mb-2 mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-t border-[#dfe7e2] pt-3 text-sm sm:mx-6 md:mx-8"} style={print ? { display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: "3mm 8mm", marginTop: "3mm", fontSize: "9pt" } : undefined} data-testid="sheet-patient">
+      <div className="min-w-0">
+        <p className={print ? "" : "font-semibold"}><b>Name:</b> {p.name}</p>
+        <p className={print ? "" : "mt-0.5 text-xs text-muted-foreground"}>S/B: {mark(info.doctor)}</p>
+        {(p.code || p.phone) && <p className={print ? "" : "mt-1 text-[11px] text-muted-foreground"}>{p.code && <>Patient ID: {p.code}</>}{p.code && p.phone && " · "}{p.phone && <>Phone: {p.phone}</>}</p>}
+      </div>
+      <div className="text-right">
+        <p className={print ? "" : "text-xs text-muted-foreground"}><b>Age / Gender</b></p>
+        <p className={print ? "" : "font-semibold"}>{p.age || "-"} / {p.gender || "-"}</p>
+        <p className={print ? "" : "mt-1 text-xs text-muted-foreground"}><b>Date:</b> {displayDate(editor.date)}</p>
+      </div>
     </div>
     {!print && <p className="px-5 pb-1 font-display text-2xl font-bold italic text-primary/70 md:px-8" aria-hidden="true">Rx</p>}
   </div>;
