@@ -10,6 +10,35 @@ export type AuthTokenGetter = () => Promise<string | null> | string | null;
 
 const NO_BODY_STATUS = new Set([204, 205, 304]);
 const DEFAULT_JSON_ACCEPT = "application/json, application/problem+json";
+export const ACTIVE_SESSION_ROLE_KEY = "skinveda.activeSessionRole";
+const SESSION_ROLE_HEADER = "x-skinveda-session-role";
+export type ActiveSessionRole = "admin" | "receptionist";
+
+function isSessionRole(value: unknown): value is ActiveSessionRole {
+  return value === "admin" || value === "receptionist";
+}
+
+export function getActiveSessionRoleHeaders(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  try {
+    const stored = window.sessionStorage.getItem(ACTIVE_SESSION_ROLE_KEY);
+    if (stored === null) return {};
+    const role = isSessionRole(stored) ? stored : "none";
+    return { [SESSION_ROLE_HEADER]: role };
+  } catch {
+    return {};
+  }
+}
+
+export function setActiveSessionRole(role: ActiveSessionRole | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (role) window.sessionStorage.setItem(ACTIVE_SESSION_ROLE_KEY, role);
+    else window.sessionStorage.setItem(ACTIVE_SESSION_ROLE_KEY, "none");
+  } catch {
+    // The server still enforces roles if browser storage is unavailable.
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Module-level configuration
@@ -336,6 +365,10 @@ export async function customFetch<T = unknown>(
   }
 
   const headers = mergeHeaders(isRequest(input) ? input.headers : undefined, headersInit);
+  const roleHeader = getActiveSessionRoleHeaders()[SESSION_ROLE_HEADER];
+  if (roleHeader && !headers.has(SESSION_ROLE_HEADER)) {
+    headers.set(SESSION_ROLE_HEADER, roleHeader);
+  }
 
   if (
     typeof init.body === "string" &&
@@ -380,5 +413,15 @@ export async function customFetch<T = unknown>(
     throw new ApiError(response, errorData, requestInfo);
   }
 
-  return (await parseSuccessBody(response, responseType, requestInfo)) as T;
+  const result = await parseSuccessBody(response, responseType, requestInfo);
+  if (typeof window !== "undefined") {
+    const path = new URL(requestInfo.url, window.location.href).pathname;
+    if (path === "/api/auth/login" || path === "/api/auth/me") {
+      const role = result && typeof result === "object" ? (result as { role?: unknown }).role : undefined;
+      if (isSessionRole(role)) setActiveSessionRole(role);
+    } else if (path === "/api/auth/logout") {
+      setActiveSessionRole(null);
+    }
+  }
+  return result as T;
 }

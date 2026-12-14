@@ -14,9 +14,10 @@ import {
 import {
   clearSessionCookieOptions,
   createSessionToken,
+  LEGACY_SESSION_COOKIE,
   requireAdmin,
   requireSession,
-  SESSION_COOKIE,
+  SESSION_COOKIE_BY_ROLE,
   sessionCookieOptions,
 } from "../lib/auth";
 import { AdminModel, ReceptionistAccountModel } from "../lib/models";
@@ -85,7 +86,7 @@ router.post("/login", async (req, res): Promise<void> => {
     role,
     account.sessionVersion,
   );
-  res.cookie(SESSION_COOKIE, token, sessionCookieOptions());
+  res.cookie(SESSION_COOKIE_BY_ROLE[role], token, sessionCookieOptions());
   res.json(LoginAdminResponse.parse({ identifier: loginIdentifier, displayName, role }));
 });
 
@@ -103,7 +104,11 @@ router.post("/logout", async (req, res): Promise<void> => {
       { $inc: { sessionVersion: 1 } },
     );
   }
-  res.clearCookie(SESSION_COOKIE, clearSessionCookieOptions());
+  const role = req.admin?.role ?? "admin";
+  res.clearCookie(SESSION_COOKIE_BY_ROLE[role], clearSessionCookieOptions());
+  if (role === "admin") {
+    res.clearCookie(LEGACY_SESSION_COOKIE, clearSessionCookieOptions());
+  }
   res.json(LogoutAdminResponse.parse({ success: true, message: "Signed out." }));
 });
 
@@ -143,7 +148,7 @@ router.put("/password", requireAdmin, async (req, res): Promise<void> => {
   admin.sessionVersion += 1;
   await admin.save();
   res.cookie(
-    SESSION_COOKIE,
+    SESSION_COOKIE_BY_ROLE.admin,
     createSessionToken(admin.id, admin.email, "Administrator", "admin", admin.sessionVersion),
     sessionCookieOptions(),
   );

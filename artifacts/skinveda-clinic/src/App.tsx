@@ -9,6 +9,7 @@ import {
 import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import {
   getGetAdminSessionQueryKey, getGetClinicSettingsQueryKey, getGetReceptionistAccountQueryKey,
+  setActiveSessionRole,
   useChangeAdminPassword, useGetAdminSession, useGetClinicSettings, useGetReceptionistAccount,
   useLoginAdmin, useLogoutAdmin, useUpdateClinicSettings, useUpdateReceptionistAccount,
 } from '@workspace/api-client-react';
@@ -73,6 +74,7 @@ function AppRoutes() {
   const queryClient = useQueryClient();
   useEffect(() => {
     const handleSessionExpired = () => {
+      setActiveSessionRole(null);
       if (location === "/login") return;
       queryClient.clear();
       setLocation("/login");
@@ -122,6 +124,7 @@ function LoginPage() {
       onSuccess: (data) => {
         queryClient.clear();
         queryClient.setQueryData(getGetAdminSessionQueryKey(), data);
+        setActiveSessionRole(data.role);
         setLocation('/');
       },
     });
@@ -241,10 +244,16 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
   function signOut() {
     logout.mutate(undefined, {
       onSuccess: () => {
+        setActiveSessionRole(null);
         queryClient.clear();
         setLocation('/login');
       },
     });
+  }
+  function switchAccountInThisTab() {
+    setActiveSessionRole(null);
+    queryClient.clear();
+    setLocation('/login');
   }
   return (
     <div className="app-frame bg-white md:flex">
@@ -261,6 +270,10 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
           <button type="button" data-testid="button-logout" aria-label="Sign out" title={logout.isPending ? 'Signing out…' : 'Sign out'} onClick={signOut} disabled={logout.isPending} className="clinic-sidebar-logout">
             <img src={powerOffIcon} alt="" aria-hidden="true" />
             <span>{logout.isPending ? 'Signing out…' : 'Sign out'}</span>
+          </button>
+          <button type="button" data-testid="button-switch-account" aria-label="Switch account in this tab" title="Switch account in this tab" onClick={switchAccountInThisTab} className="clinic-sidebar-logout">
+            <UserRound size={16} />
+            <span>Switch account in this tab</span>
           </button>
           {logout.isError && <p className="clinic-sidebar-logout-error" role="alert">Could not sign out. Please retry.</p>}
         </div>

@@ -18,7 +18,7 @@ A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic, built in phas
 - Web app: React, Vite, Tailwind CSS, Wouter, TanStack Query, React Hook Form
 - API: Express 5, REST routes, Helmet, cookie sessions
 - Database: MongoDB Atlas with Mongoose
-- Authentication: single admin, bcrypt password hash, 12-hour JWT in an httpOnly cookie
+- Authentication: admin and receptionist accounts, bcrypt password hashes, 12-hour role-specific httpOnly JWT cookies
 - Validation and API codegen: Zod schemas and Orval from `lib/api-spec/openapi.yaml`
 - Build: Vite frontend and esbuild API bundle
 
@@ -34,6 +34,7 @@ A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic, built in phas
 
 - Only the first admin record is initialized from Secrets; later restarts do not reset its password.
 - Tanya's receptionist account is initialized once from its Secrets; later username/password changes are stored as a password hash in Atlas and are not reset on restart.
+- Admin and receptionist sessions use separate cookies and a per-tab active role, so signing into or out of one role does not replace the other role's session.
 - Product persistence uses the user-required MongoDB Atlas connection; the generated PostgreSQL template library is unused.
 - Synthetic sample records are not automatically inserted at startup.
 - Inventory, purchase, bill, return, and cancellation stock updates use MongoDB transactions and never create negative stock.

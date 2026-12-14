@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { FileUp } from "lucide-react";
+import { getActiveSessionRoleHeaders } from "@workspace/api-client-react";
 import { Button, Notice, Panel } from "./clinic-ui";
 
 export type InvoiceItem = {
@@ -26,7 +27,7 @@ export function InvoiceImport({onClose, onExtracted}: {onClose: () => void; onEx
     setError(""); setBusy(true);
     try {
       const form = new FormData(); form.append("file", file);
-      const response = await fetch("/api/pharmacy/invoice-extraction", {method:"POST", credentials:"include", body:form});
+      const response = await fetch("/api/pharmacy/invoice-extraction", {method:"POST", credentials:"include", headers: getActiveSessionRoleHeaders(), body:form});
       const result = await response.json();
       if (response.status === 401) window.dispatchEvent(new Event("skinveda:session-expired"));
       if (!response.ok) throw new Error(result.error || "Invoice could not be read.");

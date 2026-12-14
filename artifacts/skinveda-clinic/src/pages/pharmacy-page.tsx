@@ -9,6 +9,7 @@ import {
   useGetStock,
   useGetStockAlerts,
   useGetStockLedger,
+  getPurchaseInvoiceFile,
   useImportMedicines,
   useListMedicines,
   useListPurchases,
@@ -549,6 +550,26 @@ export function PharmacyPage() {
     setTab("purchases");
     setScreen("invoice-detail");
   }
+  async function openInvoiceFile(extractionId: string) {
+    const previewWindow = window.open("about:blank", "_blank");
+    if (previewWindow) previewWindow.opener = null;
+    try {
+      const file = await getPurchaseInvoiceFile(extractionId);
+      const fileUrl = URL.createObjectURL(file);
+      if (previewWindow) {
+        previewWindow.location.replace(fileUrl);
+      } else {
+        const downloadLink = document.createElement("a");
+        downloadLink.href = fileUrl;
+        downloadLink.download = "supplier-invoice";
+        downloadLink.click();
+      }
+      window.setTimeout(() => URL.revokeObjectURL(fileUrl), 60_000);
+    } catch (error) {
+      previewWindow?.close();
+      setFormError(errorMessage(error, "The invoice file could not be opened."));
+    }
+  }
   function openInventoryAdjustment(batch: ApiRow, type: "add" | "remove") {
     setAction({ type, id: text(batch._id), label: `${type === "add" ? "Add stock to" : "Remove stock from"} batch ${text(batch.batchNo)}` });
     setActionAmount("");
@@ -873,7 +894,7 @@ export function PharmacyPage() {
                     <td className="whitespace-nowrap">{money(number(purchase.totalPaise))}</td>
                     <td><div className="flex flex-wrap gap-1.5">
                       <Button type="button" className="!min-h-9 !px-3 text-xs" onClick={() => openPurchaseDetails(purchase)}>View</Button>
-                      {Boolean(purchase.invoiceExtractionId) && <a className="inline-flex min-h-9 items-center rounded-md px-2 text-xs font-semibold text-primary underline underline-offset-2 hover:bg-muted" href={`/api/pharmacy/invoice-extraction/${encodeURIComponent(text(purchase.invoiceExtractionId))}/file`} target="_blank" rel="noreferrer">Invoice</a>}
+                      {Boolean(purchase.invoiceExtractionId) && <button type="button" className="inline-flex min-h-9 items-center rounded-md px-2 text-xs font-semibold text-primary underline underline-offset-2 hover:bg-muted" onClick={() => void openInvoiceFile(text(purchase.invoiceExtractionId))}>Invoice</button>}
                       {due > 0 && <Button type="button" className="!min-h-9 !px-3 text-xs" onClick={() => payPurchase(purchase)}>Record payment</Button>}
                       {lines.filter((line) => Boolean(line.batchNo)).map((line, index) => <Button key={`${text(line.batchNo)}-${index}`} type="button" className="!min-h-9 !px-3 text-xs" onClick={() => returnPurchaseLine(purchase, line)}>Return</Button>)}
                     </div></td>
@@ -888,7 +909,7 @@ export function PharmacyPage() {
         <div className="space-y-5">
           {screen === "purchase" && <Panel title="Record supplier purchase" detail="Saving a purchase creates or updates batches, records stock movement and calculates GST." action={<Button type="button" onClick={() => setScreen("list")}>Back to purchases</Button>}>
             <form onSubmit={savePurchase} className="space-y-4">
-              {extractionId && <div className="rounded-lg border border-primary/30 bg-primary/5 p-4 text-sm"><strong>Invoice details are ready to review.</strong> Matching suppliers and medicines were selected automatically. New entries are created when you save the purchase. Check all amounts against the invoice. <a className="font-semibold text-primary underline" href={`/api/pharmacy/invoice-extraction/${encodeURIComponent(extractionId)}/file`} target="_blank" rel="noreferrer">View uploaded invoice</a>{extractionWarnings.length > 0 && <ul className="mt-2 list-disc pl-5">{extractionWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}</div>}
+              {extractionId && <div className="rounded-lg border border-primary/30 bg-primary/5 p-4 text-sm"><strong>Invoice details are ready to review.</strong> Matching suppliers and medicines were selected automatically. New entries are created when you save the purchase. Check all amounts against the invoice. <button type="button" className="font-semibold text-primary underline" onClick={() => void openInvoiceFile(extractionId)}>View uploaded invoice</button>{extractionWarnings.length > 0 && <ul className="mt-2 list-disc pl-5">{extractionWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}</div>}
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <Field label="Supplier"><Select value={purchaseSupplierId} onChange={(value) => {setPurchaseSupplierId(value); setFormError("");}}><option value="">Choose supplier</option>{extractedSupplier && purchaseSupplierId === "__new__" && <option value="__new__">{extractedSupplier.name || "Enter supplier name"} (new)</option>}{supplierRows.map((supplier) => <option key={text(supplier._id)} value={text(supplier._id)}>{text(supplier.name)}</option>)}</Select></Field>
                 <Field label="Supplier invoice number"><input className="input-control" value={invoiceNo} onChange={(event) => {setInvoiceNo(event.target.value); setFormError("");}} /></Field>
@@ -963,7 +984,7 @@ export function PharmacyPage() {
                 <td><strong>{money(due)}</strong>{number(purchase.creditPaise) > 0 && <div className="mt-1 text-xs text-muted-foreground">Credit {money(number(purchase.creditPaise))}</div>}</td>
                 <td><div className="flex flex-wrap items-center gap-1.5">
                   <Button type="button" className="!min-h-9 !px-3 text-xs" onClick={() => {setViewPurchase(purchase); setScreen("invoice-detail");}}>Details</Button>
-                  {Boolean(purchase.invoiceExtractionId) && <a className="inline-flex min-h-9 items-center rounded-md px-2 text-xs font-semibold text-primary underline underline-offset-2 hover:bg-muted" href={`/api/pharmacy/invoice-extraction/${encodeURIComponent(text(purchase.invoiceExtractionId))}/file`} target="_blank" rel="noreferrer">Invoice</a>}
+                  {Boolean(purchase.invoiceExtractionId) && <button type="button" className="inline-flex min-h-9 items-center rounded-md px-2 text-xs font-semibold text-primary underline underline-offset-2 hover:bg-muted" onClick={() => void openInvoiceFile(text(purchase.invoiceExtractionId))}>Invoice</button>}
                   {due > 0 && <Button type="button" className="!min-h-9 !px-3 text-xs" onClick={() => payPurchase(purchase)}>Pay</Button>}
                   {lines.filter((line) => Boolean(line.batchNo)).map((line, index) => {
                     const medicine = medicineRows.find((item) => text(item._id) === text(line.medicineId));
