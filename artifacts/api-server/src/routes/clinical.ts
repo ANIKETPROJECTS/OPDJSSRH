@@ -2,14 +2,13 @@ import { Router, type IRouter, type Response } from "express";
 import mongoose from "mongoose";
 import {
   AppointmentModel,
-  BillModel,
-  ClinicSettingsModel,
   PatientModel,
   PrescriptionModel,
-  ReturnModel,
-  StockMovementModel,
   TemplateModel,
-} from "../lib/models";
+} from "../modules/clinical/models";
+import { BillModel, ReturnModel } from "../modules/billing/models";
+import { StockMovementModel } from "../modules/pharmacy/models";
+import { ClinicSettingsModel } from "../modules/settings/models";
 import {
   appointmentInput,
   appointmentStatusInput,

@@ -1,5 +1,7 @@
 import mongoose, { type ClientSession } from "mongoose";
-import { BillModel, BatchModel, ClinicSettingsModel, MedicineModel, StockMovementModel } from "./models";
+import { BillModel } from "../modules/billing/models";
+import { BatchModel, MedicineModel, StockMovementModel } from "../modules/pharmacy/models";
+import { ClinicSettingsModel } from "../modules/settings/models";
 import { calculateTaxable, clinicDate, financialYear, nextSequence, serialize } from "./clinic-utils";
 import { billInput } from "./clinical-validation";
 

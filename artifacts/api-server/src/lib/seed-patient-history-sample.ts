@@ -1,6 +1,8 @@
 import mongoose from "mongoose";
 import { connectDatabase } from "./database";
-import { AppointmentModel, DemoSeedModel, MedicineModel, PatientModel, PrescriptionModel } from "./models";
+import { AppointmentModel, PatientModel, PrescriptionModel } from "../modules/clinical/models";
+import { MedicineModel } from "../modules/pharmacy/models";
+import { DemoSeedModel } from "../modules/system/models";
 import { addDays, clinicDate } from "./clinic-utils";
 
 async function seed(): Promise<void> {

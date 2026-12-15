@@ -1,5 +1,7 @@
 import mongoose, { type ClientSession } from "mongoose";
-import { BillModel, ClinicSettingsModel, ReturnModel, StockMovementModel } from "./models";
+import { BillModel, ReturnModel } from "../modules/billing/models";
+import { StockMovementModel } from "../modules/pharmacy/models";
+import { ClinicSettingsModel } from "../modules/settings/models";
 import { nextSequence, serialize } from "./clinic-utils";
 import type { InvoiceCategory } from "./bill-creation";
 

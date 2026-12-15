@@ -1,6 +1,6 @@
 import type { RequestHandler } from "express";
 import jwt, { type JwtPayload } from "jsonwebtoken";
-import { AdminModel, ReceptionistAccountModel } from "./models";
+import { AdminModel, ReceptionistAccountModel } from "../modules/accounts/models";
 
 export const LEGACY_SESSION_COOKIE = "skinveda_session";
 export const SESSION_COOKIE_BY_ROLE = {

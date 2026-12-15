@@ -159,6 +159,11 @@
 .rise-in { animation: rise-in .42s cubic-bezier(.2,.75,.25,1) both; }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes rise-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+.clinic-route-content { animation: clinic-route-enter .12s ease-out both; }
+@keyframes clinic-route-enter { from { opacity: .82; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .clinic-route-content { animation: none; }
+}
 :focus-visible { outline: 3px solid hsl(var(--primary) / .25); outline-offset: 2px; }
 
 .panel {

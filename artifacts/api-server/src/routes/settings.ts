@@ -4,7 +4,7 @@ import {
   UpdateClinicSettingsBody,
   UpdateClinicSettingsResponse,
 } from "@workspace/api-zod";
-import { ClinicSettingsModel } from "../lib/models";
+import { ClinicSettingsModel } from "../modules/settings/models";
 import { requireAdmin } from "../lib/auth";
 
 const router: IRouter = Router();

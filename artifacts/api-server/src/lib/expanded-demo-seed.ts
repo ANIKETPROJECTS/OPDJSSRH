@@ -13,7 +13,7 @@ import {
   StockMovementModel,
   SupplierModel,
   TemplateModel,
-} from "./models";
+} from "../modules";
 import { addDays, clinicDate, financialYear, nextSequence } from "./clinic-utils";
 import { purchaseReturnCredit } from "./purchase-return-credit";
 import { logger } from "./logger";

@@ -1,5 +1,5 @@
 import { clinicDate, nextPrescriptionNumber } from "./clinic-utils";
-import { PrescriptionModel } from "./models";
+import { PrescriptionModel } from "../modules/clinical/models";
 
 export async function backfillPrescriptionNumbers(): Promise<number> {
   const prescriptions = await PrescriptionModel.find({})

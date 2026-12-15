@@ -3,18 +3,13 @@ import mongoose from "mongoose";
 import { paymentsInRange, type TimedPayment } from "../lib/collection-period";
 import {
   AppointmentModel,
-  BatchModel,
-  BillModel,
-  ClinicSettingsModel,
-  MedicineModel,
   PatientModel,
   PrescriptionModel,
-  PurchaseModel,
-  ReturnModel,
-  StockMovementModel,
-  SupplierModel,
   TemplateModel,
-} from "../lib/models";
+} from "../modules/clinical/models";
+import { BillModel, ReturnModel } from "../modules/billing/models";
+import { BatchModel, MedicineModel, PurchaseModel, StockMovementModel, SupplierModel } from "../modules/pharmacy/models";
+import { ClinicSettingsModel } from "../modules/settings/models";
 import { addDays, clinicDate, serialize } from "../lib/clinic-utils";
 import { requireAdmin } from "../lib/auth";
 

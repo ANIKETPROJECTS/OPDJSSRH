@@ -1,7 +1,9 @@
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import { logger } from "./logger";
-import { AdminModel, ClinicSettingsModel, PatientModel, ReceptionistAccountModel } from "./models";
+import { AdminModel, ReceptionistAccountModel } from "../modules/accounts/models";
+import { PatientModel } from "../modules/clinical/models";
+import { ClinicSettingsModel } from "../modules/settings/models";
 
 const RECEPTIONIST_PASSWORD_SECRET_SYNC_VERSION = 1;
 

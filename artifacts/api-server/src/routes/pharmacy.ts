@@ -3,17 +3,15 @@ import { purchaseReturnCredit } from "../lib/purchase-return-credit";
 import { Router, type IRouter, type Response } from "express";
 import {
   BatchModel,
-  BillModel,
-  ClinicSettingsModel,
   InvoiceExtractionModel,
   MedicineModel,
-  PatientModel,
-  PrescriptionModel,
   PurchaseModel,
-  ReturnModel,
   StockMovementModel,
   SupplierModel,
-} from "../lib/models";
+} from "../modules/pharmacy/models";
+import { BillModel, ReturnModel } from "../modules/billing/models";
+import { PatientModel, PrescriptionModel } from "../modules/clinical/models";
+import { ClinicSettingsModel } from "../modules/settings/models";
 import {
   billInput,
   csvImportInput,

@@ -3,7 +3,14 @@ import mongoose from "mongoose";
 import multer from "multer";
 import { z } from "zod";
 import { extractInvoice, invoiceDataSchema } from "../lib/invoice-extraction";
-import { BatchModel, InvoiceExtractionModel, MedicineModel, PurchaseModel, StockMovementModel, SupplierModel } from "../lib/models";
+import {
+  BatchModel,
+  InvoiceExtractionModel,
+  MedicineModel,
+  PurchaseModel,
+  StockMovementModel,
+  SupplierModel,
+} from "../modules/pharmacy/models";
 
 const router: IRouter = Router();
 const upload = multer({storage: multer.memoryStorage(), limits: {fileSize: 15 * 1024 * 1024, files: 1}});

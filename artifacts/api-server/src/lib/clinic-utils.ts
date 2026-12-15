@@ -1,5 +1,5 @@
 import type { ClientSession } from "mongoose";
-import { CounterModel } from "./models";
+import { CounterModel } from "../modules/system/models";
 
 export function clinicDate(date = new Date()): string {
   const parts = new Intl.DateTimeFormat("en-CA", {

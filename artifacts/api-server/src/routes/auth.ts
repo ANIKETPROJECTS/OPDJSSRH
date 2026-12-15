@@ -20,7 +20,7 @@ import {
   SESSION_COOKIE_BY_ROLE,
   sessionCookieOptions,
 } from "../lib/auth";
-import { AdminModel, ReceptionistAccountModel } from "../lib/models";
+import { AdminModel, ReceptionistAccountModel } from "../modules/accounts/models";
 
 const router: IRouter = Router();
 const MAX_FAILED_ATTEMPTS = 5;

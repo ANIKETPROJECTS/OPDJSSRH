@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import {
@@ -19,13 +19,7 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
-import { AppointmentsPage, PatientFormPage, PatientRecordPage, PatientsPage, PrescriptionsPage } from '@/pages/clinical-pages';
-import { PharmacyPage } from '@/pages/pharmacy-page';
-import { BillingPage, ReportsPage } from '@/pages/billing-reports-page';
-import { HandwrittenPrescriptionsPage } from '@/pages/handwritten-prescriptions-page';
-import { DashboardPage } from '@/pages/dashboard-page';
-import { PrescriptionReviewPage } from '@/pages/prescription-review-page';
-import clinicIllustration from '@assets/watermark-removed-Gemini_Generated_Image_gelmzhgelmzhgelm_1796998219920.png';
+import clinicIllustration from '@assets/skinveda-login-illustration.webp';
 import skinVedaLogo from '@assets/image_1796997899164.png';
 import deskNavIcon from '@assets/dashboard_1796999572589.png';
 import patientsNavIcon from '@assets/user_(4)_1796999633419.png';
@@ -42,8 +36,46 @@ import passwordIcon from '@assets/padlock_1796998762807.png';
 import './index.css';
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
+  defaultOptions: { queries: { retry: 1, staleTime: 15_000, refetchOnWindowFocus: false } },
 });
+queryClient.setQueryDefaults(getGetAdminSessionQueryKey(), { staleTime: 0 });
+
+const loadDashboardPage = () => import('@/pages/dashboard-page');
+const loadClinicalPages = () => import('@/pages/clinical-pages');
+const loadPharmacyPage = () => import('@/pages/pharmacy-page');
+const loadBillingPages = () => import('@/pages/billing-reports-page');
+const loadHandwrittenPrescriptionsPage = () => import('@/pages/handwritten-prescriptions-page');
+const loadPrescriptionReviewPage = () => import('@/pages/prescription-review-page');
+
+const DashboardPage = lazy(() => loadDashboardPage().then(({ DashboardPage }) => ({ default: DashboardPage })));
+const AppointmentsPage = lazy(() => loadClinicalPages().then(({ AppointmentsPage }) => ({ default: AppointmentsPage })));
+const PatientFormPage = lazy(() => loadClinicalPages().then(({ PatientFormPage }) => ({ default: PatientFormPage })));
+const PatientRecordPage = lazy(() => loadClinicalPages().then(({ PatientRecordPage }) => ({ default: PatientRecordPage })));
+const PatientsPage = lazy(() => loadClinicalPages().then(({ PatientsPage }) => ({ default: PatientsPage })));
+const PrescriptionsPage = lazy(() => loadClinicalPages().then(({ PrescriptionsPage }) => ({ default: PrescriptionsPage })));
+const PharmacyPage = lazy(() => loadPharmacyPage().then(({ PharmacyPage }) => ({ default: PharmacyPage })));
+const BillingPage = lazy(() => loadBillingPages().then(({ BillingPage }) => ({ default: BillingPage })));
+const ReportsPage = lazy(() => loadBillingPages().then(({ ReportsPage }) => ({ default: ReportsPage })));
+const HandwrittenPrescriptionsPage = lazy(() => loadHandwrittenPrescriptionsPage().then(({ HandwrittenPrescriptionsPage }) => ({ default: HandwrittenPrescriptionsPage })));
+const PrescriptionReviewPage = lazy(() => loadPrescriptionReviewPage().then(({ PrescriptionReviewPage }) => ({ default: PrescriptionReviewPage })));
+
+function preloadRoute(href: string) {
+  const path = href.split("?")[0];
+  const loader = path === "/"
+    ? loadDashboardPage
+    : path === "/patients" || path.startsWith("/patients/") || path === "/appointments" || path === "/prescriptions"
+      ? loadClinicalPages
+      : path === "/pharmacy"
+        ? loadPharmacyPage
+        : path === "/billing" || path === "/reports"
+          ? loadBillingPages
+          : path === "/handwritten-prescriptions"
+            ? loadHandwrittenPrescriptionsPage
+            : path === "/prescription-review" || path.startsWith("/prescription-review/")
+              ? loadPrescriptionReviewPage
+              : null;
+  if (loader) void loader().catch(() => undefined);
+}
 
 let recentTouchNavigation: { href: string; time: number } | null = null;
 
@@ -204,7 +236,7 @@ function LoginPage({ expectedRole }: { expectedRole: AdminSession['role'] }) {
           </div>
         </div>
         <div className="login-artwork" aria-hidden="true">
-          <img src={clinicIllustration} alt="" />
+          <img src={clinicIllustration} alt="" width={1440} height={1080} decoding="async" />
         </div>
       </section>
     </main>
@@ -301,6 +333,9 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
           {links.map((item) => <Link
             key={item.href}
             href={item.href}
+            onPointerEnter={() => preloadRoute(item.href)}
+            onPointerDown={() => preloadRoute(item.href)}
+            onFocus={() => preloadRoute(item.href)}
             onPointerUp={(event) => {
               if (event.pointerType !== 'touch' || item.href === location) return;
               event.preventDefault();
@@ -337,7 +372,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
           {logout.isError && <p className="clinic-sidebar-logout-error" role="alert">Could not sign out. Please retry.</p>}
         </div>
       </aside>
-      <main className="clinic-main min-w-0 flex-1 bg-white">
+        <main className="clinic-main min-w-0 flex-1 bg-white">
         <header className="sticky top-0 z-10 flex h-[60px] items-center justify-between border-b border-border bg-white px-6 md:px-10">
           <div className="flex items-center gap-2 text-sm text-muted-foreground"><span>SkinVeda</span><span className="text-border">/</span><span className="font-medium text-foreground">{activeLink?.label || 'Workspace'}</span></div>
           {location === '/patients' && <Link href="/patients/new" className="button-primary"><Users size={16} />Register patient</Link>}
@@ -346,7 +381,9 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
           {location === '/pharmacy' && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-medicine'))}><Plus size={16} />Add medicine</button>}
           {location === '/billing' && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-invoice'))}><Plus size={16} />New invoice</button>}
         </header>
-        {children}
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <div key={location} className="clinic-route-content">{children}</div>
+        </Suspense>
       </main>
     </div>
   );
@@ -638,6 +675,19 @@ function PanelHeading({ number, icon, title, description }: { number: string; ic
 
 function LoadingPage({ label }: { label: string }) {
   return <div className="app-frame flex items-center justify-center p-8"><div className="w-full max-w-sm rounded-2xl border border-border bg-white p-6 shadow-sm"><div className="mb-5 flex items-center gap-3"><span className="skeleton h-10 w-10 rounded-xl" /><span className="skeleton h-4 w-32 rounded" /></div><div className="skeleton h-6 w-3/4 rounded" /><div className="skeleton mt-3 h-3 w-full rounded" /><p className="mt-5 text-xs text-muted-foreground">{label}…</p></div></div>;
+}
+
+function RouteLoadingFallback() {
+  return <div className="mx-auto w-full max-w-[1600px] px-4 pb-12 pt-6 sm:px-6 lg:px-9" role="status" aria-live="polite">
+    <span className="sr-only">Loading clinic section</span>
+    <div className="skeleton h-8 w-56 rounded" />
+    <div className="skeleton mt-3 h-4 w-80 max-w-full rounded" />
+    <div className="mt-6 grid gap-4 lg:grid-cols-2">
+      <div className="skeleton h-40 rounded-xl" />
+      <div className="skeleton h-40 rounded-xl" />
+    </div>
+    <div className="skeleton mt-5 h-64 rounded-xl" />
+  </div>;
 }
 
 function SettingsSkeleton() {

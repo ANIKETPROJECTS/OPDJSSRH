@@ -13,7 +13,7 @@ import {
   StockMovementModel,
   SupplierModel,
   TemplateModel,
-} from "./models";
+} from "../modules";
 
 type Row = Record<string, any>;
 

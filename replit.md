@@ -25,7 +25,8 @@ A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic, built in phas
 ## Where things live
 
 - `artifacts/skinveda-clinic/` — clinic workspace and settings UI
-- `artifacts/api-server/src/lib/models.ts` — Mongoose models for clinic, patient, appointment, prescription, pharmacy, billing, and reports
+- `artifacts/api-server/src/modules/` — Mongoose models grouped by account, settings, clinical, pharmacy, billing, and system domains
+- `artifacts/api-server/src/lib/models.ts` — compatibility barrel for existing model imports
 - `artifacts/api-server/src/routes/` — protected authentication, settings, clinical, pharmacy, and reporting APIs
 - `artifacts/api-server/src/lib/demo-seed.ts` — empty-workspace-only synthetic starter records
 - `lib/api-spec/openapi.yaml` — API source of truth; run codegen after edits
@@ -36,9 +37,10 @@ A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic, built in phas
 - Madhuri Receptionist’s account is initialized once from its Secrets; later username/password changes are stored as a password hash in Atlas and are not reset on restart.
 - Admin and receptionist sessions use separate cookies and a per-tab active role, so signing into or out of one role does not replace the other role's session.
 - Product persistence uses the user-required MongoDB Atlas connection; the generated PostgreSQL template library is unused.
+- MongoDB uses collections rather than filesystem subfolders. Keep the existing collection names while organizing model code by domain, and configure different `MONGODB_URI` secret values for development and production.
 - Synthetic sample records are not automatically inserted at startup.
 - Inventory, purchase, bill, return, and cancellation stock updates use MongoDB transactions and never create negative stock.
-- Supplier invoice originals are held privately in MongoDB GridFS; extraction uses OpenAI and requires user review before stock changes.
+- Supplier invoice originals are currently held privately in MongoDB GridFS; extraction uses OpenAI and requires user review before stock changes.
 
 ## Product
 
