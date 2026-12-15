@@ -40,7 +40,9 @@ router.post("/login", async (req, res): Promise<void> => {
     : await AdminModel.findOne({ email: identifier });
   const receptionist = requestedRole === "admin" || admin
     ? null
-    : await ReceptionistAccountModel.findOne({ username: identifier });
+    : await ReceptionistAccountModel.findOne({
+      $or: [{ username: identifier }, { displayIdentifier: identifier }],
+    });
   const account = admin ?? receptionist;
   if (!account) {
     res.status(401).json({ error: "Username or password is incorrect." });
