@@ -177,7 +177,7 @@ function LoginPage({ expectedRole }: { expectedRole: AdminSession['role'] }) {
               <Field label={expectedRole === 'admin' ? 'Administrator email' : 'Receptionist username'} htmlFor="login-identifier">
                 <div className="login-input-row">
                   <img className="login-field-icon" src={emailIcon} alt="" aria-hidden="true" />
-                  <input id="login-identifier" data-testid="input-email" type="text" autoComplete="username" {...register('identifier', { required: expectedRole === 'admin' ? 'Enter the administrator email address.' : 'Enter the receptionist username.' })} placeholder={expectedRole === 'admin' ? 'Administrator email address' : 'Receptionist username'} className="login-field-control" />
+                  <input id="login-identifier" data-testid="input-email" type="text" autoComplete="username" {...register('identifier', { required: expectedRole === 'admin' ? 'Enter the administrator email address.' : 'Enter the receptionist username.' })} placeholder={expectedRole === 'admin' ? 'Administrator email address' : 'madhuri'} className="login-field-control" />
                 </div>
               </Field>
               <Field label="Password" htmlFor="login-password">

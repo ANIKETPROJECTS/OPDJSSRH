@@ -102,14 +102,14 @@ export const requireSession: RequestHandler = async (req, res, next) => {
       }
     } else {
       const account = await ReceptionistAccountModel.findById(payload.sub)
-        .select("_id username displayName sessionVersion");
+        .select("_id username displayIdentifier displayName sessionVersion");
       if (!account || payload.version !== account.sessionVersion) {
         res.status(401).json({ error: "Sign in to continue." });
         return;
       }
       req.admin = {
         id: account.id,
-        identifier: account.username,
+        identifier: account.displayIdentifier || account.username,
         displayName: account.displayName,
         role,
       };

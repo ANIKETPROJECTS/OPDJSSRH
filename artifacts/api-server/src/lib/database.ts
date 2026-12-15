@@ -79,14 +79,24 @@ export async function initializeAdmin(): Promise<void> {
 }
 
 async function initializeReceptionistAccount(): Promise<void> {
-  const existing = await ReceptionistAccountModel.findOne({ singleton: "tanya" }).select("_id displayName");
+  const existing = await ReceptionistAccountModel.findOne({ singleton: "tanya" })
+    .select("_id username displayName displayIdentifier")
+    .lean();
   if (existing) {
+    const updates: Record<string, string> = {};
     if (existing.displayName === "Tanya") {
-      await ReceptionistAccountModel.updateOne(
-        { _id: existing._id, displayName: "Tanya" },
-        { $set: { displayName: "Madhuri Receptionist" } },
-      );
-      logger.info("Updated the receptionist display name");
+      updates.displayName = "Madhuri Receptionist";
+    }
+    if (existing.username === "tanya@gmail.com") {
+      updates.username = "madhuri";
+    }
+    if (!existing.displayIdentifier) {
+      updates.displayIdentifier = "madhuri@gmail.com";
+    }
+    if (Object.keys(updates).length) {
+      await ReceptionistAccountModel.updateOne({ _id: existing._id }, { $set: updates });
+      if (updates.username) logger.info("Updated the receptionist login username");
+      if (updates.displayName) logger.info("Updated the receptionist display name");
     }
     return;
   }
@@ -113,6 +123,7 @@ async function initializeReceptionistAccount(): Promise<void> {
       singleton: "tanya",
       displayName: "Madhuri Receptionist",
       username,
+      displayIdentifier: "madhuri@gmail.com",
       passwordHash,
     });
     logger.info("Initialized the receptionist account");

@@ -82,7 +82,7 @@ router.post("/login", async (req, res): Promise<void> => {
   account.lockedUntil = null;
   await account.save();
   const role = admin ? "admin" : "receptionist";
-  const loginIdentifier = admin ? admin.email : receptionist!.username;
+  const loginIdentifier = admin ? admin.email : receptionist!.displayIdentifier || receptionist!.username;
   const displayName = admin ? "Administrator" : receptionist?.displayName ?? "Madhuri Receptionist";
   const token = createSessionToken(
     account.id,
