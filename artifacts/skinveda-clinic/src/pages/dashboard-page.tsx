@@ -86,8 +86,8 @@ export function DashboardPage({ isReceptionist = false }: { isReceptionist?: boo
           })}{visits.length > 6 && <div className="px-6 py-3 text-xs text-muted-foreground">Showing 6 of {visits.length} appointments. <Link href="/appointments" className="font-semibold text-primary hover:underline">View all</Link></div>}</div>}
         </section>
         {!dashboard.isError && !dashboard.isLoading && <section className="rounded-xl border border-border bg-white p-5 sm:p-6">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-display text-lg font-semibold">Today's visit status</h2><p className="mt-1 text-xs text-muted-foreground">Appointment totals include cancelled and no-show visits.</p></div><Activity size={19} className="text-primary" /></div>
-          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">{[["Booked", data.bookedCount], ["Waiting", data.waitingCount], ["In consultation", data.inConsultationCount], ["Completed", data.completedCount]].map(([label, value]) => <div key={String(label)} className="rounded-lg bg-[#f6f8f6] px-4 py-3"><p className="text-xs text-muted-foreground">{String(label)}</p><p className="mt-1 text-xl font-semibold">{number(value)}</p></div>)}</div>
+          <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-display text-lg font-semibold">Today's visit status</h2><p className="mt-1 text-xs text-muted-foreground">Waiting and in-consultation counts appear in the summary above.</p></div><Activity size={19} className="text-primary" /></div>
+          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">{[["Booked", data.bookedCount], ["Completed", data.completedCount]].map(([label, value]) => <div key={String(label)} className="rounded-lg bg-[#f6f8f6] px-4 py-3"><p className="text-xs text-muted-foreground">{String(label)}</p><p className="mt-1 text-xl font-semibold">{number(value)}</p></div>)}</div>
         </section>}
       </div>
       <div className="space-y-5">
