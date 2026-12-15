@@ -25,7 +25,7 @@ import {
   stockAdjustmentInput,
   supplierInput,
 } from "../lib/clinical-validation";
-import { CreatePrescriptionInvoicesBody, UpdateBillMedicineProvidedBody } from "@workspace/api-zod";
+import { CreatePrescriptionInvoicesBody, ListBillsQueryParams, UpdateBillMedicineProvidedBody } from "@workspace/api-zod";
 import { requireAdmin } from "../lib/auth";
 import {
   calculateTaxable,
@@ -781,7 +781,20 @@ router.get("/stock/:medicineId/ledger", async (req, res): Promise<void> => {
 
 router.get("/bills", async (req, res): Promise<void> => {
   const filter: Record<string, unknown> = {};
-  if (typeof req.query.from === "string" && typeof req.query.to === "string") {
+  const paymentDate = typeof req.query.paymentDate === "string" ? req.query.paymentDate : "";
+  if (paymentDate) {
+    const parsedDate = new Date(`${paymentDate}T00:00:00.000Z`);
+    const validatedDate = ListBillsQueryParams.shape.paymentDate.safeParse(parsedDate);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(paymentDate) || Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== paymentDate || !validatedDate.success) {
+      invalid(res, "Choose a valid payment date.");
+      return;
+    }
+    filter.status = { $ne: "Cancelled" };
+    filter["payments.paidAt"] = {
+      $gte: new Date(`${paymentDate}T00:00:00+05:30`),
+      $lte: new Date(`${paymentDate}T23:59:59.999+05:30`),
+    };
+  } else if (typeof req.query.from === "string" && typeof req.query.to === "string") {
     filter.date = { $gte: req.query.from, $lte: req.query.to };
   }
   if (typeof req.query.patientId === "string" && validId(req.query.patientId)) filter.patientId = req.query.patientId;

@@ -628,6 +628,8 @@ export type ListMedicinesParams = {
 export type ListBillsParams = {
   from?: string;
   to?: string;
+  /** Filter bills with payments recorded on this clinic date, independent of invoice date. */
+  paymentDate?: string;
   patientId?: string;
 };
 

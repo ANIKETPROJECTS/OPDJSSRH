@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "wouter";
 import { useGetClinicSettings, useGetDashboard, useListAppointments } from "@workspace/api-client-react";
 import { Activity, ArrowRight, CalendarCheck, CalendarDays, ClipboardPlus, Clock3, FileText, Package2, PenLine, ReceiptText, RefreshCw, Users, Wallet, AlertTriangle } from "lucide-react";
-import { DemoTag, StatusPill, money, number, record, rows, text } from "@/components/clinic-ui";
+import { DemoTag, StatusPill, money, number, record, rows, text, todayString } from "@/components/clinic-ui";
 
 const refresh = { refetchInterval: 60_000, refetchOnWindowFocus: true };
 
@@ -66,7 +66,7 @@ export function DashboardPage({ isReceptionist = false }: { isReceptionist?: boo
     {dashboard.isLoading ? <div className="mb-6 grid grid-cols-2 gap-3 xl:grid-cols-4">{[1, 2, 3, 4].map((i) => <div key={i} className="skeleton h-[148px] rounded-xl" />)}</div> : !dashboard.isError && <section aria-label="Today's clinic summary" className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <Metric icon={<CalendarCheck size={20} />} label="Today's appointments" value={number(data.appointmentCount)} detail={`${activeCount} active`} href="/appointments" />
       <Metric icon={<Clock3 size={20} />} label="Waiting now" value={number(data.waitingCount)} detail={`${number(data.inConsultationCount)} in consultation`} href="/appointments" tone="blue" />
-      <Metric icon={<Wallet size={20} />} label="Collected today" value={money(number(data.collectionPaise))} detail="Recorded payments" href="/billing" />
+      <Metric icon={<Wallet size={20} />} label="Collected today" value={money(number(data.collectionPaise))} detail="Recorded payments" href={`/billing?paymentDate=${encodeURIComponent(text(data.date, todayString()))}`} />
       <Metric icon={<Package2 size={20} />} label="Low-stock medicines" value={number(data.lowStockCount)} detail="At or below reorder level" href="/pharmacy" tone="amber" />
     </section>}
 

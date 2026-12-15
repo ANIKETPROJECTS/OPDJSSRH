@@ -919,6 +919,10 @@ paths:
           name: to
           schema: { type: string, format: date }
         - in: query
+          name: paymentDate
+          description: Filter bills with payments recorded on this clinic date, independent of invoice date.
+          schema: { type: string, format: date }
+        - in: query
           name: patientId
           schema: { type: string }
       responses:

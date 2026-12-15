@@ -1274,6 +1274,7 @@ export const GetStockLedgerResponse = zod.object({
 export const ListBillsQueryParams = zod.object({
   "from": zod.date().optional(),
   "to": zod.date().optional(),
+  "paymentDate": zod.date().optional().describe('Filter bills with payments recorded on this clinic date, independent of invoice date.'),
   "patientId": zod.coerce.string().optional()
 })
 

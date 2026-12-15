@@ -9,5 +9,7 @@
 export type ListBillsParams = {
   from?: Date;
   to?: Date;
+  /** Filter bills with payments recorded on this clinic date, independent of invoice date. */
+  paymentDate?: Date;
   patientId?: string;
 };

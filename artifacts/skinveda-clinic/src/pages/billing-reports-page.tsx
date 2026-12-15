@@ -120,6 +120,55 @@ function sortInvoiceRows(source: ApiRow[]) {
   });
 }
 
+function isDateOnly(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function paymentDateKey(value: unknown): string {
+  const raw = text(value);
+  if (!raw) return "";
+  if (isDateOnly(raw)) return raw;
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw.slice(0, 10);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function paymentDateTimeLabel(value: unknown): string {
+  const raw = text(value);
+  if (!raw) return "—";
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return displayDate(raw.slice(0, 10));
+  const dateLabel = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(date);
+  if (date.getUTCHours() === 0 && date.getUTCMinutes() === 0 && date.getUTCSeconds() === 0) {
+    return `${dateLabel} · Time not recorded`;
+  }
+  const timeLabel = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+  return `${dateLabel} · ${timeLabel}`;
+}
+
+function paymentDateFromUrl(): string {
+  const value = new URLSearchParams(window.location.search).get("paymentDate") ?? "";
+  return isDateOnly(value) ? value : "";
+}
+
 export function BillingPage() {
   const queryClient = useQueryClient();
   const [patientId, setPatientId] = useState("");
@@ -137,7 +186,8 @@ export function BillingPage() {
   const [actionPaymentDate, setActionPaymentDate] = useState(todayString());
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [invoiceTab, setInvoiceTab] = useState<"register" | "patients">("register");
+  const [paymentDate, setPaymentDate] = useState(paymentDateFromUrl);
+  const [invoiceTab, setInvoiceTab] = useState<"register" | "patients" | "payments">(() => paymentDateFromUrl() ? "payments" : "register");
   const [invoiceCategoryTab, setInvoiceCategoryTab] = useState<"consultation" | "procedure" | "pharmacy">("consultation");
   const [invoicePage, setInvoicePage] = useState(1);
   const [patientGroupPage, setPatientGroupPage] = useState(1);
@@ -153,7 +203,9 @@ export function BillingPage() {
   const medicinesQuery = useListMedicines({});
   const stockQuery = useGetStock();
   const settingsQuery = useGetClinicSettings();
-  const billsQuery = useListBills(billRange);
+  const billsQuery = useListBills(invoiceTab === "payments" ? { paymentDate: paymentDate || todayString() } : billRange, {
+    query: { enabled: invoiceTab !== "patients", refetchInterval: 30_000, refetchOnWindowFocus: true },
+  });
   const allPatientBillsQuery = useListBills({}, { query: { enabled: invoiceTab === "patients", queryKey: getListBillsQueryKey({}), refetchInterval: 30_000, refetchOnWindowFocus: true } });
   const createBill = useCreateBill();
   const createPrescriptionInvoices = useCreatePrescriptionInvoices();
@@ -169,14 +221,14 @@ export function BillingPage() {
   const serviceRows = allServiceRows.filter((service) => service.active !== false);
   const flatBatches = useMemo(() => stockRows.flatMap((entry) => Array.isArray(entry.batches) ? entry.batches as ApiRow[] : []), [stockRows]);
   const filterBills = (source: ApiRow[]) => source.filter((bill) => {
-    if (statusFilter === "all" && Array.isArray(bill.replacedByInvoiceNos) && bill.replacedByInvoiceNos.length > 0) return false;
+    if (invoiceTab !== "payments" && statusFilter === "all" && Array.isArray(bill.replacedByInvoiceNos) && bill.replacedByInvoiceNos.length > 0) return false;
     const patient = record(bill.patientId);
     const query = search.trim().toLowerCase();
-    const searchable = invoiceTab === "register" ? [bill.invoiceNo, patient.name, patient.patientId, patient.phone, bill.walkInName] : [bill.invoiceNo];
+    const searchable = invoiceTab === "patients" ? [bill.invoiceNo] : [bill.invoiceNo, patient.name, patient.patientId, patient.phone, bill.walkInName];
     return (!query || searchable.some((value) => text(value).toLowerCase().includes(query))) && (statusFilter === "all" || text(bill.status) === statusFilter);
   });
   const matchesInvoiceCategory = (bill: ApiRow) => {
-    if (invoiceTab === "patients") return true;
+    if (invoiceTab !== "register") return true;
     const category = invoiceCategoryLabel(bill, allServiceRows);
     if (category === "Consultation") return invoiceCategoryTab === "consultation";
     if (category === "Procedure") return invoiceCategoryTab === "procedure";
@@ -206,13 +258,22 @@ export function BillingPage() {
     .sort((left, right) => right.latestDate.localeCompare(left.latestDate) || left.name.localeCompare(right.name));
   const patientGroupPageData = paginate(patientInvoiceGroups, patientGroupPage);
   const displayedBills = filteredBills;
-  const displayedBillsLoading = invoiceTab === "register" ? billsQuery.isLoading : allPatientBillsQuery.isLoading;
-  const displayedBillsError = invoiceTab === "register" ? billsQuery.isError : allPatientBillsQuery.isError;
+  const displayedBillsLoading = invoiceTab === "patients" ? allPatientBillsQuery.isLoading : billsQuery.isLoading;
+  const displayedBillsError = invoiceTab === "patients" ? allPatientBillsQuery.isError : billsQuery.isError;
+  const selectedPaymentDate = paymentDate || todayString();
+  const paymentTransactions = filteredBills.flatMap((bill) => {
+    const billPayments = Array.isArray(bill.payments) ? bill.payments as ApiRow[] : [];
+    return billPayments
+      .map((payment, index) => ({ bill, payment, index }))
+      .filter(({ payment }) => paymentDateKey(payment.paidAt) === selectedPaymentDate);
+  }).sort((left, right) => new Date(text(right.payment.paidAt)).getTime() - new Date(text(left.payment.paidAt)).getTime());
+  const paymentPageData = paginate(paymentTransactions, invoicePage);
+  const displayedPaymentTotal = paymentTransactions.reduce((sum, entry) => sum + number(entry.payment.amountPaise), 0);
   useEffect(() => {
     setInvoicePage(1);
     setPatientGroupPage(1);
     setPatientInvoicePage(1);
-  }, [billRange.from, billRange.to, invoiceCategoryTab, invoiceTab, patientInvoiceScope, search, statusFilter]);
+  }, [billRange.from, billRange.to, invoiceCategoryTab, invoiceTab, patientInvoiceScope, paymentDate, search, statusFilter]);
   useEffect(() => {
     const open = () => { setScreen("create"); setPatientId(""); setWalkInName(""); setPrescriptionId(""); setLines([emptyLine()]); setPayments([blankPayment()]); setBillDiscount(""); setError(""); setSuccess(""); };
     window.addEventListener("skinveda:new-invoice", open);
@@ -226,6 +287,28 @@ export function BillingPage() {
     });
     return () => window.cancelAnimationFrame(frame);
   }, [printOnNextRender, selectedBill]);
+
+  function selectInvoiceTab(tab: "register" | "patients" | "payments") {
+    setInvoiceTab(tab);
+    const url = new URL(window.location.href);
+    if (tab === "payments") {
+      const date = paymentDate || todayString();
+      setPaymentDate(date);
+      setStatusFilter("all");
+      url.searchParams.set("paymentDate", date);
+    } else {
+      url.searchParams.delete("paymentDate");
+    }
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  }
+
+  function selectPaymentDate(value: string) {
+    const date = isDateOnly(value) ? value : todayString();
+    setPaymentDate(date);
+    const url = new URL(window.location.href);
+    url.searchParams.set("paymentDate", date);
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  }
 
   function updateLine(index: number, patch: Partial<LineDraft>) {
     setLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, ...patch } : line));
@@ -421,6 +504,36 @@ export function BillingPage() {
     })}</tbody></table></div><Pagination total={invoiceRows.length} page={pageData.page} onPageChange={onPageChange} id={id} label="Invoices" /></>;
   }
 
+  function renderPaymentHistory() {
+    if (displayedBillsLoading) return <LoadingBlock />;
+    if (displayedBillsError) return <ErrorNotice error={billsQuery.error} fallback="Payment history could not be loaded." />;
+    if (paymentTransactions.length === 0) {
+      return <EmptyState title="No payments on this date" detail="Choose another payment date or change the search and invoice status filters." />;
+    }
+    return <>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#f3f7f4] px-4 py-3">
+        <div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Collected on {displayDate(selectedPaymentDate)}</p><p className="mt-1 text-xs text-muted-foreground">{paymentTransactions.length} payment {paymentTransactions.length === 1 ? "entry" : "entries"}</p></div>
+        <strong className="text-xl text-primary">{money(displayedPaymentTotal)}</strong>
+      </div>
+      <div className="table-scroll"><table className="data-table">
+        <thead><tr><th>Payment date / time</th><th>Invoice</th><th>Patient</th><th>Category</th><th>Amount paid</th><th>Method</th><th>Actions</th></tr></thead>
+        <tbody>{paymentPageData.items.map(({ bill, payment, index }) => {
+          const patient = record(bill.patientId);
+          return <tr key={`${text(bill._id)}-${index}`}>
+            <td>{paymentDateTimeLabel(payment.paidAt)}</td>
+            <td><strong>{text(bill.invoiceNo)}</strong></td>
+            <td>{text(patient.name, text(bill.walkInName, "Walk-in"))}</td>
+            <td>{invoiceCategoryLabel(bill, allServiceRows)}</td>
+            <td><strong>{money(number(payment.amountPaise))}</strong></td>
+            <td>{text(payment.mode, "—")}</td>
+            <td><Button type="button" className="!min-h-10 !px-3 !text-xs" onClick={() => { setSelectedBill(bill); setScreen("view"); }}><FileText size={13} />View invoice</Button></td>
+          </tr>;
+        })}</tbody>
+      </table></div>
+      <Pagination total={paymentTransactions.length} page={paymentPageData.page} onPageChange={setInvoicePage} id="billing-payments" label="Payments" />
+    </>;
+  }
+
   return pageFrame(
     <>
       {error && <div className="mb-4"><ErrorNotice error={error} fallback="Billing action could not be completed." /></div>}
@@ -504,10 +617,11 @@ export function BillingPage() {
         </div>
          {Array.isArray(selectedBill.payments) && selectedBill.payments.length > 0 && <div className="mt-5 border-t pt-4"><h3 className="mb-2 text-sm font-semibold">Payment history</h3><div className="space-y-2">{(selectedBill.payments as ApiRow[]).map((payment, index) => <div key={index} className="flex flex-wrap justify-between gap-2 border-b py-2 text-sm"><span>{displayDate(text(payment.paidAt).slice(0, 10))} · {text(payment.mode)}</span><strong>{money(number(payment.amountPaise))}</strong></div>)}</div></div>}
       </Panel>}
-      {screen === "list" && <Panel title={invoiceTab === "register" ? "Invoice register" : "Patient invoices"} detail={invoiceTab === "register" ? "A flat register of invoices across the clinic, filtered by category." : "All patients are listed below. Expand a patient to view all invoice categories together."}>
+      {screen === "list" && <Panel title={invoiceTab === "register" ? "Invoice register" : invoiceTab === "payments" ? "Payment history" : "Patient invoices"} detail={invoiceTab === "register" ? "A flat register of invoices across the clinic, filtered by category." : invoiceTab === "payments" ? "Payments are grouped by the date they were recorded, not the invoice date." : "All patients are listed below. Expand a patient to view all invoice categories together."}>
         <div className="mb-5 flex flex-wrap gap-2 border-b border-border" role="tablist" aria-label="Invoice views">
-          <button type="button" role="tab" aria-selected={invoiceTab === "register"} data-testid="tab-all-invoices" onClick={() => setInvoiceTab("register")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "register" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Invoices</button>
-          <button type="button" role="tab" aria-selected={invoiceTab === "patients"} data-testid="tab-patient-invoices" onClick={() => setInvoiceTab("patients")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "patients" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Patient invoices</button>
+          <button type="button" role="tab" aria-selected={invoiceTab === "register"} data-testid="tab-all-invoices" onClick={() => selectInvoiceTab("register")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "register" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Invoices</button>
+          <button type="button" role="tab" aria-selected={invoiceTab === "patients"} data-testid="tab-patient-invoices" onClick={() => selectInvoiceTab("patients")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "patients" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Patient invoices</button>
+          <button type="button" role="tab" aria-selected={invoiceTab === "payments"} data-testid="tab-payment-history" onClick={() => selectInvoiceTab("payments")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "payments" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Payment history</button>
         </div>
         {invoiceTab === "register" && <div className="mb-4 flex flex-wrap gap-2 border-b border-border" role="tablist" aria-label="Invoice categories">
           {([
@@ -519,10 +633,11 @@ export function BillingPage() {
         <div className={`mb-4 grid gap-3 ${invoiceTab === "register" ? "md:grid-cols-2 lg:grid-cols-4" : "md:grid-cols-2 lg:grid-cols-3"}`}>
           <Field label={invoiceTab === "patients" ? "Search invoice" : "Search"}><input className="input-control" placeholder={invoiceTab === "patients" ? "Invoice number" : "Invoice, patient or phone"} value={search} onChange={(event) => setSearch(event.target.value)} /></Field>
           {invoiceTab === "patients" && <Field label="Invoice history"><Select value={patientInvoiceScope} onChange={(value) => setPatientInvoiceScope(value as typeof patientInvoiceScope)}><option value="all">All invoices</option><option value="latest">Latest date</option></Select></Field>}
-          <Field label="Status"><Select value={statusFilter} onChange={setStatusFilter}><option value="all">All statuses</option><option>Paid</option><option>Partial</option><option>Due</option><option>Cancelled</option><option>Returned</option></Select></Field>
+          <Field label={invoiceTab === "payments" ? "Invoice status" : "Status"}><Select value={statusFilter} onChange={setStatusFilter}><option value="all">All statuses</option><option>Paid</option><option>Partial</option><option>Due</option>{invoiceTab !== "payments" && <option>Cancelled</option>}<option>Returned</option></Select></Field>
           {invoiceTab === "register" && <><Field label="From"><input className="input-control" type="date" value={billRange.from} onChange={(event) => setBillRange((current) => ({ ...current, from: event.target.value }))} /></Field><Field label="To"><input className="input-control" type="date" value={billRange.to} onChange={(event) => setBillRange((current) => ({ ...current, to: event.target.value }))} /></Field></>}
+          {invoiceTab === "payments" && <Field label="Payment date"><input className="input-control" type="date" value={selectedPaymentDate} onChange={(event) => selectPaymentDate(event.target.value)} /></Field>}
         </div>
-        {invoiceTab === "register"
+        {invoiceTab === "payments" ? renderPaymentHistory() : invoiceTab === "register"
           ? displayedBillsLoading ? <LoadingBlock /> : displayedBillsError ? <ErrorNotice error={billsQuery.error} fallback="Bills could not be loaded." /> : displayedBills.length === 0 ? <EmptyState title="No matching invoices" detail="Change the filters or create an invoice." /> : renderInvoiceTable(displayedBills, true, "billing-register", invoicePage, setInvoicePage)
           : displayedBillsLoading ? <LoadingBlock /> : displayedBillsError ? <ErrorNotice error={allPatientBillsQuery.error} fallback="Patient invoices could not be loaded." /> : patientInvoiceGroups.length === 0 ? <EmptyState title="No matching patient invoices" detail="Change the invoice history, status, or invoice-number filters." /> : <><div className="space-y-3">{patientGroupPageData.items.map((group) => {
             const expanded = expandedPatientIds.has(group.id);
