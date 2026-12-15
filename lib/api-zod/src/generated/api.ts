@@ -573,6 +573,25 @@ export const createPrescriptionBodyHandwritingItemPointsMax = 1500;
 
 export const createPrescriptionBodyHandwritingMax = 600;
 
+export const createPrescriptionBodyHandwritingPagesItemItemWidthMin = 1;
+export const createPrescriptionBodyHandwritingPagesItemItemWidthMax = 12;
+
+export const createPrescriptionBodyHandwritingPagesItemItemPointsItemXMin = 0;
+export const createPrescriptionBodyHandwritingPagesItemItemPointsItemXMax = 10000;
+
+export const createPrescriptionBodyHandwritingPagesItemItemPointsItemYMin = 0;
+export const createPrescriptionBodyHandwritingPagesItemItemPointsItemYMax = 10000;
+
+export const createPrescriptionBodyHandwritingPagesItemItemPointsItemPressureMin = 0;
+export const createPrescriptionBodyHandwritingPagesItemItemPointsItemPressureMax = 1000;
+
+export const createPrescriptionBodyHandwritingPagesItemItemPointsMin = 1;
+export const createPrescriptionBodyHandwritingPagesItemItemPointsMax = 1500;
+
+export const createPrescriptionBodyHandwritingPagesItemMax = 600;
+
+export const createPrescriptionBodyHandwritingPagesMax = 10;
+
 
 
 export const CreatePrescriptionBody = zod.looseObject({
@@ -596,6 +615,15 @@ export const CreatePrescriptionBody = zod.looseObject({
   "pressure": zod.int().min(createPrescriptionBodyHandwritingItemPointsItemPressureMin).max(createPrescriptionBodyHandwritingItemPointsItemPressureMax)
 })).min(createPrescriptionBodyHandwritingItemPointsMin).max(createPrescriptionBodyHandwritingItemPointsMax)
 })).max(createPrescriptionBodyHandwritingMax).optional(),
+  "handwritingPages": zod.array(zod.array(zod.object({
+  "width": zod.int().min(createPrescriptionBodyHandwritingPagesItemItemWidthMin).max(createPrescriptionBodyHandwritingPagesItemItemWidthMax),
+  "color": zod.enum(['#152b30', '#1d4ed8', '#d14343', '#26805a', '#7655a0']).optional(),
+  "points": zod.array(zod.object({
+  "x": zod.int().min(createPrescriptionBodyHandwritingPagesItemItemPointsItemXMin).max(createPrescriptionBodyHandwritingPagesItemItemPointsItemXMax),
+  "y": zod.int().min(createPrescriptionBodyHandwritingPagesItemItemPointsItemYMin).max(createPrescriptionBodyHandwritingPagesItemItemPointsItemYMax),
+  "pressure": zod.int().min(createPrescriptionBodyHandwritingPagesItemItemPointsItemPressureMin).max(createPrescriptionBodyHandwritingPagesItemItemPointsItemPressureMax)
+})).min(createPrescriptionBodyHandwritingPagesItemItemPointsMin).max(createPrescriptionBodyHandwritingPagesItemItemPointsMax)
+})).max(createPrescriptionBodyHandwritingPagesItemMax)).max(createPrescriptionBodyHandwritingPagesMax).optional(),
   "items": zod.array(zod.record(zod.string(), zod.unknown()))
 })
 
@@ -638,6 +666,25 @@ export const updatePrescriptionBodyHandwritingItemPointsMax = 1500;
 
 export const updatePrescriptionBodyHandwritingMax = 600;
 
+export const updatePrescriptionBodyHandwritingPagesItemItemWidthMin = 1;
+export const updatePrescriptionBodyHandwritingPagesItemItemWidthMax = 12;
+
+export const updatePrescriptionBodyHandwritingPagesItemItemPointsItemXMin = 0;
+export const updatePrescriptionBodyHandwritingPagesItemItemPointsItemXMax = 10000;
+
+export const updatePrescriptionBodyHandwritingPagesItemItemPointsItemYMin = 0;
+export const updatePrescriptionBodyHandwritingPagesItemItemPointsItemYMax = 10000;
+
+export const updatePrescriptionBodyHandwritingPagesItemItemPointsItemPressureMin = 0;
+export const updatePrescriptionBodyHandwritingPagesItemItemPointsItemPressureMax = 1000;
+
+export const updatePrescriptionBodyHandwritingPagesItemItemPointsMin = 1;
+export const updatePrescriptionBodyHandwritingPagesItemItemPointsMax = 1500;
+
+export const updatePrescriptionBodyHandwritingPagesItemMax = 600;
+
+export const updatePrescriptionBodyHandwritingPagesMax = 10;
+
 
 
 export const UpdatePrescriptionBody = zod.looseObject({
@@ -661,6 +708,15 @@ export const UpdatePrescriptionBody = zod.looseObject({
   "pressure": zod.int().min(updatePrescriptionBodyHandwritingItemPointsItemPressureMin).max(updatePrescriptionBodyHandwritingItemPointsItemPressureMax)
 })).min(updatePrescriptionBodyHandwritingItemPointsMin).max(updatePrescriptionBodyHandwritingItemPointsMax)
 })).max(updatePrescriptionBodyHandwritingMax).optional(),
+  "handwritingPages": zod.array(zod.array(zod.object({
+  "width": zod.int().min(updatePrescriptionBodyHandwritingPagesItemItemWidthMin).max(updatePrescriptionBodyHandwritingPagesItemItemWidthMax),
+  "color": zod.enum(['#152b30', '#1d4ed8', '#d14343', '#26805a', '#7655a0']).optional(),
+  "points": zod.array(zod.object({
+  "x": zod.int().min(updatePrescriptionBodyHandwritingPagesItemItemPointsItemXMin).max(updatePrescriptionBodyHandwritingPagesItemItemPointsItemXMax),
+  "y": zod.int().min(updatePrescriptionBodyHandwritingPagesItemItemPointsItemYMin).max(updatePrescriptionBodyHandwritingPagesItemItemPointsItemYMax),
+  "pressure": zod.int().min(updatePrescriptionBodyHandwritingPagesItemItemPointsItemPressureMin).max(updatePrescriptionBodyHandwritingPagesItemItemPointsItemPressureMax)
+})).min(updatePrescriptionBodyHandwritingPagesItemItemPointsMin).max(updatePrescriptionBodyHandwritingPagesItemItemPointsMax)
+})).max(updatePrescriptionBodyHandwritingPagesItemMax)).max(updatePrescriptionBodyHandwritingPagesMax).optional(),
   "items": zod.array(zod.record(zod.string(), zod.unknown()))
 })
 
@@ -691,6 +747,25 @@ export const updatePrescriptionHandwritingBodyHandwritingItemPointsMax = 1500;
 
 export const updatePrescriptionHandwritingBodyHandwritingMax = 600;
 
+export const updatePrescriptionHandwritingBodyHandwritingPagesItemItemWidthMin = 1;
+export const updatePrescriptionHandwritingBodyHandwritingPagesItemItemWidthMax = 12;
+
+export const updatePrescriptionHandwritingBodyHandwritingPagesItemItemPointsItemXMin = 0;
+export const updatePrescriptionHandwritingBodyHandwritingPagesItemItemPointsItemXMax = 10000;
+
+export const updatePrescriptionHandwritingBodyHandwritingPagesItemItemPointsItemYMin = 0;
+export const updatePrescriptionHandwritingBodyHandwritingPagesItemItemPointsItemYMax = 10000;
+
+export const updatePrescriptionHandwritingBodyHandwritingPagesItemItemPointsItemPressureMin = 0;
+export const updatePrescriptionHandwritingBodyHandwritingPagesItemItemPointsItemPressureMax = 1000;
+
+export const updatePrescriptionHandwritingBodyHandwritingPagesItemItemPointsMin = 1;
+export const updatePrescriptionHandwritingBodyHandwritingPagesItemItemPointsMax = 1500;
+
+export const updatePrescriptionHandwritingBodyHandwritingPagesItemMax = 600;
+
+export const updatePrescriptionHandwritingBodyHandwritingPagesMax = 10;
+
 export const updatePrescriptionHandwritingBodyServiceIdsMax = 100;
 
 
@@ -705,6 +780,15 @@ export const UpdatePrescriptionHandwritingBody = zod.object({
   "pressure": zod.int().min(updatePrescriptionHandwritingBodyHandwritingItemPointsItemPressureMin).max(updatePrescriptionHandwritingBodyHandwritingItemPointsItemPressureMax)
 })).min(updatePrescriptionHandwritingBodyHandwritingItemPointsMin).max(updatePrescriptionHandwritingBodyHandwritingItemPointsMax)
 })).max(updatePrescriptionHandwritingBodyHandwritingMax),
+  "handwritingPages": zod.array(zod.array(zod.object({
+  "width": zod.int().min(updatePrescriptionHandwritingBodyHandwritingPagesItemItemWidthMin).max(updatePrescriptionHandwritingBodyHandwritingPagesItemItemWidthMax),
+  "color": zod.enum(['#152b30', '#1d4ed8', '#d14343', '#26805a', '#7655a0']).optional(),
+  "points": zod.array(zod.object({
+  "x": zod.int().min(updatePrescriptionHandwritingBodyHandwritingPagesItemItemPointsItemXMin).max(updatePrescriptionHandwritingBodyHandwritingPagesItemItemPointsItemXMax),
+  "y": zod.int().min(updatePrescriptionHandwritingBodyHandwritingPagesItemItemPointsItemYMin).max(updatePrescriptionHandwritingBodyHandwritingPagesItemItemPointsItemYMax),
+  "pressure": zod.int().min(updatePrescriptionHandwritingBodyHandwritingPagesItemItemPointsItemPressureMin).max(updatePrescriptionHandwritingBodyHandwritingPagesItemItemPointsItemPressureMax)
+})).min(updatePrescriptionHandwritingBodyHandwritingPagesItemItemPointsMin).max(updatePrescriptionHandwritingBodyHandwritingPagesItemItemPointsMax)
+})).max(updatePrescriptionHandwritingBodyHandwritingPagesItemMax)).max(updatePrescriptionHandwritingBodyHandwritingPagesMax).optional(),
   "serviceIds": zod.array(zod.string()).max(updatePrescriptionHandwritingBodyServiceIdsMax).optional()
 })
 

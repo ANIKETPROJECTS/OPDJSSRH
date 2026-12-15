@@ -193,7 +193,7 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
     }
     event.preventDefault();
     const count = valueRef.current.reduce((sum, stroke) => sum + stroke.points.length, 0);
-    if (tool === "pen" && (count >= MAX_POINTS || valueRef.current.length >= MAX_STROKES)) { setWarning("This page is full. Save it before starting another prescription."); return; }
+    if (tool === "pen" && (count >= MAX_POINTS || valueRef.current.length >= MAX_STROKES)) { setWarning("This page is full. Add another page to continue writing."); return; }
     setWarning("");
     event.currentTarget.setPointerCapture(event.pointerId);
     const point = pointFrom(event);
@@ -227,7 +227,7 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
       if (tool === "eraser") { eraseAt(point); continue; }
       const last = current.stroke.points[current.stroke.points.length - 1];
       const total = current.before.reduce((sum, stroke) => sum + stroke.points.length, 0) + current.stroke.points.length;
-      if (total >= MAX_POINTS || current.stroke.points.length >= MAX_STROKE_POINTS) { setWarning(total >= MAX_POINTS ? "Page limit reached. Save the prescription to keep this writing." : "Lift the stylus and start a new stroke to continue."); break; }
+      if (total >= MAX_POINTS || current.stroke.points.length >= MAX_STROKE_POINTS) { setWarning(total >= MAX_POINTS ? "This page reached its writing limit. Add another page to continue." : "Lift the stylus and start a new stroke to continue."); break; }
       if (Math.hypot(point.x - last.x, point.y - last.y) >= 3) current.stroke.points.push(point);
     }
     if (tool === "pen") scheduleLive();

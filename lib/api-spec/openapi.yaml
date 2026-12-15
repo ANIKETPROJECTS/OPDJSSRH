@@ -1250,6 +1250,10 @@ components:
           maxItems: 1500
           items: { $ref: "#/components/schemas/HandwritingPoint" }
       required: [width, points]
+    HandwritingPage:
+      type: array
+      maxItems: 600
+      items: { $ref: "#/components/schemas/HandwritingStroke" }
     HandwritingUpdate:
       type: object
       properties:
@@ -1257,6 +1261,10 @@ components:
           type: array
           maxItems: 600
           items: { $ref: "#/components/schemas/HandwritingStroke" }
+        handwritingPages:
+          type: array
+          maxItems: 10
+          items: { $ref: "#/components/schemas/HandwritingPage" }
         serviceIds:
           type: array
           maxItems: 100
@@ -1284,6 +1292,10 @@ components:
           type: array
           maxItems: 600
           items: { $ref: "#/components/schemas/HandwritingStroke" }
+        handwritingPages:
+          type: array
+          maxItems: 10
+          items: { $ref: "#/components/schemas/HandwritingPage" }
         items:
           type: array
           items: { $ref: "#/components/schemas/JsonRecord" }

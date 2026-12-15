@@ -223,7 +223,7 @@ router.get("/patients/:id/history", async (req, res): Promise<void> => {
   const [appointments, prescriptions, bills] = await Promise.all([
     AppointmentModel.find({ patientId: id }).lean(),
     req.admin?.role === "admin"
-      ? PrescriptionModel.find({ patientId: id }).select("-handwriting").lean()
+      ? PrescriptionModel.find({ patientId: id }).select("-handwriting -handwritingPages").lean()
       : Promise.resolve([]),
     BillModel.find({ patientId: id }).lean(),
   ]);
@@ -498,17 +498,28 @@ router.get("/prescriptions", async (req, res): Promise<void> => {
   const patientId = typeof req.query.patientId === "string" ? req.query.patientId : "";
   const filter = {
     ...(patientId && validId(patientId) ? { patientId } : {}),
-    ...(req.query.handwritingOnly === "true" ? { "handwriting.0": { $exists: true } } : {}),
+    ...(req.query.handwritingOnly === "true" ? {
+      $or: [
+        { "handwriting.0": { $exists: true } },
+        { "handwritingPages.0": { $exists: true } },
+      ],
+    } : {}),
   };
   const prescriptions = await PrescriptionModel.find(filter)
-    .select("-handwriting")
+    .select("-handwriting -handwritingPages")
     .populate("patientId", "patientId name phone allergies")
     .sort({ createdAt: -1 })
     .limit(500)
     .lean();
   const ids = prescriptions.map((prescription) => prescription._id);
   const handwrittenRows = ids.length
-    ? await PrescriptionModel.find({ _id: { $in: ids }, "handwriting.0": { $exists: true } }).select("_id").lean()
+    ? await PrescriptionModel.find({
+      _id: { $in: ids },
+      $or: [
+        { "handwriting.0": { $exists: true } },
+        { "handwritingPages.0": { $exists: true } },
+      ],
+    }).select("_id").lean()
     : [];
   const handwrittenSet = new Set(handwrittenRows.map((prescription) => String(prescription._id)));
   const visiblePrescriptions = prescriptions.filter((prescription) =>
@@ -555,6 +566,11 @@ router.post("/prescriptions", requireAdmin, async (req, res): Promise<void> => {
   }
   const prescriptionData = {
     ...parsed.data,
+    handwriting: parsed.data.handwritingPages
+      ? parsed.data.handwritingPages[0] ?? []
+      : parsed.data.handwriting ?? [],
+    handwritingPages: parsed.data.handwritingPages
+      ?? (parsed.data.handwriting?.length ? [parsed.data.handwriting] : []),
     items: parsed.data.items.map((item) => ({ ...item, quantity: calculatedQuantity(item) })),
   };
   const createdLocalDate = clinicDate();
@@ -599,7 +615,9 @@ router.put("/prescriptions/:id", requirePrescriptionEditor, async (req, res): Pr
     res.status(404).json({ error: "Prescription not found." });
     return;
   }
-  if (req.admin?.role === "receptionist" && (!existing.handwriting.length || String(existing.patientId) !== parsed.data.patientId)) {
+  const hasSavedHandwriting = existing.handwriting.length > 0 ||
+    (Array.isArray(existing.handwritingPages) && (existing.handwritingPages as unknown[]).some((page: unknown) => Array.isArray(page) && page.length > 0));
+  if (req.admin?.role === "receptionist" && (!hasSavedHandwriting || String(existing.patientId) !== parsed.data.patientId)) {
     res.status(403).json({ error: "Reception can edit only the existing handwritten prescription handoff." });
     return;
   }
@@ -630,7 +648,12 @@ router.put("/prescriptions/:id", requirePrescriptionEditor, async (req, res): Pr
   }
   const prescriptionData = {
     ...parsed.data,
-    handwriting: parsed.data.handwriting ?? existing.handwriting ?? [],
+    handwriting: parsed.data.handwritingPages
+      ? parsed.data.handwritingPages[0] ?? []
+      : parsed.data.handwriting ?? existing.handwriting ?? [],
+    handwritingPages: parsed.data.handwritingPages
+      ?? existing.handwritingPages
+      ?? (existing.handwriting.length ? [existing.handwriting] : []),
     serviceIds: parsed.data.serviceIds ?? existing.serviceIds ?? [],
     items: parsed.data.items.map((item) => ({ ...item, quantity: calculatedQuantity(item) })),
   };
@@ -665,6 +688,17 @@ router.put("/prescriptions/:id/handwriting", requireAdmin, async (req, res): Pro
     invalid(res, parsed.success ? "Provide handwriting." : parsed.error.issues[0]?.message ?? "Review the handwriting.");
     return;
   }
+  const parsedPages = req.body.handwritingPages === undefined
+    ? undefined
+    : prescriptionInput.shape.handwritingPages.safeParse(req.body.handwritingPages);
+  if (parsedPages && !parsedPages.success) {
+    invalid(res, parsedPages.error.issues[0]?.message ?? "Review the handwriting pages.");
+    return;
+  }
+  const pages = parsedPages?.success
+    ? parsedPages.data ?? []
+    : parsed.data.length ? [parsed.data] : [];
+  const firstPage = pages[0] ?? [];
   const parsedServiceIds = req.body.serviceIds === undefined
     ? undefined
     : prescriptionInput.shape.serviceIds.safeParse(req.body.serviceIds);
@@ -690,7 +724,8 @@ router.put("/prescriptions/:id/handwriting", requireAdmin, async (req, res): Pro
   }
   if (existing.createdLocalDate === clinicDate()) {
     existing.set({
-      handwriting: parsed.data,
+      handwriting: firstPage,
+      handwritingPages: pages,
       ...(parsedServiceIds?.success ? { serviceIds: parsedServiceIds.data ?? [] } : {}),
     });
     await existing.save();
@@ -702,7 +737,8 @@ router.put("/prescriptions/:id/handwriting", requireAdmin, async (req, res): Pro
   const version = await PrescriptionModel.create({
     ...clinicalData,
     prescriptionNo: existing.prescriptionNo || await nextPrescriptionNumber(clinicDate()),
-    handwriting: parsed.data,
+    handwriting: firstPage,
+    handwritingPages: pages,
     ...(parsedServiceIds?.success ? { serviceIds: parsedServiceIds.data ?? [] } : {}),
     createdLocalDate: clinicDate(),
     version: existing.version + 1,
@@ -726,7 +762,7 @@ router.delete("/prescriptions/:id/handwriting", requireAdmin, async (req, res): 
     res.status(409).json({ error: "This prescription has been billed and can no longer be edited." });
     return;
   }
-  prescription.set({ handwriting: [] });
+  prescription.set({ handwriting: [], handwritingPages: [] });
   await prescription.save();
   res.json({ success: true, message: "Saved handwriting removed. Prescription details were kept." });
 });

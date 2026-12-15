@@ -5,11 +5,14 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { HandwritingPage } from './handwritingPage';
 import type { HandwritingStroke } from './handwritingStroke';
 
 export interface HandwritingUpdate {
   /** @maxItems 600 */
   handwriting: HandwritingStroke[];
+  /** @maxItems 10 */
+  handwritingPages?: HandwritingPage[];
   /** @maxItems 100 */
   serviceIds?: string[];
 }

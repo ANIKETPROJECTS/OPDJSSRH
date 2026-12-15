@@ -524,7 +524,7 @@
   .invoice-paper th:nth-child(4), .invoice-paper td:nth-child(4) { width: 14%; }
   .invoice-paper th:last-child, .invoice-paper td:last-child { width: 18%; }
   .invoice-paper thead, .report-paper thead { display: table-header-group; }
-  .invoice-paper tr, .report-paper tr, .prescription-paper header, .handwriting-print { break-inside: avoid; page-break-inside: avoid; }
+  .invoice-paper tr, .report-paper tr, .prescription-paper header, .handwriting-print, .handwriting-print-page { break-inside: avoid; page-break-inside: avoid; }
   .invoice-paper footer { margin-top: 12mm !important; border-top: 1px solid #777; padding-top: 3mm !important; color: #333 !important; }
   .prescription-paper footer { margin-top: 18mm !important; padding-top: 3mm !important; border-top: 1px solid #777; }
   .handwriting-print { display: block !important; width: 100% !important; max-width: 100% !important; height: auto !important; max-height: 190mm !important; object-fit: contain; }

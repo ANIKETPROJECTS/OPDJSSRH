@@ -28,6 +28,7 @@ export * from './csvImportInput';
 export * from './doctorDetails';
 export * from './getAppointmentSlotsParams';
 export * from './getReportParams';
+export * from './handwritingPage';
 export * from './handwritingPoint';
 export * from './handwritingStroke';
 export * from './handwritingStrokeColor';

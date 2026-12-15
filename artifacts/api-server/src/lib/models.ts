@@ -157,6 +157,7 @@ const prescriptionSchema = new Schema(
     procedures: { type: String, default: "" },
     investigations: { type: String, default: "" },
     handwriting: { type: [Schema.Types.Mixed], default: [] },
+    handwritingPages: { type: [[Schema.Types.Mixed]], default: [] },
     advice: { type: String, default: "" },
     followUpDate: { type: String, default: null, index: true },
     serviceIds: { type: [String], default: [] },

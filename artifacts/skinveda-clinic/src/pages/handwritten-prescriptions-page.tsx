@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useSearch } from "wouter";
-import { ArrowLeft, FilePlus2, FolderOpen, PenLine, Printer, Save, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, FilePlus2, FolderOpen, PenLine, Printer, Save, Search, Trash2 } from "lucide-react";
 import {
   deletePrescriptionHandwriting, getPatient, getPrescription, getGetPrescriptionQueryKey, getListPrescriptionsQueryKey, useCreatePrescription, useGetClinicSettings, useUpdatePrescriptionHandwriting,
   useListPatients, useListPrescriptions,
@@ -27,11 +27,20 @@ type Patient = { id: string; code: string; name: string; age: string; gender: st
 type Editor = { id: string | null; patient: Patient; date: string; version: number; billed: boolean };
 type SavedSheetDelete = { id: string; patientName: string; version: number };
 type PendingLeave = { type: "close" } | { type: "new"; patientId: string } | { type: "open"; id: string } | { type: "navigate"; href: string };
+const MAX_HANDWRITING_PAGES = 10;
 
 function toPatient(value: unknown): Patient {
   const p = record(value);
   const age = p.age;
   return { id: text(p._id) || (typeof value === "string" ? value : ""), code: text(p.patientId), name: text(p.name, "Patient"), age: typeof age === "number" ? String(age) : "", gender: text(p.gender), phone: text(p.phone) };
+}
+
+function toHandwritingPages(value: unknown, legacy: unknown): HandwritingStroke[][] {
+  if (Array.isArray(value) && value.length) {
+    return value.map((page) => Array.isArray(page) ? page as HandwritingStroke[] : []);
+  }
+  if (Array.isArray(legacy) && legacy.length) return [legacy as HandwritingStroke[]];
+  return [[]];
 }
 
 function clinicInfo(settings?: ClinicSettings) {
@@ -97,7 +106,8 @@ export function HandwrittenPrescriptionsPage() {
   const updateHandwritingMutation = useUpdatePrescriptionHandwriting();
   const [editor, setEditor] = useState<Editor | null>(null);
   const [focusMode, setFocusMode] = useState(false);
-  const [strokes, setStrokes] = useState<HandwritingStroke[]>([]);
+  const [handwritingPages, setHandwritingPages] = useState<HandwritingStroke[][]>([[]]);
+  const [currentPageIndex, setCurrentPageIndex] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [newPatientId, setNewPatientId] = useState("");
   const [filter, setFilter] = useState("");
@@ -117,8 +127,24 @@ export function HandwrittenPrescriptionsPage() {
   const visible = saved.filter((r) => { const p = toPatient(r.patientId); const q = filter.trim().toLowerCase(); return !q || p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q); });
   const info = clinicInfo(settingsQuery.data);
   const activeServices = settingsQuery.data?.services?.filter((service) => service.active) ?? [];
+  const strokes = handwritingPages[currentPageIndex] ?? [];
+  const hasAnyStrokes = handwritingPages.some((page) => page.length > 0);
   const inactiveSelectedIds = settingsQuery.isSuccess ? serviceIds.filter((id) => !activeServices.some((service) => service.id === id)) : [];
   const cannotSaveServices = inactiveSelectedIds.length > 0 || (serviceIds.length > 0 && (settingsQuery.isLoading || settingsQuery.isError));
+
+  function setCurrentPageStrokes(next: HandwritingStroke[]) {
+    setHandwritingPages((current) => current.map((page, index) => index === currentPageIndex ? next : page));
+    setDirty(true);
+  }
+
+  function addHandwritingPage() {
+    if (editor?.billed || handwritingPages.length >= MAX_HANDWRITING_PAGES) return;
+    const nextIndex = handwritingPages.length;
+    setHandwritingPages((current) => [...current, []]);
+    setCurrentPageIndex(nextIndex);
+    setDirty(true);
+    setMessage(null);
+  }
 
   useEffect(() => {
     if (!dirty) return;
@@ -157,7 +183,8 @@ export function HandwrittenPrescriptionsPage() {
     if (action.type === "close") {
       setEditor(null);
       setFocusMode(false);
-      setStrokes([]);
+      setHandwritingPages([[]]);
+      setCurrentPageIndex(0);
       setMessage(null);
       return;
     }
@@ -167,7 +194,8 @@ export function HandwrittenPrescriptionsPage() {
       setEditorSession((n) => n + 1);
       setEditor({ id: null, patient: p, date: todayString(), version: 1, billed: false });
       setFocusMode(tabletWritingMode());
-      setStrokes([]);
+      setHandwritingPages([[]]);
+      setCurrentPageIndex(0);
       setServiceIds([]);
       setMessage(null);
       return;
@@ -190,7 +218,8 @@ export function HandwrittenPrescriptionsPage() {
       setEditorSession((n) => n + 1);
       setEditor({ id, patient, date: text(r.createdLocalDate) || todayString(), version: number(r.version, 1), billed: Boolean(r.isBilled) || number(r.billingRevision) > 0 });
       setFocusMode(tabletWritingMode());
-      setStrokes(Array.isArray(r.handwriting) ? r.handwriting as HandwritingStroke[] : []);
+      setHandwritingPages(toHandwritingPages(r.handwritingPages, r.handwriting));
+      setCurrentPageIndex(0);
       setServiceIds(Array.isArray(r.serviceIds) ? r.serviceIds.map(String) : []);
       setDirty(false);
     } catch (error) { setMessage({ type: "error", text: errorMessage(error, "This prescription could not be opened.") }); }
@@ -213,19 +242,23 @@ export function HandwrittenPrescriptionsPage() {
   async function save(confirmRemoval = false) {
     if (!editor || saving) return;
     if (editor.billed) { setMessage({ type: "error", text: "This prescription has been billed and is read-only." }); return; }
-    if (!strokes.length && !editor.id) { setMessage({ type: "error", text: "Write something on the page before saving." }); return; }
-    if (!strokes.length && editor.id && !confirmRemoval) { setConfirmRemoveOpen(true); return; }
+    if (!hasAnyStrokes && !editor.id) { setMessage({ type: "error", text: "Write something on the page before saving." }); return; }
+    if (!hasAnyStrokes && editor.id && !confirmRemoval) { setConfirmRemoveOpen(true); return; }
     setConfirmRemoveOpen(false);
     setSaving(true); setMessage(null);
     try {
+      const pagesToSave = hasAnyStrokes ? handwritingPages : [];
+      const firstPage = pagesToSave[0] ?? [];
       if (editor.id) {
-        const result = record(await updateHandwritingMutation.mutateAsync({ id: editor.id, data: { handwriting: strokes, serviceIds } }));
+        const result = record(await updateHandwritingMutation.mutateAsync({ id: editor.id, data: { handwriting: firstPage, handwritingPages: pagesToSave, serviceIds } }));
         setEditor({ ...editor, id: text(result._id) || editor.id, date: text(result.createdLocalDate) || editor.date, version: number(result.version, editor.version) });
       } else {
-        const result = record(await createMutation.mutateAsync({ data: { patientId: editor.patient.id, items: [], handwriting: strokes, serviceIds } }));
+        const result = record(await createMutation.mutateAsync({ data: { patientId: editor.patient.id, items: [], handwriting: firstPage, handwritingPages: pagesToSave, serviceIds } }));
         setEditor({ ...editor, id: text(result._id) || null, date: text(result.createdLocalDate) || editor.date });
       }
-      setDirty(false); setMessage({ type: "success", text: strokes.length ? "Handwritten prescription saved." : "Handwriting removed. Other prescription details were kept." });
+      setHandwritingPages(pagesToSave.length ? pagesToSave : [[]]);
+      setCurrentPageIndex((index) => Math.min(index, Math.max(0, pagesToSave.length - 1)));
+      setDirty(false); setMessage({ type: "success", text: hasAnyStrokes ? "Handwritten prescription saved." : "Handwriting removed. Other prescription details were kept." });
       await queryClient.invalidateQueries({ queryKey: getListPrescriptionsQueryKey() });
       await queryClient.invalidateQueries({ queryKey: getListPrescriptionsQueryKey({ handwritingOnly: true }) });
       if (editor.id) await queryClient.invalidateQueries({ queryKey: getGetPrescriptionQueryKey(editor.id) });
@@ -342,13 +375,19 @@ export function HandwrittenPrescriptionsPage() {
             <div className="mr-auto min-w-0 px-1"><p className="truncate font-semibold" data-testid="text-editor-patient">{editor.patient.name}</p><p className="text-xs text-muted-foreground">{editor.id ? `Saved · version ${editor.version}` : "New sheet"}{dirty ? " · Unsaved changes" : ""}</p></div>
             <Button type="button" data-testid="button-toggle-handwriting-focus" aria-pressed={focusMode} className="handwriting-focus-toggle !min-h-10 !px-3 text-xs" onClick={() => setFocusMode((active) => !active)}>{focusMode ? "Show clinic menu" : "Focus writing"}</Button>
             <Button type="button" variant="primary" data-testid="button-save" disabled={saving || editor.billed || !dirty || cannotSaveServices} onClick={() => void save()}>{saving ? <><span className="mini-loader" />Saving</> : <><Save size={16} />Save</>}</Button>
-            <Button type="button" data-testid="button-print" disabled={saving || !strokes.length} onClick={() => window.print()}><Printer size={16} />Print</Button>
+            <Button type="button" data-testid="button-print" disabled={saving || !hasAnyStrokes} onClick={() => window.print()}><Printer size={16} />Print</Button>
           </div>
           {editor.billed && <div className="mb-3"><Notice type="warning">This prescription has been billed. Handwriting is read-only.</Notice></div>}
+          <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-white p-2" role="group" aria-label="Handwritten prescription pages" data-testid="handwriting-page-controls">
+            <Button type="button" className="!min-h-10 !px-3" aria-label="Previous page" data-testid="button-previous-handwriting-page" disabled={currentPageIndex === 0} onClick={() => setCurrentPageIndex((index) => Math.max(0, index - 1))}><ChevronLeft size={16} />Previous</Button>
+            <span className="min-w-24 text-center text-sm font-semibold tabular-nums" aria-live="polite" data-testid="text-handwriting-page-count">Page {currentPageIndex + 1} of {handwritingPages.length}</span>
+            <Button type="button" className="!min-h-10 !px-3" aria-label="Next page" data-testid="button-next-handwriting-page" disabled={currentPageIndex >= handwritingPages.length - 1} onClick={() => setCurrentPageIndex((index) => Math.min(handwritingPages.length - 1, index + 1))}>Next<ChevronRight size={16} /></Button>
+            <Button type="button" className="ml-auto !min-h-10 !px-3" data-testid="button-add-handwriting-page" disabled={saving || editor.billed || handwritingPages.length >= MAX_HANDWRITING_PAGES} title={handwritingPages.length >= MAX_HANDWRITING_PAGES ? `A prescription can have up to ${MAX_HANDWRITING_PAGES} pages` : undefined} onClick={addHandwritingPage}><FilePlus2 size={16} />Add page</Button>
+          </div>
           <PrescriptionHandwriting
-            key={editorSession}
+            key={`${editorSession}-${currentPageIndex}`}
             value={strokes}
-            onChange={(next) => { setStrokes(next); setDirty(true); }}
+            onChange={setCurrentPageStrokes}
             disabled={saving || editor.billed}
             showZoom
             large
@@ -371,13 +410,15 @@ export function HandwrittenPrescriptionsPage() {
                   />
             }
           />
-          <PrintPortal paperSize={text(record(settingsQuery.data).printPreferences && record(record(settingsQuery.data).printPreferences).prescriptionPaper, "A4")}><div className="print-only" data-testid="print-sheet" style={{ border: "1px solid #cfdcd6", borderRadius: "2mm", overflow: "hidden" }}>
-            <SheetHeader info={info} editor={editor} print />
-            <div style={{ position: "relative" }}>
-              <HandwritingPreview strokes={strokes} className="handwriting-print" />
-              <div aria-hidden="true" style={{ position: "absolute", left: "3mm", bottom: "2mm", borderRadius: "1mm", background: "rgba(255,255,255,.9)", padding: "0 2mm", color: "#315e52", fontSize: "16pt", fontStyle: "italic", fontWeight: 700 }}>Rx</div>
-            </div>
-          </div></PrintPortal>
+          <PrintPortal paperSize={text(record(settingsQuery.data).printPreferences && record(record(settingsQuery.data).printPreferences).prescriptionPaper, "A4")}>
+            {handwritingPages.map((page, index) => <div key={index} className="print-only handwriting-print-page" data-testid={`print-sheet-page-${index + 1}`} style={{ border: "1px solid #cfdcd6", borderRadius: "2mm", overflow: "hidden", breakAfter: index < handwritingPages.length - 1 ? "page" : "auto" }}>
+              <SheetHeader info={info} editor={editor} print />
+              <div style={{ position: "relative" }}>
+                {page.length ? <HandwritingPreview strokes={page} className="handwriting-print" /> : <div className="handwriting-print" style={{ aspectRatio: "1000 / 1414", background: "#fff" }} />}
+                <div aria-hidden="true" style={{ position: "absolute", left: "3mm", bottom: "2mm", borderRadius: "1mm", background: "rgba(255,255,255,.9)", padding: "0 2mm", color: "#315e52", fontSize: "16pt", fontStyle: "italic", fontWeight: 700 }}>Rx</div>
+              </div>
+            </div>)}
+          </PrintPortal>
         </>}
       </section>
     </div>

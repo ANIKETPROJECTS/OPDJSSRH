@@ -46,6 +46,20 @@ export const prescriptionItemInput = z.object({
   instructions: z.string().trim().max(500).optional().default(""),
 });
 
+const handwritingStrokeInput = z.object({
+  width: z.number().int().min(1).max(12),
+  color: z.enum(["#152b30", "#1d4ed8", "#d14343", "#26805a", "#7655a0"]).optional(),
+  points: z.array(z.object({
+    x: z.number().int().min(0).max(10000),
+    y: z.number().int().min(0).max(10000),
+    pressure: z.number().int().min(0).max(1000),
+  })).min(1).max(1500),
+});
+
+const handwritingPageInput = z.array(handwritingStrokeInput)
+  .max(600)
+  .refine((strokes) => strokes.reduce((sum, stroke) => sum + stroke.points.length, 0) <= 8000, "Handwriting exceeds the page limit.");
+
 export const prescriptionInput = z.object({
   patientId: z.string().min(1),
   appointmentId: z.string().nullable().optional(),
@@ -58,15 +72,8 @@ export const prescriptionInput = z.object({
   advice: optionalText,
   followUpDate: dateString.nullable().optional(),
   serviceIds: z.array(z.string().min(1).max(100)).max(100).optional(),
-  handwriting: z.array(z.object({
-    width: z.number().int().min(1).max(12),
-    color: z.enum(["#152b30", "#1d4ed8", "#d14343", "#26805a", "#7655a0"]).optional(),
-    points: z.array(z.object({
-      x: z.number().int().min(0).max(10000),
-      y: z.number().int().min(0).max(10000),
-      pressure: z.number().int().min(0).max(1000),
-    })).min(1).max(1500),
-  })).max(600).refine((strokes) => strokes.reduce((sum, stroke) => sum + stroke.points.length, 0) <= 8000, "Handwriting exceeds the page limit.").optional(),
+  handwriting: z.array(handwritingStrokeInput).max(600).refine((strokes) => strokes.reduce((sum, stroke) => sum + stroke.points.length, 0) <= 8000, "Handwriting exceeds the page limit.").optional(),
+  handwritingPages: z.array(handwritingPageInput).max(10).optional(),
   items: z.array(prescriptionItemInput).max(100).optional().default([]),
 });
 

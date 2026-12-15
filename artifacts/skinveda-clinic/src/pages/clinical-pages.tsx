@@ -94,6 +94,15 @@ function pageFrame(children: ReactNode) {
   return <div className="w-full px-6 pb-12 pt-6 md:px-10">{children}</div>;
 }
 
+function handwritingPagesFrom(prescription: ApiRow): HandwritingStroke[][] {
+  if (Array.isArray(prescription.handwritingPages) && prescription.handwritingPages.length > 0) {
+    return prescription.handwritingPages.map((page) => Array.isArray(page) ? page as HandwritingStroke[] : []);
+  }
+  return Array.isArray(prescription.handwriting) && prescription.handwriting.length > 0
+    ? [prescription.handwriting as HandwritingStroke[]]
+    : [];
+}
+
 function patientDraftFrom(patient: Record<string, unknown>): PatientInput {
   return {
     name: text(patient.name),
@@ -607,6 +616,7 @@ export function PrescriptionsPage() {
   const [items, setItems] = useState<RxItemDraft[]>([emptyRxItem()]);
   const [serviceIds, setServiceIds] = useState<string[]>([]);
   const [handwriting, setHandwriting] = useState<HandwritingStroke[]>([]);
+  const [handwritingPages, setHandwritingPages] = useState<HandwritingStroke[][]>([]);
   const [loadingPrescriptionId, setLoadingPrescriptionId] = useState("");
   const [complaints, setComplaints] = useState("");
   const [findings, setFindings] = useState("");
@@ -641,6 +651,8 @@ export function PrescriptionsPage() {
   const prescriptionPageData = paginate(prescriptions, prescriptionPage);
   const medicines = rows(medicinesQuery.data);
   const templates = rows(templatesQuery.data);
+  const viewedHandwritingPages = viewedPrescription ? handwritingPagesFrom(viewedPrescription) : [];
+  const selectedHandwritingPages = selectedPrescription ? handwritingPagesFrom(selectedPrescription) : [];
 
   useEffect(() => {
     setPrescriptionPage(1);
@@ -697,6 +709,7 @@ export function PrescriptionsPage() {
     setItems([emptyRxItem()]);
     setServiceIds([]);
     setHandwriting([]);
+    setHandwritingPages([]);
   }
   function applyPrescription(source: ApiRow, id = "") {
     setEditingId(id);
@@ -708,8 +721,10 @@ export function PrescriptionsPage() {
     setVitals({ ...sourceVitals, bloodPressure: text(sourceVitals.bloodPressure), pulse: text(sourceVitals.pulse), temperature: text(sourceVitals.temperature), weight: text(sourceVitals.weight) });
     setProcedures(text(source.procedures));
     setInvestigations(text(source.investigations));
-    const savedInk = Array.isArray(source.handwriting) ? source.handwriting as HandwritingStroke[] : [];
+    const savedPages = handwritingPagesFrom(source);
+    const savedInk = savedPages[0] ?? [];
     setHandwriting(savedInk);
+    setHandwritingPages(savedPages);
     setSavedPrescriptionId(id);
     setDiagnosis(text(source.diagnosis));
     setAdvice(text(source.advice));
@@ -755,6 +770,7 @@ export function PrescriptionsPage() {
     if (!latest) return setError("No previous prescription is available for this patient.");
     if (!applyPrescription(latest)) return;
     setHandwriting([]);
+    setHandwritingPages([]);
     setAppointmentId(appointmentId);
     setEditingId("");
     setSaved("Copied the latest prescription into a new draft.");
@@ -766,7 +782,7 @@ export function PrescriptionsPage() {
     const cleanItems = items.filter((item) => item.medicineName.trim()).map((item) => ({ ...item, quantity: quantityFrom(item.frequency, item.duration) }));
     if (!patientId) return setError("Choose a patient.");
     if (items.some((item) => !item.medicineName.trim() && (item.dose.trim() || item.timing.trim() || item.instructions.trim()))) return setError("Enter a medicine name for each completed medicine row.");
-    if (!diagnosis.trim() && !complaints.trim() && cleanItems.length === 0 && handwriting.length === 0 && serviceIds.length === 0) return setError("Add a diagnosis, complaint, service, medicine or handwriting.");
+    if (!diagnosis.trim() && !complaints.trim() && cleanItems.length === 0 && !handwritingPages.some((page) => page.length > 0) && handwriting.length === 0 && serviceIds.length === 0) return setError("Add a diagnosis, complaint, service, medicine or handwriting.");
     const data: PrescriptionInput = {
       patientId,
       appointmentId: appointmentId || null,
@@ -777,6 +793,7 @@ export function PrescriptionsPage() {
       procedures,
       investigations,
       handwriting,
+      ...(handwritingPages.length > 0 ? { handwritingPages } : {}),
       advice,
       followUpDate: followUpDate || null,
       serviceIds,
@@ -859,7 +876,7 @@ export function PrescriptionsPage() {
             {appointmentId && <p className="text-sm text-muted-foreground">Linked to the selected appointment.</p>}
             <Button type="button" onClick={repeatLast} disabled={patientPrescriptionsQuery.isLoading}><ClipboardPlus size={15} />Repeat last prescription</Button>
             {patientId && <details className="border-y py-3"><summary className="cursor-pointer font-semibold">Previous prescriptions ({rows(patientPrescriptionsQuery.data).length})</summary><div className="mt-3 space-y-2">{patientPrescriptionsQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading history…</p> : patientPrescriptionsQuery.isError ? <ErrorNotice error={patientPrescriptionsQuery.error} fallback="Prescription history could not be loaded." /> : rows(patientPrescriptionsQuery.data).length === 0 ? <p className="text-sm text-muted-foreground">No previous prescriptions for this patient.</p> : rows(patientPrescriptionsQuery.data).map((previous) => <div className="flex flex-wrap items-center justify-between gap-2 border-b py-2" key={text(previous._id)}><span>{displayDate(previous.createdLocalDate)} · {text(previous.diagnosis, "No diagnosis")} · Version {number(previous.version, 1)}</span><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(previous, "view")}>{loadingPrescriptionId === text(previous._id) ? "Loading…" : "View"}</Button></div>)}</div></details>}
-            {handwriting.length > 0 && <p className="text-sm text-muted-foreground">This prescription includes handwriting. <Link className="font-semibold text-primary underline" href={`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(editingId)}`}>Open in Handwritten Rx</Link></p>}
+            {handwritingPages.some((page) => page.length > 0) && <p className="text-sm text-muted-foreground">This prescription includes handwriting. <Link className="font-semibold text-primary underline" href={`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(editingId)}`}>Open in Handwritten Rx</Link></p>}
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Complaints"><textarea className="input-control min-h-[64px] resize-y py-3" value={complaints} onChange={(event) => setComplaints(event.target.value)} /></Field>
               <Field label="Findings"><textarea className="input-control min-h-[64px] resize-y py-3" value={findings} onChange={(event) => setFindings(event.target.value)} /></Field>
@@ -932,10 +949,16 @@ export function PrescriptionsPage() {
            <div className="flex items-start justify-between gap-3"><div><h2 id="prescription-view-title" className="text-xl font-semibold">{Boolean(viewedPrescription.isHandwrittenOnly) ? "Handwritten Rx" : "Prescription details"}</h2><p className="mt-1 text-sm text-muted-foreground">{text(record(viewedPrescription.patientId).name, "Patient")} · {displayDate(viewedPrescription.createdLocalDate)} · Version {number(viewedPrescription.version, 1)}</p></div><button type="button" className="icon-button text-xl" aria-label="Close" onClick={() => setViewedPrescription(null)}>×</button></div>
           <div className="mt-6 grid gap-4 sm:grid-cols-2">{[["Complaints", viewedPrescription.complaints], ["Findings", viewedPrescription.findings], ["Diagnosis", viewedPrescription.diagnosis], ["Advice", viewedPrescription.advice], ["Follow-up", displayDate(viewedPrescription.followUpDate)]].map(([label, value]) => <div key={String(label)}><p className="text-xs font-semibold uppercase text-muted-foreground">{String(label)}</p><p className="mt-1 whitespace-pre-wrap text-sm">{text(value) || "—"}</p></div>)}</div>
           {Array.isArray(viewedPrescription.serviceIds) && viewedPrescription.serviceIds.length > 0 && <div className="mt-6"><h3 className="text-base font-semibold">Consultation and procedures</h3><p className="mt-2 text-sm">{viewedPrescription.serviceIds.map((id) => { const service = (Array.isArray(record(settingsQuery.data).services) ? record(settingsQuery.data).services as unknown[] : []).map(record).find((entry) => text(entry.id) === text(id)); return service ? text(service.name) : "Unavailable service"; }).join(" · ")}</p></div>}
-          {Array.isArray(viewedPrescription.handwriting) && viewedPrescription.handwriting.length > 0 && <div className="mt-6"><h3 className="mb-2 text-base font-semibold">Handwritten prescription</h3><HandwritingPreview strokes={viewedPrescription.handwriting as HandwritingStroke[]} className="rounded border border-border" /></div>}
+           {viewedHandwritingPages.length > 0 && <section className="mt-6" data-testid="view-handwritten-pages">
+             <h3 className="mb-2 text-base font-semibold">Handwritten prescription · {viewedHandwritingPages.length} page{viewedHandwritingPages.length === 1 ? "" : "s"}</h3>
+             <div className="space-y-4">{viewedHandwritingPages.map((page, index) => <div key={index} className="overflow-hidden rounded border border-border">
+               <p className="bg-[#f7f8f5] px-3 py-2 text-xs font-semibold text-muted-foreground">Page {index + 1} of {viewedHandwritingPages.length}</p>
+               {page.length ? <HandwritingPreview strokes={page} /> : <div className="aspect-[1000/1414] bg-white" aria-label="Blank handwritten prescription page" />}
+             </div>)}</div>
+           </section>}
           <h3 className="mt-6 text-base font-semibold">Medicines</h3><div className="mt-2 space-y-2">{(Array.isArray(viewedPrescription.items) ? viewedPrescription.items as ApiRow[] : []).map((item, index) => <div key={index} className="border-b border-border py-2 text-sm"><strong>{text(item.medicineName)}</strong><p className="mt-1 text-muted-foreground">{[text(item.dose), text(item.frequency), text(item.timing), text(item.duration), `Qty ${number(item.quantity)}`, text(item.instructions)].filter(Boolean).join(" · ")}</p></div>)}</div>
           {Boolean(viewedPrescription.isBilled) && <div className="mt-5"><Notice type="warning">This prescription has been billed and is read-only.</Notice></div>}
-          <div className="mt-6 flex flex-wrap gap-2"><Button type="button" disabled={Boolean(viewedPrescription.isBilled)} title={Boolean(viewedPrescription.isBilled) ? "Billed prescriptions are read-only" : undefined} onClick={() => void openPrescription(viewedPrescription, "edit")}>Edit</Button>{Array.isArray(viewedPrescription.handwriting) && viewedPrescription.handwriting.length > 0 && <Link className="button-secondary" href={`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(text(viewedPrescription._id))}`}>{Boolean(viewedPrescription.isBilled) ? "View handwriting" : "Edit handwriting"}</Link>}<Button type="button" onClick={() => printPrescription(viewedPrescription)}><Printer size={15} />Print</Button><Button type="button" onClick={() => setViewedPrescription(null)}>Close</Button></div>
+           <div className="mt-6 flex flex-wrap gap-2"><Button type="button" disabled={Boolean(viewedPrescription.isBilled)} title={Boolean(viewedPrescription.isBilled) ? "Billed prescriptions are read-only" : undefined} onClick={() => void openPrescription(viewedPrescription, "edit")}>Edit</Button>{viewedHandwritingPages.length > 0 && <Link className="button-secondary" href={`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(text(viewedPrescription._id))}`}>{Boolean(viewedPrescription.isBilled) ? "View handwriting" : "Edit handwriting"}</Link>}<Button type="button" onClick={() => printPrescription(viewedPrescription)}><Printer size={15} />Print</Button><Button type="button" onClick={() => setViewedPrescription(null)}>Close</Button></div>
         </section>
       </div>}
       {selectedPrescription && <PrintPortal paperSize={text(record(record(settingsQuery.data).printPreferences).prescriptionPaper, "A4")}><div className="print-only prescription-paper rx-prescription">
@@ -1014,12 +1037,12 @@ export function PrescriptionsPage() {
           </section>
         )}
 
-        {Array.isArray(selectedPrescription.handwriting) && selectedPrescription.handwriting.length > 0 && (
-          <section className="rx-section rx-handwriting-section">
-            <h3>Handwritten prescription</h3>
-            <HandwritingPreview strokes={selectedPrescription.handwriting as HandwritingStroke[]} className="handwriting-print" />
+        {selectedHandwritingPages.map((page, index) => (
+          <section key={index} className="rx-section rx-handwriting-section handwriting-print-page" style={{ breakAfter: index < selectedHandwritingPages.length - 1 ? "page" : "auto" }}>
+            <h3>Handwritten prescription · Page {index + 1} of {selectedHandwritingPages.length}</h3>
+            {page.length ? <HandwritingPreview strokes={page} className="handwriting-print" /> : <div className="handwriting-print aspect-[1000/1414] bg-white" />}
           </section>
-        )}
+        ))}
 
         <footer className="rx-signature">
           <div className="rx-signature-line" />

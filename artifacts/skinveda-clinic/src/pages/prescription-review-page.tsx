@@ -22,6 +22,7 @@ import {
   ClipboardList,
   Clock3,
   Phone,
+  Printer,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -29,6 +30,7 @@ import {
 } from "lucide-react";
 import { PrescriptionBilling } from "../components/prescription-billing";
 import { HandwritingPreview } from "../components/prescription-handwriting";
+import { PrintPortal } from "../components/print-portal";
 import { ReceptionPrescriptionEditor, type ReceptionBillingDraft } from "../components/reception-prescription-editor";
 import { Pagination, paginate } from "../components/pagination";
 import skinVedaLogo from "@assets/image_1796997899164.png";
@@ -110,16 +112,22 @@ function PrescriptionRow({
   );
 }
 
-function HandwrittenSheetPreview({ strokes, patient, settings, date }: {
+function HandwrittenSheetPreview({ strokes, patient, settings, date, print = false, breakAfter = false }: {
   strokes: HandwritingStroke[];
   patient: ApiRow;
   settings: ApiRow;
   date: unknown;
+  print?: boolean;
+  breakAfter?: boolean;
 }) {
   const clinic = record(settings.clinic);
   const doctor = record(settings.doctor);
   return (
-    <div className="mx-auto max-w-[760px] overflow-hidden rounded-lg border border-[#cfdcd6] bg-white shadow-sm" data-testid="preview-doctor-prescription-sheet">
+    <div
+      className={print ? "print-only handwriting-print-page overflow-hidden rounded-lg border border-[#cfdcd6] bg-white" : "mx-auto max-w-[760px] overflow-hidden rounded-lg border border-[#cfdcd6] bg-white shadow-sm"}
+      style={print ? { width: "100%", maxWidth: "none", breakAfter: breakAfter ? "page" : "auto" } : undefined}
+      data-testid="preview-doctor-prescription-sheet"
+    >
       <div className="select-none border-b border-[#cfdcd6] bg-[#fbfcfa]" data-testid="preview-sheet-header">
         <div className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-4 pt-4 sm:grid-cols-[100px_minmax(150px,1fr)_minmax(250px,auto)] sm:gap-4 md:px-6">
           <img src={skinVedaLogo} alt="SkinVeda clinic logo" className="h-auto max-h-[72px] w-[100px] object-contain" />
@@ -148,8 +156,8 @@ function HandwrittenSheetPreview({ strokes, patient, settings, date }: {
         </div>
       </div>
       {strokes.length > 0
-        ? <HandwritingPreview strokes={strokes} className="mx-auto max-w-[760px]" />
-        : <div className="aspect-[1000/1414] bg-white" aria-label="Blank handwritten prescription area" />}
+        ? <HandwritingPreview strokes={strokes} className={print ? "handwriting-print" : "mx-auto max-w-[760px]"} />
+        : <div className={`aspect-[1000/1414] bg-white ${print ? "handwriting-print" : ""}`} aria-label="Blank handwritten prescription area" />}
     </div>
   );
 }
@@ -291,7 +299,10 @@ export function PrescriptionReviewPage() {
   }));
   const billingServiceIds = currentReceptionDraft?.serviceIds ?? serviceIds;
   const settings = record(settingsQuery.data);
-  const handwriting = Array.isArray(prescription.handwriting) ? prescription.handwriting as HandwritingStroke[] : [];
+  const legacyHandwriting = Array.isArray(prescription.handwriting) ? prescription.handwriting as HandwritingStroke[] : [];
+  const handwritingPages = Array.isArray(prescription.handwritingPages) && prescription.handwritingPages.length > 0
+    ? prescription.handwritingPages.map((page) => Array.isArray(page) ? page as HandwritingStroke[] : [])
+    : legacyHandwriting.length > 0 ? [legacyHandwriting] : [];
   const billed = Boolean(prescription.isBilled) || Number(prescription.billingRevision) > 0;
   const loadingDetail = Boolean(selectedId && detailQuery.isLoading);
 
@@ -458,20 +469,35 @@ export function PrescriptionReviewPage() {
 
               </section>
 
-              {handwriting.length > 0 && (
+              {handwritingPages.length > 0 && (
                 <Panel
                   title="Handwritten prescription"
-                  detail="Full sheet preview from the doctor’s saved handwriting"
+                  detail={`${handwritingPages.length} page${handwritingPages.length === 1 ? "" : "s"} · Read-only`}
                   className="rounded-xl border border-[#e2e7df] p-5 shadow-[0_4px_18px_rgba(37,62,50,.035)] md:p-6"
+                  action={<Button type="button" onClick={() => window.print()}><Printer size={15} />Print all pages</Button>}
                 >
-                  <div className="max-h-[680px] overflow-auto rounded-lg border border-[#e8ece6] bg-white">
-                    <HandwrittenSheetPreview
-                      strokes={handwriting}
+                  <div className="max-h-[680px] space-y-5 overflow-auto rounded-lg border border-[#e8ece6] bg-[#f7f8f5] p-3" data-testid="reception-handwriting-pages">
+                    {handwritingPages.map((strokes, index) => <section key={index} data-testid={`reception-handwriting-page-${index + 1}`}>
+                      <p className="mx-auto mb-2 max-w-[760px] text-xs font-semibold text-muted-foreground">Page {index + 1} of {handwritingPages.length}</p>
+                      <HandwrittenSheetPreview
+                        strokes={strokes}
+                        patient={patient}
+                        settings={settings}
+                        date={text(prescription.createdLocalDate) || text(prescription.createdAt).slice(0, 10)}
+                      />
+                    </section>)}
+                  </div>
+                  <PrintPortal paperSize={text(record(settings.printPreferences).prescriptionPaper, "A4")}>
+                    {handwritingPages.map((strokes, index) => <HandwrittenSheetPreview
+                      key={index}
+                      strokes={strokes}
                       patient={patient}
                       settings={settings}
                       date={text(prescription.createdLocalDate) || text(prescription.createdAt).slice(0, 10)}
-                    />
-                  </div>
+                      print
+                      breakAfter={index < handwritingPages.length - 1}
+                    />)}
+                  </PrintPortal>
                 </Panel>
               )}
 

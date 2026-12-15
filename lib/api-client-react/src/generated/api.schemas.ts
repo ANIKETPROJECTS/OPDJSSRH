@@ -161,9 +161,16 @@ export interface HandwritingStroke {
   points: HandwritingPoint[];
 }
 
+/**
+ * @maxItems 600
+ */
+export type HandwritingPage = HandwritingStroke[];
+
 export interface HandwritingUpdate {
   /** @maxItems 600 */
   handwriting: HandwritingStroke[];
+  /** @maxItems 10 */
+  handwritingPages?: HandwritingPage[];
   /** @maxItems 100 */
   serviceIds?: string[];
 }
@@ -185,6 +192,8 @@ export interface PrescriptionInput {
   serviceIds?: string[];
   /** @maxItems 600 */
   handwriting?: HandwritingStroke[];
+  /** @maxItems 10 */
+  handwritingPages?: HandwritingPage[];
   items: JsonRecord[];
   [key: string]: unknown;
  }

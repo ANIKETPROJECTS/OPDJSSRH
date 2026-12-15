@@ -16,6 +16,22 @@ test("omitted handwriting remains omitted while an explicit empty array clears i
   assert.deepEqual(prescriptionInput.parse({ patientId, items: [], handwriting: [] }).handwriting, []);
 });
 
+test("multiple pages validate independently and preserve the legacy first page", () => {
+  const pages = [[stroke], []];
+  const parsed = prescriptionInput.parse({
+    patientId,
+    items: [],
+    handwriting: pages[0],
+    handwritingPages: pages,
+  });
+  assert.deepEqual(parsed.handwritingPages, pages);
+  assert.deepEqual(parsed.handwriting, pages[0]);
+  assert.equal(
+    prescriptionInput.safeParse({ patientId, items: [], handwritingPages: Array.from({ length: 11 }, () => []) }).success,
+    false,
+  );
+});
+
 test("invalid and oversized strokes are rejected", () => {
   assert.equal(prescriptionInput.safeParse({ patientId, items: [], handwriting: [{ ...stroke, points: [{ ...point, x: -1 }] }] }).success, false);
   assert.equal(prescriptionInput.safeParse({ patientId, items: [], handwriting: [{ ...stroke, points: [] }] }).success, false);
