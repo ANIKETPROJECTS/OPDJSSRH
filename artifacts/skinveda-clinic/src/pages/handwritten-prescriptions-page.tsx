@@ -117,6 +117,7 @@ export function HandwrittenPrescriptionsPage() {
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [pendingLeave, setPendingLeave] = useState<PendingLeave | null>(null);
   const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
+  const [pendingPageRemoval, setPendingPageRemoval] = useState<number | null>(null);
   const [pendingDelete, setPendingDelete] = useState<SavedSheetDelete | null>(null);
   const [deletingId, setDeletingId] = useState("");
   const openedFromQuery = useRef("");
@@ -142,6 +143,19 @@ export function HandwrittenPrescriptionsPage() {
     const nextIndex = handwritingPages.length;
     setHandwritingPages((current) => [...current, []]);
     setCurrentPageIndex(nextIndex);
+    setDirty(true);
+    setMessage(null);
+  }
+
+  function removeHandwritingPage(pageIndex: number, confirmContentRemoval = false) {
+    if (editor?.billed || saving || pageIndex <= 0 || pageIndex >= handwritingPages.length) return;
+    if (handwritingPages[pageIndex]?.length && !confirmContentRemoval) {
+      setPendingPageRemoval(pageIndex);
+      return;
+    }
+    setPendingPageRemoval(null);
+    setHandwritingPages((current) => current.filter((_, index) => index !== pageIndex));
+    setCurrentPageIndex(Math.max(0, pageIndex - 1));
     setDirty(true);
     setMessage(null);
   }
@@ -303,6 +317,15 @@ export function HandwrittenPrescriptionsPage() {
       onCancel={() => setConfirmRemoveOpen(false)}
       onConfirm={() => void save(true)}
     />}
+    {pendingPageRemoval !== null && <ConfirmationDialog
+      title="Remove this page?"
+      description="This page contains handwriting. Removing it will delete that page and its writing. The first page is always kept."
+      confirmLabel="Remove page"
+      cancelLabel="Keep page"
+      testId="dialog-remove-handwriting-page"
+      onCancel={() => setPendingPageRemoval(null)}
+      onConfirm={() => removeHandwritingPage(pendingPageRemoval, true)}
+    />}
     {pendingDelete && <ConfirmationDialog
       title="Delete saved sheet?"
       description={`This removes the handwriting from ${pendingDelete.patientName}’s saved sheet. Other prescription details and medicine entries will remain. This cannot be undone.`}
@@ -382,7 +405,18 @@ export function HandwrittenPrescriptionsPage() {
             <Button type="button" className="!min-h-10 !px-3" aria-label="Previous page" data-testid="button-previous-handwriting-page" disabled={currentPageIndex === 0} onClick={() => setCurrentPageIndex((index) => Math.max(0, index - 1))}><ChevronLeft size={16} />Previous</Button>
             <span className="min-w-24 text-center text-sm font-semibold tabular-nums" aria-live="polite" data-testid="text-handwriting-page-count">Page {currentPageIndex + 1} of {handwritingPages.length}</span>
             <Button type="button" className="!min-h-10 !px-3" aria-label="Next page" data-testid="button-next-handwriting-page" disabled={currentPageIndex >= handwritingPages.length - 1} onClick={() => setCurrentPageIndex((index) => Math.min(handwritingPages.length - 1, index + 1))}>Next<ChevronRight size={16} /></Button>
-            <Button type="button" className="ml-auto !min-h-10 !px-3" data-testid="button-add-handwriting-page" disabled={saving || editor.billed || handwritingPages.length >= MAX_HANDWRITING_PAGES} title={handwritingPages.length >= MAX_HANDWRITING_PAGES ? `A prescription can have up to ${MAX_HANDWRITING_PAGES} pages` : undefined} onClick={addHandwritingPage}><FilePlus2 size={16} />Add page</Button>
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                className="!min-h-10 !px-3"
+                aria-label="Remove current page"
+                data-testid="button-remove-handwriting-page"
+                disabled={saving || editor.billed || handwritingPages.length <= 1 || currentPageIndex === 0}
+                title={editor.billed ? "Billed prescriptions are read-only" : currentPageIndex === 0 ? "The first page is required and cannot be removed" : undefined}
+                onClick={() => removeHandwritingPage(currentPageIndex)}
+              ><Trash2 size={16} />Remove page</Button>
+              <Button type="button" className="!min-h-10 !px-3" data-testid="button-add-handwriting-page" disabled={saving || editor.billed || handwritingPages.length >= MAX_HANDWRITING_PAGES} title={handwritingPages.length >= MAX_HANDWRITING_PAGES ? `A prescription can have up to ${MAX_HANDWRITING_PAGES} pages` : undefined} onClick={addHandwritingPage}><FilePlus2 size={16} />Add page</Button>
+            </div>
           </div>
           <PrescriptionHandwriting
             key={`${editorSession}-${currentPageIndex}`}
