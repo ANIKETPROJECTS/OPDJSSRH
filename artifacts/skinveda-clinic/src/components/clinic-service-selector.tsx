@@ -8,6 +8,7 @@ export function ClinicServiceSelector({
   onToggle,
   disabled = false,
   compact = false,
+  showPrices = true,
   testId = "clinic-service",
 }: {
   services: ApiRow[];
@@ -15,6 +16,7 @@ export function ClinicServiceSelector({
   onToggle: (id: string, selected: boolean) => void;
   disabled?: boolean;
   compact?: boolean;
+  showPrices?: boolean;
   testId?: string;
 }) {
   const [proceduresOpen, setProceduresOpen] = useState(false);
@@ -28,6 +30,8 @@ export function ClinicServiceSelector({
     const fee = number(service.feePaise);
     const total = fee + Math.round(fee * number(service.gstPercent) / 100);
     const category = text(service.category) === "consultation" ? "Consultation" : "Procedure";
+    const name = text(service.name);
+    const accessibleLabel = showPrices ? `${category}: ${name}, ${money(total)}` : `${category}: ${name}`;
     const selected = selectedIds.includes(id);
     const compactLabelClass = "inline-flex min-h-10 min-w-[130px] max-w-[152px] flex-none cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-2 text-xs transition";
     const regularLabelClass = "flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition";
@@ -36,13 +40,13 @@ export function ClinicServiceSelector({
     const selectedClass = selected
       ? closeOnSelect ? "bg-[#edf5ef] text-[#254f43]" : "border-[#b8d2c1] bg-[#edf5ef] text-[#254f43]"
       : closeOnSelect ? "hover:bg-[#f7faf6]" : "border-[#e5eae4] bg-white hover:bg-[#f7faf6]";
-    return <label key={id} title={`${category}: ${text(service.name)}, ${money(total)}`} className={`${labelClass} ${selectedClass} ${disabled ? "cursor-not-allowed opacity-60" : ""}`}>
+    return <label key={id} title={accessibleLabel} className={`${labelClass} ${selectedClass} ${disabled ? "cursor-not-allowed opacity-60" : ""}`}>
       <input
         type="checkbox"
         className="h-4 w-4 accent-[#28675c]"
         checked={selected}
         disabled={disabled}
-        aria-label={`${category}: ${text(service.name)}, ${money(total)}`}
+        aria-label={accessibleLabel}
         data-testid={`${testId}-checkbox-${id}`}
         onChange={(event) => {
           onToggle(id, event.target.checked);
@@ -51,15 +55,18 @@ export function ClinicServiceSelector({
       />
       <span className={compact ? "min-w-0 flex-1 truncate font-semibold" : "min-w-0 flex-1"}>
         {compact
-          ? text(service.name)
-          : <><span className="block truncate text-xs font-medium leading-4">{text(service.name)}</span><span className="text-[9px] font-semibold uppercase leading-3 tracking-wide text-[#77887d]">{category} · GST {number(service.gstPercent)}%</span></>}
+          ? name
+          : showPrices
+            ? <><span className="block truncate text-xs font-medium leading-4">{name}</span><span className="text-[9px] font-semibold uppercase leading-3 tracking-wide text-[#77887d]">{category} · GST {number(service.gstPercent)}%</span></>
+            : <span className="block truncate text-xs font-medium leading-4">{name}</span>}
       </span>
-      <span className="shrink-0 font-mono text-[11px] font-semibold text-primary">{money(total)}</span>
+      {showPrices && <span className="shrink-0 font-mono text-[11px] font-semibold text-primary">{money(total)}</span>}
     </label>;
   };
 
   return <div className={compact ? "flex max-w-full flex-wrap items-center gap-1.5" : "space-y-3"} data-testid={`${testId}-selector`}>
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Consultation and procedure services">
+      {!compact && !showPrices && consultations.length > 0 && <span className="w-full text-xs font-semibold text-muted-foreground">Consultation</span>}
       {consultations.map((service) => option(service))}
       <details
         className={`relative shrink-0 ${compact ? "w-[160px]" : "w-[190px]"}`}
@@ -71,7 +78,7 @@ export function ClinicServiceSelector({
           aria-label={`Choose procedures, ${selectedProcedures.length} selected`}
           data-testid={`${testId}-procedure-dropdown`}
         >
-          <span className="min-w-0 flex-1 truncate">Procedures{selectedProcedures.length ? ` (${selectedProcedures.length})` : ""}</span>
+          <span className="min-w-0 flex-1 truncate">{showPrices ? "Procedures" : "Choose procedure"}{selectedProcedures.length ? ` (${selectedProcedures.length})` : ""}</span>
           <ChevronDown className={`shrink-0 transition-transform ${proceduresOpen ? "rotate-180" : ""}`} size={15} aria-hidden="true" />
         </summary>
         <div role="group" aria-label="Available procedures" className="absolute right-0 top-full z-50 mt-2 max-h-64 w-[min(20rem,calc(100vw-2rem))] space-y-1 overflow-y-auto rounded-xl border border-[#dfe7df] bg-white p-2 shadow-xl">

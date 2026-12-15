@@ -8,7 +8,6 @@ import {
   useCreateAppointment,
   useCreatePatient,
   useCreatePrescription,
-  useCreateTemplate,
   useGetClinicSettings,
   useGetPatient,
   useGetPatientHistory,
@@ -17,7 +16,6 @@ import {
   useListMedicines,
   useListPatients,
   useListPrescriptions,
-  useListTemplates,
   useUpdateAppointment,
   useUpdateAppointmentStatus,
   useUpdatePatient,
@@ -29,7 +27,6 @@ import type {
   PatientInput,
   PrescriptionInput,
   HandwritingStroke,
-  TemplateInput,
 } from "@workspace/api-client-react";
 import { CalendarDays, ClipboardPlus, History, Plus, Printer, Search, ShieldAlert, UserPlus } from "lucide-react";
 import skinVedaLogo from "@assets/image_1796997899164.png";
@@ -628,17 +625,13 @@ export function PrescriptionsPage() {
   const [followUpDate, setFollowUpDate] = useState("");
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
-  const [templateName, setTemplateName] = useState("");
-  const [templateError, setTemplateError] = useState("");
   const patientsQuery = useListPatients({});
   const prescriptionsQuery = useListPrescriptions(filterPatientId ? { patientId: filterPatientId } : {});
   const patientPrescriptionsQuery = useListPrescriptions({ patientId }, { query: { enabled: formOpen && Boolean(patientId) } });
-  const templatesQuery = useListTemplates();
   const medicinesQuery = useListMedicines({});
   const settingsQuery = useGetClinicSettings();
   const createPrescription = useCreatePrescription();
   const updatePrescription = useUpdatePrescription();
-  const createTemplate = useCreateTemplate();
   const prescriptions = rows(prescriptionsQuery.data).filter((prescription) => {
     const patient = record(prescription.patientId);
     const query = searchPrescription.trim().toLowerCase();
@@ -650,7 +643,6 @@ export function PrescriptionsPage() {
   });
   const prescriptionPageData = paginate(prescriptions, prescriptionPage);
   const medicines = rows(medicinesQuery.data);
-  const templates = rows(templatesQuery.data);
   const viewedHandwritingPages = viewedPrescription ? handwritingPagesFrom(viewedPrescription) : [];
   const selectedHandwritingPages = selectedPrescription ? handwritingPagesFrom(selectedPrescription) : [];
 
@@ -745,25 +737,6 @@ export function PrescriptionsPage() {
     setFormOpen(true);
     return true;
   }
-  function useTemplate(id: string) {
-    const template = templates.find((item) => text(item._id) === id);
-    if (!template) return;
-    setSavedPrescriptionId("");
-    setDiagnosis(text(template.diagnosis));
-    setAdvice(text(template.advice));
-    const templateItems: ApiRow[] = Array.isArray(template.items) ? (template.items as unknown[]).map((value) => record(value)) : [];
-    setItems(templateItems.length ? templateItems.map((item) => ({
-      medicineId: text(item.medicineId) || null,
-      medicineName: text(item.medicineName),
-      dose: text(item.dose),
-      frequency: text(item.frequency, "1-0-0"),
-      timing: text(item.timing),
-      duration: text(item.duration, "7 days"),
-      quantity: number(item.quantity, 7),
-      instructions: text(item.instructions),
-    })) : [emptyRxItem()]);
-    setSaved(`Loaded ${text(template.name)}.`);
-  }
   function repeatLast() {
     if (!patientId) return setError("Choose a patient before repeating their last prescription.");
     const latest = rows(patientPrescriptionsQuery.data)[0];
@@ -812,15 +785,6 @@ export function PrescriptionsPage() {
       onError: (mutationError) => setError(errorMessage(mutationError, "Prescription could not be saved.")),
     });
   }
-  function saveAsTemplate() {
-    setTemplateError("");
-    if (!templateName.trim()) return setTemplateError("Enter a template name.");
-    const data: TemplateInput = { name: templateName.trim(), diagnosis, advice, items: items.filter((item) => item.medicineName.trim()) };
-    createTemplate.mutate({ data }, {
-      onSuccess: () => { setTemplateName(""); void queryClient.invalidateQueries(); },
-      onError: (mutationError) => setTemplateError(errorMessage(mutationError, "Template could not be saved.")),
-    });
-  }
   function printPrescription(value: ApiRow) {
     setSelectedPrescription(value);
     window.setTimeout(() => window.print(), 50);
@@ -866,11 +830,29 @@ export function PrescriptionsPage() {
       {error && !formOpen && <div className="mb-4"><ErrorNotice error={error} fallback="Prescription details could not be loaded." /></div>}
       {formOpen && <div>
         <section aria-labelledby="prescription-form-title" className="w-full bg-white">
-          <div className="mb-6 flex items-start justify-between gap-3 border-b pb-4"><div><h2 id="prescription-form-title" className="text-xl font-semibold">{editingId ? "Edit prescription" : "New prescription"}</h2><p className="mt-1 text-sm text-muted-foreground">Record the consultation, medicines and follow-up, then review billing below.</p></div><Button type="button" onClick={leaveForm}>Back to prescriptions</Button></div>
+          <div className="mb-6 flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0 flex-1">
+              <h2 id="prescription-form-title" className="mb-2 text-base font-semibold">Choose prescription type</h2>
+              {settingsQuery.isError
+                ? <ErrorNotice error={settingsQuery.error} fallback="Clinic services could not be loaded." />
+                : settingsQuery.isLoading
+                  ? <p className="text-sm text-muted-foreground">Loading service types…</p>
+                  : <ClinicServiceSelector
+                    services={(Array.isArray(record(settingsQuery.data).services) ? record(settingsQuery.data).services as unknown[] : []).map(record)}
+                    selectedIds={serviceIds}
+                    testId="admin-prescription-service"
+                    showPrices={false}
+                    onToggle={(id, selected) => {
+                      setSavedPrescriptionId("");
+                      setServiceIds((current) => selected ? (current.includes(id) ? current : [...current, id]) : current.filter((value) => value !== id));
+                    }}
+                  />}
+            </div>
+            <Button type="button" className="shrink-0" onClick={leaveForm}>Back to prescriptions</Button>
+          </div>
           <form onSubmit={submit} onChangeCapture={() => setSavedPrescriptionId("")} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Patient"><Select value={patientId} onChange={setPatientId} disabled={Boolean(editingId || appointmentId)}><option value="">Choose a patient</option>{rows(patientsQuery.data).filter((patient) => patient.archived !== true).map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}{demoSuffix(patient.isDemo)}</option>)}</Select></Field>
-              <Field label="Prescription template"><Select value="" onChange={useTemplate}><option value="">Choose a template</option>{templates.map((template) => <option key={text(template._id)} value={text(template._id)}>{text(template.name)}</option>)}</Select></Field>
               <Field label="Follow-up date"><input className="input-control" type="date" value={followUpDate} onChange={(event) => setFollowUpDate(event.target.value)} /></Field>
             </div>
             {appointmentId && <p className="text-sm text-muted-foreground">Linked to the selected appointment.</p>}
@@ -884,27 +866,6 @@ export function PrescriptionsPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Diagnosis"><input className="input-control" value={diagnosis} onChange={(event) => setDiagnosis(event.target.value)} /></Field>
               <Field label="Advice"><input className="input-control" value={advice} onChange={(event) => setAdvice(event.target.value)} /></Field>
-            </div>
-            <h3 className="border-t pt-4 text-base font-semibold">Vitals and clinical details</h3>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {([["bloodPressure", "Blood pressure", "120/80 mmHg"], ["pulse", "Pulse", "beats/min"], ["temperature", "Temperature", "°C"], ["weight", "Weight", "kg"]] as const).map(([key, label, placeholder]) => <Field key={key} label={label}><input className="input-control" value={vitals[key]} placeholder={placeholder} onChange={(event) => setVitals((current) => ({ ...current, [key]: event.target.value }))} /></Field>)}
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2"><Field label="Procedures"><textarea className="input-control min-h-[64px] py-3" value={procedures} onChange={(event) => setProcedures(event.target.value)} /></Field><Field label="Investigations"><textarea className="input-control min-h-[64px] py-3" value={investigations} onChange={(event) => setInvestigations(event.target.value)} /></Field></div>
-            <div className="space-y-3 border-t pt-4">
-              <div><h3 className="text-base font-semibold">Consultation and procedures</h3><p className="text-sm text-muted-foreground">Select services for this visit. Prices are taken from Clinic settings and confirmed when invoiced.</p></div>
-              {settingsQuery.isError ? <ErrorNotice error={settingsQuery.error} fallback="Service prices could not be loaded." />
-                : settingsQuery.isLoading ? <p>Loading services…</p>
-                  : <>
-                    <ClinicServiceSelector
-                      services={(Array.isArray(record(settingsQuery.data).services) ? record(settingsQuery.data).services as unknown[] : []).map(record)}
-                      selectedIds={serviceIds}
-                      testId="admin-prescription-service"
-                      onToggle={(id, selected) => {
-                        setSavedPrescriptionId("");
-                        setServiceIds((current) => selected ? (current.includes(id) ? current : [...current, id]) : current.filter((value) => value !== id));
-                      }}
-                    />
-                  </>}
             </div>
             <div className="space-y-3">
               <div className="flex items-center justify-between"><h3 className="text-base font-semibold">Medicines</h3><Button type="button" onClick={() => { setSavedPrescriptionId(""); setItems((current) => [...current, emptyRxItem()]); }}><Plus size={14} />Add medicine</Button></div>
@@ -930,9 +891,6 @@ export function PrescriptionsPage() {
             {saved && <Notice type="success">{saved}</Notice>}
             <div className="flex flex-wrap gap-2"><Button variant="primary" type="submit" disabled={createPrescription.isPending || updatePrescription.isPending}><ClipboardPlus size={15} />{editingId ? "Save version" : "Save prescription"}</Button><Button type="button" onClick={leaveForm}>Cancel</Button></div>
           </form>
-          <div className="mt-5 border-t border-border pt-4">
-            <details><summary className="cursor-pointer text-sm font-semibold">Save current details as a reusable template</summary><div className="mt-3 flex flex-wrap gap-2"><input className="input-control max-w-sm" placeholder="Template name" value={templateName} onChange={(event) => setTemplateName(event.target.value)} /><Button type="button" onClick={saveAsTemplate} disabled={createTemplate.isPending}>Save template</Button></div>{templateError && <p className="mt-2 text-sm text-destructive">{templateError}</p>}</details>
-          </div>
           <PrescriptionBilling patientId={patientId} prescriptionId={savedPrescriptionId} items={items} settings={record(settingsQuery.data)} serviceIds={serviceIds} />
         </section></div>}
       {!formOpen && <><div className="mb-5 grid gap-3 md:grid-cols-2 lg:grid-cols-4"><Field label="Search"><input className="input-control" placeholder="Name, patient ID, phone or diagnosis" value={searchPrescription} onChange={(event) => setSearchPrescription(event.target.value)} /></Field><Field label="Patient"><Select value={filterPatientId} onChange={setFilterPatientId}><option value="">All patients</option>{rows(patientsQuery.data).map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}</option>)}</Select></Field><Field label="From date"><input className="input-control" type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></Field><Field label="To date"><input className="input-control" type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></Field></div>
