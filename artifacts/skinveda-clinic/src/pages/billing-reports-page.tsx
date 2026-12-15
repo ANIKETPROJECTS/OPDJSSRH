@@ -394,6 +394,7 @@ export function BillingPage() {
 
   function renderInvoiceTable(invoiceRows: ApiRow[], showPatientColumn: boolean, id: string, page: number, onPageChange: (page: number) => void) {
     const pageData = paginate(invoiceRows, page);
+    const invoiceActionButtonClass = "h-11 w-full !gap-1 !px-1.5 !text-xs !whitespace-nowrap";
     return <><div className="table-scroll"><table className="data-table"><thead><tr><th>Invoice / date</th><th>Category</th>{showPatientColumn && <th>Patient</th>}<th>Total</th><th>Due / refund</th><th>Status</th><th>Actions</th></tr></thead><tbody>{pageData.items.map((bill) => {
       const patient = record(bill.patientId);
       const hasMedicineLines = Array.isArray(bill.lines) && (bill.lines as ApiRow[]).some((line) => line.type === "medicine");
@@ -406,14 +407,14 @@ export function BillingPage() {
         <td><div className="flex flex-col items-start gap-1"><StatusPill value={text(bill.status)} />{hasMedicineLines && <span className="text-[11px] text-muted-foreground" data-testid={`status-admin-medicines-provided-${text(bill._id)}`}>Medicines {bill.medicinesProvided ? "provided" : "pending"}</span>}</div></td>
         <td>
           <div className="grid min-w-[11rem] grid-cols-2 gap-2">
-            <Button type="button" className="h-11 w-full !px-2" onClick={() => { setSelectedBill(bill); setScreen("view"); }}><FileText size={13} />View</Button>
-            <Button type="button" className="h-11 w-full !px-2" onClick={() => printInvoice(bill)}><Printer size={13} />Print</Button>
-            {bill.status !== "Cancelled" && bill.status !== "Returned" && number(bill.duePaise) > 0 && <Button type="button" className="h-11 w-full !px-2" onClick={() => addBillPayment(bill)}>Payment</Button>}
+            <Button type="button" className={invoiceActionButtonClass} onClick={() => { setSelectedBill(bill); setScreen("view"); }}><FileText size={13} />View</Button>
+            <Button type="button" className={invoiceActionButtonClass} onClick={() => printInvoice(bill)}><Printer size={13} />Print</Button>
+            {bill.status !== "Cancelled" && bill.status !== "Returned" && number(bill.duePaise) > 0 && <Button type="button" className={invoiceActionButtonClass} onClick={() => addBillPayment(bill)}>Payment</Button>}
             {bill.status !== "Cancelled" && bill.status !== "Returned" && (Array.isArray(bill.lines) ? (bill.lines as ApiRow[]).filter((line) => line.type === "medicine").map((line, index) => {
               const returnLabel = `Return ${text(line.name, "medicine")}`;
-              return <Button key={index} type="button" className="h-11 w-full !px-2" aria-label={returnLabel} title={returnLabel} onClick={() => recordReturn(bill, line)}><RotateCcw size={13} />Return</Button>;
+              return <Button key={index} type="button" className={invoiceActionButtonClass} aria-label={returnLabel} title={returnLabel} onClick={() => recordReturn(bill, line)}><RotateCcw size={13} />Return</Button>;
             }) : null)}
-            {bill.status !== "Cancelled" && <Button type="button" className="h-11 w-full !px-2" onClick={() => cancel(bill)}>Cancel</Button>}
+            {bill.status !== "Cancelled" && <Button type="button" className={invoiceActionButtonClass} onClick={() => cancel(bill)}>Cancel</Button>}
           </div>
         </td>
       </tr>;
