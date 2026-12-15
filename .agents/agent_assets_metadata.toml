@@ -1,0 +1,16 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "rtgt4TZh3wm9HOv6xo6cy"
+uri = "file://documents/skinveda-features-and-usage.md"
+type = "text"
+title = "SkinVeda Features and Usage"
+description = "A feature overview and practical usage guide, with a creative brief for Claude."
+logical_id = "b366d4a5-3874-43bf-9dd4-3e574a5d4ca5"
+content_hash = "sha256:8f172ddf3e7b251de6318c0b4cf9a7392dd69b8046c52fcbec65e6a3677659eb"
+size = 10904
+mtime_ms = 1797338050884
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e552d28f-83de-4eb0-890d-21ad081c56eb/b366d4a5-3874-43bf-9dd4-3e574a5d4ca5/4fd74281-74eb-4a6d-8d48-3e2a24be4347"
+storage_version_token = "1797338059199448"
+content_type = "text/markdown"
