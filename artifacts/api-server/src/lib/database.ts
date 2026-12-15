@@ -3,6 +3,8 @@ import bcrypt from "bcryptjs";
 import { logger } from "./logger";
 import { AdminModel, ClinicSettingsModel, PatientModel, ReceptionistAccountModel } from "./models";
 
+const RECEPTIONIST_PASSWORD_SECRET_SYNC_VERSION = 1;
+
 export async function connectDatabase(): Promise<void> {
   const uri = process.env.MONGODB_URI;
   if (!uri) {
@@ -80,10 +82,10 @@ export async function initializeAdmin(): Promise<void> {
 
 async function initializeReceptionistAccount(): Promise<void> {
   const existing = await ReceptionistAccountModel.findOne({ singleton: "tanya" })
-    .select("_id username displayName displayIdentifier")
+    .select("_id username displayName displayIdentifier passwordSecretSyncVersion sessionVersion")
     .lean();
   if (existing) {
-    const updates: Record<string, string> = {};
+    const updates: Record<string, unknown> = {};
     if (existing.displayName === "Tanya") {
       updates.displayName = "Madhuri Receptionist";
     }
@@ -93,10 +95,25 @@ async function initializeReceptionistAccount(): Promise<void> {
     if (!existing.displayIdentifier) {
       updates.displayIdentifier = "madhuri@gmail.com";
     }
+    const password = process.env.RECEPTIONIST_PASSWORD;
+    if (
+      password &&
+      (existing.passwordSecretSyncVersion ?? 0) < RECEPTIONIST_PASSWORD_SECRET_SYNC_VERSION
+    ) {
+      if (password.length < 12) {
+        throw new Error("RECEPTIONIST_PASSWORD must be at least 12 characters before it can be synced to the existing account.");
+      }
+      updates.passwordHash = await bcrypt.hash(password, 12);
+      updates.passwordSecretSyncVersion = RECEPTIONIST_PASSWORD_SECRET_SYNC_VERSION;
+      updates.sessionVersion = (existing.sessionVersion ?? 0) + 1;
+      updates.failedAttempts = 0;
+      updates.lockedUntil = null;
+    }
     if (Object.keys(updates).length) {
       await ReceptionistAccountModel.updateOne({ _id: existing._id }, { $set: updates });
       if (updates.username) logger.info("Updated the receptionist login username");
       if (updates.displayName) logger.info("Updated the receptionist display name");
+      if (updates.passwordSecretSyncVersion) logger.info("Synced the receptionist password from the configured secret and revoked existing sessions");
     }
     return;
   }
@@ -125,6 +142,7 @@ async function initializeReceptionistAccount(): Promise<void> {
       username,
       displayIdentifier: "madhuri@gmail.com",
       passwordHash,
+      passwordSecretSyncVersion: RECEPTIONIST_PASSWORD_SECRET_SYNC_VERSION,
     });
     logger.info("Initialized the receptionist account");
   } catch (error) {

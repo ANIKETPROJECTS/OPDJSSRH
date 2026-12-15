@@ -19,6 +19,7 @@ const receptionistAccountSchema = new Schema(
     username: { type: String, required: true, unique: true, lowercase: true, trim: true },
     displayIdentifier: { type: String, required: true, default: "madhuri@gmail.com" },
     passwordHash: { type: String, required: true },
+    passwordSecretSyncVersion: { type: Number, required: true, default: 0 },
     sessionVersion: { type: Number, required: true, default: 0 },
     failedAttempts: { type: Number, required: true, default: 0 },
     lockedUntil: { type: Date, default: null },
