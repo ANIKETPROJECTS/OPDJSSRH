@@ -9,7 +9,7 @@ A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic, built in phas
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- Required Replit Secrets: `MONGODB_URI`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `JWT_SECRET`; invoice extraction also needs `OPENAI_API_KEY`. Tanya's receptionist account is bootstrapped once when both `RECEPTIONIST_USERNAME` and `RECEPTIONIST_PASSWORD` are set.
+- Required Replit Secrets: `MONGODB_URI`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `JWT_SECRET`; invoice extraction also needs `OPENAI_API_KEY`. Madhuri Receptionist’s account is bootstrapped once when both `RECEPTIONIST_USERNAME` and `RECEPTIONIST_PASSWORD` are set.
 - Product data is stored in MongoDB Atlas through Mongoose. The template's PostgreSQL library is not used by this app.
 
 ## Stack
@@ -33,7 +33,7 @@ A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic, built in phas
 ## Architecture decisions
 
 - Only the first admin record is initialized from Secrets; later restarts do not reset its password.
-- Tanya's receptionist account is initialized once from its Secrets; later username/password changes are stored as a password hash in Atlas and are not reset on restart.
+- Madhuri Receptionist’s account is initialized once from its Secrets; later username/password changes are stored as a password hash in Atlas and are not reset on restart.
 - Admin and receptionist sessions use separate cookies and a per-tab active role, so signing into or out of one role does not replace the other role's session.
 - Product persistence uses the user-required MongoDB Atlas connection; the generated PostgreSQL template library is unused.
 - Synthetic sample records are not automatically inserted at startup.

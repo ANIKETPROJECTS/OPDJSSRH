@@ -15,7 +15,7 @@ const adminSchema = new Schema(
 const receptionistAccountSchema = new Schema(
   {
     singleton: { type: String, required: true, unique: true, default: "tanya" },
-    displayName: { type: String, required: true, default: "Tanya" },
+    displayName: { type: String, required: true, default: "Madhuri Receptionist" },
     username: { type: String, required: true, unique: true, lowercase: true, trim: true },
     passwordHash: { type: String, required: true },
     sessionVersion: { type: Number, required: true, default: 0 },

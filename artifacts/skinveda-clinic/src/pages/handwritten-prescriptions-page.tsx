@@ -12,7 +12,14 @@ import { PrintPortal } from "@/components/print-portal";
 import { ConfirmationDialog } from "@/components/confirmation-dialog";
 import { ClinicServiceSelector } from "@/components/clinic-service-selector";
 import {
-  Button, EmptyState, ErrorNotice, Notice, PageTitle, Select, displayDate, errorMessage, number, record, rows, text, todayString, type ApiRow,
+  Select as PatientSelect,
+  SelectContent as PatientSelectContent,
+  SelectItem as PatientSelectItem,
+  SelectTrigger as PatientSelectTrigger,
+  SelectValue as PatientSelectValue,
+} from "@/components/ui/select";
+import {
+  Button, EmptyState, ErrorNotice, Notice, PageTitle, displayDate, errorMessage, number, record, rows, text, todayString, type ApiRow,
 } from "@/components/clinic-ui";
 import skinVedaLogo from "@assets/image_1796997899164.png";
 
@@ -269,7 +276,28 @@ export function HandwrittenPrescriptionsPage() {
         <section className="rounded-xl border border-border bg-[#f6f8f4] p-4">
           <h2 className="mb-3 flex items-center gap-2 font-semibold"><FilePlus2 size={17} className="text-primary" />New sheet</h2>
           {patientsQuery.isLoading ? <div className="skeleton h-12 rounded-lg" /> : patientsQuery.isError ? <div className="space-y-2"><ErrorNotice error={patientsQuery.error} fallback="Patients could not be loaded." /><Button type="button" onClick={() => patientsQuery.refetch()}>Retry</Button></div> : patients.length === 0 ? <EmptyState title="No patients yet" detail="Register a patient before writing a prescription." /> : <>
-            <Select aria-label="Select patient" data-testid="select-patient" value={newPatientId} onChange={setNewPatientId}><option value="">Select patient</option>{patients.map((p) => <option key={p.id} value={p.id}>{p.name}{p.code ? ` (${p.code})` : ""}{p.phone ? ` · ${p.phone}` : ""}</option>)}</Select>
+            <PatientSelect value={newPatientId} onValueChange={setNewPatientId}>
+              <PatientSelectTrigger
+                aria-label="Select patient"
+                data-testid="select-patient"
+                className="input-control h-11 text-sm font-normal"
+              >
+                <PatientSelectValue placeholder="Select patient" />
+              </PatientSelectTrigger>
+              <PatientSelectContent
+                position="popper"
+                side="bottom"
+                align="start"
+                sideOffset={4}
+                className="max-h-[min(20rem,var(--radix-select-content-available-height))] w-[var(--radix-select-trigger-width)] font-normal"
+              >
+                {patients.map((p) => (
+                  <PatientSelectItem key={p.id} value={p.id} data-testid={`option-patient-${p.id}`} className="min-h-11 text-sm font-normal leading-5">
+                    {p.name}{p.code ? ` (${p.code})` : ""}{p.phone ? ` · ${p.phone}` : ""}
+                  </PatientSelectItem>
+                ))}
+              </PatientSelectContent>
+            </PatientSelect>
             <Button type="button" variant="primary" className="mt-3 w-full" data-testid="button-start-sheet" disabled={!newPatientId || saving} onClick={startNew}><PenLine size={16} />Start writing</Button>
           </>}
         </section>

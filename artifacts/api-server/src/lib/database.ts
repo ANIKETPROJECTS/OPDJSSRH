@@ -79,21 +79,31 @@ export async function initializeAdmin(): Promise<void> {
 }
 
 async function initializeReceptionistAccount(): Promise<void> {
-  const existing = await ReceptionistAccountModel.findOne({ singleton: "tanya" }).select("_id");
+  const existing = await ReceptionistAccountModel.findOne({ singleton: "tanya" }).select("_id displayName");
+  if (existing) {
+    if (existing.displayName === "Tanya") {
+      await ReceptionistAccountModel.updateOne(
+        { _id: existing._id, displayName: "Tanya" },
+        { $set: { displayName: "Madhuri Receptionist" } },
+      );
+      logger.info("Updated the receptionist display name");
+    }
+    return;
+  }
+
   const username = process.env.RECEPTIONIST_USERNAME?.trim().toLowerCase();
   const password = process.env.RECEPTIONIST_PASSWORD;
   if (!username && !password) return;
   if (!username || !password) {
-    logger.warn("Tanya's account was not initialized because both receptionist bootstrap secrets must be set.");
+    logger.warn("The receptionist account was not initialized because both receptionist bootstrap secrets must be set.");
     return;
   }
-  if (existing) return;
   if (username.length < 3 || username.length > 120 || /[\u0000-\u001f\u007f]/.test(username)) {
-    logger.warn("Tanya's account was not initialized because the receptionist username does not meet the allowed format.");
+    logger.warn("The receptionist account was not initialized because the username does not meet the allowed format.");
     return;
   }
   if (password.length < 12) {
-    logger.warn("Tanya's account was not initialized because the receptionist password is shorter than 12 characters.");
+    logger.warn("The receptionist account was not initialized because the password is shorter than 12 characters.");
     return;
   }
 
@@ -101,11 +111,11 @@ async function initializeReceptionistAccount(): Promise<void> {
   try {
     await ReceptionistAccountModel.create({
       singleton: "tanya",
-      displayName: "Tanya",
+      displayName: "Madhuri Receptionist",
       username,
       passwordHash,
     });
-    logger.info("Initialized Tanya's receptionist account");
+    logger.info("Initialized the receptionist account");
   } catch (error) {
     if (
       typeof error === "object" &&
@@ -113,7 +123,7 @@ async function initializeReceptionistAccount(): Promise<void> {
       "code" in error &&
       error.code === 11000
     ) {
-      logger.info("Tanya's receptionist account was initialized by another process");
+      logger.info("The receptionist account was initialized by another process");
     } else {
       throw error;
     }

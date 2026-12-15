@@ -83,7 +83,7 @@ router.post("/login", async (req, res): Promise<void> => {
   await account.save();
   const role = admin ? "admin" : "receptionist";
   const loginIdentifier = admin ? admin.email : receptionist!.username;
-  const displayName = receptionist?.displayName ?? "Administrator";
+  const displayName = admin ? "Administrator" : receptionist?.displayName ?? "Madhuri Receptionist";
   const token = createSessionToken(
     account.id,
     loginIdentifier,
@@ -170,7 +170,7 @@ router.get("/receptionist", requireAdmin, async (_req, res): Promise<void> => {
     .select("username displayName")
     .lean();
   if (!account) {
-    res.status(404).json({ error: "Tanya's receptionist account is not configured yet." });
+    res.status(404).json({ error: "The receptionist account is not configured yet." });
     return;
   }
   res.json(GetReceptionistAccountResponse.parse({
@@ -195,7 +195,7 @@ router.put("/receptionist", requireAdmin, async (req, res): Promise<void> => {
 
   const account = await ReceptionistAccountModel.findOne({ singleton: "tanya" });
   if (!account) {
-    res.status(404).json({ error: "Tanya's receptionist account is not configured yet." });
+    res.status(404).json({ error: "The receptionist account is not configured yet." });
     return;
   }
 

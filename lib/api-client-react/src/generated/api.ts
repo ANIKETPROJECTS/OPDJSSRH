@@ -874,7 +874,7 @@ export const getGetReceptionistAccountUrl = () => {
 }
 
 /**
- * @summary Read Tanya's receptionist account settings
+ * @summary Read receptionist account settings
  */
 export const getReceptionistAccount = async ( options?: Parameters<typeof customFetch>[1]): Promise<ReceptionistAccount> => {
 
@@ -920,7 +920,7 @@ export type GetReceptionistAccountQueryResult = NonNullable<Awaited<ReturnType<t
 export type GetReceptionistAccountQueryError = ErrorType<void>
 
 
-/** @summary Read Tanya's receptionist account settings */
+/** @summary Read receptionist account settings */
 export function useGetReceptionistAccount<TData = Awaited<ReturnType<typeof getReceptionistAccount>>, TError = ErrorType<void>>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceptionistAccount>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -931,7 +931,7 @@ export function useGetReceptionistAccount<TData = Awaited<ReturnType<typeof getR
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Read Tanya's receptionist account settings */
+/** @summary Read receptionist account settings */
 export function useGetReceptionistAccount<TData = Awaited<ReturnType<typeof getReceptionistAccount>>, TError = ErrorType<void>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceptionistAccount>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -942,12 +942,12 @@ export function useGetReceptionistAccount<TData = Awaited<ReturnType<typeof getR
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Read Tanya's receptionist account settings */
+/** @summary Read receptionist account settings */
 export function useGetReceptionistAccount<TData = Awaited<ReturnType<typeof getReceptionistAccount>>, TError = ErrorType<void>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceptionistAccount>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Read Tanya's receptionist account settings */
+/** @summary Read receptionist account settings */
 export function useGetReceptionistAccount<TData = Awaited<ReturnType<typeof getReceptionistAccount>>, TError = ErrorType<void>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceptionistAccount>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
@@ -975,7 +975,7 @@ export const getUpdateReceptionistAccountUrl = () => {
 }
 
 /**
- * @summary Update Tanya's receptionist login credentials
+ * @summary Update receptionist login credentials
  */
 export const updateReceptionistAccount = async (receptionistAccountUpdate: ReceptionistAccountUpdate, options?: Parameters<typeof customFetch>[1]): Promise<ReceptionistAccount> => {
 
@@ -1026,7 +1026,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateReceptionistAccountMutationError = ErrorType<void>
     export type UpdateReceptionistAccountMutationVariables = {data: BodyType<ReceptionistAccountUpdate>}
 
-    /** @summary Update Tanya's receptionist login credentials */
+    /** @summary Update receptionist login credentials */
 export const useUpdateReceptionistAccount = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateReceptionistAccount>>, TError,UpdateReceptionistAccountMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<

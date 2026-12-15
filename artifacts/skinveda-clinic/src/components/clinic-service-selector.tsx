@@ -30,7 +30,7 @@ export function ClinicServiceSelector({
     const category = text(service.category) === "consultation" ? "Consultation" : "Procedure";
     const selected = selectedIds.includes(id);
     const compactLabelClass = "inline-flex min-h-10 min-w-[130px] max-w-[152px] flex-none cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-2 text-xs transition";
-    const regularLabelClass = "flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm transition";
+    const regularLabelClass = "flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition";
     const dropdownLabelClass = "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-md border border-transparent px-3 py-2 text-sm transition";
     const labelClass = closeOnSelect ? dropdownLabelClass : compact ? compactLabelClass : regularLabelClass;
     const selectedClass = selected
@@ -52,9 +52,9 @@ export function ClinicServiceSelector({
       <span className={compact ? "min-w-0 flex-1 truncate font-semibold" : "min-w-0 flex-1"}>
         {compact
           ? text(service.name)
-          : <><span className="block truncate font-medium">{text(service.name)}</span><span className="text-[10px] font-bold uppercase tracking-wide text-[#77887d]">{category} · GST {number(service.gstPercent)}%</span></>}
+          : <><span className="block truncate text-xs font-medium leading-4">{text(service.name)}</span><span className="text-[9px] font-semibold uppercase leading-3 tracking-wide text-[#77887d]">{category} · GST {number(service.gstPercent)}%</span></>}
       </span>
-      <span className="shrink-0 font-mono text-xs font-semibold text-primary">{money(total)}</span>
+      <span className="shrink-0 font-mono text-[11px] font-semibold text-primary">{money(total)}</span>
     </label>;
   };
 

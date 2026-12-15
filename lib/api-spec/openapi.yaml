@@ -193,7 +193,7 @@ paths:
     get:
       operationId: getReceptionistAccount
       tags: [auth]
-      summary: Read Tanya's receptionist account settings
+      summary: Read receptionist account settings
       responses:
         "200":
           description: Current receptionist login name
@@ -210,7 +210,7 @@ paths:
     put:
       operationId: updateReceptionistAccount
       tags: [auth]
-      summary: Update Tanya's receptionist login credentials
+      summary: Update receptionist login credentials
       requestBody:
         required: true
         content:

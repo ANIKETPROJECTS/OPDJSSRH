@@ -138,7 +138,13 @@ function ReceptionistLoginRoute() { return <LoginPage expectedRole="receptionist
 function LoginPage({ expectedRole }: { expectedRole: AdminSession['role'] }) {
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
-  const session = useGetAdminSession({ query: { retry: false } });
+  const session = useGetAdminSession({
+    query: {
+      retry: false,
+      enabled: false,
+      queryKey: getGetAdminSessionQueryKey(),
+    },
+  });
   const login = useLoginAdmin();
   const [showPassword, setShowPassword] = useState(false);
   const { register, handleSubmit, formState: { errors } } = useForm<{ identifier: string; password: string }>();
@@ -595,9 +601,9 @@ function ReceptionistAccountPanel() {
   }
 
   return <section className="panel mt-5 p-5 md:p-7">
-    <PanelHeading number="07" icon={<UserRound size={17} />} title="Receptionist account" description="Manage Tanya’s sign-in username and password. The password is never displayed." />
+    <PanelHeading number="07" icon={<UserRound size={17} />} title="Receptionist account" description="Manage Madhuri Receptionist’s sign-in username and password. The password is never displayed." />
     {account.isLoading ? <div className="skeleton mt-5 h-12 rounded-lg" /> : account.isError && accountStatus === 404 ? <div className="mt-5 rounded-lg border border-dashed border-border bg-[#fbfaf7] p-4">
-      <p className="text-sm font-semibold">Tanya’s account is not initialized.</p>
+      <p className="text-sm font-semibold">Madhuri Receptionist’s account is not initialized.</p>
       <p className="mt-1 text-xs leading-5 text-muted-foreground">Set RECEPTIONIST_USERNAME and RECEPTIONIST_PASSWORD in Replit Secrets (username 3–120 characters; password at least 12 characters), then restart the API server. The account is created once, and saved credential changes are not reset on restart.</p>
     </div> : account.isError ? <div className="mt-5 rounded-lg border border-border p-4">
       <p role="alert" className="text-sm font-semibold">Receptionist account settings could not be loaded.</p>
@@ -609,7 +615,7 @@ function ReceptionistAccountPanel() {
         <Field label="New password" htmlFor="receptionist-password"><input id="receptionist-password" data-testid="input-receptionist-password" className="input-control" type="password" autoComplete="new-password" minLength={12} maxLength={200} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Leave blank to keep current password" /></Field>
       </div>
       {error && <p role="alert" data-testid="status-receptionist-account-error" className="mt-4 text-xs text-destructive">{error}</p>}
-      {success && <p role="status" data-testid="status-receptionist-account-saved" className="mt-4 text-xs font-medium text-primary">Tanya’s sign-in credentials were updated. She will need to sign in again.</p>}
+      {success && <p role="status" data-testid="status-receptionist-account-saved" className="mt-4 text-xs font-medium text-primary">Madhuri Receptionist’s sign-in credentials were updated. She will need to sign in again.</p>}
       <button type="submit" data-testid="button-save-receptionist-account" disabled={update.isPending || account.isLoading || username.trim().length < 3} className="button-secondary mt-5">{update.isPending ? <><span className="mini-loader" /> Updating…</> : <><KeyRound size={15} /> Save receptionist account</>}</button>
     </form>}
   </section>;

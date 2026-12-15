@@ -134,7 +134,7 @@ export const ChangeAdminPasswordResponse = zod.object({
 
 
 /**
- * @summary Read Tanya's receptionist account settings
+ * @summary Read receptionist account settings
  */
 export const GetReceptionistAccountResponse = zod.object({
   "username": zod.string(),
@@ -143,7 +143,7 @@ export const GetReceptionistAccountResponse = zod.object({
 
 
 /**
- * @summary Update Tanya's receptionist login credentials
+ * @summary Update receptionist login credentials
  */
 export const updateReceptionistAccountBodyUsernameMin = 3;
 export const updateReceptionistAccountBodyUsernameMax = 120;
