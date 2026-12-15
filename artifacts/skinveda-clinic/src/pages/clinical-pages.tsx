@@ -608,6 +608,7 @@ export function PrescriptionsPage() {
   const [savedPrescriptionId, setSavedPrescriptionId] = useState("");
   const [formOpen, setFormOpen] = useState(() => Boolean(new URLSearchParams(window.location.search).get("appointmentId")));
   const [viewedPrescription, setViewedPrescription] = useState<ApiRow | null>(null);
+  const [previousPrescriptionsOpen, setPreviousPrescriptionsOpen] = useState(false);
   const [editingId, setEditingId] = useState("");
   const [selectedPrescription, setSelectedPrescription] = useState<ApiRow | null>(null);
   const [items, setItems] = useState<RxItemDraft[]>([emptyRxItem()]);
@@ -643,6 +644,7 @@ export function PrescriptionsPage() {
   });
   const prescriptionPageData = paginate(prescriptions, prescriptionPage);
   const medicines = rows(medicinesQuery.data);
+  const previousPrescriptions = rows(patientPrescriptionsQuery.data).filter((prescription) => text(prescription._id) !== editingId);
   const viewedHandwritingPages = viewedPrescription ? handwritingPagesFrom(viewedPrescription) : [];
   const selectedHandwritingPages = selectedPrescription ? handwritingPagesFrom(selectedPrescription) : [];
 
@@ -848,7 +850,15 @@ export function PrescriptionsPage() {
                     }}
                   />}
             </div>
-            <Button type="button" className="shrink-0" onClick={leaveForm}>Back to prescriptions</Button>
+            {patientId && (previousPrescriptions.length > 0 || patientPrescriptionsQuery.isLoading || patientPrescriptionsQuery.isError) && <Button
+              type="button"
+              className="shrink-0"
+              data-testid="button-view-previous-prescriptions"
+              disabled={patientPrescriptionsQuery.isLoading || Boolean(loadingPrescriptionId)}
+              onClick={() => setPreviousPrescriptionsOpen(true)}
+            >
+              {patientPrescriptionsQuery.isLoading ? "Loading history…" : `View previous${previousPrescriptions.length ? ` (${previousPrescriptions.length})` : ""}`}
+            </Button>}
           </div>
           <form onSubmit={submit} onChangeCapture={() => setSavedPrescriptionId("")} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
@@ -857,7 +867,6 @@ export function PrescriptionsPage() {
             </div>
             {appointmentId && <p className="text-sm text-muted-foreground">Linked to the selected appointment.</p>}
             <Button type="button" onClick={repeatLast} disabled={patientPrescriptionsQuery.isLoading}><ClipboardPlus size={15} />Repeat last prescription</Button>
-            {patientId && <details className="border-y py-3"><summary className="cursor-pointer font-semibold">Previous prescriptions ({rows(patientPrescriptionsQuery.data).length})</summary><div className="mt-3 space-y-2">{patientPrescriptionsQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading history…</p> : patientPrescriptionsQuery.isError ? <ErrorNotice error={patientPrescriptionsQuery.error} fallback="Prescription history could not be loaded." /> : rows(patientPrescriptionsQuery.data).length === 0 ? <p className="text-sm text-muted-foreground">No previous prescriptions for this patient.</p> : rows(patientPrescriptionsQuery.data).map((previous) => <div className="flex flex-wrap items-center justify-between gap-2 border-b py-2" key={text(previous._id)}><span>{displayDate(previous.createdLocalDate)} · {text(previous.diagnosis, "No diagnosis")} · Version {number(previous.version, 1)}</span><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(previous, "view")}>{loadingPrescriptionId === text(previous._id) ? "Loading…" : "View"}</Button></div>)}</div></details>}
             {handwritingPages.some((page) => page.length > 0) && <p className="text-sm text-muted-foreground">This prescription includes handwriting. <Link className="font-semibold text-primary underline" href={`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(editingId)}`}>Open in Handwritten Rx</Link></p>}
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Complaints"><textarea className="input-control min-h-[64px] resize-y py-3" value={complaints} onChange={(event) => setComplaints(event.target.value)} /></Field>
@@ -902,6 +911,20 @@ export function PrescriptionsPage() {
            })}</tbody></table></div>
               <Pagination total={prescriptions.length} page={prescriptionPageData.page} onPageChange={setPrescriptionPage} id="prescriptions" label="Prescriptions" />
             </>}</>}
+      {previousPrescriptionsOpen && <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/40 p-4" onClick={(event) => { if (event.target === event.currentTarget) setPreviousPrescriptionsOpen(false); }}>
+        <section role="dialog" aria-modal="true" aria-labelledby="previous-prescriptions-title" className="my-6 w-full max-w-2xl rounded-xl bg-white p-6 shadow-xl">
+          <div className="flex items-start justify-between gap-3">
+            <div><h2 id="previous-prescriptions-title" className="text-xl font-semibold">Previous prescriptions</h2><p className="mt-1 text-sm text-muted-foreground">{text(record(rows(patientsQuery.data).find((patient) => text(patient._id) === patientId)).name, "Selected patient")}</p></div>
+            <button type="button" className="icon-button text-xl" aria-label="Close previous prescriptions" onClick={() => setPreviousPrescriptionsOpen(false)}>×</button>
+          </div>
+          {patientPrescriptionsQuery.isError ? <div className="mt-5"><ErrorNotice error={patientPrescriptionsQuery.error} fallback="Prescription history could not be loaded." /><Button type="button" className="mt-3" onClick={() => void patientPrescriptionsQuery.refetch()}>Retry</Button></div>
+            : previousPrescriptions.length === 0 ? <p className="mt-5 rounded-lg border border-dashed p-5 text-center text-sm text-muted-foreground">No previous prescriptions for this patient.</p>
+              : <div className="mt-5 divide-y">{previousPrescriptions.map((previous) => <div className="flex flex-wrap items-center justify-between gap-3 py-3" key={text(previous._id)}>
+                <div><p className="font-semibold">{displayDate(previous.createdLocalDate)} · {text(previous.diagnosis, "No diagnosis")}</p><p className="text-xs text-muted-foreground">Version {number(previous.version, 1)}</p></div>
+                <Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => { setPreviousPrescriptionsOpen(false); void openPrescription(previous, "view"); }}>{loadingPrescriptionId === text(previous._id) ? "Loading…" : "View"}</Button>
+              </div>)}</div>}
+        </section>
+      </div>}
       {viewedPrescription && <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4" onClick={(event) => { if (event.target === event.currentTarget) setViewedPrescription(null); }}>
          <section role="dialog" aria-modal="true" aria-labelledby="prescription-view-title" className="my-6 w-full max-w-2xl rounded-xl bg-white p-6 shadow-xl">
            <div className="flex items-start justify-between gap-3"><div><h2 id="prescription-view-title" className="text-xl font-semibold">{Boolean(viewedPrescription.isHandwrittenOnly) ? "Handwritten Rx" : "Prescription details"}</h2><p className="mt-1 text-sm text-muted-foreground">{text(record(viewedPrescription.patientId).name, "Patient")} · {displayDate(viewedPrescription.createdLocalDate)} · Version {number(viewedPrescription.version, 1)}</p></div><button type="button" className="icon-button text-xl" aria-label="Close" onClick={() => setViewedPrescription(null)}>×</button></div>
