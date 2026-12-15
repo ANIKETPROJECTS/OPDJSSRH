@@ -65,7 +65,7 @@ export function DashboardPage({ isReceptionist = false }: { isReceptionist?: boo
     {dashboard.isError && <div className="mb-5"><Retry message="The clinic summary could not be loaded." onRetry={() => void dashboard.refetch()} /></div>}
     {dashboard.isLoading ? <div className="mb-6 grid grid-cols-2 gap-3 xl:grid-cols-4">{[1, 2, 3, 4].map((i) => <div key={i} className="skeleton h-[148px] rounded-xl" />)}</div> : !dashboard.isError && <section aria-label="Today's clinic summary" className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <Metric icon={<CalendarCheck size={20} />} label="Today's appointments" value={number(data.appointmentCount)} detail={`${activeCount} active`} href="/appointments" />
-      <Metric icon={<Clock3 size={20} />} label="Waiting now" value={number(data.waitingCount)} detail={`${number(data.inConsultationCount)} in consultation`} href="/appointments" tone="blue" />
+      <Metric icon={<Clock3 size={20} />} label="Appointments waiting" value={number(data.waitingCount)} detail={`${number(data.inConsultationCount)} currently with doctor`} href="/appointments" tone="blue" />
       <Metric icon={<Wallet size={20} />} label="Collected today" value={money(number(data.collectionPaise))} detail="Recorded payments" href={`/billing?paymentDate=${encodeURIComponent(text(data.date, todayString()))}`} />
       <Metric icon={<Package2 size={20} />} label="Low-stock medicines" value={number(data.lowStockCount)} detail="At or below reorder level" href="/pharmacy" tone="amber" />
     </section>}
