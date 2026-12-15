@@ -1,14 +1,23 @@
 import type { RequestHandler } from "express";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 import { AdminModel, ReceptionistAccountModel } from "../modules/accounts/models";
+import { sameOriginMutationAllowed } from "./same-origin-request.mjs";
+import {
+  clearSessionCookieOptions,
+  SESSION_COOKIE_BY_ROLE,
+  SESSION_DURATION_SECONDS,
+  sessionCookieOptions,
+} from "./session-cookie-config.mjs";
+import { tokenRoleMatchesSelectedRole } from "./session-role.mjs";
 
 export const LEGACY_SESSION_COOKIE = "skinveda_session";
-export const SESSION_COOKIE_BY_ROLE = {
-  admin: "skinveda_admin_session",
-  receptionist: "skinveda_receptionist_session",
-} as const;
+export {
+  clearSessionCookieOptions,
+  SESSION_COOKIE_BY_ROLE,
+  SESSION_DURATION_SECONDS,
+  sessionCookieOptions,
+};
 export const SESSION_ROLE_HEADER = "x-skinveda-session-role";
-const SESSION_DURATION_SECONDS = 12 * 60 * 60;
 export type SessionRole = "admin" | "receptionist";
 export type SessionUser = {
   id: string;
@@ -38,24 +47,13 @@ export function createSessionToken(
   });
 }
 
-export function sessionCookieOptions() {
-  return {
-    httpOnly: true,
-    secure: true,
-    sameSite: "lax" as const,
-    path: "/",
-    maxAge: SESSION_DURATION_SECONDS * 1000,
-  };
-}
-
-export function clearSessionCookieOptions() {
-  return {
-    httpOnly: true,
-    secure: true,
-    sameSite: "lax" as const,
-    path: "/",
-  };
-}
+export const requireSameOriginMutation: RequestHandler = (req, res, next) => {
+  if (!sameOriginMutationAllowed(req.method, req.get("origin"), req.get("host"))) {
+    res.status(403).json({ error: "The request origin could not be verified." });
+    return;
+  }
+  next();
+};
 
 export const requireSession: RequestHandler = async (req, res, next) => {
   const requestedRole = req.get(SESSION_ROLE_HEADER);
@@ -82,8 +80,7 @@ export const requireSession: RequestHandler = async (req, res, next) => {
       return;
     }
 
-    const tokenRole = payload.role === undefined ? "admin" : payload.role;
-    if (role !== tokenRole) {
+    if (!tokenRoleMatchesSelectedRole(role, payload.role)) {
       res.status(401).json({ error: "Sign in to continue." });
       return;
     }

@@ -36,6 +36,8 @@ A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic, built in phas
 - Only the first admin record is initialized from Secrets; later restarts do not reset its password.
 - Madhuri Receptionist’s account is initialized once from its Secrets; later username/password changes are stored as a password hash in Atlas and are not reset on restart.
 - Admin and receptionist sessions use separate cookies and a per-tab active role, so signing into or out of one role does not replace the other role's session.
+- Keep protected session checks role-specific and compare each token's session version with its account record; do not cache this check in a way that delays logout or password-change revocation.
+- State-changing `/api` requests must have an Origin matching the request host. Keep the web app and API same-origin unless an equivalent CSRF defense is added.
 - Product persistence uses the user-required MongoDB Atlas connection; the generated PostgreSQL template library is unused.
 - MongoDB uses collections rather than filesystem subfolders. Keep the existing collection names while organizing model code by domain, and configure different `MONGODB_URI` secret values for development and production.
 - Synthetic sample records are not automatically inserted at startup.
