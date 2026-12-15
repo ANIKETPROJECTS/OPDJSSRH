@@ -817,7 +817,9 @@
     min-height: 100dvh;
   }
 
-  .clinic-sidebar {
+  .clinic-sidebar,
+  .clinic-sidebar:hover,
+  .clinic-sidebar:focus-within {
     position: sticky;
     inset: auto;
     top: 0;
@@ -837,9 +839,12 @@
     padding: 10px 22px 6px;
   }
 
-  .clinic-sidebar-brand img {
+  .clinic-sidebar-brand img,
+  .clinic-sidebar:hover .clinic-sidebar-brand img,
+  .clinic-sidebar:focus-within .clinic-sidebar-brand img {
     width: 188px;
     max-width: 100%;
+    transition: none;
   }
 
   .clinic-sidebar-nav {
