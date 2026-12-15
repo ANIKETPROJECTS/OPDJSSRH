@@ -1003,6 +1003,13 @@
   }
 }
 
+@media (min-width: 600px) and (max-width: 1199px) and (orientation: portrait) {
+  .clinic-sidebar-nav {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+  }
+}
+
 @media (pointer: coarse) {
   button,
   a,

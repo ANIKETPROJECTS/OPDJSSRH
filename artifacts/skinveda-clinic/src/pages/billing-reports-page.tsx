@@ -404,7 +404,18 @@ export function BillingPage() {
         <td>{money(number(bill.totalPaise))}</td>
         <td>{bill.status !== "Cancelled" ? money(number(bill.duePaise)) : "—"}{number(bill.refundDuePaise) > 0 && <div className="text-sm text-destructive">Refund to handle: {money(number(bill.refundDuePaise))}</div>}</td>
         <td><div className="flex flex-col items-start gap-1"><StatusPill value={text(bill.status)} />{hasMedicineLines && <span className="text-[11px] text-muted-foreground" data-testid={`status-admin-medicines-provided-${text(bill._id)}`}>Medicines {bill.medicinesProvided ? "provided" : "pending"}</span>}</div></td>
-        <td><div className="flex flex-wrap gap-1"><Button type="button" onClick={() => { setSelectedBill(bill); setScreen("view"); }}><FileText size={13} />View</Button><Button type="button" onClick={() => printInvoice(bill)}><Printer size={13} />Print</Button>{bill.status !== "Cancelled" && bill.status !== "Returned" && number(bill.duePaise) > 0 && <Button type="button" onClick={() => addBillPayment(bill)}>Payment</Button>}{bill.status !== "Cancelled" && bill.status !== "Returned" && (Array.isArray(bill.lines) ? (bill.lines as ApiRow[]).filter((line) => line.type === "medicine").map((line, index) => <Button key={index} type="button" onClick={() => recordReturn(bill, line)}><RotateCcw size={13} />Return {text(line.name, "medicine")}</Button>) : null)}{bill.status !== "Cancelled" && <Button type="button" onClick={() => cancel(bill)}>Cancel</Button>}</div></td>
+        <td>
+          <div className="grid min-w-[11rem] grid-cols-2 gap-2">
+            <Button type="button" className="h-11 w-full !px-2" onClick={() => { setSelectedBill(bill); setScreen("view"); }}><FileText size={13} />View</Button>
+            <Button type="button" className="h-11 w-full !px-2" onClick={() => printInvoice(bill)}><Printer size={13} />Print</Button>
+            {bill.status !== "Cancelled" && bill.status !== "Returned" && number(bill.duePaise) > 0 && <Button type="button" className="h-11 w-full !px-2" onClick={() => addBillPayment(bill)}>Payment</Button>}
+            {bill.status !== "Cancelled" && bill.status !== "Returned" && (Array.isArray(bill.lines) ? (bill.lines as ApiRow[]).filter((line) => line.type === "medicine").map((line, index) => {
+              const returnLabel = `Return ${text(line.name, "medicine")}`;
+              return <Button key={index} type="button" className="h-11 w-full !px-2" aria-label={returnLabel} title={returnLabel} onClick={() => recordReturn(bill, line)}><RotateCcw size={13} />Return</Button>;
+            }) : null)}
+            {bill.status !== "Cancelled" && <Button type="button" className="h-11 w-full !px-2" onClick={() => cancel(bill)}>Cancel</Button>}
+          </div>
+        </td>
       </tr>;
     })}</tbody></table></div><Pagination total={invoiceRows.length} page={pageData.page} onPageChange={onPageChange} id={id} label="Invoices" /></>;
   }

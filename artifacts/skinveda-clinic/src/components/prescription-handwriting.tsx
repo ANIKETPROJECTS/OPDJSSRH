@@ -280,10 +280,12 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
   return <section aria-label="Handwritten prescription" data-ink-tool-controls className="min-w-0">
     <h2 className="sr-only">{title}</h2><p className="sr-only">{description}</p>
     <fieldset disabled={disabled} className="min-w-0 border-0 p-0">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
-        <p className="text-muted-foreground" aria-live="polite">{tool === "pan" ? "Move mode: drag anywhere on the page to reposition all handwriting together." : tool === "eraser" ? "Eraser removes a whole stroke. Undo restores it." : `Write with your finger or stylus. ${INK_COLORS.find((ink) => ink.value === color)?.name ?? "Ink"} pen selected.`}</p>
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="mb-2 grid grid-cols-1 items-center gap-2 text-sm md:grid-cols-[minmax(0,1fr)_auto]">
+        <p className="min-w-0 text-muted-foreground" aria-live="polite">{tool === "pan" ? "Move mode: drag anywhere on the page to reposition all handwriting together." : tool === "eraser" ? "Eraser removes a whole stroke. Undo restores it." : `Write with your finger or stylus. ${INK_COLORS.find((ink) => ink.value === color)?.name ?? "Ink"} pen selected.`}</p>
+        <div className="flex min-w-0 flex-wrap items-center gap-2 md:col-span-2 md:row-start-2">
           {toolbarContent}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 md:col-start-2 md:row-start-1">
           <label className="flex items-center gap-2 text-sm font-medium">Pen size <select aria-label="Pen size" className="input-control !min-h-10 !w-auto" value={width} onChange={(event) => setWidth(Number(event.target.value))}><option value={2}>Fine</option><option value={3}>Medium</option><option value={5}>Bold</option></select></label>
           <Button type="button" onClick={clearPage} disabled={!value.length}><Trash2 size={16} />Clear page</Button>
         </div>
