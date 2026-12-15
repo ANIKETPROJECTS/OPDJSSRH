@@ -48,6 +48,11 @@ function clinicInfo(settings?: ClinicSettings) {
   return { ...fields, anyDemo: Object.values(fields).some((f) => f.demo) };
 }
 
+function tabletWritingMode() {
+  return typeof window !== "undefined"
+    && window.matchMedia("(min-width: 768px) and (max-width: 1199px), (min-width: 768px) and (pointer: coarse)").matches;
+}
+
 function SheetHeader({ info, editor, print = false }: { info: ReturnType<typeof clinicInfo>; editor: Editor; print?: boolean }) {
   const mark = (f: { value: string; demo: boolean }) => <span className={f.demo ? "italic text-[#8a6a14]" : ""}>{f.value}{f.demo && " [DEMO]"}</span>;
   const p = editor.patient;
@@ -91,6 +96,7 @@ export function HandwrittenPrescriptionsPage() {
   const createMutation = useCreatePrescription();
   const updateHandwritingMutation = useUpdatePrescriptionHandwriting();
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [focusMode, setFocusMode] = useState(false);
   const [strokes, setStrokes] = useState<HandwritingStroke[]>([]);
   const [dirty, setDirty] = useState(false);
   const [newPatientId, setNewPatientId] = useState("");
@@ -150,6 +156,7 @@ export function HandwrittenPrescriptionsPage() {
     setDirty(false);
     if (action.type === "close") {
       setEditor(null);
+      setFocusMode(false);
       setStrokes([]);
       setMessage(null);
       return;
@@ -159,6 +166,7 @@ export function HandwrittenPrescriptionsPage() {
       if (!p) return;
       setEditorSession((n) => n + 1);
       setEditor({ id: null, patient: p, date: todayString(), version: 1, billed: false });
+      setFocusMode(tabletWritingMode());
       setStrokes([]);
       setServiceIds([]);
       setMessage(null);
@@ -181,6 +189,7 @@ export function HandwrittenPrescriptionsPage() {
       const patient = toPatient(await getPatient(patientId));
       setEditorSession((n) => n + 1);
       setEditor({ id, patient, date: text(r.createdLocalDate) || todayString(), version: number(r.version, 1), billed: Boolean(r.isBilled) || number(r.billingRevision) > 0 });
+      setFocusMode(tabletWritingMode());
       setStrokes(Array.isArray(r.handwriting) ? r.handwriting as HandwritingStroke[] : []);
       setServiceIds(Array.isArray(r.serviceIds) ? r.serviceIds.map(String) : []);
       setDirty(false);
@@ -243,7 +252,8 @@ export function HandwrittenPrescriptionsPage() {
     }
   }
 
-  return <div className="w-full px-3 pb-10 pt-4 sm:px-5 md:px-8">
+  const pagePadding = editor && focusMode ? "px-2 pb-2 pt-1 md:px-2" : "px-3 pb-10 pt-4 sm:px-5 md:px-8";
+  return <div className={`handwritten-prescriptions-page w-full ${pagePadding} ${editor && focusMode ? "handwriting-focus-mode" : ""}`} data-testid="handwritten-prescriptions-workspace">
     {pendingLeave && <ConfirmationDialog
       title="Leave without saving?"
       description="Your handwriting changes have not been saved. If you continue, those changes will be lost."
@@ -327,9 +337,10 @@ export function HandwrittenPrescriptionsPage() {
       </aside>
       <section className="min-w-0">
         {!editor ? opening ? <p role="status" className="mt-4 text-sm text-muted-foreground">Opening prescription…</p> : null : <>
-          <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-border pb-3">
+          <div className={`flex flex-wrap items-center gap-2 border-b border-border ${focusMode ? "mb-2 pb-2" : "mb-3 pb-3"}`}>
             <Button type="button" data-testid="button-close" disabled={saving} onClick={closeEditor}><ArrowLeft size={16} />All sheets</Button>
             <div className="mr-auto min-w-0 px-1"><p className="truncate font-semibold" data-testid="text-editor-patient">{editor.patient.name}</p><p className="text-xs text-muted-foreground">{editor.id ? `Saved · version ${editor.version}` : "New sheet"}{dirty ? " · Unsaved changes" : ""}</p></div>
+            <Button type="button" data-testid="button-toggle-handwriting-focus" aria-pressed={focusMode} className="handwriting-focus-toggle !min-h-10 !px-3 text-xs" onClick={() => setFocusMode((active) => !active)}>{focusMode ? "Show clinic menu" : "Focus writing"}</Button>
             <Button type="button" variant="primary" data-testid="button-save" disabled={saving || editor.billed || !dirty || cannotSaveServices} onClick={() => void save()}>{saving ? <><span className="mini-loader" />Saving</> : <><Save size={16} />Save</>}</Button>
             <Button type="button" data-testid="button-print" disabled={saving || !strokes.length} onClick={() => window.print()}><Printer size={16} />Print</Button>
           </div>

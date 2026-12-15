@@ -268,13 +268,13 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
     if (value.length) setConfirmClearOpen(true);
   }
   const sideRails = showZoom && window.innerWidth >= 768;
-  const availableWidth = Math.max(280, (scrollerWidth || 900) - 24);
+  const availableWidth = Math.max(280, (scrollerWidth || 900) - 12);
   const basePageWidth = showZoom
-    ? Math.min(large ? 680 : 850, Math.max(280, availableWidth - (sideRails ? 136 : 0)))
+    ? Math.min(large ? 960 : 850, Math.max(280, availableWidth - (sideRails ? 136 : 0)))
     : large ? 680 : 850;
   const renderedPageWidth = Math.round(basePageWidth * zoom);
   const controlRailWidth = 56;
-  const gridWidth = sideRails ? renderedPageWidth + controlRailWidth * 2 + 24 : renderedPageWidth;
+  const gridWidth = sideRails ? renderedPageWidth + controlRailWidth * 2 + 16 : renderedPageWidth;
   void historyVersion;
 
   return <section aria-label="Handwritten prescription" data-ink-tool-controls className="min-w-0">
@@ -289,9 +289,9 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
         </div>
       </div>
       {warning && <p role="alert" className="mb-2 text-sm text-destructive">{warning}</p>}
-      <div ref={scrollerRef} tabIndex={showZoom ? 0 : undefined} aria-label={showZoom ? "Prescription page scroll area" : undefined} className={showZoom ? "max-h-[72dvh] min-h-[360px] overflow-auto rounded-xl border border-slate-200 bg-[#eef1ec] p-2 sm:p-3" : ""} data-testid="handwriting-scroller">
+      <div ref={scrollerRef} tabIndex={showZoom ? 0 : undefined} aria-label={showZoom ? "Prescription page scroll area" : undefined} className={showZoom ? "max-h-[calc(100dvh-140px)] min-h-[360px] overflow-auto rounded-lg border border-slate-200 bg-[#f1f3ef] p-1 sm:p-1.5" : ""} data-testid="handwriting-scroller">
         <div
-          className={showZoom ? "mx-auto grid w-max grid-cols-1 items-start gap-2 md:gap-3" : "mx-auto grid w-full max-w-[840px] grid-cols-1 items-start gap-2 md:grid-cols-[56px_minmax(0,680px)_56px] md:justify-center md:gap-3"}
+          className={showZoom ? "mx-auto grid w-max grid-cols-1 items-start gap-2" : "mx-auto grid w-full max-w-[840px] grid-cols-1 items-start gap-2 md:grid-cols-[56px_minmax(0,680px)_56px] md:justify-center"}
           style={showZoom ? { width: `${gridWidth}px`, gridTemplateColumns: sideRails ? `${controlRailWidth}px ${renderedPageWidth}px ${controlRailWidth}px` : `${renderedPageWidth}px` } : undefined}
         >
           <aside className={`${showZoom ? "sticky top-3 z-20 md:self-start" : ""} flex flex-row flex-wrap items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white/95 p-1.5 shadow-lg md:flex-col`} role="toolbar" aria-label="Pen and editing tools">
@@ -304,7 +304,7 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
             <Button type="button" className="h-11 w-11 !min-h-11 !p-0" aria-label="Undo last stroke" title="Undo" onClick={undo} disabled={!history.current.length}><Undo2 size={18} /></Button>
             <Button type="button" className="h-11 w-11 !min-h-11 !p-0" aria-label="Redo last stroke" title="Redo" onClick={redo} disabled={!future.current.length}><Redo2 size={18} /></Button>
           </aside>
-          <div className={`relative mx-auto w-full overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm ${large ? "max-w-[680px]" : "max-w-[850px]"}`} style={showZoom ? { width: `${renderedPageWidth}px`, maxWidth: `${renderedPageWidth}px` } : undefined}>
+          <div className={`relative mx-auto w-full overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm ${large ? "max-w-[960px]" : "max-w-[850px]"}`} style={showZoom ? { width: `${renderedPageWidth}px`, maxWidth: `${renderedPageWidth}px` } : undefined}>
             {sheetHeader}
             <div className="relative w-full overflow-hidden bg-white" style={{ aspectRatio: `${PAGE_WIDTH} / ${PAGE_HEIGHT}` }}>
               <canvas ref={baseRef} className="absolute inset-0 h-full w-full" aria-hidden="true" />

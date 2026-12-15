@@ -329,6 +329,7 @@
   font-size: 11px;
   line-height: 1.4;
 }
+.handwriting-focus-toggle { display: none; }
 
 @media (min-width: 768px) {
   .clinic-sidebar {
@@ -832,6 +833,17 @@
     box-shadow: 0 3px 14px hsl(173 24% 24% / .045);
     transition: none;
   }
+
+  .app-frame:has(.handwriting-focus-mode) > .clinic-sidebar,
+  .app-frame:has(.handwriting-focus-mode) .clinic-main > header {
+    display: none;
+  }
+
+  .app-frame:has(.handwriting-focus-mode) .clinic-main {
+    min-height: 0;
+  }
+
+  .handwriting-focus-toggle { display: inline-flex; }
 
   .clinic-sidebar-brand {
     min-height: 68px;
