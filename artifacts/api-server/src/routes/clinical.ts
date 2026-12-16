@@ -85,6 +85,8 @@ async function markAppointmentComplete(appointmentId?: string | null): Promise<v
 }
 
 function calculatedQuantity(item: { frequency: string; duration: string; quantity: number }): number {
+  // The validated quantity may have been manually adjusted by the prescriber.
+  if (Number.isInteger(item.quantity) && item.quantity >= 1 && item.quantity <= 10000) return item.quantity;
   const weeks = item.duration.match(/(\d+)\s*weeks?/i);
   const months = item.duration.match(/(\d+)\s*months?/i);
   const rawDays = item.duration.match(/(\d+)/)?.[1];

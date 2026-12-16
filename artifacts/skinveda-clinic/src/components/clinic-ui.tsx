@@ -89,7 +89,7 @@ export function Panel({ title, detail, action, children, className = "" }: {
   );
 }
 
-export function Field({ label, children, className = "" }: { label: string; children: ReactNode; className?: string }) {
+export function Field({ label, children, className = "" }: { label: ReactNode; children: ReactNode; className?: string }) {
   return (
     <label className={`block min-w-0 ${className}`}>
       <span className="mb-1.5 block text-sm font-medium text-foreground">{label}</span>

@@ -33,6 +33,7 @@ import skinVedaLogo from "@assets/image_1796997899164.png";
 import { ConfirmationDialog } from "../components/confirmation-dialog";
 import { Pagination, paginate } from "../components/pagination";
 import { PrescriptionBilling } from "../components/prescription-billing";
+import { emptyRxItem, PrescriptionMedicineEditor, type RxItemDraft } from "../components/prescription-medicine-editor";
 import { PrescriptionAreaTabs } from "../components/prescription-area-tabs";
 import { PatientHistory } from "../components/patient-history";
 import { PrintPortal } from "../components/print-portal";
@@ -583,8 +584,6 @@ export function AppointmentsPage() {
   );
 }
 
-type RxItemDraft = { medicineId: string | null; medicineName: string; dose: string; frequency: string; timing: string; duration: string; quantity: number; instructions: string };
-const emptyRxItem = (): RxItemDraft => ({ medicineId: null, medicineName: "", dose: "", frequency: "1-0-0", timing: "", duration: "7 days", quantity: 7, instructions: "" });
 function isHandwritingOnlyPrescription(source: ApiRow): boolean {
   const items = Array.isArray(source.items) ? source.items : [];
   const serviceIds = Array.isArray(source.serviceIds) ? source.serviceIds : [];
@@ -669,25 +668,6 @@ export function PrescriptionsPage() {
     setFormOpen(false);
   }
 
-  function quantityFrom(frequency: string, duration: string): number {
-    const weeks = duration.match(/(\d+)\s*weeks?/i);
-    const months = duration.match(/(\d+)\s*months?/i);
-    const days = weeks ? Number(weeks[1]) * 7 : months ? Number(months[1]) * 30 : Number(duration.match(/\d+/)?.[0] ?? 1);
-    const schedule = frequency.match(/\d+\s*-\s*\d+\s*-\s*\d+/)?.[0];
-    const doses = schedule ? schedule.split("-").reduce((sum, item) => sum + Number(item.trim()), 0)
-      : /three|3 times/i.test(frequency) ? 3 : /twice|2 times/i.test(frequency) ? 2 : 1;
-    return Math.max(1, Math.min(10000, days * doses));
-  }
-  function updateItem(index: number, key: keyof RxItemDraft, value: string | number | null) {
-    setSavedPrescriptionId("");
-    setItems((current) => current.map((item, itemIndex) => {
-      if (itemIndex !== index) return item;
-      const next = { ...item, [key]: value } as RxItemDraft;
-      if (key === "medicineName" && value !== item.medicineName) next.medicineId = null;
-      if (key === "frequency" || key === "duration") next.quantity = quantityFrom(String(next.frequency), String(next.duration));
-      return next;
-    }));
-  }
   function resetForm() {
     setEditingId("");
     setAppointmentId("");
@@ -754,9 +734,21 @@ export function PrescriptionsPage() {
     event.preventDefault();
     setError("");
     setSaved("");
-    const cleanItems = items.filter((item) => item.medicineName.trim()).map((item) => ({ ...item, quantity: quantityFrom(item.frequency, item.duration) }));
+    const completedItems = items.filter((item) => item.medicineName.trim());
+    const incompleteMedicine = completedItems.find((item) => !item.dose.trim() || !item.frequency.trim() || !item.duration.trim() || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 10000);
+    if (incompleteMedicine) return setError("Complete the dose, frequency, duration and quantity for each medicine.");
+    const cleanItems = completedItems.map((item) => ({
+      medicineId: item.medicineId,
+      medicineName: item.medicineName.trim(),
+      dose: item.dose.trim(),
+      frequency: item.frequency.trim(),
+      timing: item.timing.trim(),
+      duration: item.duration.trim(),
+      quantity: item.quantity,
+      instructions: item.instructions.trim(),
+    }));
     if (!patientId) return setError("Choose a patient.");
-    if (items.some((item) => !item.medicineName.trim() && (item.dose.trim() || item.timing.trim() || item.instructions.trim()))) return setError("Enter a medicine name for each completed medicine row.");
+    if (items.some((item) => !item.medicineName.trim() && (item.dose.trim() || item.timing.trim() || item.instructions.trim() || item.quantity !== 7 || item.frequency !== "1-0-0" || item.duration !== "7 days"))) return setError("Choose a medicine for each started medicine row.");
     if (!diagnosis.trim() && !complaints.trim() && cleanItems.length === 0 && !handwritingPages.some((page) => page.length > 0) && handwriting.length === 0 && serviceIds.length === 0) return setError("Add a diagnosis, complaint, service, medicine or handwriting.");
     const data: PrescriptionInput = {
       patientId,
@@ -876,26 +868,17 @@ export function PrescriptionsPage() {
               <Field label="Diagnosis"><input className="input-control" value={diagnosis} onChange={(event) => setDiagnosis(event.target.value)} /></Field>
               <Field label="Advice"><input className="input-control" value={advice} onChange={(event) => setAdvice(event.target.value)} /></Field>
             </div>
-            <div className="space-y-3">
-              <div className="flex items-center justify-between"><h3 className="text-base font-semibold">Medicines</h3><Button type="button" onClick={() => { setSavedPrescriptionId(""); setItems((current) => [...current, emptyRxItem()]); }}><Plus size={14} />Add medicine</Button></div>
-              {items.map((item, index) => <div key={index} className="border-t border-border pt-4">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Medicine from pharmacy"><Select value={item.medicineId ?? ""} onChange={(value) => {
-                    const medicine = medicines.find((entry) => text(entry._id) === value);
-                    if (medicine) setItems((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, medicineId: value, medicineName: text(medicine.name) } : row));
-                    else setItems((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, medicineId: null, medicineName: "" } : row));
-                  }}><option value="">Choose a medicine</option>{medicines.map((medicine) => <option key={text(medicine._id)} value={text(medicine._id)}>{text(medicine.name)}{demoSuffix(medicine.isDemo)}</option>)}</Select></Field>
-                  {item.medicineName && !item.medicineId && <Field label="Previously saved medicine"><input className="input-control" value={item.medicineName} readOnly aria-readonly="true" /></Field>}
-                  <Field label="Dose"><input className="input-control" value={item.dose} onChange={(event) => updateItem(index, "dose", event.target.value)} placeholder="One tablet / thin layer" /></Field>
-                  <Field label="Frequency"><Select value={item.frequency} onChange={(value) => updateItem(index, "frequency", value)}><option>1-0-0</option><option>1-0-1</option><option>1-1-1</option><option>Once daily</option><option>Twice daily</option><option>Three times daily</option></Select></Field>
-                  <Field label="Timing"><input className="input-control" list="prescription-timings" value={item.timing} onChange={(event) => updateItem(index, "timing", event.target.value)} placeholder="Select or enter timing" /><datalist id="prescription-timings"><option value="Before food" /><option value="After food" /><option value="Morning" /><option value="Evening" /><option value="At bedtime" /></datalist></Field>
-                  <Field label="Duration"><input className="input-control" value={item.duration} onChange={(event) => updateItem(index, "duration", event.target.value)} placeholder="7 days" /></Field>
-                  <Field label="Calculated quantity"><input className="input-control" type="number" min="1" value={item.quantity} readOnly /></Field>
-                  <Field label="Instructions"><input className="input-control" value={item.instructions} onChange={(event) => updateItem(index, "instructions", event.target.value)} /></Field>
-                </div>
-                {items.length > 1 && <button type="button" className="mt-2 text-sm font-semibold text-destructive" onClick={() => { setSavedPrescriptionId(""); setItems((current) => current.filter((_, itemIndex) => itemIndex !== index)); }}>Remove medicine</button>}
-              </div>)}
-            </div>
+            <PrescriptionMedicineEditor
+              items={items}
+              medicines={medicines}
+              medicinesLoading={medicinesQuery.isLoading}
+              medicinesError={medicinesQuery.isError}
+              onRetry={() => void medicinesQuery.refetch()}
+              onChange={(nextItems) => {
+                setSavedPrescriptionId("");
+                setItems(nextItems);
+              }}
+            />
             {error && <ErrorNotice error={error} fallback="Prescription could not be saved." />}
             {saved && <Notice type="success">{saved}</Notice>}
             <div className="flex flex-wrap gap-2"><Button variant="primary" type="submit" disabled={createPrescription.isPending || updatePrescription.isPending}><ClipboardPlus size={15} />{editingId ? "Save version" : "Save prescription"}</Button><Button type="button" onClick={leaveForm}>Cancel</Button></div>
