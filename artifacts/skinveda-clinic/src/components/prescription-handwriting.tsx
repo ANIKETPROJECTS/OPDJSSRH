@@ -1,8 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Eraser, Hand, Minus, PenLine, Plus, Redo2, Scan, Trash2, Undo2 } from "lucide-react";
+import { Eraser, PenLine, Redo2, Undo2 } from "lucide-react";
 import type { HandwritingPoint, HandwritingStroke } from "@workspace/api-client-react";
-import { Button } from "./clinic-ui";
-import { ConfirmationDialog } from "./confirmation-dialog";
 
 const PAGE_WIDTH = 1000;
 const PAGE_HEIGHT = 1414;
@@ -68,22 +66,6 @@ function isNearStroke(stroke: HandwritingStroke, point: HandwritingPoint) {
   });
 }
 
-function translateHandwriting(strokes: HandwritingStroke[], dx: number, dy: number): HandwritingStroke[] {
-  const points = strokes.flatMap((stroke) => stroke.points);
-  if (!points.length) return strokes;
-  const minX = Math.min(...points.map((point) => point.x));
-  const maxX = Math.max(...points.map((point) => point.x));
-  const minY = Math.min(...points.map((point) => point.y));
-  const maxY = Math.max(...points.map((point) => point.y));
-  const offsetX = Math.max(-minX, Math.min(10000 - maxX, dx));
-  const offsetY = Math.max(-minY, Math.min(10000 - maxY, dy));
-  if (!offsetX && !offsetY) return strokes;
-  return strokes.map((stroke) => ({
-    ...stroke,
-    points: stroke.points.map((point) => ({ ...point, x: point.x + offsetX, y: point.y + offsetY })),
-  }));
-}
-
 export function HandwritingPreview({ strokes, className = "" }: { strokes: HandwritingStroke[]; className?: string }) {
   if (!strokes.length) return null;
   return <svg viewBox={`0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}`} role="img" aria-label="Handwritten prescription" className={`w-full bg-white ${className}`} xmlns="http://www.w3.org/2000/svg">
@@ -93,26 +75,35 @@ export function HandwritingPreview({ strokes, className = "" }: { strokes: Handw
   </svg>;
 }
 
-export function PrescriptionHandwriting({ value, onChange, disabled = false, sheetHeader, toolbarContent, title = "Handwritten prescription", description = "Write on the page with a stylus. Save the prescription to keep your handwriting.", showZoom = false, large = false }: { value: HandwritingStroke[]; onChange: (value: HandwritingStroke[]) => void; disabled?: boolean; sheetHeader?: ReactNode; toolbarContent?: ReactNode; title?: string; description?: string; showZoom?: boolean; large?: boolean }) {
-  const [zoom, setZoom] = useState(1);
-  const [scrollerWidth, setScrollerWidth] = useState(0);
-  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+
+function ToolButton({ label, active = false, disabled = false, onClick, children }: { label: string; active?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
+  return <button
+    type="button"
+    aria-label={label}
+    title={label}
+    aria-pressed={active}
+    disabled={disabled}
+    onClick={onClick}
+    className={`flex h-11 w-11 items-center justify-center border transition duration-150 active:scale-95 disabled:opacity-40 ${active ? "border-primary bg-primary text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-[#f1f5f2]"}`}
+  >{children}</button>;
+}
+
+export function PrescriptionHandwriting({ value, onChange, disabled = false, sheetHeader, pageOverlay }: { value: HandwritingStroke[]; onChange: (value: HandwritingStroke[]) => void; disabled?: boolean; sheetHeader?: ReactNode; pageOverlay?: ReactNode }) {
   const baseRef = useRef<HTMLCanvasElement>(null);
   const liveRef = useRef<HTMLCanvasElement>(null);
-  const scrollerRef = useRef<HTMLDivElement>(null);
-  const panDrag = useRef<{ pointerId: number; x: number; y: number; before: HandwritingStroke[] } | null>(null);
+  const areaRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
   const valueRef = useRef(value);
   const active = useRef<{ pointerId: number; stroke: HandwritingStroke; before: HandwritingStroke[]; working: HandwritingStroke[]; erased: boolean } | null>(null);
   const history = useRef<HandwritingStroke[][]>([]);
   const future = useRef<HandwritingStroke[][]>([]);
   const raf = useRef(0);
-  const [tool, setTool] = useState<"pen" | "eraser" | "pan">("pen");
+  const [tool, setTool] = useState<"pen" | "eraser">("pen");
   const [color, setColor] = useState<(typeof INK_COLORS)[number]["value"]>(DEFAULT_INK);
-  const [width, setWidth] = useState(3);
-  const [panCursor, setPanCursor] = useState<{ x: number; y: number } | null>(null);
-  const [panning, setPanning] = useState(false);
   const [historyVersion, setHistoryVersion] = useState(0);
   const [warning, setWarning] = useState("");
+  const [area, setArea] = useState({ w: 0, h: 0 });
+  const [headerRatio, setHeaderRatio] = useState(0.2);
   valueRef.current = value;
 
   function render(canvas: HTMLCanvasElement | null, strokes: HandwritingStroke[]) {
@@ -148,15 +139,24 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
     return () => { observer.disconnect(); if (raf.current) cancelAnimationFrame(raf.current); };
   }, []);
   useLayoutEffect(() => {
-    const scroller = scrollerRef.current;
-    if (!scroller || !showZoom) return;
-    const measure = () => setScrollerWidth(scroller.clientWidth);
+    const el = areaRef.current;
+    if (!el) return;
+    const measure = () => setArea({ w: el.clientWidth, h: el.clientHeight });
     const observer = new ResizeObserver(measure);
-    observer.observe(scroller);
-    measure();
+    observer.observe(el); measure();
     return () => observer.disconnect();
-  }, [showZoom]);
+  }, []);
   useEffect(() => { if (!active.current) render(baseRef.current, value); }, [value]);
+
+  // Fit the whole A4 sheet (letterhead + writing area) inside the visible area.
+  const rawWidth = area.w ? Math.min(area.w - 4, (area.h - 4) / (PAGE_HEIGHT / PAGE_WIDTH + headerRatio)) : 700;
+  const pageWidth = Math.round(Math.max(300, Math.min(1100, rawWidth)));
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    const next = Math.round((header.offsetHeight / pageWidth) * 100) / 100;
+    if (Math.abs(next - headerRatio) > 0.015) setHeaderRatio(next);
+  });
 
   function pointFrom(event: PointerEvent | ReactPointerEvent<HTMLCanvasElement>): HandwritingPoint {
     const box = liveRef.current!.getBoundingClientRect();
@@ -166,31 +166,12 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
       pressure: Math.round((event.pointerType === "pen" && event.pressure > 0 ? event.pressure : 0.5) * 1000),
     };
   }
-  function updatePanCursor(event: ReactPointerEvent<HTMLCanvasElement>) {
-    const box = liveRef.current?.getBoundingClientRect();
-    if (!box) return;
-    setPanCursor({
-      x: Math.max(0, Math.min(100, ((event.clientX - box.left) / box.width) * 100)),
-      y: Math.max(0, Math.min(100, ((event.clientY - box.top) / box.height) * 100)),
-    });
-  }
   function commit(next: HandwritingStroke[], before: HandwritingStroke[]) {
     history.current = [...history.current.slice(-49), before]; future.current = [];
     valueRef.current = next; onChange(next); setHistoryVersion((v) => v + 1);
   }
   function pointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
     if (disabled || active.current || (event.pointerType === "mouse" && event.button !== 0)) return;
-    if (tool === "pan") {
-      event.preventDefault();
-      updatePanCursor(event);
-      if (valueRef.current.length) {
-        const point = pointFrom(event);
-        event.currentTarget.setPointerCapture(event.pointerId);
-        panDrag.current = { pointerId: event.pointerId, x: point.x, y: point.y, before: valueRef.current };
-        setPanning(true);
-      }
-      return;
-    }
     event.preventDefault();
     const count = valueRef.current.reduce((sum, stroke) => sum + stroke.points.length, 0);
     if (tool === "pen" && (count >= MAX_POINTS || valueRef.current.length >= MAX_STROKES)) { setWarning("This page is full. Add another page to continue writing."); return; }
@@ -198,7 +179,7 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
     event.currentTarget.setPointerCapture(event.pointerId);
     const point = pointFrom(event);
     const working = valueRef.current;
-    active.current = { pointerId: event.pointerId, stroke: { width, color, points: tool === "pen" ? [point] : [] }, before: working, working, erased: false };
+    active.current = { pointerId: event.pointerId, stroke: { width: 3, color, points: tool === "pen" ? [point] : [] }, before: working, working, erased: false };
     if (tool === "eraser") eraseAt(point); else scheduleLive();
   }
   function eraseAt(point: HandwritingPoint) {
@@ -208,16 +189,6 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
     if (next.length !== current.working.length) { current.working = next; current.erased = true; render(baseRef.current, next); }
   }
   function pointerMove(event: ReactPointerEvent<HTMLCanvasElement>) {
-    if (tool === "pan") {
-      updatePanCursor(event);
-      const drag = panDrag.current;
-      if (drag?.pointerId === event.pointerId) {
-        event.preventDefault();
-        const point = pointFrom(event);
-        render(baseRef.current, translateHandwriting(drag.before, point.x - drag.x, point.y - drag.y));
-      }
-      return;
-    }
     const current = active.current;
     if (!current || current.pointerId !== event.pointerId) return;
     event.preventDefault();
@@ -233,16 +204,6 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
     if (tool === "pen") scheduleLive();
   }
   function pointerEnd(event: ReactPointerEvent<HTMLCanvasElement>) {
-    const drag = panDrag.current;
-    if (drag?.pointerId === event.pointerId) {
-      const point = pointFrom(event);
-      const next = translateHandwriting(drag.before, point.x - drag.x, point.y - drag.y);
-      panDrag.current = null;
-      setPanning(false);
-      if (next !== drag.before) commit(next, drag.before);
-      if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-      return;
-    }
     const current = active.current;
     if (!current || current.pointerId !== event.pointerId) return;
     active.current = null;
@@ -264,74 +225,30 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
     if (!next) return;
     history.current.push(valueRef.current); valueRef.current = next; onChange(next); setHistoryVersion((v) => v + 1);
   }
-  function clearPage() {
-    if (value.length) setConfirmClearOpen(true);
-  }
-  const sideRails = showZoom && window.innerWidth >= 768;
-  const availableWidth = Math.max(280, (scrollerWidth || 900) - 12);
-  const basePageWidth = showZoom
-    ? Math.min(large ? 960 : 850, Math.max(280, availableWidth - (sideRails ? 136 : 0)))
-    : large ? 680 : 850;
-  const renderedPageWidth = Math.round(basePageWidth * zoom);
-  const controlRailWidth = 56;
-  const gridWidth = sideRails ? renderedPageWidth + controlRailWidth * 2 + 16 : renderedPageWidth;
   void historyVersion;
 
-  return <section aria-label="Handwritten prescription" data-ink-tool-controls className="min-w-0">
-    <h2 className="sr-only">{title}</h2><p className="sr-only">{description}</p>
-    <fieldset disabled={disabled} className="min-w-0 border-0 p-0">
-      <div className="mb-2 grid grid-cols-1 items-center gap-2 text-sm md:grid-cols-[minmax(0,1fr)_auto]">
-        <p className="min-w-0 text-muted-foreground" aria-live="polite">{tool === "pan" ? "Move mode: drag anywhere on the page to reposition all handwriting together." : tool === "eraser" ? "Eraser removes a whole stroke. Undo restores it." : `Write with your finger or stylus. ${INK_COLORS.find((ink) => ink.value === color)?.name ?? "Ink"} pen selected.`}</p>
-        <div className="flex min-w-0 flex-wrap items-center gap-2 md:col-span-2 md:row-start-2">
-          {toolbarContent}
+  return <section aria-label="Handwritten prescription" data-ink-tool-controls className="flex h-full min-h-0 min-w-0 gap-2">
+    <fieldset disabled={disabled} className="contents">
+      <aside className="flex w-14 shrink-0 flex-col items-center gap-1.5 self-start border border-slate-200 bg-white p-1.5 shadow-sm" role="toolbar" aria-label="Pen and editing tools">
+        <ToolButton label="Pen" active={tool === "pen"} onClick={() => setTool("pen")}><PenLine size={18} /></ToolButton>
+        <div className="flex flex-col items-center gap-2 py-1.5" role="group" aria-label="Pen color">
+          {INK_COLORS.map((ink) => <button key={ink.value} type="button" aria-label={`${ink.name} pen color`} title={`${ink.name} pen color`} aria-pressed={color === ink.value} onClick={() => { setColor(ink.value); setTool("pen"); }} className={`h-6 w-6 rounded-full border-2 border-white transition duration-150 ${color === ink.value ? "scale-110 ring-2 ring-primary ring-offset-1" : "hover:scale-110"}`} style={{ backgroundColor: ink.value }} />)}
         </div>
-        <div className="flex flex-wrap items-center gap-2 md:col-start-2 md:row-start-1">
-          <label className="flex items-center gap-2 text-sm font-medium">Pen size <select aria-label="Pen size" className="input-control !min-h-10 !w-auto" value={width} onChange={(event) => setWidth(Number(event.target.value))}><option value={2}>Fine</option><option value={3}>Medium</option><option value={5}>Bold</option></select></label>
-          <Button type="button" onClick={clearPage} disabled={!value.length}><Trash2 size={16} />Clear page</Button>
-        </div>
-      </div>
-      {warning && <p role="alert" className="mb-2 text-sm text-destructive">{warning}</p>}
-      <div ref={scrollerRef} tabIndex={showZoom ? 0 : undefined} aria-label={showZoom ? "Prescription page scroll area" : undefined} className={showZoom ? "max-h-[calc(100dvh-140px)] min-h-[360px] overflow-auto rounded-lg border border-slate-200 bg-[#f1f3ef] p-1 sm:p-1.5" : ""} data-testid="handwriting-scroller">
-        <div
-          className={showZoom ? "mx-auto grid w-max grid-cols-1 items-start gap-2" : "mx-auto grid w-full max-w-[840px] grid-cols-1 items-start gap-2 md:grid-cols-[56px_minmax(0,680px)_56px] md:justify-center"}
-          style={showZoom ? { width: `${gridWidth}px`, gridTemplateColumns: sideRails ? `${controlRailWidth}px ${renderedPageWidth}px ${controlRailWidth}px` : `${renderedPageWidth}px` } : undefined}
-        >
-          <aside className={`${showZoom ? "sticky top-3 z-20 md:self-start" : ""} flex flex-row flex-wrap items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white/95 p-1.5 shadow-lg md:flex-col`} role="toolbar" aria-label="Pen and editing tools">
-            <Button type="button" className="h-11 w-11 !min-h-11 !p-0" variant={tool === "pen" ? "primary" : "secondary"} aria-label="Pen" title="Pen" aria-pressed={tool === "pen"} onClick={() => setTool("pen")}><PenLine size={18} /></Button>
-            <div className="flex flex-row items-center gap-1 rounded-lg bg-[#f1f5f2] p-1 md:flex-col" role="group" aria-label="Pen color">
-              {INK_COLORS.map((ink) => <button key={ink.value} type="button" aria-label={`${ink.name} pen color`} title={`${ink.name} pen color`} aria-pressed={color === ink.value} onClick={() => { setColor(ink.value); setTool("pen"); }} className={`h-6 w-6 rounded-full border-2 transition ${color === ink.value ? "border-white ring-2 ring-primary ring-offset-1" : "border-white hover:ring-2 hover:ring-[#b8c8c0]"}`} style={{ backgroundColor: ink.value }} />)}
-            </div>
-            <Button type="button" className="h-11 w-11 !min-h-11 !p-0" variant={tool === "eraser" ? "primary" : "secondary"} aria-label="Erase" title="Erase whole stroke" aria-pressed={tool === "eraser"} onClick={() => setTool("eraser")}><Eraser size={18} /></Button>
-            {showZoom && <Button type="button" className="h-11 w-11 !min-h-11 !p-0" variant={tool === "pan" ? "primary" : "secondary"} aria-label="Move page" title="Move page" aria-pressed={tool === "pan"} onClick={() => setTool("pan")}><Hand size={18} /></Button>}
-            <Button type="button" className="h-11 w-11 !min-h-11 !p-0" aria-label="Undo last stroke" title="Undo" onClick={undo} disabled={!history.current.length}><Undo2 size={18} /></Button>
-            <Button type="button" className="h-11 w-11 !min-h-11 !p-0" aria-label="Redo last stroke" title="Redo" onClick={redo} disabled={!future.current.length}><Redo2 size={18} /></Button>
-          </aside>
-          <div className={`relative mx-auto w-full overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm ${large ? "max-w-[960px]" : "max-w-[850px]"}`} style={showZoom ? { width: `${renderedPageWidth}px`, maxWidth: `${renderedPageWidth}px` } : undefined}>
-            {sheetHeader}
-            <div className="relative w-full overflow-hidden bg-white" style={{ aspectRatio: `${PAGE_WIDTH} / ${PAGE_HEIGHT}` }}>
-              <canvas ref={baseRef} className="absolute inset-0 h-full w-full" aria-hidden="true" />
-              <canvas ref={liveRef} className="absolute inset-0 h-full w-full" style={{ touchAction: "none", cursor: tool === "pan" ? (panning ? "grabbing" : "grab") : tool === "eraser" ? "cell" : "crosshair" }} aria-label="Handwriting canvas. Write with a finger or stylus." onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerEnd} />
-              {tool === "pan" && <div className={`pointer-events-none absolute z-30 flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-primary bg-white/95 text-primary shadow-xl ${panning ? "scale-95" : "scale-100"}`} style={{ left: `${panCursor?.x ?? 50}%`, top: `${panCursor?.y ?? 50}%` }} aria-hidden="true"><Hand size={23} /><span className="absolute -bottom-5 rounded bg-white/95 px-1 text-[9px] font-bold uppercase tracking-wide">Move</span></div>}
-            </div>
-            <div className="pointer-events-none absolute bottom-3 left-5 z-20 rounded bg-white/90 px-2 font-display text-2xl font-bold italic text-primary/70" aria-hidden="true">Rx</div>
+        <ToolButton label="Eraser" active={tool === "eraser"} onClick={() => setTool("eraser")}><Eraser size={18} /></ToolButton>
+        <ToolButton label="Undo" onClick={undo} disabled={!history.current.length}><Undo2 size={18} /></ToolButton>
+        <ToolButton label="Redo" onClick={redo} disabled={!future.current.length}><Redo2 size={18} /></ToolButton>
+      </aside>
+      <div ref={areaRef} className="relative min-h-0 min-w-0 flex-1 overflow-auto bg-[#f1f3ef]" data-testid="handwriting-scroller">
+        <div className="mx-auto border border-slate-300 bg-white shadow-sm animate-in fade-in duration-300" style={{ width: `${pageWidth}px` }}>
+          <div ref={headerRef}>{sheetHeader}</div>
+          <div className="relative w-full overflow-hidden bg-white" style={{ aspectRatio: `${PAGE_WIDTH} / ${PAGE_HEIGHT}` }}>
+            {pageOverlay}
+            <canvas ref={baseRef} className="absolute inset-0 h-full w-full" aria-hidden="true" />
+            <canvas ref={liveRef} className="absolute inset-0 h-full w-full" style={{ touchAction: "none", cursor: tool === "eraser" ? "cell" : "crosshair" }} aria-label="Handwriting canvas. Write with a finger or stylus." onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerEnd} />
           </div>
-          {showZoom && <aside className="sticky top-3 z-20 flex flex-row flex-wrap items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white/95 p-1.5 shadow-lg md:flex-col md:self-start" role="group" aria-label="Page zoom">
-            <Button type="button" className="h-11 w-11 !min-h-11 !p-0" aria-label="Zoom in" title="Zoom in" onClick={() => setZoom((z) => Math.min(2, +(z + 0.2).toFixed(1)))} disabled={zoom >= 2}><Plus size={18} /></Button>
-            <span className="min-w-10 text-center text-[11px] font-semibold tabular-nums" aria-live="polite">{Math.round(zoom * 100)}%</span>
-            <Button type="button" className="h-11 w-11 !min-h-11 !p-0" aria-label="Zoom out" title="Zoom out" onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.2).toFixed(1)))} disabled={zoom <= 0.6}><Minus size={18} /></Button>
-            <Button type="button" className="h-11 w-11 !min-h-11 !p-0" aria-label="Fit page" title="Fit page" onClick={() => setZoom(1)} disabled={zoom === 1}><Scan size={17} /></Button>
-          </aside>}
         </div>
+        {warning && <p role="alert" className="absolute bottom-2 left-1/2 -translate-x-1/2 bg-white px-3 py-1 text-sm text-destructive shadow">{warning}</p>}
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">Handwriting is not converted into medicine or billing entries.</p>
     </fieldset>
-    {confirmClearOpen && <ConfirmationDialog
-      title="Clear this page?"
-      description="All handwriting on this page will be removed. You can undo this until you leave the editor."
-      confirmLabel="Clear page"
-      testId="dialog-clear-handwriting"
-      onCancel={() => setConfirmClearOpen(false)}
-      onConfirm={() => { commit([], value); setConfirmClearOpen(false); }}
-    />}
   </section>;
 }
