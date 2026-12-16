@@ -285,6 +285,16 @@ select.input-control {
   line-height: 1.5;
   cursor: text;
 }
+.prescription-instructions-textarea {
+  min-height: 46px;
+  max-height: 160px;
+  padding: 10px 14px;
+  resize: vertical;
+  overflow-y: auto;
+  field-sizing: content;
+  line-height: 1.5;
+  cursor: text;
+}
 .input-control::placeholder { color: #9ca3af; }
 .input-control:hover { border-color: #9ca3af; }
 .input-control:focus { border-color: hsl(var(--primary)); outline: none; box-shadow: 0 0 0 3px hsl(var(--primary) / .1); }

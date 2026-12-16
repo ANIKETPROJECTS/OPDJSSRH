@@ -727,6 +727,10 @@ export function PrescriptionsPage() {
       };
     })
     .filter((patient) => Boolean(patient.value));
+  const clinicServices = Array.isArray(record(settingsQuery.data).services)
+    ? (record(settingsQuery.data).services as unknown[]).map(record)
+    : [];
+  const selectedClinicServices = clinicServices.filter((service) => serviceIds.includes(text(service.id)));
   const previousPrescriptions = rows(patientPrescriptionsQuery.data).filter((prescription) => text(prescription._id) !== editingId);
   const viewedHandwritingPages = viewedPrescription ? handwritingPagesFrom(viewedPrescription) : [];
   const selectedHandwritingPages = selectedPrescription ? handwritingPagesFrom(selectedPrescription) : [];
@@ -910,24 +914,27 @@ export function PrescriptionsPage() {
       {error && !formOpen && <div className="mb-4"><ErrorNotice error={error} fallback="Prescription details could not be loaded." /></div>}
       {formOpen && <div>
         <section aria-labelledby="prescription-form-title" className="w-full bg-white">
-          <div className="mb-6 flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0 flex-1">
-              <h2 id="prescription-form-title" className="mb-2 text-base font-semibold">Choose prescription type</h2>
+          <div className="mb-6 border-b pb-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 id="prescription-form-title" className="shrink-0 text-base font-semibold">Choose prescription type</h2>
+              <div className="min-w-0 flex-1">
               {settingsQuery.isError
                 ? <ErrorNotice error={settingsQuery.error} fallback="Clinic services could not be loaded." />
                 : settingsQuery.isLoading
                   ? <p className="text-sm text-muted-foreground">Loading service types…</p>
                   : <ClinicServiceSelector
-                    services={(Array.isArray(record(settingsQuery.data).services) ? record(settingsQuery.data).services as unknown[] : []).map(record)}
+                    services={clinicServices}
                     selectedIds={serviceIds}
                     testId="admin-prescription-service"
+                    compact
                     showPrices={false}
+                    keepOpenOnSelect
                     onToggle={(id, selected) => {
                       setServiceIds((current) => selected ? (current.includes(id) ? current : [...current, id]) : current.filter((value) => value !== id));
                     }}
                   />}
-            </div>
-            <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
+              </div>
+              <div className="flex shrink-0 flex-wrap gap-2 sm:ml-auto sm:justify-end">
               <Button
                 type="button"
                 data-testid="button-view-previous-prescriptions"
@@ -946,7 +953,11 @@ export function PrescriptionsPage() {
               >
                 <ClipboardPlus size={15} />Repeat last
               </Button>
+              </div>
             </div>
+            {selectedClinicServices.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Selected prescription types" data-testid="selected-prescription-services">
+              {selectedClinicServices.map((service) => <span key={text(service.id)} className="rounded-full border border-[#b8d2c1] bg-[#edf5ef] px-2.5 py-1 text-xs font-medium text-[#254f43]">{text(service.name)}</span>)}
+            </div>}
           </div>
           <form onSubmit={submit} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">

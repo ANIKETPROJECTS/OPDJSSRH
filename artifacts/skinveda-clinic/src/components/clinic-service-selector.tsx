@@ -9,6 +9,7 @@ export function ClinicServiceSelector({
   disabled = false,
   compact = false,
   showPrices = true,
+  keepOpenOnSelect = false,
   testId = "clinic-service",
 }: {
   services: ApiRow[];
@@ -17,6 +18,7 @@ export function ClinicServiceSelector({
   disabled?: boolean;
   compact?: boolean;
   showPrices?: boolean;
+  keepOpenOnSelect?: boolean;
   testId?: string;
 }) {
   const [proceduresOpen, setProceduresOpen] = useState(false);
@@ -50,7 +52,7 @@ export function ClinicServiceSelector({
         data-testid={`${testId}-checkbox-${id}`}
         onChange={(event) => {
           onToggle(id, event.target.checked);
-          if (closeOnSelect) setProceduresOpen(false);
+          if (closeOnSelect && !keepOpenOnSelect) setProceduresOpen(false);
         }}
       />
       <span className={compact ? "min-w-0 flex-1 truncate font-semibold" : "min-w-0 flex-1"}>

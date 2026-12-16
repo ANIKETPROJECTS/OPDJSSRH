@@ -304,7 +304,7 @@ export function PrescriptionMedicineEditor({
 
         {instructionsOpen[index] && <div className="mt-3">
           <Field label="Instructions (optional)">
-            <textarea className="input-control min-h-[64px] resize-y py-2" value={item.instructions} onChange={(event) => updateItem(index, "instructions", event.target.value)} placeholder="Additional patient instructions" data-testid={`input-prescription-instructions-${index}`} />
+            <textarea rows={1} className="input-control prescription-instructions-textarea" value={item.instructions} onChange={(event) => updateItem(index, "instructions", event.target.value)} placeholder="Additional patient instructions" data-testid={`input-prescription-instructions-${index}`} />
           </Field>
         </div>}
       </article>;
