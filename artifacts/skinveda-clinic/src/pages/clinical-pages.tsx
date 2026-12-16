@@ -581,37 +581,53 @@ export function AppointmentsPage() {
 
   return pageFrame(
     <>
+      {formOpen ? (
+        <section className="space-y-5" data-testid="appointment-form-page">
+          <PageTitle
+            title={editingId ? "Reschedule appointment" : "New appointment"}
+            detail="Patient and appointment details"
+            action={<Button type="button" onClick={() => { setEditingId(""); setError(""); setFormOpen(false); }}>Back to schedule</Button>}
+          />
+          <form onSubmit={save} className="space-y-6">
+            <section className="space-y-4">
+              <h2 className="border-b border-border pb-2 text-base font-semibold">Patient</h2>
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field label="Phone number"><input className="input-control !rounded-none" required type="tel" inputMode="numeric" maxLength={10} pattern="[0-9]{10}" placeholder="10-digit phone number" value={patientPhone} disabled={Boolean(editingId)} onChange={(event) => {
+                  const value = event.target.value.replace(/\D/g, "").slice(0, 10);
+                  setPatientPhone(value);
+                  setPatientName("");
+                  setPatientGender(null);
+                  setForm((current) => ({ ...current, patientId: "" }));
+                  setError("");
+                }} /></Field>
+                <Field label="Patient name"><input className="input-control !rounded-none" required value={patientName} disabled={Boolean(editingId)} onChange={(event) => setPatientName(event.target.value)} /></Field>
+                <Field label="Gender"><Select className="!rounded-none" value={patientGender ?? ""} disabled={Boolean(editingId)} onChange={(value) => setPatientGender((value || null) as PatientInput["gender"])}><option value="">Not recorded</option><option>Female</option><option>Male</option><option>Other</option></Select></Field>
+              </div>
+              {patientsQuery.isError && <div className="space-y-2"><ErrorNotice error={patientsQuery.error} fallback="Patients could not be loaded." /><Button type="button" onClick={() => void patientsQuery.refetch()}>Retry patient lookup</Button></div>}
+              {!editingId && matchedAppointmentPatient && <Notice type="success">Patient found in the directory. Name and gender have been filled in.</Notice>}
+              {!editingId && patientPhone.length === 10 && !matchedAppointmentPatient && <p className="text-sm text-muted-foreground">New phone number. A patient record will be added when you save this appointment.</p>}
+            </section>
+            <section className="space-y-4">
+              <h2 className="border-b border-border pb-2 text-base font-semibold">Appointment details</h2>
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field label="Appointment type"><Select className="!rounded-none" value={form.type} onChange={(value) => setForm((current) => ({ ...current, type: value as AppointmentInput["type"] }))}><option>New consultation</option><option>Follow-up</option><option>Procedure</option><option>Laser session</option></Select></Field>
+                <Field label="Date"><input className="input-control !rounded-none" type="date" required value={form.date} onChange={(event) => setForm((current) => ({ ...current, date: event.target.value, slot: null }))} /></Field>
+                <Field label="Time"><input className="input-control !rounded-none" type="time" required value={form.slot ?? ""} onChange={(event) => setForm((current) => ({ ...current, slot: event.target.value || null }))} /></Field>
+                <Field label="Appointment note"><textarea className="input-control min-h-10 !rounded-none py-2" rows={2} value={form.note} onChange={(event) => setForm((current) => ({ ...current, note: event.target.value }))} /></Field>
+              </div>
+            </section>
+            {error && <ErrorNotice error={error} fallback="Appointment could not be saved." />}
+            <div className="flex flex-wrap gap-3 border-t border-border pt-4">
+              <Button type="submit" variant="primary" disabled={createPatient.isPending || createAppointment.isPending || updateAppointment.isPending || (!editingId && (patientsQuery.isLoading || patientsQuery.isError))}><Plus size={16} />{editingId ? "Save changes" : "Save appointment"}</Button>
+              <Button type="button" onClick={() => { setEditingId(""); setError(""); setFormOpen(false); }}>Cancel</Button>
+            </div>
+          </form>
+        </section>
+      ) : (
+        <>
       <div className="mb-6 flex gap-2 overflow-x-auto border-b border-border" aria-label="Appointment sections">
         {(isAdmin ? [["schedule", "Schedule"], ["followups", "Follow-ups"]] as const : [["schedule", "Schedule"]] as const).map(([key, label]) => <button key={key} type="button" aria-current={section === key ? "page" : undefined} className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium ${section === key ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`} onClick={() => setSection(key)}>{label}</button>)}
       </div>
-      {formOpen && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-4" onClick={(event) => { if (event.target === event.currentTarget) setFormOpen(false); }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="appointment-form-title" className="my-auto w-full max-w-2xl rounded-xl bg-white p-6 shadow-xl">
-        <div className="mb-5 flex items-start justify-between gap-4"><div><h2 id="appointment-form-title" className="text-xl font-semibold">{editingId ? "Reschedule appointment" : "New appointment"}</h2><p className="mt-1 text-sm text-muted-foreground">Choose a patient, date and available time.</p></div><button type="button" className="icon-button text-xl" aria-label="Close" onClick={() => setFormOpen(false)}>×</button></div>
-        <form onSubmit={save} className="space-y-5">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Phone number"><input className="input-control" required type="tel" inputMode="numeric" maxLength={10} pattern="[0-9]{10}" placeholder="10-digit phone number" value={patientPhone} disabled={Boolean(editingId)} onChange={(event) => {
-              const value = event.target.value.replace(/\D/g, "").slice(0, 10);
-              setPatientPhone(value);
-              setPatientName("");
-              setPatientGender(null);
-              setForm((current) => ({ ...current, patientId: "" }));
-              setError("");
-            }} /></Field>
-            <Field label="Patient name"><input className="input-control" required value={patientName} disabled={Boolean(editingId)} onChange={(event) => setPatientName(event.target.value)} /></Field>
-            <Field label="Gender"><Select value={patientGender ?? ""} disabled={Boolean(editingId)} onChange={(value) => setPatientGender((value || null) as PatientInput["gender"])}><option value="">Not recorded</option><option>Female</option><option>Male</option><option>Other</option></Select></Field>
-            <Field label="Appointment type"><Select value={form.type} onChange={(value) => setForm((current) => ({ ...current, type: value as AppointmentInput["type"] }))}><option>New consultation</option><option>Follow-up</option><option>Procedure</option><option>Laser session</option></Select></Field>
-            <Field label="Date"><input className="input-control" type="date" required value={form.date} onChange={(event) => setForm((current) => ({ ...current, date: event.target.value, slot: null }))} /></Field>
-            <Field label="Time"><input className="input-control" type="time" required value={form.slot ?? ""} onChange={(event) => setForm((current) => ({ ...current, slot: event.target.value || null }))} /></Field>
-          </div>
-          {patientsQuery.isError && <div className="space-y-2"><ErrorNotice error={patientsQuery.error} fallback="Patients could not be loaded." /><Button type="button" onClick={() => void patientsQuery.refetch()}>Retry patient lookup</Button></div>}
-          {!editingId && matchedAppointmentPatient && <Notice type="success">Patient found in the directory. Name and gender have been filled in.</Notice>}
-          {!editingId && patientPhone.length === 10 && !matchedAppointmentPatient && <p className="text-sm text-muted-foreground">New phone number. A patient record will be added when you save this appointment.</p>}
-          <p className="text-sm text-muted-foreground">Choose a time within configured clinic hours. The system checks for an existing booking at that time.</p>
-          <Field label="Appointment note"><textarea className="input-control min-h-[90px] resize-y py-3" value={form.note} onChange={(event) => setForm((current) => ({ ...current, note: event.target.value }))} /></Field>
-          {error && <ErrorNotice error={error} fallback="Appointment could not be saved." />}
-          <div className="flex flex-wrap gap-3"><Button type="submit" variant="primary" disabled={createPatient.isPending || createAppointment.isPending || updateAppointment.isPending || (!editingId && (patientsQuery.isLoading || patientsQuery.isError))}><Plus size={16} />{editingId ? "Save changes" : "Save appointment"}</Button><Button type="button" onClick={() => { setEditingId(""); setError(""); setFormOpen(false); }}>Cancel</Button></div>
-        </form>
-      </section></div>}
       {section === "schedule" && <section>
         <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
           <div><h2 className="text-xl font-semibold">Schedule</h2><p className="mt-1 text-sm text-muted-foreground">{displayDate(range.from)}{range.to !== range.from ? ` – ${displayDate(range.to)}` : ""} · India time</p></div>
@@ -655,6 +671,8 @@ export function AppointmentsPage() {
           <Pagination total={followupRows.length} page={followupPageData.page} onPageChange={setFollowupPage} id="appointment-followups" label="Follow-ups" />
         </>}
       </section>}
+        </>
+      )}
       {cancellationTarget && <ConfirmationDialog
         title={`Cancel appointment for ${cancellationTarget.patientName}?`}
         description="Enter the reason for cancellation. This reason will be saved with the appointment."
