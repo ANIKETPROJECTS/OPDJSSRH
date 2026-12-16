@@ -32,7 +32,6 @@ import { CalendarDays, ClipboardPlus, History, Plus, Printer, Search, ShieldAler
 import skinVedaLogo from "@assets/image_1796997899164.png";
 import { ConfirmationDialog } from "../components/confirmation-dialog";
 import { Pagination, paginate } from "../components/pagination";
-import { PrescriptionBilling } from "../components/prescription-billing";
 import { emptyRxItem, PrescriptionMedicineEditor, type RxItemDraft } from "../components/prescription-medicine-editor";
 import { PrescriptionAreaTabs } from "../components/prescription-area-tabs";
 import { PatientHistory } from "../components/patient-history";
@@ -604,7 +603,6 @@ export function PrescriptionsPage() {
   const [prescriptionPage, setPrescriptionPage] = useState(1);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const [savedPrescriptionId, setSavedPrescriptionId] = useState("");
   const [formOpen, setFormOpen] = useState(() => Boolean(new URLSearchParams(window.location.search).get("appointmentId")));
   const [viewedPrescription, setViewedPrescription] = useState<ApiRow | null>(null);
   const [previousPrescriptionsOpen, setPreviousPrescriptionsOpen] = useState(false);
@@ -676,7 +674,6 @@ export function PrescriptionsPage() {
     setVitals({ bloodPressure: "", pulse: "", temperature: "", weight: "" });
     setProcedures("");
     setInvestigations("");
-    setSavedPrescriptionId("");
     setDiagnosis("");
     setAdvice("");
     setFollowUpDate("");
@@ -699,7 +696,6 @@ export function PrescriptionsPage() {
     const savedInk = savedPages[0] ?? [];
     setHandwriting(savedInk);
     setHandwritingPages(savedPages);
-    setSavedPrescriptionId(id);
     setDiagnosis(text(source.diagnosis));
     setAdvice(text(source.advice));
     setFollowUpDate(text(source.followUpDate));
@@ -771,9 +767,8 @@ export function PrescriptionsPage() {
       onSuccess: (result) => {
         const savedPrescription = record(result);
         setSelectedPrescription(savedPrescription);
-        setSavedPrescriptionId(text(savedPrescription._id));
         setEditingId(text(savedPrescription._id));
-        setSaved("Prescription saved. Review and confirm the invoice below.");
+        setSaved("Prescription saved.");
         void queryClient.invalidateQueries();
       },
       onError: (mutationError) => setError(errorMessage(mutationError, "Prescription could not be saved.")),
@@ -837,7 +832,6 @@ export function PrescriptionsPage() {
                     testId="admin-prescription-service"
                     showPrices={false}
                     onToggle={(id, selected) => {
-                      setSavedPrescriptionId("");
                       setServiceIds((current) => selected ? (current.includes(id) ? current : [...current, id]) : current.filter((value) => value !== id));
                     }}
                   />}
@@ -852,7 +846,7 @@ export function PrescriptionsPage() {
               {patientPrescriptionsQuery.isLoading ? "Loading history…" : `View previous${previousPrescriptions.length ? ` (${previousPrescriptions.length})` : ""}`}
             </Button>}
           </div>
-          <form onSubmit={submit} onChangeCapture={() => setSavedPrescriptionId("")} className="space-y-4">
+          <form onSubmit={submit} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Patient"><Select value={patientId} onChange={setPatientId} disabled={Boolean(editingId || appointmentId)}><option value="">Choose a patient</option>{rows(patientsQuery.data).filter((patient) => patient.archived !== true).map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}{demoSuffix(patient.isDemo)}</option>)}</Select></Field>
               <Field label="Follow-up date"><input className="input-control" type="date" value={followUpDate} onChange={(event) => setFollowUpDate(event.target.value)} /></Field>
@@ -874,16 +868,12 @@ export function PrescriptionsPage() {
               medicinesLoading={medicinesQuery.isLoading}
               medicinesError={medicinesQuery.isError}
               onRetry={() => void medicinesQuery.refetch()}
-              onChange={(nextItems) => {
-                setSavedPrescriptionId("");
-                setItems(nextItems);
-              }}
+              onChange={setItems}
             />
             {error && <ErrorNotice error={error} fallback="Prescription could not be saved." />}
             {saved && <Notice type="success">{saved}</Notice>}
             <div className="flex flex-wrap gap-2"><Button variant="primary" type="submit" disabled={createPrescription.isPending || updatePrescription.isPending}><ClipboardPlus size={15} />{editingId ? "Save version" : "Save prescription"}</Button><Button type="button" onClick={leaveForm}>Cancel</Button></div>
           </form>
-          <PrescriptionBilling patientId={patientId} prescriptionId={savedPrescriptionId} items={items} settings={record(settingsQuery.data)} serviceIds={serviceIds} />
         </section></div>}
       {!formOpen && <><div className="mb-5 grid gap-3 md:grid-cols-2 lg:grid-cols-4"><Field label="Search"><input className="input-control" placeholder="Name, patient ID, phone or diagnosis" value={searchPrescription} onChange={(event) => setSearchPrescription(event.target.value)} /></Field><Field label="Patient"><Select value={filterPatientId} onChange={setFilterPatientId}><option value="">All patients</option>{rows(patientsQuery.data).map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}</option>)}</Select></Field><Field label="From date"><input className="input-control" type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></Field><Field label="To date"><input className="input-control" type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></Field></div>
             {prescriptionsQuery.isLoading ? <LoadingBlock /> : prescriptionsQuery.isError ? <ErrorNotice error={prescriptionsQuery.error} fallback="Prescriptions could not be loaded." /> : prescriptions.length === 0 ? <EmptyState title={prescriptionListType === "handwritten" ? "No handwritten Rx found" : "No prescriptions found"} detail="Saved prescriptions appear here." /> : <>
