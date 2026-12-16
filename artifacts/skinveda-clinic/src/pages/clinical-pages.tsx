@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import {
@@ -89,6 +89,79 @@ const blankAppointment = (): AppointmentInput => ({
 
 function pageFrame(children: ReactNode) {
   return <div className="w-full px-6 pb-12 pt-6 md:px-10">{children}</div>;
+}
+
+function normalizeBulletPoints(value: string): string {
+  return value
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^\s*•\s*/, "").trim())
+    .filter(Boolean)
+    .map((line) => `• ${line}`)
+    .join("\n");
+}
+
+function PrescriptionBulletTextarea({
+  value,
+  onChange,
+  ...props
+}: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "onChange"> & {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  function updateAndPlaceCaret(nextValue: string, caretPosition: number) {
+    onChange(nextValue);
+    requestAnimationFrame(() => textareaRef.current?.setSelectionRange(caretPosition, caretPosition));
+  }
+
+  function handleFocus() {
+    if (value.trim()) return;
+    updateAndPlaceCaret("• ", 2);
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.nativeEvent.isComposing) return;
+
+    const textarea = event.currentTarget;
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+
+    if (event.key === "Backspace" && start === end) {
+      const lineStart = value.lastIndexOf("\n", start - 1) + 1;
+      if (start === lineStart + 2 && value.slice(lineStart, start) === "• ") {
+        event.preventDefault();
+        const removeStart = lineStart > 0 ? lineStart - 1 : lineStart;
+        updateAndPlaceCaret(value.slice(0, removeStart) + value.slice(end), removeStart);
+      }
+      return;
+    }
+
+    if (event.key !== "Enter" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+
+    const lineStart = value.lastIndexOf("\n", start - 1) + 1;
+    const lineBeforeCaret = value.slice(lineStart, start);
+    const lineAfterCaret = value.slice(end).split("\n", 1)[0];
+    if (start === end && lineBeforeCaret.trim() === "•" && !lineAfterCaret.trim()) {
+      event.preventDefault();
+      const removeStart = lineStart > 0 ? lineStart - 1 : lineStart;
+      updateAndPlaceCaret(value.slice(0, removeStart) + value.slice(end), removeStart);
+      return;
+    }
+
+    event.preventDefault();
+    const insertion = "\n• ";
+    updateAndPlaceCaret(value.slice(0, start) + insertion + value.slice(end), start + insertion.length);
+  }
+
+  return <textarea
+    {...props}
+    ref={textareaRef}
+    value={value}
+    onChange={(event) => onChange(event.target.value)}
+    onFocus={handleFocus}
+    onKeyDown={handleKeyDown}
+  />;
 }
 
 function handwritingPagesFrom(prescription: ApiRow): HandwritingStroke[][] {
@@ -686,8 +759,8 @@ export function PrescriptionsPage() {
     setEditingId(id);
     setPatientId(text(record(source.patientId)._id, text(source.patientId)));
     setAppointmentId(text(record(source.appointmentId)._id, text(source.appointmentId)));
-    setComplaints(text(source.complaints));
-    setFindings(text(source.findings));
+    setComplaints(normalizeBulletPoints(text(source.complaints)));
+    setFindings(normalizeBulletPoints(text(source.findings)));
     const sourceVitals = record(source.vitals);
     setVitals({ ...sourceVitals, bloodPressure: text(sourceVitals.bloodPressure), pulse: text(sourceVitals.pulse), temperature: text(sourceVitals.temperature), weight: text(sourceVitals.weight) });
     setProcedures(text(source.procedures));
@@ -696,8 +769,8 @@ export function PrescriptionsPage() {
     const savedInk = savedPages[0] ?? [];
     setHandwriting(savedInk);
     setHandwritingPages(savedPages);
-    setDiagnosis(text(source.diagnosis));
-    setAdvice(text(source.advice));
+    setDiagnosis(normalizeBulletPoints(text(source.diagnosis)));
+    setAdvice(normalizeBulletPoints(text(source.advice)));
     setFollowUpDate(text(source.followUpDate));
     setServiceIds(Array.isArray(source.serviceIds) ? source.serviceIds.map((id) => text(id)).filter(Boolean) : []);
     const oldItems: ApiRow[] = Array.isArray(source.items) ? (source.items as unknown[]).map((value) => record(value)) : [];
@@ -732,6 +805,10 @@ export function PrescriptionsPage() {
     setError("");
     setSaved("");
     const completedItems = items.filter((item) => item.medicineName.trim());
+    const cleanComplaints = normalizeBulletPoints(complaints);
+    const cleanFindings = normalizeBulletPoints(findings);
+    const cleanDiagnosis = normalizeBulletPoints(diagnosis);
+    const cleanAdvice = normalizeBulletPoints(advice);
     const incompleteMedicine = completedItems.find((item) => !item.dose.trim() || !item.frequency.trim() || !item.duration.trim() || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 10000);
     if (incompleteMedicine) return setError("Complete the dose, frequency, duration and quantity for each medicine.");
     const cleanItems = completedItems.map((item) => ({
@@ -746,19 +823,19 @@ export function PrescriptionsPage() {
     }));
     if (!patientId) return setError("Choose a patient.");
     if (items.some((item) => !item.medicineName.trim() && (item.dose.trim() || item.timing.trim() || item.instructions.trim() || item.quantity !== 7 || item.frequency !== "1-0-0" || item.duration !== "7 days"))) return setError("Choose a medicine for each started medicine row.");
-    if (!diagnosis.trim() && !complaints.trim() && cleanItems.length === 0 && !handwritingPages.some((page) => page.length > 0) && handwriting.length === 0 && serviceIds.length === 0) return setError("Add a diagnosis, complaint, service, medicine or handwriting.");
+    if (!cleanDiagnosis && !cleanComplaints && cleanItems.length === 0 && !handwritingPages.some((page) => page.length > 0) && handwriting.length === 0 && serviceIds.length === 0) return setError("Add a diagnosis, complaint, service, medicine or handwriting.");
     const data: PrescriptionInput = {
       patientId,
       appointmentId: appointmentId || null,
-      complaints,
-      findings,
-      diagnosis,
+      complaints: cleanComplaints,
+      findings: cleanFindings,
+      diagnosis: cleanDiagnosis,
       vitals,
       procedures,
       investigations,
       handwriting,
       ...(handwritingPages.length > 0 ? { handwritingPages } : {}),
-      advice,
+      advice: cleanAdvice,
       followUpDate: followUpDate || null,
       serviceIds,
       items: cleanItems,
@@ -866,12 +943,12 @@ export function PrescriptionsPage() {
             {appointmentId && <p className="text-sm text-muted-foreground">Linked to the selected appointment.</p>}
             {handwritingPages.some((page) => page.length > 0) && <p className="text-sm text-muted-foreground">This prescription includes handwriting. <Link className="font-semibold text-primary underline" href={`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(editingId)}`}>Open in Handwritten Rx</Link></p>}
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Complaints"><textarea rows={4} className="input-control prescription-clinical-textarea" value={complaints} onChange={(event) => setComplaints(event.target.value)} /></Field>
-              <Field label="Findings"><textarea rows={4} className="input-control prescription-clinical-textarea" value={findings} onChange={(event) => setFindings(event.target.value)} /></Field>
+              <Field label="Complaints"><PrescriptionBulletTextarea rows={4} className="input-control prescription-clinical-textarea" value={complaints} onChange={setComplaints} data-testid="textarea-prescription-complaints" /></Field>
+              <Field label="Findings"><PrescriptionBulletTextarea rows={4} className="input-control prescription-clinical-textarea" value={findings} onChange={setFindings} data-testid="textarea-prescription-findings" /></Field>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Diagnosis"><textarea rows={4} className="input-control prescription-clinical-textarea" value={diagnosis} onChange={(event) => setDiagnosis(event.target.value)} /></Field>
-              <Field label="Advice"><textarea rows={4} className="input-control prescription-clinical-textarea" value={advice} onChange={(event) => setAdvice(event.target.value)} /></Field>
+              <Field label="Diagnosis"><PrescriptionBulletTextarea rows={4} className="input-control prescription-clinical-textarea" value={diagnosis} onChange={setDiagnosis} data-testid="textarea-prescription-diagnosis" /></Field>
+              <Field label="Advice"><PrescriptionBulletTextarea rows={4} className="input-control prescription-clinical-textarea" value={advice} onChange={setAdvice} data-testid="textarea-prescription-advice" /></Field>
             </div>
             <PrescriptionMedicineEditor
               items={items}
