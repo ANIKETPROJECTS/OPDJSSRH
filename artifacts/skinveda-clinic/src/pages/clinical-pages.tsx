@@ -30,6 +30,8 @@ import type {
 } from "@workspace/api-client-react";
 import { CalendarDays, ClipboardPlus, History, Plus, Printer, Search, ShieldAlert, UserPlus } from "lucide-react";
 import skinVedaLogo from "@assets/image_1796997899164.png";
+import repeatPrescriptionIcon from "@assets/repeat_1797387024025.png";
+import previousPrescriptionIcon from "@assets/back-arrow_1797387068471.png";
 import { ConfirmationDialog } from "../components/confirmation-dialog";
 import { Pagination, paginate } from "../components/pagination";
 import { emptyRxItem, PrescriptionMedicineEditor, type RxItemDraft } from "../components/prescription-medicine-editor";
@@ -908,7 +910,7 @@ export function PrescriptionsPage() {
     .filter((service): service is ApiRow => Boolean(service));
 
   return pageFrame(
-    <>
+    <div className="prescription-page">
       {!formOpen && <PrescriptionAreaTabs active={prescriptionListType} onChange={setPrescriptionListType} />}
       {saved && !formOpen && <div className="mb-4"><Notice type="success">{saved}</Notice></div>}
       {error && !formOpen && <div className="mb-4"><ErrorNotice error={error} fallback="Prescription details could not be loaded." /></div>}
@@ -942,7 +944,7 @@ export function PrescriptionsPage() {
                 title={!patientId ? "Choose a patient first" : patientPrescriptionsQuery.isError ? "Open history options and retry loading" : previousPrescriptions.length ? "View this patient’s previous prescriptions" : "No previous prescriptions for this patient"}
                 onClick={() => setPreviousPrescriptionsOpen(true)}
               >
-                <History size={15} />View previous{previousPrescriptions.length ? ` (${previousPrescriptions.length})` : ""}
+                <img src={previousPrescriptionIcon} alt="" aria-hidden="true" className="h-4 w-4 shrink-0 object-contain" />View previous{previousPrescriptions.length ? ` (${previousPrescriptions.length})` : ""}
               </Button>
               <Button
                 type="button"
@@ -951,7 +953,7 @@ export function PrescriptionsPage() {
                 title={!patientId ? "Choose a patient first" : previousPrescriptions.length ? "Copy the latest previous prescription into this draft" : "No previous prescription to repeat"}
                 onClick={repeatLast}
               >
-                <ClipboardPlus size={15} />Repeat last
+                <img src={repeatPrescriptionIcon} alt="" aria-hidden="true" className="h-4 w-4 shrink-0 object-contain" />Repeat last
               </Button>
               </div>
             </div>
@@ -1128,7 +1130,7 @@ export function PrescriptionsPage() {
         </footer>
         <p className="rx-document-footer">{text(printClinic.name, "SkinVeda Skin, Hair and Laser Clinic")} · Patient copy</p>
       </div></PrintPortal>}
-    </>,
+    </div>,
   );
 }
 

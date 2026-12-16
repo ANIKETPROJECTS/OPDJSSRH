@@ -298,6 +298,10 @@ select.input-control {
 .input-control::placeholder { color: #9ca3af; }
 .input-control:hover { border-color: #9ca3af; }
 .input-control:focus { border-color: hsl(var(--primary)); outline: none; box-shadow: 0 0 0 3px hsl(var(--primary) / .1); }
+.prescription-page [class*="rounded"],
+.prescription-page :is(.input-control, .clinic-dropdown-trigger, .button-primary, .button-secondary, .button-danger, .icon-button) {
+  border-radius: 0 !important;
+}
 .medicine-search-input { padding-left: 38px; padding-right: 40px; }
 .field-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #6b7280; pointer-events: none; }
 .button-primary, .button-secondary {
