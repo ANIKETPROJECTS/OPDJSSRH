@@ -172,6 +172,7 @@
 .input-control {
   display: block;
   width: 100%;
+  height: 46px;
   min-height: 46px;
   border: 1px solid #d1d5db;
   border-radius: 8px;
@@ -179,7 +180,19 @@
   padding: 0 14px;
   color: hsl(var(--foreground));
   font-size: 15px;
+  line-height: 1.25;
   transition: border-color .16s ease, box-shadow .16s ease;
+}
+.input-control:is(textarea) { height: auto; }
+.prescription-clinical-textarea {
+  min-height: 128px;
+  max-height: 360px;
+  padding: 12px 14px;
+  resize: vertical;
+  overflow-y: auto;
+  field-sizing: content;
+  line-height: 1.5;
+  cursor: text;
 }
 .input-control::placeholder { color: #9ca3af; }
 .input-control:hover { border-color: #9ca3af; }

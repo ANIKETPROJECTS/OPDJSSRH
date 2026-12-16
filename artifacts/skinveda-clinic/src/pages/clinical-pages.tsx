@@ -716,6 +716,8 @@ export function PrescriptionsPage() {
     return true;
   }
   function repeatLast() {
+    setError("");
+    setSaved("");
     if (!patientId) return setError("Choose a patient before repeating their last prescription.");
     const latest = previousPrescriptions[0];
     if (!latest) return setError("No previous prescription is available for this patient.");
@@ -724,7 +726,6 @@ export function PrescriptionsPage() {
     setHandwritingPages([]);
     setAppointmentId(appointmentId);
     setEditingId("");
-    setSaved("Copied the latest prescription into a new draft.");
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -865,12 +866,12 @@ export function PrescriptionsPage() {
             {appointmentId && <p className="text-sm text-muted-foreground">Linked to the selected appointment.</p>}
             {handwritingPages.some((page) => page.length > 0) && <p className="text-sm text-muted-foreground">This prescription includes handwriting. <Link className="font-semibold text-primary underline" href={`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(editingId)}`}>Open in Handwritten Rx</Link></p>}
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Complaints"><textarea className="input-control min-h-[64px] resize-y py-3" value={complaints} onChange={(event) => setComplaints(event.target.value)} /></Field>
-              <Field label="Findings"><textarea className="input-control min-h-[64px] resize-y py-3" value={findings} onChange={(event) => setFindings(event.target.value)} /></Field>
+              <Field label="Complaints"><textarea rows={4} className="input-control prescription-clinical-textarea" value={complaints} onChange={(event) => setComplaints(event.target.value)} /></Field>
+              <Field label="Findings"><textarea rows={4} className="input-control prescription-clinical-textarea" value={findings} onChange={(event) => setFindings(event.target.value)} /></Field>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Diagnosis"><input className="input-control" value={diagnosis} onChange={(event) => setDiagnosis(event.target.value)} /></Field>
-              <Field label="Advice"><input className="input-control" value={advice} onChange={(event) => setAdvice(event.target.value)} /></Field>
+              <Field label="Diagnosis"><textarea rows={4} className="input-control prescription-clinical-textarea" value={diagnosis} onChange={(event) => setDiagnosis(event.target.value)} /></Field>
+              <Field label="Advice"><textarea rows={4} className="input-control prescription-clinical-textarea" value={advice} onChange={(event) => setAdvice(event.target.value)} /></Field>
             </div>
             <PrescriptionMedicineEditor
               items={items}

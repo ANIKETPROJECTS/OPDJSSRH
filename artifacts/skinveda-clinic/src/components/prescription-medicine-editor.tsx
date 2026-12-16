@@ -266,7 +266,7 @@ export function PrescriptionMedicineEditor({
             <input className="input-control text-center" type="number" min="1" max="10000" step="1" required={Boolean(item.medicineName)} value={item.quantity || ""} onChange={(event) => updateItem(index, "quantity", event.target.value === "" ? 0 : Number(event.target.value))} aria-label={`Quantity for medicine ${index + 1}`} data-testid={`input-prescription-quantity-${index}`} />
           </Field>
 
-          <div className="flex items-end gap-1 pb-px">
+          <div className="flex items-center gap-1 lg:mt-[28px] lg:self-start">
             <button type="button" className={`icon-button ${instructionsOpen[index] || item.instructions ? "text-primary" : ""}`} aria-label={`${instructionsOpen[index] ? "Hide" : item.instructions ? "Edit" : "Add"} instructions for medicine ${index + 1}`} aria-expanded={Boolean(instructionsOpen[index])} title={item.instructions ? "Edit instructions" : "Add instructions"} data-testid={`button-toggle-medicine-instructions-${index}`} onClick={() => setInstructionsOpen((current) => ({ ...current, [index]: !current[index] }))}><img src={writingIcon} alt="" aria-hidden="true" className="h-5 w-5 object-contain" /></button>
             <button type="button" className="icon-button text-destructive" aria-label={`Remove medicine ${index + 1}`} title="Remove medicine" data-testid={`button-remove-prescription-medicine-${index}`} onClick={() => removeItem(index)}><img src={closeIcon} alt="" aria-hidden="true" className="h-4 w-4 object-contain" /></button>
           </div>
