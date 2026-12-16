@@ -717,7 +717,7 @@ export function PrescriptionsPage() {
   }
   function repeatLast() {
     if (!patientId) return setError("Choose a patient before repeating their last prescription.");
-    const latest = rows(patientPrescriptionsQuery.data)[0];
+    const latest = previousPrescriptions[0];
     if (!latest) return setError("No previous prescription is available for this patient.");
     if (!applyPrescription(latest)) return;
     setHandwriting([]);
@@ -836,15 +836,26 @@ export function PrescriptionsPage() {
                     }}
                   />}
             </div>
-            {patientId && (previousPrescriptions.length > 0 || patientPrescriptionsQuery.isLoading || patientPrescriptionsQuery.isError) && <Button
-              type="button"
-              className="shrink-0"
-              data-testid="button-view-previous-prescriptions"
-              disabled={patientPrescriptionsQuery.isLoading || Boolean(loadingPrescriptionId)}
-              onClick={() => setPreviousPrescriptionsOpen(true)}
-            >
-              {patientPrescriptionsQuery.isLoading ? "Loading history…" : `View previous${previousPrescriptions.length ? ` (${previousPrescriptions.length})` : ""}`}
-            </Button>}
+            <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
+              <Button
+                type="button"
+                data-testid="button-view-previous-prescriptions"
+                disabled={!patientId || patientPrescriptionsQuery.isLoading || Boolean(loadingPrescriptionId) || (!previousPrescriptions.length && !patientPrescriptionsQuery.isError)}
+                title={!patientId ? "Choose a patient first" : patientPrescriptionsQuery.isError ? "Open history options and retry loading" : previousPrescriptions.length ? "View this patient’s previous prescriptions" : "No previous prescriptions for this patient"}
+                onClick={() => setPreviousPrescriptionsOpen(true)}
+              >
+                <History size={15} />View previous{previousPrescriptions.length ? ` (${previousPrescriptions.length})` : ""}
+              </Button>
+              <Button
+                type="button"
+                data-testid="button-repeat-last-prescription"
+                disabled={!patientId || patientPrescriptionsQuery.isLoading || patientPrescriptionsQuery.isError || !previousPrescriptions.length || Boolean(loadingPrescriptionId)}
+                title={!patientId ? "Choose a patient first" : previousPrescriptions.length ? "Copy the latest previous prescription into this draft" : "No previous prescription to repeat"}
+                onClick={repeatLast}
+              >
+                <ClipboardPlus size={15} />Repeat last
+              </Button>
+            </div>
           </div>
           <form onSubmit={submit} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
@@ -852,7 +863,6 @@ export function PrescriptionsPage() {
               <Field label="Follow-up date"><input className="input-control" type="date" value={followUpDate} onChange={(event) => setFollowUpDate(event.target.value)} /></Field>
             </div>
             {appointmentId && <p className="text-sm text-muted-foreground">Linked to the selected appointment.</p>}
-            <Button type="button" onClick={repeatLast} disabled={patientPrescriptionsQuery.isLoading}><ClipboardPlus size={15} />Repeat last prescription</Button>
             {handwritingPages.some((page) => page.length > 0) && <p className="text-sm text-muted-foreground">This prescription includes handwriting. <Link className="font-semibold text-primary underline" href={`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(editingId)}`}>Open in Handwritten Rx</Link></p>}
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Complaints"><textarea className="input-control min-h-[64px] resize-y py-3" value={complaints} onChange={(event) => setComplaints(event.target.value)} /></Field>
