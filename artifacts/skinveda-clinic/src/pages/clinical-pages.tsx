@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import {
@@ -275,8 +275,17 @@ export function PatientFormPage({ id }: { id?: string }) {
   const [loadedId, setLoadedId] = useState("");
   const [formError, setFormError] = useState("");
   const patientQuery = useGetPatient(id ?? "", { query: { enabled: Boolean(id) } });
+  const phoneLookupQuery = useListPatients(
+    { q: draft.phone },
+    { query: { enabled: !id && /^\d{10}$/.test(draft.phone) } },
+  );
   const createPatient = useCreatePatient();
   const updatePatient = useUpdatePatient();
+  const matchedPatient = useMemo(() => {
+    if (id || !/^\d{10}$/.test(draft.phone)) return null;
+    const digits = (value: unknown) => text(value).replace(/\D/g, "");
+    return rows(phoneLookupQuery.data).find((patient) => digits(patient.phone).slice(-10) === draft.phone) ?? null;
+  }, [draft.phone, id, phoneLookupQuery.data]);
 
   if (id && patientQuery.data && loadedId !== id) {
     setLoadedId(id);
@@ -286,12 +295,29 @@ export function PatientFormPage({ id }: { id?: string }) {
   function setField<K extends keyof PatientInput>(key: K, value: PatientInput[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
   }
+  useEffect(() => {
+    if (!matchedPatient) return;
+    setDraft((current) => ({
+      ...current,
+      name: text(matchedPatient.name),
+      phone: current.phone,
+      gender: (text(matchedPatient.gender) || null) as PatientInput["gender"],
+      notes: text(matchedPatient.notes),
+    }));
+  }, [matchedPatient]);
   function savePatient(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError("");
     if (!draft.name.trim() || !draft.phone.trim()) return setFormError("Enter the patient name and phone number.");
+    if (!/^\d{10}$/.test(draft.phone)) return setFormError("Enter a valid 10-digit phone number.");
+    if (!id && matchedPatient) {
+      setLocation(`/patients/${text(matchedPatient._id)}`);
+      return;
+    }
     const mutation = id ? updatePatient : createPatient;
-    const patientData: PatientInput = { ...draft, dob: draft.dob || null };
+    const patientData: PatientInput = id
+      ? { ...draft, dob: draft.dob || null }
+      : { name: draft.name.trim(), phone: draft.phone, gender: draft.gender, notes: draft.notes };
     const variables = id ? { id, data: patientData } : { data: patientData };
     mutation.mutate(variables as never, {
       onSuccess: (result) => {
@@ -309,30 +335,19 @@ export function PatientFormPage({ id }: { id?: string }) {
     <>
       <PageTitle title={id ? "Edit patient" : "Register new patient"} action={<Link href={id ? `/patients/${id}` : "/patients"} className="button-secondary">Back to directory</Link>} />
       {id && patientQuery.isLoading ? <LoadingBlock /> : (
-        <form onSubmit={savePatient} className="space-y-5">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Full name"><input className="input-control" value={draft.name} onChange={(event) => setField("name", event.target.value)} required /></Field>
-            <Field label="Phone number"><input className="input-control" type="tel" value={draft.phone} onChange={(event) => setField("phone", event.target.value)} required /></Field>
+        <form onSubmit={savePatient} className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-2">
+            <Field label="Full name"><input className="input-control !rounded-none" autoComplete="name" value={draft.name} onChange={(event) => setField("name", event.target.value)} required /></Field>
+            <Field label="Phone number"><input className="input-control !rounded-none" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} pattern="[0-9]{10}" placeholder="10-digit phone number" value={draft.phone} onChange={(event) => setField("phone", event.target.value.replace(/\D/g, "").slice(0, 10))} required aria-describedby="patient-phone-hint" /><span id="patient-phone-hint" className="mt-1 block text-xs text-muted-foreground">Enter exactly 10 digits.</span></Field>
             <Field label="Gender"><Select value={draft.gender ?? ""} onChange={(value) => setField("gender", (value || null) as PatientInput["gender"])}><option value="">Not recorded</option><option>Female</option><option>Male</option><option>Other</option></Select></Field>
-            <Field label="Age"><input className="input-control" type="number" min="0" max="125" value={draft.age ?? ""} onChange={(event) => setField("age", event.target.value === "" ? null : Number(event.target.value))} /></Field>
-            <Field label="Date of birth (optional)"><input className="input-control" type="date" value={draft.dob ?? ""} onChange={(event) => setField("dob", event.target.value)} /></Field>
-            <Field label="Blood group"><input className="input-control" value={draft.bloodGroup} onChange={(event) => setField("bloodGroup", event.target.value)} placeholder="Optional" /></Field>
-            <Field label="Email"><input className="input-control" type="email" value={draft.email} onChange={(event) => setField("email", event.target.value)} /></Field>
-            <Field label="Skin type"><input className="input-control" value={draft.skinType} onChange={(event) => setField("skinType", event.target.value)} /></Field>
+            <Field label="Notes"><textarea className="input-control min-h-10 !rounded-none py-2" value={draft.notes} onChange={(event) => setField("notes", event.target.value)} rows={2} /></Field>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Allergies — separate with commas"><input className="input-control" value={(draft.allergies ?? []).join(", ")} onChange={(event) => setField("allergies", event.target.value.split(",").map((item) => item.trim()).filter(Boolean))} placeholder="For example: fragrance, penicillin" /></Field>
-            <Field label="Referral source"><input className="input-control" value={draft.referralSource} onChange={(event) => setField("referralSource", event.target.value)} /></Field>
-          </div>
-          <Field label="Address"><textarea className="input-control min-h-[76px] resize-y py-3" value={draft.address} onChange={(event) => setField("address", event.target.value)} /></Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Medical history"><textarea className="input-control min-h-[76px] resize-y py-3" value={draft.medicalHistory} onChange={(event) => setField("medicalHistory", event.target.value)} /></Field>
-            <Field label="Current medicines"><textarea className="input-control min-h-[76px] resize-y py-3" value={draft.currentMedicines} onChange={(event) => setField("currentMedicines", event.target.value)} /></Field>
-          </div>
-          <Field label="Notes"><input className="input-control" value={draft.notes} onChange={(event) => setField("notes", event.target.value)} /></Field>
+          {!id && phoneLookupQuery.isFetching && <p role="status" className="text-sm text-muted-foreground">Checking for an existing patient…</p>}
+          {!id && phoneLookupQuery.isError && <div className="space-y-2"><ErrorNotice error={phoneLookupQuery.error} fallback="Could not check for an existing patient. Try again before registering." /><Button type="button" onClick={() => void phoneLookupQuery.refetch()}>Retry phone check</Button></div>}
+          {!id && matchedPatient && <Notice type="warning">Existing patient found. Their name, gender, and notes were filled in. Open their record to make changes.</Notice>}
           {formError && <ErrorNotice error={formError} fallback="Review the patient details." />}
           <div className="flex flex-wrap gap-3 pt-2">
-            <Button type="submit" variant="primary" disabled={createPatient.isPending || updatePatient.isPending}><UserPlus size={18} />{id ? "Save patient" : "Register patient"}</Button>
+            <Button type="submit" variant="primary" disabled={createPatient.isPending || updatePatient.isPending || (!id && phoneLookupQuery.isError)}><UserPlus size={18} />{id ? "Save patient" : matchedPatient ? "Open existing patient" : "Register patient"}</Button>
             <Link href={id ? `/patients/${id}` : "/patients"} className="button-secondary">Cancel</Link>
           </div>
         </form>
