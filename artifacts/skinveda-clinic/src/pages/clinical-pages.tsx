@@ -38,6 +38,7 @@ import { PatientHistory } from "../components/patient-history";
 import { PrintPortal } from "../components/print-portal";
 import { HandwritingPreview } from "../components/prescription-handwriting";
 import { ClinicServiceSelector } from "../components/clinic-service-selector";
+import { ClinicDropdown } from "../components/clinic-dropdown";
 import {
   Button,
   type ApiRow,
@@ -714,6 +715,18 @@ export function PrescriptionsPage() {
   });
   const prescriptionPageData = paginate(prescriptions, prescriptionPage);
   const medicines = rows(medicinesQuery.data);
+  const patientOptions = rows(patientsQuery.data)
+    .filter((patient) => patient.archived !== true || text(patient._id) === patientId)
+    .map((patient) => {
+      const name = text(patient.name, "Patient");
+      const patientNumber = text(patient.patientId);
+      return {
+        value: text(patient._id),
+        label: `${patientNumber ? `${patientNumber} · ` : ""}${name}${demoSuffix(patient.isDemo)}`,
+        searchText: `${patientNumber} ${name} ${text(patient.phone)}`,
+      };
+    })
+    .filter((patient) => Boolean(patient.value));
   const previousPrescriptions = rows(patientPrescriptionsQuery.data).filter((prescription) => text(prescription._id) !== editingId);
   const viewedHandwritingPages = viewedPrescription ? handwritingPagesFrom(viewedPrescription) : [];
   const selectedHandwritingPages = selectedPrescription ? handwritingPagesFrom(selectedPrescription) : [];
@@ -937,7 +950,18 @@ export function PrescriptionsPage() {
           </div>
           <form onSubmit={submit} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Patient"><Select value={patientId} onChange={setPatientId} disabled={Boolean(editingId || appointmentId)}><option value="">Choose a patient</option>{rows(patientsQuery.data).filter((patient) => patient.archived !== true).map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}{demoSuffix(patient.isDemo)}</option>)}</Select></Field>
+              <Field label="Patient"><ClinicDropdown
+                options={patientOptions}
+                value={patientId}
+                onChange={setPatientId}
+                placeholder="Choose a patient"
+                searchable
+                searchPlaceholder="Search by name, ID, or phone…"
+                emptyMessage={patientsQuery.isLoading ? "Loading patients…" : patientsQuery.isError ? "Patients could not be loaded." : "No patients match your search."}
+                ariaLabel="Patient"
+                testId="select-prescription-patient"
+                disabled={Boolean(editingId || appointmentId)}
+              /></Field>
               <Field label="Follow-up date"><input className="input-control" type="date" value={followUpDate} onChange={(event) => setFollowUpDate(event.target.value)} /></Field>
             </div>
             {appointmentId && <p className="text-sm text-muted-foreground">Linked to the selected appointment.</p>}

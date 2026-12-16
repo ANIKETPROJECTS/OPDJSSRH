@@ -3,6 +3,7 @@ import { Plus, Search, Star, X } from "lucide-react";
 import closeIcon from "@assets/close_(1)_1797383078698.png";
 import writingIcon from "@assets/wirte_1797382793476.png";
 import { Button, Field, demoSuffix, type ApiRow } from "./clinic-ui";
+import { ClinicDropdown } from "./clinic-dropdown";
 
 export type RxItemDraft = {
   medicineId: string | null;
@@ -32,6 +33,20 @@ const FREQUENCIES = ["1-0-0", "0-0-1", "1-0-1", "1-1-0", "0-1-0", "1-1-1", "SOS"
 const TIMINGS = ["Before food", "After food", "Morning", "Evening", "At bedtime"];
 const DURATIONS = ["3 days", "5 days", "7 days", "15 days", "1 month"];
 const DOSE_SUGGESTIONS = ["1 tablet", "1 capsule", "5 ml", "Apply thin layer", "As directed"];
+const DOSE_OPTIONS = [
+  { value: "", label: "Choose dose" },
+  ...DOSE_SUGGESTIONS.map((dose) => ({ value: dose, label: dose })),
+  { value: "custom", label: "Custom…" },
+];
+const TIMING_OPTIONS = [
+  { value: "", label: "Timing" },
+  ...TIMINGS.map((timing) => ({ value: timing, label: timing })),
+  { value: "custom", label: "Other…" },
+];
+const DURATION_OPTIONS = [
+  ...DURATIONS.map((duration) => ({ value: duration, label: duration })),
+  { value: "custom", label: "Custom…" },
+];
 
 function readIds(key: string): string[] {
   try {
@@ -214,51 +229,66 @@ export function PrescriptionMedicineEditor({
           </div>
 
           <Field label={<>Dose <span className="text-destructive">*</span></>}>
-            <select className="input-control" required={Boolean(item.medicineName) && !isCustomDose} value={isCustomDose ? "custom" : item.dose} onChange={(event) => {
-              if (event.target.value === "custom") {
+            <ClinicDropdown
+              options={DOSE_OPTIONS}
+              value={isCustomDose ? "custom" : item.dose}
+              placeholder="Choose dose"
+              ariaLabel={`Dose for medicine ${index + 1}`}
+              testId={`select-prescription-dose-${index}`}
+              onChange={(value) => {
+              if (value === "custom") {
                 setCustomDoseOpen((current) => ({ ...current, [index]: true }));
                 if (!isCustomDose) updateItem(index, "dose", "");
               } else {
                 setCustomDoseOpen((current) => ({ ...current, [index]: false }));
-                updateItem(index, "dose", event.target.value);
+                updateItem(index, "dose", value);
               }
-            }} data-testid={`select-prescription-dose-${index}`}>
-              <option value="">Choose dose</option>
-              {DOSE_SUGGESTIONS.map((dose) => <option key={dose} value={dose}>{dose}</option>)}
-              <option value="custom">Custom…</option>
-            </select>
+            }} />
             {isCustomDose && <input className="input-control mt-1.5" required={Boolean(item.medicineName)} value={item.dose} onChange={(event) => updateItem(index, "dose", event.target.value)} placeholder="Type prescribed dose" aria-label={`Custom dose for medicine ${index + 1}`} data-testid={`input-prescription-custom-dose-${index}`} />}
           </Field>
 
           <Field label={<>Frequency <span className="text-destructive">*</span></>}>
-            <select className="input-control" required value={item.frequency} onChange={(event) => updateItem(index, "frequency", event.target.value)} data-testid={`select-prescription-frequency-${index}`}>
-              {!FREQUENCIES.includes(item.frequency) && <option value={item.frequency}>{item.frequency} (saved)</option>}
-              {FREQUENCIES.map((frequency) => <option key={frequency} value={frequency}>{frequency}</option>)}
-            </select>
+            <ClinicDropdown
+              options={[
+                ...(!FREQUENCIES.includes(item.frequency) ? [{ value: item.frequency, label: `${item.frequency} (saved)` }] : []),
+                ...FREQUENCIES.map((frequency) => ({ value: frequency, label: frequency })),
+              ]}
+              value={item.frequency}
+              placeholder="Choose frequency"
+              ariaLabel={`Frequency for medicine ${index + 1}`}
+              testId={`select-prescription-frequency-${index}`}
+              onChange={(value) => updateItem(index, "frequency", value)}
+            />
           </Field>
 
           <Field label="Timing">
-            <select className="input-control" value={isCustomTiming ? "custom" : item.timing} onChange={(event) => {
-              if (event.target.value === "custom") {
+            <ClinicDropdown
+              options={TIMING_OPTIONS}
+              value={isCustomTiming ? "custom" : item.timing}
+              placeholder="Timing"
+              ariaLabel={`Timing for medicine ${index + 1}`}
+              testId={`select-prescription-timing-${index}`}
+              onChange={(value) => {
+              if (value === "custom") {
                 setCustomTimingOpen((current) => ({ ...current, [index]: true }));
                 if (!isCustomTiming) updateItem(index, "timing", "");
               } else {
                 setCustomTimingOpen((current) => ({ ...current, [index]: false }));
-                updateItem(index, "timing", event.target.value);
+                updateItem(index, "timing", value);
               }
-            }} data-testid={`select-prescription-timing-${index}`}>
-              <option value="">Timing</option>
-              {TIMINGS.map((timing) => <option key={timing} value={timing}>{timing}</option>)}
-              <option value="custom">Other…</option>
-            </select>
+            }} />
             {isCustomTiming && <input className="input-control mt-1.5" value={item.timing} onChange={(event) => updateItem(index, "timing", event.target.value)} placeholder="Enter timing" aria-label={`Custom timing for medicine ${index + 1}`} data-testid={`input-prescription-custom-timing-${index}`} />}
           </Field>
 
           <Field label={<>Duration <span className="text-destructive">*</span></>}>
-            <select className="input-control" required value={isCustomDuration ? "custom" : item.duration} onChange={(event) => updateItem(index, "duration", event.target.value === "custom" ? "" : event.target.value)} data-testid={`select-prescription-duration-${index}`}>
-              {DURATIONS.map((duration) => <option key={duration} value={duration}>{duration}</option>)}
-              <option value="custom">Custom…</option>
-            </select>
+            <ClinicDropdown
+              options={DURATION_OPTIONS}
+              value={isCustomDuration ? "custom" : item.duration}
+              placeholder="Choose duration"
+              ariaLabel={`Duration for medicine ${index + 1}`}
+              testId={`select-prescription-duration-${index}`}
+              onChange={(value) => updateItem(index, "duration", value === "custom" ? "" : value)}
+            />
             {isCustomDuration && <input className="input-control mt-1.5" required value={item.duration} onChange={(event) => updateItem(index, "duration", event.target.value)} placeholder="e.g. 10 days" aria-label={`Custom duration for medicine ${index + 1}`} data-testid={`input-prescription-custom-duration-${index}`} />}
           </Field>
 
