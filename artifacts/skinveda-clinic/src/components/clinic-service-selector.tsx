@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { money, number, record, text, type ApiRow } from "@/components/clinic-ui";
 
@@ -22,10 +22,20 @@ export function ClinicServiceSelector({
   testId?: string;
 }) {
   const [proceduresOpen, setProceduresOpen] = useState(false);
+  const proceduresRef = useRef<HTMLDetailsElement>(null);
   const active = services.map(record).filter((service) => service.active !== false);
   const consultations = active.filter((service) => text(service.category) === "consultation");
   const procedures = active.filter((service) => text(service.category) !== "consultation");
   const selectedProcedures = procedures.filter((service) => selectedIds.includes(text(service.id)));
+
+  useEffect(() => {
+    if (!proceduresOpen) return;
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (event.target instanceof Node && !proceduresRef.current?.contains(event.target)) setProceduresOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    return () => document.removeEventListener("pointerdown", closeOnOutsidePointer);
+  }, [proceduresOpen]);
 
   const option = (service: ApiRow, closeOnSelect = false) => {
     const id = text(service.id);
@@ -35,7 +45,7 @@ export function ClinicServiceSelector({
     const name = text(service.name);
     const accessibleLabel = showPrices ? `${category}: ${name}, ${money(total)}` : `${category}: ${name}`;
     const selected = selectedIds.includes(id);
-    const compactLabelClass = "inline-flex min-h-10 min-w-[130px] max-w-[152px] flex-none cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-2 text-xs transition";
+    const compactLabelClass = "inline-flex h-[46px] w-[180px] flex-none cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[15px] font-semibold transition";
     const regularLabelClass = "flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition";
     const dropdownLabelClass = "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-md border border-transparent px-3 py-2 text-sm transition";
     const labelClass = closeOnSelect ? dropdownLabelClass : compact ? compactLabelClass : regularLabelClass;
@@ -71,19 +81,20 @@ export function ClinicServiceSelector({
       {!compact && !showPrices && consultations.length > 0 && <span className="w-full text-xs font-semibold text-muted-foreground">Consultation</span>}
       {consultations.map((service) => option(service))}
       <details
-        className={`relative shrink-0 ${compact ? "w-[160px]" : "w-[190px]"}`}
+        ref={proceduresRef}
+        className={`relative shrink-0 ${compact ? "w-[180px]" : "w-[190px]"}`}
         open={proceduresOpen}
         onToggle={(event) => setProceduresOpen(event.currentTarget.open)}
       >
         <summary
-          className={`flex h-10 w-full min-w-0 cursor-pointer list-none items-center gap-2 overflow-hidden rounded-lg border px-3 py-2 text-sm font-semibold transition hover:bg-[#f6f8f4] [&::-webkit-details-marker]:hidden ${selectedProcedures.length ? "border-[#b8d2c1] bg-[#edf5ef] text-[#254f43]" : "border-[#dfe7df] bg-white text-[#31483e]"} ${disabled ? "pointer-events-none opacity-60" : ""}`}
-          aria-label={`Choose procedures, ${selectedProcedures.length} selected`}
+          className={`flex h-[46px] w-full min-w-0 cursor-pointer list-none items-center gap-2 overflow-hidden rounded-lg border px-3 py-2 text-[15px] font-semibold transition hover:bg-[#f6f8f4] [&::-webkit-details-marker]:hidden ${selectedProcedures.length ? "border-[#b8d2c1] bg-[#edf5ef] text-[#254f43]" : "border-[#dfe7df] bg-white text-[#31483e]"} ${disabled ? "pointer-events-none opacity-60" : ""}`}
+          aria-label={`Procedure menu, ${selectedProcedures.length} selected`}
           data-testid={`${testId}-procedure-dropdown`}
         >
-          <span className="min-w-0 flex-1 truncate">{showPrices ? "Procedures" : "Choose procedure"}{selectedProcedures.length ? ` (${selectedProcedures.length})` : ""}</span>
+          <span className="min-w-0 flex-1 truncate">{showPrices ? "Procedures" : "Procedure"}{selectedProcedures.length ? ` (${selectedProcedures.length})` : ""}</span>
           <ChevronDown className={`shrink-0 transition-transform ${proceduresOpen ? "rotate-180" : ""}`} size={15} aria-hidden="true" />
         </summary>
-        <div role="group" aria-label="Available procedures" className="absolute right-0 top-full z-50 mt-2 max-h-64 w-[min(20rem,calc(100vw-2rem))] space-y-1 overflow-y-auto rounded-xl border border-[#dfe7df] bg-white p-2 shadow-xl">
+        <div role="group" aria-label="Available procedures" className="absolute left-0 top-full z-50 mt-2 max-h-64 w-[min(20rem,calc(100vw-2rem))] space-y-1 overflow-y-auto rounded-xl border border-[#dfe7df] bg-white p-2 shadow-xl">
           {procedures.length ? procedures.map((service) => option(service, true)) : <p className="p-3 text-sm text-muted-foreground">No active procedures in Clinic Settings.</p>}
         </div>
       </details>
