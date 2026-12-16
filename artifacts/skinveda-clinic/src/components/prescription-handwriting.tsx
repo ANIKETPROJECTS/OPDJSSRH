@@ -4,6 +4,7 @@ import type { HandwritingPoint, HandwritingStroke } from "@workspace/api-client-
 
 const PAGE_WIDTH = 1000;
 const PAGE_HEIGHT = 1414;
+const HEADER_DESIGN_WIDTH = 900;
 const MAX_POINTS = 8000;
 const MAX_STROKES = 600;
 const MAX_STROKE_POINTS = 1500;
@@ -149,14 +150,21 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
   useEffect(() => { if (!active.current) render(baseRef.current, value); }, [value]);
 
   // Fit the whole A4 sheet (letterhead + writing area) inside the visible area.
+  // The letterhead is laid out at a fixed design width and scaled with the page.
   const rawWidth = area.w ? Math.min(area.w - 4, (area.h - 4) / (PAGE_HEIGHT / PAGE_WIDTH + headerRatio)) : 700;
-  const pageWidth = Math.round(Math.max(300, Math.min(1100, rawWidth)));
+  const pageWidth = Math.round(Math.max(260, Math.min(1100, rawWidth)));
+  const headerScale = pageWidth / HEADER_DESIGN_WIDTH;
   useLayoutEffect(() => {
     const header = headerRef.current;
     if (!header) return;
-    const next = Math.round((header.offsetHeight / pageWidth) * 100) / 100;
-    if (Math.abs(next - headerRatio) > 0.015) setHeaderRatio(next);
-  });
+    const measure = () => {
+      const next = Math.round((header.offsetHeight / HEADER_DESIGN_WIDTH) * 1000) / 1000;
+      setHeaderRatio((current) => Math.abs(next - current) > 0.002 ? next : current);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(header); measure();
+    return () => observer.disconnect();
+  }, []);
 
   function pointFrom(event: PointerEvent | ReactPointerEvent<HTMLCanvasElement>): HandwritingPoint {
     const box = liveRef.current!.getBoundingClientRect();
@@ -240,7 +248,7 @@ export function PrescriptionHandwriting({ value, onChange, disabled = false, she
       </aside>
       <div ref={areaRef} className="relative min-h-0 min-w-0 flex-1 overflow-auto bg-[#f1f3ef]" data-testid="handwriting-scroller">
         <div className="mx-auto border border-slate-300 bg-white shadow-sm animate-in fade-in duration-300" style={{ width: `${pageWidth}px` }}>
-          <div ref={headerRef}>{sheetHeader}</div>
+          <div style={{ height: `${Math.round(headerRatio * pageWidth)}px`, overflow: "hidden" }}><div ref={headerRef} style={{ width: `${HEADER_DESIGN_WIDTH}px`, transform: `scale(${headerScale})`, transformOrigin: "top left" }}>{sheetHeader}</div></div>
           <div className="relative w-full overflow-hidden bg-white" style={{ aspectRatio: `${PAGE_WIDTH} / ${PAGE_HEIGHT}` }}>
             {pageOverlay}
             <canvas ref={baseRef} className="absolute inset-0 h-full w-full" aria-hidden="true" />

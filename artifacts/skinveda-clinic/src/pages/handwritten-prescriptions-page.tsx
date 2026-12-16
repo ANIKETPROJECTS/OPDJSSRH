@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useSearch } from "wouter";
 import { ChevronLeft, ChevronRight, FilePlus2, FolderOpen, Printer, Save, Search, Trash2, X } from "lucide-react";
@@ -140,6 +140,8 @@ export function HandwrittenPrescriptionsPage() {
   const [pendingDelete, setPendingDelete] = useState<SavedSheetDelete | null>(null);
   const [deletingId, setDeletingId] = useState("");
   const openedFromQuery = useRef("");
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const [sheetHeight, setSheetHeight] = useState(0);
   const [serviceIds, setServiceIds] = useState<string[]>([]);
 
   const patients = useMemo(() => rows(patientsQuery.data).filter((p) => p.archived !== true).map(toPatient).filter((p) => p.id), [patientsQuery.data]);
@@ -152,6 +154,17 @@ export function HandwrittenPrescriptionsPage() {
   const inactiveSelectedIds = settingsQuery.isSuccess ? serviceIds.filter((id) => !activeServices.some((service) => service.id === id)) : [];
   const cannotSaveServices = inactiveSelectedIds.length > 0 || (serviceIds.length > 0 && (settingsQuery.isLoading || settingsQuery.isError));
   const locked = saving || editor.billed;
+
+  useLayoutEffect(() => {
+    const fit = () => {
+      const top = sheetRef.current?.getBoundingClientRect().top ?? 0;
+      setSheetHeight(Math.max(420, Math.round(window.innerHeight - top - 8)));
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    window.addEventListener("orientationchange", fit);
+    return () => { window.removeEventListener("resize", fit); window.removeEventListener("orientationchange", fit); };
+  }, [focusMode]);
 
   function setCurrentPageStrokes(next: HandwritingStroke[]) {
     setHandwritingPages((current) => current.map((page, index) => index === currentPageIndex ? next : page));
@@ -310,7 +323,7 @@ export function HandwrittenPrescriptionsPage() {
     : patientsQuery.isError
       ? <button type="button" className="text-sm text-destructive underline" onClick={() => void patientsQuery.refetch()}>Patients failed to load. Retry</button>
       : <PatientSelect value={editor.patient?.id ?? ""} onValueChange={(id) => { const p = patients.find((x) => x.id === id); if (p) setEditor((current) => ({ ...current, patient: p })); }}>
-        <PatientSelectTrigger aria-label="Select patient" data-testid="select-patient" className="input-control h-10 max-w-[320px] text-sm font-normal">
+        <PatientSelectTrigger aria-label="Select patient" data-testid="select-patient" className="input-control h-10 w-full max-w-[320px] justify-between text-left text-sm font-normal">
           <PatientSelectValue placeholder={patientsQuery.isLoading ? "Loading patients…" : "Choose a patient"} />
         </PatientSelectTrigger>
         <PatientSelectContent position="popper" side="bottom" align="start" sideOffset={4} className="max-h-[min(20rem,var(--radix-select-content-available-height))] w-[var(--radix-select-trigger-width)] min-w-[260px] font-normal">
@@ -323,7 +336,6 @@ export function HandwrittenPrescriptionsPage() {
       </PatientSelect>;
 
   const pagePadding = focusMode ? "px-2 pb-2 pt-1" : "px-3 pb-4 pt-3 sm:px-5 md:px-6";
-  const sheetHeight = focusMode ? "h-[calc(100dvh-5.5rem)]" : "h-[calc(100dvh-8.5rem)]";
   return <div className={`handwritten-prescriptions-page w-full ${pagePadding} ${focusMode ? "handwriting-focus-mode" : ""}`} data-testid="handwritten-prescriptions-workspace">
     {pendingLeave && <ConfirmationDialog
       title="Leave without saving?"
@@ -391,7 +403,7 @@ export function HandwrittenPrescriptionsPage() {
       </section>
     </div>}
 
-    <div className={`flex min-w-0 flex-col gap-2 ${sheetHeight}`}>
+    <div ref={sheetRef} className="flex min-h-[420px] min-w-0 flex-col gap-2" style={sheetHeight ? { height: sheetHeight } : undefined}>
       <div className="flex flex-wrap items-center gap-2" data-testid="handwriting-toolbar">
         <Button type="button" data-testid="button-open-saved" onClick={() => setSavedOpen(true)}><FolderOpen size={16} />Saved sheets</Button>
         <Button type="button" data-testid="button-new-sheet" disabled={saving} onClick={() => requestLeave({ type: "new" })}><FilePlus2 size={16} />New</Button>
