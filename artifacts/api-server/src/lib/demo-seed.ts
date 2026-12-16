@@ -426,9 +426,6 @@ export async function seedDemoDataIfEmpty(): Promise<void> {
           complaints: complaints[index % complaints.length]!,
           findings: "Synthetic demo notes only; not clinical guidance.",
           diagnosis: ["Demo acne follow-up", "Demo skin review", "Demo scalp review", "Demo hydration review"][index % 4]!,
-          vitals: { demoOnly: true },
-          procedures: index % 5 === 0 ? "Sample procedure entry" : "",
-          investigations: "",
           advice: "Synthetic demo prescription for interface testing only.",
           followUpDate: addDays(appointment.date, 14 + (index % 10)),
           items: [{

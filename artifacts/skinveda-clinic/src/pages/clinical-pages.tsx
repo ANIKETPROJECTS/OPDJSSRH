@@ -662,10 +662,9 @@ export function AppointmentsPage() {
 function isHandwritingOnlyPrescription(source: ApiRow): boolean {
   const items = Array.isArray(source.items) ? source.items : [];
   const serviceIds = Array.isArray(source.serviceIds) ? source.serviceIds : [];
-  const vitals = Object.values(record(source.vitals)).some((value) => Boolean(text(value).trim()));
-  const clinicalNotes = ["complaints", "findings", "diagnosis", "advice", "procedures", "investigations"]
+  const clinicalNotes = ["complaints", "findings", "diagnosis", "advice"]
     .some((key) => Boolean(text(source[key]).trim()));
-  return Boolean(source.isHandwrittenOnly) || (!clinicalNotes && items.length === 0 && serviceIds.length === 0 && !vitals);
+  return Boolean(source.isHandwrittenOnly) || (!clinicalNotes && items.length === 0 && serviceIds.length === 0);
 }
 
 export function PrescriptionsPage() {
@@ -691,9 +690,6 @@ export function PrescriptionsPage() {
   const [loadingPrescriptionId, setLoadingPrescriptionId] = useState("");
   const [complaints, setComplaints] = useState("");
   const [findings, setFindings] = useState("");
-  const [vitals, setVitals] = useState({ bloodPressure: "", pulse: "", temperature: "", weight: "" });
-  const [procedures, setProcedures] = useState("");
-  const [investigations, setInvestigations] = useState("");
   const [diagnosis, setDiagnosis] = useState("");
   const [advice, setAdvice] = useState("");
   const [followUpDate, setFollowUpDate] = useState("");
@@ -763,9 +759,6 @@ export function PrescriptionsPage() {
     setAppointmentId("");
     setComplaints("");
     setFindings("");
-    setVitals({ bloodPressure: "", pulse: "", temperature: "", weight: "" });
-    setProcedures("");
-    setInvestigations("");
     setDiagnosis("");
     setAdvice("");
     setFollowUpDate("");
@@ -780,10 +773,6 @@ export function PrescriptionsPage() {
     setAppointmentId(text(record(source.appointmentId)._id, text(source.appointmentId)));
     setComplaints(normalizeBulletPoints(text(source.complaints)));
     setFindings(normalizeBulletPoints(text(source.findings)));
-    const sourceVitals = record(source.vitals);
-    setVitals({ ...sourceVitals, bloodPressure: text(sourceVitals.bloodPressure), pulse: text(sourceVitals.pulse), temperature: text(sourceVitals.temperature), weight: text(sourceVitals.weight) });
-    setProcedures(text(source.procedures));
-    setInvestigations(text(source.investigations));
     const savedPages = handwritingPagesFrom(source);
     const savedInk = savedPages[0] ?? [];
     setHandwriting(savedInk);
@@ -842,16 +831,13 @@ export function PrescriptionsPage() {
     }));
     if (!patientId) return setError("Choose a patient.");
     if (items.some((item) => !item.medicineName.trim() && (item.dose.trim() || item.timing.trim() || item.instructions.trim() || item.quantity !== 7 || item.frequency !== "1-0-0" || item.duration !== "7 days"))) return setError("Choose a medicine for each started medicine row.");
-    if (!cleanDiagnosis && !cleanComplaints && cleanItems.length === 0 && !handwritingPages.some((page) => page.length > 0) && handwriting.length === 0 && serviceIds.length === 0) return setError("Add a diagnosis, complaint, service, medicine or handwriting.");
+    if (!cleanDiagnosis && !cleanComplaints && !cleanFindings && !cleanAdvice && cleanItems.length === 0 && !handwritingPages.some((page) => page.length > 0) && handwriting.length === 0 && serviceIds.length === 0) return setError("Add a clinical note, service, medicine or handwriting.");
     const data: PrescriptionInput = {
       patientId,
       appointmentId: appointmentId || null,
       complaints: cleanComplaints,
       findings: cleanFindings,
       diagnosis: cleanDiagnosis,
-      vitals,
-      procedures,
-      investigations,
       handwriting,
       ...(handwritingPages.length > 0 ? { handwritingPages } : {}),
       advice: cleanAdvice,
@@ -903,7 +889,6 @@ export function PrescriptionsPage() {
   const printSettings = record(settingsQuery.data);
   const printClinic = record(printSettings.clinic);
   const printDoctor = record(printSettings.doctor);
-  const printVitals = Object.entries(record(selectedPrescription?.vitals)).filter(([, value]) => Boolean(value));
   const printAllergies = Array.isArray(printPatient.allergies) ? printPatient.allergies.map(String).filter(Boolean) : [];
   const printServices = (Array.isArray(selectedPrescription?.serviceIds) ? selectedPrescription.serviceIds : [])
     .map((id) => (Array.isArray(printSettings.services) ? printSettings.services as unknown[] : []).map(record).find((service) => text(service.id) === text(id)))
@@ -1075,17 +1060,14 @@ export function PrescriptionsPage() {
           {printAllergies.length > 0 && <p className="rx-allergy-note"><strong>Known allergies:</strong> {printAllergies.join(", ")}</p>}
         </section>
 
-        {(Boolean(selectedPrescription.complaints) || Boolean(selectedPrescription.findings) || Boolean(selectedPrescription.diagnosis) || printVitals.length > 0 || printServices.length > 0 || Boolean(selectedPrescription.procedures) || Boolean(selectedPrescription.investigations)) && (
+        {(Boolean(selectedPrescription.complaints) || Boolean(selectedPrescription.findings) || Boolean(selectedPrescription.diagnosis) || printServices.length > 0) && (
           <section className="rx-section">
             <h3>Consultation and assessment</h3>
             <div className="rx-clinical-grid">
               {Boolean(selectedPrescription.complaints) && <div className="rx-detail"><span>Chief complaints</span><p>{text(selectedPrescription.complaints)}</p></div>}
               {Boolean(selectedPrescription.findings) && <div className="rx-detail"><span>Examination findings</span><p>{text(selectedPrescription.findings)}</p></div>}
               {Boolean(selectedPrescription.diagnosis) && <div className="rx-detail"><span>Diagnosis</span><p>{text(selectedPrescription.diagnosis)}</p></div>}
-              {printVitals.length > 0 && <div className="rx-detail"><span>Vitals</span><p>{printVitals.map(([key, value]) => `${key.replace(/([A-Z])/g, " $1")}: ${text(value)}`).join(" · ")}</p></div>}
               {printServices.length > 0 && <div className="rx-detail"><span>Consultation and selected services</span><p>{printServices.map((service) => text(service.name)).join(" · ")}</p></div>}
-              {Boolean(selectedPrescription.procedures) && <div className="rx-detail"><span>Procedures</span><p>{text(selectedPrescription.procedures)}</p></div>}
-              {Boolean(selectedPrescription.investigations) && <div className="rx-detail"><span>Investigations</span><p>{text(selectedPrescription.investigations)}</p></div>}
             </div>
           </section>
         )}

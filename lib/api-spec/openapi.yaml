@@ -1283,9 +1283,6 @@ components:
         complaints: { type: string }
         findings: { type: string }
         diagnosis: { type: string }
-        vitals: { $ref: "#/components/schemas/JsonRecord" }
-        procedures: { type: string }
-        investigations: { type: string }
         advice: { type: string }
         followUpDate: { type: ["string", "null"], format: date }
         serviceIds:

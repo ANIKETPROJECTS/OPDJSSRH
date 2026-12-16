@@ -40,20 +40,14 @@ type PrescriptionDraft = {
   complaints: string;
   findings: string;
   diagnosis: string;
-  procedures: string;
-  investigations: string;
   advice: string;
   followUpDate: string;
-  vitals: Record<string, string>;
 };
 
-const clinicalFields: { key: keyof Omit<PrescriptionDraft, "vitals">; label: string }[] = [
+const clinicalFields: { key: keyof PrescriptionDraft; label: string }[] = [
   { key: "complaints", label: "Chief complaints" }, { key: "findings", label: "Examination findings" },
-  { key: "diagnosis", label: "Diagnosis" }, { key: "procedures", label: "Procedures" },
-  { key: "investigations", label: "Investigations" }, { key: "advice", label: "Doctor’s advice" },
+  { key: "diagnosis", label: "Diagnosis" }, { key: "advice", label: "Doctor’s advice" },
 ];
-const vitalsNames = ["bloodPressure", "pulse", "temperature", "weight", "height", "spo2"];
-const vitalsLabels: Record<string, string> = { bloodPressure: "Blood pressure", pulse: "Pulse", temperature: "Temperature", weight: "Weight", height: "Height", spo2: "SpO₂" };
 const blankMedicine = (): MedicineRow => ({ medicineId: "", medicineName: "", dose: "", frequency: "", timing: "", duration: "", quantity: "1", instructions: "" });
 
 function patientDraft(patient: ApiRow): PatientDraft {
@@ -67,12 +61,10 @@ function patientDraft(patient: ApiRow): PatientDraft {
 }
 
 function prescriptionDraft(prescription: ApiRow): PrescriptionDraft {
-  const vitals = record(prescription.vitals);
   return {
     complaints: text(prescription.complaints), findings: text(prescription.findings), diagnosis: text(prescription.diagnosis),
-    procedures: text(prescription.procedures), investigations: text(prescription.investigations), advice: text(prescription.advice),
+    advice: text(prescription.advice),
     followUpDate: text(prescription.followUpDate).slice(0, 10),
-    vitals: Object.fromEntries(Object.entries(vitals).map(([key, value]) => [key, String(value ?? "")])),
   };
 }
 
@@ -158,8 +150,7 @@ export function ReceptionPrescriptionEditor({ prescription, services, servicesLo
 
   function changed() { setDirty(true); setNotice(null); onPartialSave(""); }
   function patientField(key: keyof PatientInput, value: string) { setDraftPatient((current) => ({ ...current, [key]: value })); changed(); }
-  function rxField(key: keyof Omit<PrescriptionDraft, "vitals">, value: string) { setDraftRx((current) => ({ ...current, [key]: value })); changed(); }
-  function vitalField(key: string, value: string) { setDraftRx((current) => ({ ...current, vitals: { ...current.vitals, [key]: value } })); changed(); }
+  function rxField(key: keyof PrescriptionDraft, value: string) { setDraftRx((current) => ({ ...current, [key]: value })); changed(); }
   function medicineField(index: number, key: keyof MedicineRow, value: string) {
     setMedicineRows((current) => current.map((item, rowIndex) => {
       if (rowIndex !== index) return item;
@@ -210,11 +201,9 @@ export function ReceptionPrescriptionEditor({ prescription, services, servicesLo
       medicalHistory: draftPatient.medicalHistory, currentMedicines: draftPatient.currentMedicines,
       skinType: draftPatient.skinType, referralSource: draftPatient.referralSource, notes: draftPatient.notes,
     };
-    const vitalValues = Object.fromEntries(Object.entries(draftRx.vitals).filter(([, value]) => value.trim()).map(([key, value]) => [key, value.trim()]));
     const prescriptionPayload: PrescriptionInput = {
       patientId, appointmentId: text(prescription.appointmentId) || null,
       complaints: draftRx.complaints, findings: draftRx.findings, diagnosis: draftRx.diagnosis,
-      vitals: vitalValues, procedures: draftRx.procedures, investigations: draftRx.investigations,
       advice: draftRx.advice, followUpDate: draftRx.followUpDate || null, serviceIds,
       handwriting: Array.isArray(prescription.handwriting) ? prescription.handwriting as PrescriptionInput["handwriting"] : [],
       items: medicineRows.map((item) => ({
@@ -296,10 +285,6 @@ export function ReceptionPrescriptionEditor({ prescription, services, servicesLo
       <div className="grid gap-3 sm:grid-cols-2">
         {clinicalFields.map(({ key, label }) => <Field key={key} label={label}><textarea data-testid={`input-review-${key}`} className="input-control min-h-[82px] resize-y py-2 text-sm" value={draftRx[key]} onChange={(event) => rxField(key, event.target.value)} /></Field>)}
         <Field label="Follow-up date"><input data-testid="input-review-follow-up" className="input-control !min-h-10 !text-sm" type="date" value={draftRx.followUpDate} onChange={(event) => rxField("followUpDate", event.target.value)} /></Field>
-      </div>
-      <div className="mt-4">
-        <p className="mb-2 text-xs font-semibold uppercase tracking-[.1em] text-[#708077]">Vitals</p>
-        <div className="grid gap-3 sm:grid-cols-3">{[...new Set([...vitalsNames, ...Object.keys(draftRx.vitals)])].map((key) => <InputField key={key} label={vitalsLabels[key] || key.replace(/([A-Z])/g, " $1")} id={`vital-${key}`} value={draftRx.vitals[key] || ""} onChange={(v) => vitalField(key, v)} />)}</div>
       </div>
       <div className="mt-5">
         <div className="mb-2 flex items-center justify-between"><div><p className="text-sm font-semibold text-[#30483d]">Visit services</p><p className="text-xs text-muted-foreground">{billed ? "Services saved on this prescription." : "Choose services and fees from Clinic Settings. Prices include configured GST."}</p></div><span className="text-xs font-semibold text-primary">{serviceIds.length} selected</span></div>

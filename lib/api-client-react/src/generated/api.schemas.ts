@@ -182,9 +182,6 @@ export interface PrescriptionInput {
   complaints?: string;
   findings?: string;
   diagnosis?: string;
-  vitals?: JsonRecord;
-  procedures?: string;
-  investigations?: string;
   advice?: string;
   /** @nullable */
   followUpDate?: string | null;

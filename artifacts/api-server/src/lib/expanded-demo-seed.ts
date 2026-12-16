@@ -364,9 +364,6 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
           ] as const)[index % 4],
           findings: "Synthetic sample notes only; not clinical guidance.",
           diagnosis: (["Sample acne follow-up", "Sample skin review", "Sample scalp review", "Sample hydration review"] as const)[index % 4],
-          vitals: { sampleOnly: true },
-          procedures: index % 5 === 0 ? "Sample procedure entry" : "",
-          investigations: "",
           advice: "Synthetic sample prescription for interface testing only.",
           followUpDate: addDays(appointment.date, 14 + (index % 10)),
           items: [{

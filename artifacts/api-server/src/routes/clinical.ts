@@ -47,9 +47,6 @@ function hasStructuredPrescriptionData(prescription: {
   findings?: unknown;
   diagnosis?: unknown;
   advice?: unknown;
-  procedures?: unknown;
-  investigations?: unknown;
-  vitals?: unknown;
   serviceIds?: unknown[];
   items?: unknown[];
 }): boolean {
@@ -58,17 +55,11 @@ function hasStructuredPrescriptionData(prescription: {
     prescription.findings,
     prescription.diagnosis,
     prescription.advice,
-    prescription.procedures,
-    prescription.investigations,
   ];
   const hasText = textFields.some((value) => String(value ?? "").trim().length > 0);
   const hasServices = Array.isArray(prescription.serviceIds) && prescription.serviceIds.length > 0;
   const hasItems = Array.isArray(prescription.items) && prescription.items.length > 0;
-  const vitals = prescription.vitals && typeof prescription.vitals === "object"
-    ? Object.values(prescription.vitals as Record<string, unknown>)
-    : [];
-  const hasVitals = vitals.some((value) => String(value ?? "").trim().length > 0);
-  return hasText || hasServices || hasItems || hasVitals;
+  return hasText || hasServices || hasItems;
 }
 
 async function prescriptionIsBilled(id: mongoose.Types.ObjectId, billingRevision = 0): Promise<boolean> {
