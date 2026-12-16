@@ -275,6 +275,10 @@ select.input-control {
 .clinic-dropdown-option-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .clinic-dropdown-check { flex: none; color: hsl(var(--primary)); }
 .clinic-dropdown-empty { padding: 12px 10px; color: #6b7280; font-size: 13px; }
+.appointment-type-dropdown .clinic-dropdown-trigger,
+.appointment-type-dropdown .clinic-dropdown-panel,
+.appointment-type-dropdown .clinic-dropdown-option { border-radius: 0; }
+.appointment-type-dropdown .clinic-dropdown-panel { width: 100%; }
 .prescription-clinical-textarea {
   min-height: 128px;
   max-height: 360px;

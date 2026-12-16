@@ -18,6 +18,7 @@ export function ClinicDropdown({
   ariaLabel,
   testId,
   disabled = false,
+  className = "",
 }: {
   options: ClinicDropdownOption[];
   value: string;
@@ -29,6 +30,7 @@ export function ClinicDropdown({
   ariaLabel: string;
   testId: string;
   disabled?: boolean;
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -123,7 +125,7 @@ export function ClinicDropdown({
     requestAnimationFrame(() => triggerRef.current?.focus());
   }
 
-  return <div className="clinic-dropdown" ref={rootRef}>
+  return <div className={`clinic-dropdown ${className}`} ref={rootRef}>
     <button
       ref={triggerRef}
       type="button"

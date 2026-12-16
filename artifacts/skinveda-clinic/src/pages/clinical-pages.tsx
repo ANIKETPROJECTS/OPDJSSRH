@@ -537,7 +537,7 @@ export function AppointmentsPage() {
       patientId: text(patient._id, text(appointment.patientId)),
       date: text(appointment.date, todayString()),
       slot: text(appointment.slot) || null,
-      type: text(appointment.type, "New consultation") as AppointmentInput["type"],
+      type: (text(appointment.type) === "Laser session" ? "Procedure" : text(appointment.type, "New consultation")) as AppointmentInput["type"],
       note: text(appointment.note),
       isWalkIn: appointment.isWalkIn === true,
     });
@@ -591,7 +591,7 @@ export function AppointmentsPage() {
           <form onSubmit={save} className="space-y-6">
             <section className="space-y-4">
               <h2 className="border-b border-border pb-2 text-base font-semibold">Patient</h2>
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                 <Field label="Phone number"><input className="input-control !rounded-none" required type="tel" inputMode="numeric" maxLength={10} pattern="[0-9]{10}" placeholder="10-digit phone number" value={patientPhone} disabled={Boolean(editingId)} onChange={(event) => {
                   const value = event.target.value.replace(/\D/g, "").slice(0, 10);
                   setPatientPhone(value);
@@ -610,7 +610,19 @@ export function AppointmentsPage() {
             <section className="space-y-4">
               <h2 className="border-b border-border pb-2 text-base font-semibold">Appointment details</h2>
               <div className="grid gap-4 md:grid-cols-2">
-                <Field label="Appointment type"><Select className="!rounded-none" value={form.type} onChange={(value) => setForm((current) => ({ ...current, type: value as AppointmentInput["type"] }))}><option>New consultation</option><option>Follow-up</option><option>Procedure</option><option>Laser session</option></Select></Field>
+                <Field label="Appointment type"><ClinicDropdown
+                  className="appointment-type-dropdown"
+                  ariaLabel="Appointment type"
+                  testId="appointment-type-dropdown"
+                  placeholder="Choose appointment type"
+                  value={form.type}
+                  options={[
+                    { value: "New consultation", label: "Consultation" },
+                    { value: "Procedure", label: "Procedure" },
+                    { value: "Follow-up", label: "Follow-up" },
+                  ]}
+                  onChange={(value) => setForm((current) => ({ ...current, type: value as AppointmentInput["type"] }))}
+                /></Field>
                 <Field label="Date"><input className="input-control !rounded-none" type="date" required value={form.date} onChange={(event) => setForm((current) => ({ ...current, date: event.target.value, slot: null }))} /></Field>
                 <Field label="Time"><input className="input-control !rounded-none" type="time" required value={form.slot ?? ""} onChange={(event) => setForm((current) => ({ ...current, slot: event.target.value || null }))} /></Field>
                 <Field label="Appointment note"><textarea className="input-control min-h-10 !rounded-none py-2" rows={2} value={form.note} onChange={(event) => setForm((current) => ({ ...current, note: event.target.value }))} /></Field>
