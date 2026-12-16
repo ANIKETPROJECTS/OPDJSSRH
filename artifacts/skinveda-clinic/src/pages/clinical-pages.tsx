@@ -37,7 +37,7 @@ import { PrescriptionAreaTabs } from "../components/prescription-area-tabs";
 import { PatientHistory } from "../components/patient-history";
 import { PrintPortal } from "../components/print-portal";
 import { HandwritingPreview } from "../components/prescription-handwriting";
-import { ClinicServiceSelector } from "../components/clinic-service-selector";
+import { ClinicServiceSelector, displayServiceName } from "../components/clinic-service-selector";
 import { ClinicDropdown } from "../components/clinic-dropdown";
 import {
   Button,
@@ -956,7 +956,7 @@ export function PrescriptionsPage() {
               </div>
             </div>
             {selectedClinicServices.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Selected prescription types" data-testid="selected-prescription-services">
-              {selectedClinicServices.map((service) => <span key={text(service.id)} className="rounded-full border border-[#b8d2c1] bg-[#edf5ef] px-2.5 py-1 text-xs font-medium text-[#254f43]">{text(service.name)}</span>)}
+              {selectedClinicServices.map((service) => <span key={text(service.id)} className="rounded-full border border-[#b8d2c1] bg-[#edf5ef] px-2.5 py-1 text-xs font-medium text-[#254f43]">{displayServiceName(service.name)}</span>)}
             </div>}
           </div>
           <form onSubmit={submit} className="space-y-4">

@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { money, number, record, text, type ApiRow } from "@/components/clinic-ui";
 
+export function displayServiceName(value: unknown): string {
+  const name = text(value);
+  return name.trim().toLocaleLowerCase() === "consultation" ? "Consultation" : name;
+}
+
 export function ClinicServiceSelector({
   services,
   selectedIds,
@@ -43,7 +48,8 @@ export function ClinicServiceSelector({
     const total = fee + Math.round(fee * number(service.gstPercent) / 100);
     const category = text(service.category) === "consultation" ? "Consultation" : "Procedure";
     const name = text(service.name);
-    const accessibleLabel = showPrices ? `${category}: ${name}, ${money(total)}` : `${category}: ${name}`;
+    const displayName = displayServiceName(name);
+    const accessibleLabel = showPrices ? `${category}: ${displayName}, ${money(total)}` : `${category}: ${displayName}`;
     const selected = selectedIds.includes(id);
     const compactLabelClass = "inline-flex h-[46px] w-[180px] flex-none cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[15px] font-semibold transition";
     const regularLabelClass = "flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition";
@@ -67,10 +73,10 @@ export function ClinicServiceSelector({
       />
       <span className={compact ? "min-w-0 flex-1 truncate font-semibold" : "min-w-0 flex-1"}>
         {compact
-          ? name
+          ? displayName
           : showPrices
-            ? <><span className="block truncate text-xs font-medium leading-4">{name}</span><span className="text-[9px] font-semibold uppercase leading-3 tracking-wide text-[#77887d]">{category} · GST {number(service.gstPercent)}%</span></>
-            : <span className="block truncate text-xs font-medium leading-4">{name}</span>}
+            ? <><span className="block truncate text-xs font-medium leading-4">{displayName}</span><span className="text-[9px] font-semibold uppercase leading-3 tracking-wide text-[#77887d]">{category} · GST {number(service.gstPercent)}%</span></>
+            : <span className="block truncate text-xs font-medium leading-4">{displayName}</span>}
       </span>
       {showPrices && <span className="shrink-0 font-mono text-[11px] font-semibold text-primary">{money(total)}</span>}
     </label>;
