@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Plus, Search, Star, X } from "lucide-react";
+import closeIcon from "@assets/close_(1)_1797383078698.png";
 import writingIcon from "@assets/wirte_1797382793476.png";
 import { Button, Field, demoSuffix, type ApiRow } from "./clinic-ui";
 
@@ -31,15 +32,6 @@ const FREQUENCIES = ["1-0-0", "0-0-1", "1-0-1", "1-1-0", "0-1-0", "1-1-1", "SOS"
 const TIMINGS = ["Before food", "After food", "Morning", "Evening", "At bedtime"];
 const DURATIONS = ["3 days", "5 days", "7 days", "15 days", "1 month"];
 const DOSE_SUGGESTIONS = ["1 tablet", "1 capsule", "5 ml", "Apply thin layer", "As directed"];
-const FREQUENCY_LABELS: Record<string, string> = {
-  "1-0-0": "1-0-0 · Morning",
-  "0-0-1": "0-0-1 · Night",
-  "1-0-1": "1-0-1 · Morning and night",
-  "1-1-0": "1-1-0 · Morning and afternoon",
-  "0-1-0": "0-1-0 · Afternoon",
-  "1-1-1": "1-1-1 · Morning, afternoon and night",
-  SOS: "SOS · As needed",
-};
 
 function readIds(key: string): string[] {
   try {
@@ -172,21 +164,21 @@ export function PrescriptionMedicineEditor({
         || item.quantity !== 7 || item.frequency !== "1-0-0" || item.duration !== "7 days";
 
       return <article key={index} className="border-b border-border py-3 last:border-b-0" data-testid={`row-prescription-medicine-${index}`}>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(180px,2fr)_minmax(125px,1.2fr)_minmax(112px,1.1fr)_minmax(130px,1.3fr)_minmax(108px,1fr)_minmax(72px,0.6fr)_auto]">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(190px,1.7fr)_minmax(112px,1.05fr)_minmax(88px,0.75fr)_minmax(100px,0.85fr)_minmax(85px,0.7fr)_minmax(60px,0.5fr)_auto]">
           <div className="relative min-w-0">
             <label htmlFor={itemId} className="mb-1.5 block text-sm font-medium text-foreground">Medicine <span className="text-destructive">*</span></label>
             <div className="relative">
                 <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <input
                   id={itemId}
-                  type="search"
+                  type="text"
                   role="combobox"
                   required={rowStarted && !item.medicineName}
                   aria-autocomplete="list"
                   aria-expanded={activePickerIndex === index}
                   aria-controls={`${itemId}-options`}
                   autoComplete="off"
-                  className="input-control min-w-0 pl-9 pr-10"
+                  className="input-control medicine-search-input min-w-0"
                   placeholder="Search medicine…"
                   value={activePickerIndex === index ? searchByIndex[index] ?? "" : item.medicineName}
                   data-testid={`input-prescription-medicine-${index}`}
@@ -241,7 +233,7 @@ export function PrescriptionMedicineEditor({
           <Field label={<>Frequency <span className="text-destructive">*</span></>}>
             <select className="input-control" required value={item.frequency} onChange={(event) => updateItem(index, "frequency", event.target.value)} data-testid={`select-prescription-frequency-${index}`}>
               {!FREQUENCIES.includes(item.frequency) && <option value={item.frequency}>{item.frequency} (saved)</option>}
-              {FREQUENCIES.map((frequency) => <option key={frequency} value={frequency}>{FREQUENCY_LABELS[frequency] ?? frequency}</option>)}
+              {FREQUENCIES.map((frequency) => <option key={frequency} value={frequency}>{frequency}</option>)}
             </select>
           </Field>
 
@@ -255,7 +247,7 @@ export function PrescriptionMedicineEditor({
                 updateItem(index, "timing", event.target.value);
               }
             }} data-testid={`select-prescription-timing-${index}`}>
-              <option value="">Choose timing</option>
+              <option value="">Timing</option>
               {TIMINGS.map((timing) => <option key={timing} value={timing}>{timing}</option>)}
               <option value="custom">Other…</option>
             </select>
@@ -276,7 +268,7 @@ export function PrescriptionMedicineEditor({
 
           <div className="flex items-end gap-1 pb-px">
             <button type="button" className={`icon-button ${instructionsOpen[index] || item.instructions ? "text-primary" : ""}`} aria-label={`${instructionsOpen[index] ? "Hide" : item.instructions ? "Edit" : "Add"} instructions for medicine ${index + 1}`} aria-expanded={Boolean(instructionsOpen[index])} title={item.instructions ? "Edit instructions" : "Add instructions"} data-testid={`button-toggle-medicine-instructions-${index}`} onClick={() => setInstructionsOpen((current) => ({ ...current, [index]: !current[index] }))}><img src={writingIcon} alt="" aria-hidden="true" className="h-5 w-5 object-contain" /></button>
-            <button type="button" className="icon-button text-destructive" aria-label={`Remove medicine ${index + 1}`} title="Remove medicine" data-testid={`button-remove-prescription-medicine-${index}`} onClick={() => removeItem(index)}><X size={16} /></button>
+            <button type="button" className="icon-button text-destructive" aria-label={`Remove medicine ${index + 1}`} title="Remove medicine" data-testid={`button-remove-prescription-medicine-${index}`} onClick={() => removeItem(index)}><img src={closeIcon} alt="" aria-hidden="true" className="h-4 w-4 object-contain" /></button>
           </div>
         </div>
 
