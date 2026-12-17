@@ -821,7 +821,6 @@ export function AppointmentsPage() {
           />
           <form onSubmit={save} className="space-y-6">
             <section className="space-y-4">
-              <h2 className="appointment-form-section-title">Patient</h2>
               <div className="grid gap-5 md:grid-cols-2">
                 <Field label="Phone number">
                   <div className="patient-phone-input">
@@ -858,9 +857,13 @@ export function AppointmentsPage() {
                   ]}
                   onChange={(value) => setForm((current) => ({ ...current, type: value as AppointmentInput["type"] }))}
                 /></Field>
-                <Field label="Date"><input className="input-control !rounded-none" type="date" required value={form.date} onChange={(event) => setForm((current) => ({ ...current, date: event.target.value, slot: null }))} /></Field>
-                <Field label="Time"><input className="input-control !rounded-none" type="time" required value={form.slot ?? ""} onChange={(event) => setForm((current) => ({ ...current, slot: event.target.value || null }))} /></Field>
-                <Field label="Appointment note"><textarea className="input-control min-h-10 !rounded-none py-2" rows={2} value={form.note} onChange={(event) => setForm((current) => ({ ...current, note: event.target.value }))} /></Field>
+                <div className="appointment-date-time-group">
+                  <Field label="Date"><input className="input-control !rounded-none" type="date" required value={form.date} onChange={(event) => setForm((current) => ({ ...current, date: event.target.value, slot: null }))} /></Field>
+                  <Field label="Time"><input className="input-control !rounded-none" type="time" required value={form.slot ?? ""} onChange={(event) => setForm((current) => ({ ...current, slot: event.target.value || null }))} /></Field>
+                </div>
+                <div className="md:col-span-2">
+                  <Field label="Appointment note"><textarea className="input-control min-h-10 !rounded-none py-2" rows={2} value={form.note} onChange={(event) => setForm((current) => ({ ...current, note: event.target.value }))} /></Field>
+                </div>
               </div>
             </section>
             {error && <ErrorNotice error={error} fallback="Appointment could not be saved." />}

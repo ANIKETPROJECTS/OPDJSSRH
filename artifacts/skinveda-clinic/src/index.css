@@ -677,6 +677,7 @@ select.input-control {
 .appointment-view-switcher { display: inline-flex; flex-wrap: wrap; gap: 4px; border: 1px solid #d5ddd8; background: #f7f9f8; padding: 4px; }
 .appointment-view-switcher .appointment-toolbar-button { min-height: 40px !important; }
 .appointment-form-section-title { border-bottom: 1px solid #dfe4e1; padding-bottom: 10px; color: #111827; font-size: 20px; font-weight: 700; line-height: 1.4; }
+.appointment-date-time-group { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 18px; }
 .appointment-form-actions { margin-top: 4px; border-color: #dfe4e1; }
 .appointment-calendar-scroll { margin-bottom: 24px; overflow-x: auto; }
 .appointment-calendar { min-width: 760px; color: #111827; }
@@ -704,12 +705,17 @@ select.input-control {
 .appointment-table th:nth-child(5), .appointment-table td:nth-child(5) { width: 12%; }
 .appointment-table th:nth-child(6), .appointment-table td:nth-child(6) { width: 16%; }
 .appointment-table th:nth-child(7), .appointment-table td:nth-child(7) { width: 20%; }
-.appointment-table .appointment-status-select { width: 100%; min-height: 46px !important; }
+.appointment-table td:nth-child(1),
+.appointment-table td:nth-child(2),
+.appointment-table td:nth-child(6),
+.appointment-table td:nth-child(7) { white-space: nowrap; }
+.appointment-table .appointment-status-select { width: 100%; min-width: 136px; min-height: 46px !important; white-space: nowrap; }
 .appointment-followup-table { min-width: 760px; }
 .appointment-followup-table th:nth-child(1), .appointment-followup-table td:nth-child(1) { width: 35%; }
 .appointment-followup-table th:nth-child(2), .appointment-followup-table td:nth-child(2) { width: 30%; }
 .appointment-followup-table th:nth-child(3), .appointment-followup-table td:nth-child(3) { width: 35%; }
-.appointment-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.appointment-row-actions { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; white-space: nowrap; }
+.appointment-row-actions .button-secondary { flex: 0 0 auto; white-space: nowrap; }
 .appointment-table td:last-child .button-secondary { min-height: 44px; padding: 0 12px; }
 .appointment-module .rounded-xl.border-dashed { display: flex; min-height: 148px; flex-direction: column; justify-content: center; border-color: #d5ddd8; background: #fff; }
 .appointment-module .rounded-xl.border-dashed p:first-child { color: #111827; font-size: 18px; }
