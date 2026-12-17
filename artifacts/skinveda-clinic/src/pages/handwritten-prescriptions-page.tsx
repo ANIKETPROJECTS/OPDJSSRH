@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useSearch } from "wouter";
+import { BackButton } from "../components/back-button";
+import { hasSafeReturnRoute, replaceCurrentQueryState } from "../lib/navigation";
 import { ChevronLeft, ChevronRight, FilePlus2, FolderOpen, Printer, Save, Search, Trash2, X } from "lucide-react";
 import {
   deletePrescriptionHandwriting, getPatient, getPrescription, getGetPrescriptionQueryKey, getListPrescriptionsQueryKey, useCreatePrescription, useGetClinicSettings, useUpdatePrescriptionHandwriting,
@@ -129,7 +131,7 @@ export function HandwrittenPrescriptionsPage() {
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [savedOpen, setSavedOpen] = useState(false);
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useState(() => new URLSearchParams(window.location.search).get("filter") ?? "");
   const [opening, setOpening] = useState("");
   const [saving, setSaving] = useState(false);
   const [editorSession, setEditorSession] = useState(0);
@@ -154,6 +156,10 @@ export function HandwrittenPrescriptionsPage() {
   const inactiveSelectedIds = settingsQuery.isSuccess ? serviceIds.filter((id) => !activeServices.some((service) => service.id === id)) : [];
   const cannotSaveServices = inactiveSelectedIds.length > 0 || (serviceIds.length > 0 && (settingsQuery.isLoading || settingsQuery.isError));
   const locked = saving || editor.billed;
+
+  useEffect(() => {
+    replaceCurrentQueryState({ filter });
+  }, [filter]);
 
   useLayoutEffect(() => {
     const fit = () => {
@@ -405,6 +411,7 @@ export function HandwrittenPrescriptionsPage() {
 
     <div ref={sheetRef} className="flex min-h-[420px] min-w-0 flex-col gap-2" style={sheetHeight ? { height: sheetHeight } : undefined}>
       <div className="flex flex-wrap items-center gap-2" data-testid="handwriting-toolbar">
+        {hasSafeReturnRoute() && <BackButton fallback="/prescriptions" />}
         <Button type="button" data-testid="button-open-saved" onClick={() => setSavedOpen(true)}><FolderOpen size={16} />Saved sheets</Button>
         <Button type="button" data-testid="button-new-sheet" disabled={saving} onClick={() => requestLeave({ type: "new" })}><FilePlus2 size={16} />New</Button>
         {settingsQuery.isLoading ? <span className="text-xs text-muted-foreground">Loading services…</span>

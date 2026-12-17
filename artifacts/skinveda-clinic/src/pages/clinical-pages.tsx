@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useLocation } from "wouter";
+import { useLocation } from "wouter";
 import {
   useDeletePatient,
   getPrescription,
@@ -34,6 +34,8 @@ import repeatPrescriptionIcon from "@assets/repeat_1797387024025.png";
 import previousPrescriptionIcon from "@assets/back-arrow_1797387068471.png";
 import { ConfirmationDialog } from "../components/confirmation-dialog";
 import { Pagination, paginate } from "../components/pagination";
+import { BackButton } from "../components/back-button";
+import { RouteLink as Link } from "../components/route-link";
 import { emptyRxItem, PrescriptionMedicineEditor, type RxItemDraft } from "../components/prescription-medicine-editor";
 import { PrescriptionAreaTabs } from "../components/prescription-area-tabs";
 import { PatientHistory } from "../components/patient-history";
@@ -41,6 +43,15 @@ import { PrintPortal } from "../components/print-portal";
 import { HandwritingPreview } from "../components/prescription-handwriting";
 import { ClinicServiceSelector, displayServiceName } from "../components/clinic-service-selector";
 import { ClinicDropdown } from "../components/clinic-dropdown";
+import {
+  currentAppRouteWithQuery,
+  getCurrentAppRoute,
+  getReturnRoute,
+  hasSafeReturnRoute,
+  replaceCurrentQueryState,
+  routeWithQuery,
+  routeWithSource,
+} from "../lib/navigation";
 import {
   Button,
   type ApiRow,
@@ -197,12 +208,12 @@ function patientDraftFrom(patient: Record<string, unknown>): PatientInput {
 
 export function PatientsPage() {
   const queryClient = useQueryClient();
-  const [search, setSearch] = useState("");
-  const [gender, setGender] = useState("");
-  const [minAge, setMinAge] = useState("");
-  const [maxAge, setMaxAge] = useState("");
-  const [registeredFrom, setRegisteredFrom] = useState("");
-  const [registeredTo, setRegisteredTo] = useState("");
+  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
+  const [gender, setGender] = useState(() => new URLSearchParams(window.location.search).get("gender") ?? "");
+  const [minAge, setMinAge] = useState(() => new URLSearchParams(window.location.search).get("minAge") ?? "");
+  const [maxAge, setMaxAge] = useState(() => new URLSearchParams(window.location.search).get("maxAge") ?? "");
+  const [registeredFrom, setRegisteredFrom] = useState(() => new URLSearchParams(window.location.search).get("registeredFrom") ?? "");
+  const [registeredTo, setRegisteredTo] = useState(() => new URLSearchParams(window.location.search).get("registeredTo") ?? "");
   const [deleteError, setDeleteError] = useState("");
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
   const patientsQuery = useListPatients({
@@ -213,6 +224,18 @@ export function PatientsPage() {
   });
   const deletePatient = useDeletePatient();
   const patientRows = rows(patientsQuery.data);
+  const directoryRoute = currentAppRouteWithQuery({
+    q: search,
+    gender,
+    minAge,
+    maxAge,
+    registeredFrom,
+    registeredTo,
+  });
+
+  useEffect(() => {
+    replaceCurrentQueryState({ q: search, gender, minAge, maxAge, registeredFrom, registeredTo });
+  }, [gender, maxAge, minAge, registeredFrom, registeredTo, search]);
 
   function removePatient(id: string, name: string) {
     setDeleteError("");
@@ -232,6 +255,7 @@ export function PatientsPage() {
 
   return pageFrame(
     <>
+      {hasSafeReturnRoute() && <div className="mb-4 flex justify-end"><BackButton fallback="/patients" /></div>}
       <div className="mb-5 flex flex-wrap items-center gap-4">
         <div className="relative min-w-0 flex-1"><Search size={18} className="field-icon" /><input aria-label="Search patients" className="input-control" style={{ paddingLeft: "44px" }} placeholder="Search by patient ID, name or phone number" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
       </div>
@@ -246,9 +270,9 @@ export function PatientsPage() {
       {patientsQuery.isLoading ? <LoadingBlock /> : patientsQuery.isError ? <ErrorNotice error={patientsQuery.error} fallback="Patients could not be loaded." /> : patientRows.length === 0 ? <EmptyState title="No matching patients" detail="Register a new patient or adjust the search." /> : (
         <div className="table-scroll"><table className="data-table"><thead><tr><th>Patient ID</th><th>Name</th><th>Number</th><th>Age</th><th>Gender</th><th>Actions</th></tr></thead><tbody>
           {patientRows.map((patient) => <tr key={text(patient._id)}>
-            <td>{text(patient.patientId)}</td><td><Link href={`/patients/${text(patient._id)}`} className="font-semibold hover:text-primary">{text(patient.name)}</Link> <DemoTag value={patient.isDemo} /></td>
+            <td>{text(patient.patientId)}</td><td><Link href={routeWithSource(`/patients/${text(patient._id)}`, directoryRoute)} className="font-semibold hover:text-primary">{text(patient.name)}</Link> <DemoTag value={patient.isDemo} /></td>
             <td>{text(patient.phone)}</td><td>{patient.age == null ? "—" : text(String(patient.age))}</td><td>{text(patient.gender)}</td>
-            <td><div className="flex items-center gap-2">{[["view", `/patients/${text(patient._id)}`, "View"], ["edit", `/patients/${text(patient._id)}/edit`, "Edit"]].map(([icon, href, label]) => <Link key={icon} href={href!} className="icon-button" aria-label={`${label} ${text(patient.name)}`} title={label}><img src={`${import.meta.env.BASE_URL}icons/patient-${icon}.png`} className="h-5 w-5 object-contain" alt="" /></Link>)}<button type="button" className="icon-button" aria-label={`Delete ${text(patient.name)}`} title="Delete" disabled={deletePatient.isPending} onClick={() => removePatient(text(patient._id), text(patient.name))}><img src={`${import.meta.env.BASE_URL}icons/patient-delete.png`} className="h-5 w-5 object-contain" alt="" /></button></div></td>
+            <td><div className="flex items-center gap-2">{[["view", routeWithSource(`/patients/${text(patient._id)}`, directoryRoute), "View"], ["edit", routeWithSource(`/patients/${text(patient._id)}/edit`, directoryRoute), "Edit"]].map(([icon, href, label]) => <Link key={icon} href={href!} className="icon-button" aria-label={`${label} ${text(patient.name)}`} title={label}><img src={`${import.meta.env.BASE_URL}icons/patient-${icon}.png`} className="h-5 w-5 object-contain" alt="" /></Link>)}<button type="button" className="icon-button" aria-label={`Delete ${text(patient.name)}`} title="Delete" disabled={deletePatient.isPending} onClick={() => removePatient(text(patient._id), text(patient.name))}><img src={`${import.meta.env.BASE_URL}icons/patient-delete.png`} className="h-5 w-5 object-contain" alt="" /></button></div></td>
           </tr>)}
         </tbody></table></div>
       )}
@@ -315,7 +339,7 @@ export function PatientFormPage({ id }: { id?: string }) {
       return setFormError("Enter a valid 10-digit phone number.");
     }
     if (!id && matchedPatient) {
-      setLocation(`/patients/${text(matchedPatient._id)}`);
+      setLocation(routeWithSource(`/patients/${text(matchedPatient._id)}`, getReturnRoute(window.location.search, "/patients")));
       return;
     }
     const mutation = id ? updatePatient : createPatient;
@@ -329,7 +353,9 @@ export function PatientFormPage({ id }: { id?: string }) {
         const savedPatient = record(response.patient ?? result);
         void queryClient.invalidateQueries({ queryKey: ["listPatients"] });
         void queryClient.invalidateQueries({ queryKey: ["/api/patients"] });
-        setLocation(id ? "/patients" : `/patients/${text(savedPatient._id) || ""}`);
+        setLocation(id
+          ? getReturnRoute(window.location.search, "/patients")
+          : routeWithSource(`/patients/${text(savedPatient._id) || ""}`, getReturnRoute(window.location.search, "/patients")));
       },
       onError: (error) => setFormError(errorMessage(error, "Patient details could not be saved.")),
     });
@@ -337,7 +363,7 @@ export function PatientFormPage({ id }: { id?: string }) {
 
   return pageFrame(
     <>
-      <PageTitle title={id ? "Edit patient" : "Register new patient"} action={<Link href="/patients" className="button-secondary">Back to directory</Link>} />
+      <PageTitle title={id ? "Edit patient" : "Register new patient"} action={<BackButton fallback="/patients" label="Back to directory" />} />
       {id && patientQuery.isLoading ? <LoadingBlock /> : (
         <form onSubmit={savePatient} className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2">
@@ -353,7 +379,7 @@ export function PatientFormPage({ id }: { id?: string }) {
           {formError && <ErrorNotice error={formError} fallback="Review the patient details." />}
           <div className="flex flex-wrap gap-3 pt-2">
             <Button type="submit" variant="primary" disabled={createPatient.isPending || updatePatient.isPending || (!id && phoneLookupQuery.isError)}><UserPlus size={18} />{id ? "Save patient" : matchedPatient ? "Open existing patient" : "Register patient"}</Button>
-            <Link href="/patients" className="button-secondary">Cancel</Link>
+            <BackButton fallback="/patients" label="Cancel" />
           </div>
         </form>
       )}
@@ -369,7 +395,7 @@ export function PatientRecordPage({ id }: { id: string }) {
 
   return pageFrame(
     <>
-      <PageTitle title={text(activePatient.name, "Patient record")} action={<div className="flex gap-2"><Link href="/patients" className="button-secondary">Back to directory</Link><Link href={`/patients/${id}/edit`} className="button-primary">Edit patient</Link></div>} />
+      <PageTitle title={text(activePatient.name, "Patient record")} action={<div className="flex gap-2"><BackButton fallback="/patients" label="Back to directory" /><Link href={routeWithSource(`/patients/${id}/edit`, getCurrentAppRoute())} className="button-primary">Edit patient</Link></div>} />
       {patientQuery.isLoading ? <LoadingBlock /> : patientQuery.isError ? <ErrorNotice error={patientQuery.error} fallback="The patient could not be opened." /> : (
         <div className="space-y-6">
           {Array.isArray(activePatient.allergies) && activePatient.allergies.length > 0 && <div className="allergy-banner"><ShieldAlert size={20} /><div><strong>Allergy warning</strong><p>{(activePatient.allergies as string[]).join(", ")}</p></div></div>}
@@ -381,7 +407,7 @@ export function PatientRecordPage({ id }: { id: string }) {
             <div><p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Registered on</p><p className="mt-1 text-sm">{text(activePatient.createdAt) ? new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }).format(new Date(text(activePatient.createdAt))) : "Not available"}</p></div>
           </div>
           <div className="border-t border-border pt-6">
-            <div className="mb-4 flex flex-wrap items-center gap-2"><History size={18} className="text-primary" /><h2 className="text-lg font-semibold">Visit history</h2>{sessionQuery.data?.role === "admin" && <Link href={`/prescriptions?patientId=${encodeURIComponent(id)}`} className="button-secondary ml-auto">View prescriptions</Link>}</div>
+            <div className="mb-4 flex flex-wrap items-center gap-2"><History size={18} className="text-primary" /><h2 className="text-lg font-semibold">Visit history</h2>{sessionQuery.data?.role === "admin" && <Link href={routeWithSource(`/prescriptions?patientId=${encodeURIComponent(id)}`, getCurrentAppRoute())} className="button-secondary ml-auto">View prescriptions</Link>}</div>
             {historyQuery.isLoading ? <LoadingBlock /> : historyQuery.isError ? <ErrorNotice error={historyQuery.error} fallback="Patient history could not be loaded." /> : <PatientHistory events={rows(historyQuery.data)} patientId={id} />}
           </div>
         </div>
@@ -403,10 +429,13 @@ export function AppointmentsPage() {
   const queryClient = useQueryClient();
   const sessionQuery = useGetAdminSession();
   const isAdmin = sessionQuery.data?.role === "admin";
-  const [date, setDate] = useState(todayString());
-  const [view, setView] = useState<"day" | "week" | "month">("day");
-  const [appointmentPage, setAppointmentPage] = useState(1);
-  const [followupPage, setFollowupPage] = useState(1);
+  const [date, setDate] = useState(() => new URLSearchParams(window.location.search).get("date") || todayString());
+  const [view, setView] = useState<"day" | "week" | "month">(() => {
+    const initial = new URLSearchParams(window.location.search).get("view");
+    return initial === "week" || initial === "month" ? initial : "day";
+  });
+  const [appointmentPage, setAppointmentPage] = useState(() => Math.max(1, Number(new URLSearchParams(window.location.search).get("page")) || 1));
+  const [followupPage, setFollowupPage] = useState(() => Math.max(1, Number(new URLSearchParams(window.location.search).get("followupPage")) || 1));
   const [section, setSection] = useState<"schedule" | "followups">(() => new URLSearchParams(window.location.search).get("section") === "followups" ? "followups" : "schedule");
   const [formOpen, setFormOpen] = useState(false);
   const [patientPhone, setPatientPhone] = useState("");
@@ -421,8 +450,14 @@ export function AppointmentsPage() {
   const [cancellationTarget, setCancellationTarget] = useState<{ id: string; patientName: string } | null>(null);
   const [cancellationReason, setCancellationReason] = useState("");
   const [cancellationReasonError, setCancellationReasonError] = useState("");
-  const [followupDate, setFollowupDate] = useState(todayString());
-  const [followupView, setFollowupView] = useState<"day" | "week" | "month" | "next30">(() => new URLSearchParams(window.location.search).get("range") === "next30" ? "next30" : "month");
+  const [followupDate, setFollowupDate] = useState(() => new URLSearchParams(window.location.search).get("followupDate") || todayString());
+  const [followupView, setFollowupView] = useState<"day" | "week" | "month" | "next30">(() => {
+    const params = new URLSearchParams(window.location.search);
+    const initial = params.get("followupView") || params.get("range");
+    return initial === "day" || initial === "week" || initial === "next30" ? initial : "month";
+  });
+  const appointmentFilterKey = useRef(`${date}|${view}`);
+  const followupFilterKey = useRef(`${followupDate}|${followupView}`);
   const followupMonthStart = `${followupDate.slice(0, 7)}-01`;
   const nextMonth = new Date(`${followupMonthStart}T12:00:00Z`);
   nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
@@ -433,6 +468,16 @@ export function AppointmentsPage() {
   const monthStart = `${date.slice(0, 7)}-01`;
   const gridStart = dateRange(monthStart, 7).from;
   const range = view === "month" ? dateRange(gridStart, 42) : dateRange(date, view === "day" ? 1 : 7);
+  const appointmentSourceRoute = currentAppRouteWithQuery({
+    date,
+    view,
+    page: appointmentPage,
+    section,
+    followupDate,
+    followupView,
+    followupPage,
+    range: followupView === "next30" ? "next30" : null,
+  });
   const appointmentsQuery = useListAppointments(range);
   const patientsQuery = useListPatients({});
   const followupsQuery = useListFollowups(followupRange);
@@ -453,11 +498,29 @@ export function AppointmentsPage() {
   const followupPageData = paginate(followupRows, followupPage);
 
   useEffect(() => {
+    const key = `${date}|${view}`;
+    if (appointmentFilterKey.current === key) return;
+    appointmentFilterKey.current = key;
     setAppointmentPage(1);
   }, [date, view]);
   useEffect(() => {
+    const key = `${followupDate}|${followupView}`;
+    if (followupFilterKey.current === key) return;
+    followupFilterKey.current = key;
     setFollowupPage(1);
   }, [followupDate, followupView]);
+  useEffect(() => {
+    replaceCurrentQueryState({
+      date,
+      view,
+      page: appointmentPage,
+      section,
+      followupDate,
+      followupView,
+      followupPage,
+      range: followupView === "next30" ? "next30" : null,
+    });
+  }, [appointmentPage, date, followupDate, followupPage, followupView, section, view]);
 
   useEffect(() => {
     if (!matchedAppointmentPatient) return;
@@ -591,7 +654,7 @@ export function AppointmentsPage() {
           <PageTitle
             title={editingId ? "Reschedule appointment" : "New appointment"}
             detail="Patient and appointment details"
-            action={<Button type="button" onClick={() => { setEditingId(""); setError(""); setFormOpen(false); }}>Back to schedule</Button>}
+            action={<BackButton fallback={appointmentSourceRoute} label={section === "followups" ? "Back to Follow-ups" : "Back to schedule"} onClick={() => { setEditingId(""); setError(""); setFormOpen(false); }} />}
           />
           <form onSubmit={save} className="space-y-6">
             <section className="space-y-4">
@@ -644,6 +707,7 @@ export function AppointmentsPage() {
         </section>
       ) : (
         <>
+      {hasSafeReturnRoute() && <div className="mb-3 flex justify-end"><BackButton fallback="/appointments" /></div>}
       <div className="mb-6 flex gap-2 overflow-x-auto border-b border-border" aria-label="Appointment sections">
         {([["schedule", "Schedule"], ["followups", "Follow-ups"]] as const).map(([key, label]) => <button key={key} type="button" aria-current={section === key ? "page" : undefined} className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium ${section === key ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`} onClick={() => setSection(key)}>{label}</button>)}
       </div>
@@ -670,10 +734,10 @@ export function AppointmentsPage() {
             const patient = record(appointment.patientId);
             return <tr key={text(appointment._id)}>
               <td>{displayDate(appointment.date)}<div className="mt-1 text-sm text-muted-foreground">{text(appointment.slot) || text(appointment.scheduledSlot) || text(appointment.token, "Walk-in")}</div></td>
-              <td><Link href={`/patients/${text(patient._id)}`} className="font-semibold hover:text-primary">{text(patient.name, "Unknown patient")}</Link> <DemoTag value={patient.isDemo || appointment.isDemo} /><div className="mt-1 text-sm text-muted-foreground">{text(patient.patientId)}</div>{Array.isArray(patient.allergies) && patient.allergies.length > 0 && <div className="mt-1 text-sm font-semibold text-destructive">Allergies: {(patient.allergies as string[]).join(", ")}</div>}</td>
+              <td><Link href={routeWithSource(`/patients/${text(patient._id)}`, appointmentSourceRoute)} className="font-semibold hover:text-primary">{text(patient.name, "Unknown patient")}</Link> <DemoTag value={patient.isDemo || appointment.isDemo} /><div className="mt-1 text-sm text-muted-foreground">{text(patient.patientId)}</div>{Array.isArray(patient.allergies) && patient.allergies.length > 0 && <div className="mt-1 text-sm font-semibold text-destructive">Allergies: {(patient.allergies as string[]).join(", ")}</div>}</td>
               <td>{text(appointment.type)}{Boolean(appointment.note) && <div className="mt-1 max-w-[220px] text-sm text-muted-foreground">{text(appointment.note)}</div>}</td>
               <td><Select aria-label={`Status for ${text(patient.name, "patient")}`} className="!w-auto" value={text(appointment.status)} onChange={(value) => changeStatus(text(appointment._id), value as AppointmentStatusInput["status"])} disabled={updateStatus.isPending}><option>Booked</option><option>Waiting</option><option>In consultation</option><option>Completed</option><option>Cancelled</option><option>No-show</option></Select></td>
-              <td><div className="flex flex-wrap gap-2">{isAdmin && <Link className="button-secondary" href={`/prescriptions?patientId=${encodeURIComponent(text(patient._id, text(appointment.patientId)))}&appointmentId=${encodeURIComponent(text(appointment._id))}`}>Prescription</Link>}<Button type="button" onClick={() => reschedule(appointment)} disabled={["Completed", "Cancelled"].includes(text(appointment.status))}>Reschedule</Button></div></td>
+              <td><div className="flex flex-wrap gap-2">{isAdmin && <Link className="button-secondary" href={routeWithSource(`/prescriptions?patientId=${encodeURIComponent(text(patient._id, text(appointment.patientId)))}&appointmentId=${encodeURIComponent(text(appointment._id))}`, appointmentSourceRoute)}>Prescription</Link>}<Button type="button" onClick={() => reschedule(appointment)} disabled={["Completed", "Cancelled"].includes(text(appointment.status))}>Reschedule</Button></div></td>
             </tr>;
           })}
         </tbody></table></div>
@@ -743,12 +807,16 @@ export function PrescriptionsPage() {
   const [patientId, setPatientId] = useState(() => new URLSearchParams(window.location.search).get("patientId") ?? "");
   const [appointmentId, setAppointmentId] = useState(() => new URLSearchParams(window.location.search).get("appointmentId") ?? "");
   const [filterPatientId, setFilterPatientId] = useState(() => new URLSearchParams(window.location.search).get("patientId") ?? "");
-  const [searchPrescription, setSearchPrescription] = useState("");
-  const [prescriptionListType, setPrescriptionListType] = useState<"prescriptions" | "handwritten">("prescriptions");
-  const [prescriptionPage, setPrescriptionPage] = useState(1);
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
-  const [formOpen, setFormOpen] = useState(() => Boolean(new URLSearchParams(window.location.search).get("appointmentId")));
+  const [searchPrescription, setSearchPrescription] = useState(() => new URLSearchParams(window.location.search).get("search") ?? "");
+  const [prescriptionListType, setPrescriptionListType] = useState<"prescriptions" | "handwritten">(() => new URLSearchParams(window.location.search).get("type") === "handwritten" ? "handwritten" : "prescriptions");
+  const [prescriptionPage, setPrescriptionPage] = useState(() => Math.max(1, Number(new URLSearchParams(window.location.search).get("page")) || 1));
+  const [dateFrom, setDateFrom] = useState(() => new URLSearchParams(window.location.search).get("dateFrom") ?? "");
+  const [dateTo, setDateTo] = useState(() => new URLSearchParams(window.location.search).get("dateTo") ?? "");
+  const [formOpen, setFormOpen] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("form") === "1" || Boolean(params.get("appointmentId"));
+  });
+  const prescriptionFilterKey = useRef(`${dateFrom}|${dateTo}|${filterPatientId}|${prescriptionListType}|${searchPrescription}`);
   const [viewedPrescription, setViewedPrescription] = useState<ApiRow | null>(null);
   const [previousPrescriptionsOpen, setPreviousPrescriptionsOpen] = useState(false);
   const [editingId, setEditingId] = useState("");
@@ -802,10 +870,33 @@ export function PrescriptionsPage() {
   const previousPrescriptions = rows(patientPrescriptionsQuery.data).filter((prescription) => text(prescription._id) !== editingId);
   const viewedHandwritingPages = viewedPrescription ? handwritingPagesFrom(viewedPrescription) : [];
   const selectedHandwritingPages = selectedPrescription ? handwritingPagesFrom(selectedPrescription) : [];
+  const prescriptionHomeRoute = routeWithQuery("/prescriptions", {
+    patientId: filterPatientId,
+    search: searchPrescription,
+    type: prescriptionListType,
+    page: prescriptionPage,
+    dateFrom,
+    dateTo,
+  });
 
   useEffect(() => {
+    const key = `${dateFrom}|${dateTo}|${filterPatientId}|${prescriptionListType}|${searchPrescription}`;
+    if (prescriptionFilterKey.current === key) return;
+    prescriptionFilterKey.current = key;
     setPrescriptionPage(1);
   }, [dateFrom, dateTo, filterPatientId, prescriptionListType, searchPrescription]);
+  useEffect(() => {
+    replaceCurrentQueryState({
+      patientId: formOpen ? patientId : filterPatientId,
+      appointmentId: formOpen ? appointmentId : null,
+      form: formOpen ? "1" : null,
+      search: searchPrescription,
+      type: prescriptionListType,
+      page: prescriptionPage,
+      dateFrom,
+      dateTo,
+    });
+  }, [appointmentId, dateFrom, dateTo, filterPatientId, formOpen, patientId, prescriptionListType, prescriptionPage, searchPrescription]);
 
   useEffect(() => {
     const open = () => {
@@ -918,11 +1009,8 @@ export function PrescriptionsPage() {
     const mutation = editingId ? updatePrescription : createPrescription;
     mutation.mutate((editingId ? { id: editingId, data } : { data }) as never, {
       onSuccess: (result) => {
-        const savedPrescription = record(result);
-        setSelectedPrescription(savedPrescription);
-        setEditingId(text(savedPrescription._id));
-        setSaved("Prescription saved.");
         void queryClient.invalidateQueries();
+        setLocation(getReturnRoute(window.location.search, prescriptionHomeRoute));
       },
       onError: (mutationError) => setError(errorMessage(mutationError, "Prescription could not be saved.")),
     });
@@ -944,7 +1032,7 @@ export function PrescriptionsPage() {
         if (Boolean(full.isBilled) || number(full.billingRevision) > 0) {
           setError("This prescription has been billed and is read-only.");
         } else if (Boolean(full.isHandwrittenOnly) || isHandwritingOnlyPrescription(full)) {
-          setLocation(`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(id)}`);
+          setLocation(routeWithSource(`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(id)}`, getCurrentAppRoute()));
         } else applyPrescription(full, id);
       }
       else printPrescription(full);
@@ -969,10 +1057,12 @@ export function PrescriptionsPage() {
 
   return pageFrame(
     <div className="prescription-page">
+      {!formOpen && hasSafeReturnRoute() && <div className="mb-4 flex justify-end"><BackButton fallback="/prescriptions" /></div>}
       {!formOpen && <PrescriptionAreaTabs active={prescriptionListType} onChange={setPrescriptionListType} />}
       {saved && !formOpen && <div className="mb-4"><Notice type="success">{saved}</Notice></div>}
       {error && !formOpen && <div className="mb-4"><ErrorNotice error={error} fallback="Prescription details could not be loaded." /></div>}
       {formOpen && <div>
+        <div className="mb-4 flex justify-end"><BackButton fallback={prescriptionHomeRoute} /></div>
         <section aria-labelledby="prescription-form-title" className="w-full bg-white">
           <div className="mb-6 border-b pb-4">
             <div className="flex flex-wrap items-center gap-3">
@@ -1036,7 +1126,7 @@ export function PrescriptionsPage() {
               <Field label="Follow-up date"><input className="input-control" type="date" value={followUpDate} onChange={(event) => setFollowUpDate(event.target.value)} /></Field>
             </div>
             {appointmentId && <p className="text-sm text-muted-foreground">Linked to the selected appointment.</p>}
-            {handwritingPages.some((page) => page.length > 0) && <p className="text-sm text-muted-foreground">This prescription includes handwriting. <Link className="font-semibold text-primary underline" href={`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(editingId)}`}>Open in Handwritten Rx</Link></p>}
+            {handwritingPages.some((page) => page.length > 0) && <p className="text-sm text-muted-foreground">This prescription includes handwriting. <Link className="font-semibold text-primary underline" href={routeWithSource(`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(editingId)}`, getCurrentAppRoute())}>Open in Handwritten Rx</Link></p>}
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Complaints"><PrescriptionBulletTextarea rows={4} className="input-control prescription-clinical-textarea" value={complaints} onChange={setComplaints} data-testid="textarea-prescription-complaints" /></Field>
               <Field label="Findings"><PrescriptionBulletTextarea rows={4} className="input-control prescription-clinical-textarea" value={findings} onChange={setFindings} data-testid="textarea-prescription-findings" /></Field>

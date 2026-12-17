@@ -2,6 +2,7 @@ import { useState } from "react";
 import { FileUp } from "lucide-react";
 import { getActiveSessionRoleHeaders } from "@workspace/api-client-react";
 import { Button, Notice, Panel } from "./clinic-ui";
+import { BackButton } from "./back-button";
 
 export type InvoiceItem = {
   hsn_code: string | null; product_name: string | null; quantity: number | null;
@@ -35,7 +36,7 @@ export function InvoiceImport({onClose, onExtracted}: {onClose: () => void; onEx
     } catch (error) { setError(error instanceof Error ? error.message : "Invoice could not be read."); }
     finally { setBusy(false); }
   }
-  return <Panel title="Upload supplier invoice" detail="The invoice will fill the purchase form for review before stock is updated." action={<Button type="button" onClick={onClose} disabled={busy}>Back to purchases</Button>}>
+  return <Panel title="Upload supplier invoice" detail="The invoice will fill the purchase form for review before stock is updated." action={<BackButton fallback="/pharmacy" label="Back to purchases" onClick={onClose} disabled={busy} />}>
     {error && <Notice type="error">{error}</Notice>}
     <p role="note" className="mb-4 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
       The invoice file is sent to OpenAI to extract supplier and purchase details. Upload supplier invoices only, not patient records.

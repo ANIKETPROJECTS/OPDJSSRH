@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useAddBillPayment,
@@ -22,6 +22,8 @@ import { ChevronDown, Download, FileText, Plus, Printer, ReceiptText, RotateCcw 
 import skinVedaLogo from "@assets/image_1796997899164.png";
 import { ConfirmationDialog } from "../components/confirmation-dialog";
 import { Pagination, paginate } from "../components/pagination";
+import { BackButton } from "../components/back-button";
+import { hasSafeReturnRoute, replaceCurrentQueryState } from "../lib/navigation";
 import { PrintPortal } from "../components/print-portal";
 import {
   type ApiRow,
@@ -184,20 +186,33 @@ export function BillingPage() {
   const [actionReason, setActionReason] = useState("");
   const [actionMode, setActionMode] = useState<"Cash" | "UPI" | "Card">("Cash");
   const [actionPaymentDate, setActionPaymentDate] = useState(todayString());
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("search") ?? "");
+  const [statusFilter, setStatusFilter] = useState(() => new URLSearchParams(window.location.search).get("status") ?? "all");
   const [paymentDate, setPaymentDate] = useState(paymentDateFromUrl);
-  const [invoiceTab, setInvoiceTab] = useState<"register" | "patients" | "payments">(() => paymentDateFromUrl() ? "payments" : "register");
-  const [invoiceCategoryTab, setInvoiceCategoryTab] = useState<"consultation" | "procedure" | "pharmacy">("consultation");
-  const [invoicePage, setInvoicePage] = useState(1);
-  const [patientGroupPage, setPatientGroupPage] = useState(1);
-  const [patientInvoicePage, setPatientInvoicePage] = useState(1);
-  const [patientInvoiceScope, setPatientInvoiceScope] = useState<"latest" | "all">("all");
+  const [invoiceTab, setInvoiceTab] = useState<"register" | "patients" | "payments">(() => {
+    const value = new URLSearchParams(window.location.search).get("tab");
+    return value === "patients" || value === "payments" ? value : paymentDateFromUrl() ? "payments" : "register";
+  });
+  const [invoiceCategoryTab, setInvoiceCategoryTab] = useState<"consultation" | "procedure" | "pharmacy">(() => {
+    const value = new URLSearchParams(window.location.search).get("category");
+    return value === "procedure" || value === "pharmacy" ? value : "consultation";
+  });
+  const [invoicePage, setInvoicePage] = useState(() => Math.max(1, Number(new URLSearchParams(window.location.search).get("page")) || 1));
+  const [patientGroupPage, setPatientGroupPage] = useState(() => Math.max(1, Number(new URLSearchParams(window.location.search).get("patientPage")) || 1));
+  const [patientInvoicePage, setPatientInvoicePage] = useState(() => Math.max(1, Number(new URLSearchParams(window.location.search).get("patientInvoicePage")) || 1));
+  const [patientInvoiceScope, setPatientInvoiceScope] = useState<"latest" | "all">(() => new URLSearchParams(window.location.search).get("scope") === "latest" ? "latest" : "all");
   const [expandedPatientIds, setExpandedPatientIds] = useState<Set<string>>(() => new Set());
   const [prescriptionId, setPrescriptionId] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [billRange, setBillRange] = useState({ from: `${todayString().slice(0, 7)}-01`, to: todayString() });
+  const [billRange, setBillRange] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const fallback = { from: `${todayString().slice(0, 7)}-01`, to: todayString() };
+    const from = params.get("dateFrom") ?? "";
+    const to = params.get("dateTo") ?? "";
+    return { from: isDateOnly(from) ? from : fallback.from, to: isDateOnly(to) ? to : fallback.to };
+  });
+  const invoiceFilterKey = useRef(`${billRange.from}|${billRange.to}|${invoiceCategoryTab}|${invoiceTab}|${patientInvoiceScope}|${paymentDate}|${search}|${statusFilter}`);
   const patientsQuery = useListPatients({});
   const prescriptionsQuery = useListPrescriptions({});
   const medicinesQuery = useListMedicines({});
@@ -270,10 +285,28 @@ export function BillingPage() {
   const paymentPageData = paginate(paymentTransactions, invoicePage);
   const displayedPaymentTotal = paymentTransactions.reduce((sum, entry) => sum + number(entry.payment.amountPaise), 0);
   useEffect(() => {
+    const key = `${billRange.from}|${billRange.to}|${invoiceCategoryTab}|${invoiceTab}|${patientInvoiceScope}|${paymentDate}|${search}|${statusFilter}`;
+    if (invoiceFilterKey.current === key) return;
+    invoiceFilterKey.current = key;
     setInvoicePage(1);
     setPatientGroupPage(1);
     setPatientInvoicePage(1);
   }, [billRange.from, billRange.to, invoiceCategoryTab, invoiceTab, patientInvoiceScope, paymentDate, search, statusFilter]);
+  useEffect(() => {
+    replaceCurrentQueryState({
+      tab: invoiceTab,
+      search,
+      status: statusFilter,
+      paymentDate: invoiceTab === "payments" ? paymentDate : null,
+      dateFrom: billRange.from,
+      dateTo: billRange.to,
+      category: invoiceCategoryTab,
+      page: invoicePage,
+      patientPage: patientGroupPage,
+      patientInvoicePage,
+      scope: patientInvoiceScope,
+    });
+  }, [billRange.from, billRange.to, invoiceCategoryTab, invoicePage, invoiceTab, patientGroupPage, patientInvoicePage, patientInvoiceScope, paymentDate, search, statusFilter]);
   useEffect(() => {
     const open = () => { setScreen("create"); setPatientId(""); setWalkInName(""); setPrescriptionId(""); setLines([emptyLine()]); setPayments([blankPayment()]); setBillDiscount(""); setError(""); setSuccess(""); };
     window.addEventListener("skinveda:new-invoice", open);
@@ -536,9 +569,10 @@ export function BillingPage() {
 
   return pageFrame(
     <>
+      {screen === "list" && hasSafeReturnRoute() && <div className="mb-3 flex justify-end"><BackButton fallback="/billing" /></div>}
       {error && <div className="mb-4"><ErrorNotice error={error} fallback="Billing action could not be completed." /></div>}
       {success && <div className="mb-4"><Notice type="success">{success}</Notice></div>}
-      {screen === "action" && action && action.type !== "payment" && <Panel title={action.type === "return" ? "Return medicine" : "Cancel invoice"} detail={`Invoice ${text(action.bill.invoiceNo)}`} action={<Button type="button" onClick={() => { setScreen("list"); setAction(null); setError(""); }}>Back to invoices</Button>}>
+      {screen === "action" && action && action.type !== "payment" && <Panel title={action.type === "return" ? "Return medicine" : "Cancel invoice"} detail={`Invoice ${text(action.bill.invoiceNo)}`} action={<BackButton fallback="/billing" label="Back to invoices" onClick={() => { setScreen("list"); setAction(null); setError(""); }} />}>
         {action.type === "cancel" && <div className="mb-4"><Notice type="warning">Cancelling restores remaining stock. Payments are not refunded automatically; arrange any refund separately.</Notice></div>}
         {action.type === "return" && <div className="mb-4"><Notice type="warning">Returning {text(action.line?.name)} restores stock. Any refund is handled separately.</Notice></div>}
         <form onSubmit={submitAction} className="max-w-xl space-y-4">
@@ -561,7 +595,7 @@ export function BillingPage() {
           </form>
         </section>
       </div>}
-      {screen === "create" && <Panel title="Create invoice" detail="Prescription invoices are split by category. Medicine lines use the selected pharmacy batch MRP, including tax." action={<Button type="button" onClick={() => { setScreen("list"); setError(""); }}>Back to invoices</Button>}>
+      {screen === "create" && <Panel title="Create invoice" detail="Prescription invoices are split by category. Medicine lines use the selected pharmacy batch MRP, including tax." action={<BackButton fallback="/billing" label="Back to invoices" onClick={() => { setScreen("list"); setError(""); }} />}>
           <form onSubmit={submit} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Patient"><Select value={patientId} onChange={(value) => { setPatientId(value); setPrescriptionId(""); }}><option value="">Walk-in / no patient selected</option>{patientRows.map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}{demoSuffix(patient.isDemo)}</option>)}</Select></Field>
@@ -608,7 +642,7 @@ export function BillingPage() {
             <Button type="submit" variant="primary" disabled={createBill.isPending || createPrescriptionInvoices.isPending}><ReceiptText size={15} />{createPrescriptionInvoices.isPending ? "Creating category invoices…" : prescriptionId ? "Create separate invoices" : "Create invoice"}</Button>
           </form>
         </Panel>}
-      {screen === "view" && selectedBill && <Panel title={`Invoice ${text(selectedBill.invoiceNo)}`} detail={`${displayDate(selectedBill.date)} · ${text(record(selectedBill.patientId).name, text(selectedBill.walkInName, "Walk-in"))}`} action={<div className="flex gap-2"><Button type="button" onClick={() => window.print()}><Printer size={15} />Print</Button><Button type="button" onClick={() => setScreen("list")}>Back to invoices</Button></div>}>
+      {screen === "view" && selectedBill && <Panel title={`Invoice ${text(selectedBill.invoiceNo)}`} detail={`${displayDate(selectedBill.date)} · ${text(record(selectedBill.patientId).name, text(selectedBill.walkInName, "Walk-in"))}`} action={<div className="flex gap-2"><Button type="button" onClick={() => window.print()}><Printer size={15} />Print</Button><BackButton fallback="/billing" label="Back to invoices" onClick={() => setScreen("list")} /></div>}>
         {Array.isArray(selectedBill.replacedByInvoiceNos) && selectedBill.replacedByInvoiceNos.length > 0 && <div className="mb-4"><Notice type="warning">This invoice was replaced by category invoices: {selectedBill.replacedByInvoiceNos.join(", ")}. The replacement invoices are active; this record remains for audit.</Notice></div>}
         {text(selectedBill.splitFromInvoiceNo) && <p className="mb-4 text-sm text-muted-foreground">Created by splitting invoice {text(selectedBill.splitFromInvoiceNo)}.</p>}
         <div className="table-scroll"><table className="data-table"><thead><tr><th>Item</th><th>Quantity</th><th>Rate</th><th>GST</th><th>Amount</th></tr></thead><tbody>{(Array.isArray(selectedBill.lines) ? selectedBill.lines as ApiRow[] : []).map((line, index) => <tr key={index}><td>{text(line.name)}{Boolean(line.priceIncludesGst) && <span className="block text-xs text-muted-foreground">MRP (tax included)</span>}</td><td>{number(line.quantity)}</td><td>{money(number(line.unitPricePaise))}{Boolean(line.priceIncludesGst) && <span className="block text-xs text-muted-foreground">MRP</span>}</td><td>{money(number(line.gstPaise))}{Boolean(line.priceIncludesGst) && <span className="block text-xs text-muted-foreground">included</span>}</td><td>{money(number(line.totalPaise))}</td></tr>)}</tbody></table></div>
@@ -705,13 +739,35 @@ export function BillingPage() {
 }
 
 export function ReportsPage() {
-  const [type, setType] = useState<GetReportParams["type"]>("collections");
-  const [from, setFrom] = useState(todayString());
-  const [to, setTo] = useState(todayString());
-  const [applied, setApplied] = useState<GetReportParams | null>(null);
+  const [type, setType] = useState<GetReportParams["type"]>(() => {
+    const value = new URLSearchParams(window.location.search).get("reportType");
+    return reportTypes.some(([id]) => id === value) ? value as GetReportParams["type"] : "collections";
+  });
+  const [from, setFrom] = useState(() => new URLSearchParams(window.location.search).get("dateFrom") || todayString());
+  const [to, setTo] = useState(() => new URLSearchParams(window.location.search).get("dateTo") || todayString());
+  const [applied, setApplied] = useState<GetReportParams | null>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const reportType = params.get("appliedType") ?? params.get("reportType");
+    const reportFrom = params.get("appliedFrom") ?? params.get("dateFrom") ?? "";
+    const reportTo = params.get("appliedTo") ?? params.get("dateTo") ?? "";
+    return params.get("ran") === "1" && reportTypes.some(([id]) => id === reportType) && isDateOnly(reportFrom) && isDateOnly(reportTo)
+      ? { type: reportType as GetReportParams["type"], from: reportFrom, to: reportTo }
+      : null;
+  });
   const [filterError, setFilterError] = useState("");
   const [exportConfirmOpen, setExportConfirmOpen] = useState(false);
   const [exportError, setExportError] = useState("");
+  useEffect(() => {
+    replaceCurrentQueryState({
+      reportType: type,
+      dateFrom: from,
+      dateTo: to,
+      ran: applied ? "1" : null,
+      appliedType: applied?.type,
+      appliedFrom: applied?.from,
+      appliedTo: applied?.to,
+    });
+  }, [applied, from, to, type]);
   const params: GetReportParams = applied ?? { type, from, to };
   const reportQuery = useGetReport(params, { query: { enabled: Boolean(applied) } });
   const exportQuery = useExportClinicData({ query: { enabled: false } });
@@ -756,6 +812,7 @@ export function ReportsPage() {
 
   return pageFrame(
     <>
+      {hasSafeReturnRoute() && <div className="mb-3 flex justify-end"><BackButton fallback="/reports" /></div>}
       <Panel title="Report filters" detail="Choose a report and India-local date range.">
         <div className="grid gap-3 md:grid-cols-[1.2fr_1fr_1fr_auto] md:items-end">
           <Field label="Report"><Select value={type} onChange={setType}>{reportTypes.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</Select></Field>

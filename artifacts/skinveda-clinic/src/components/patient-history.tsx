@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { CalendarDays, ChevronDown, FileText, ReceiptText } from "lucide-react";
-import { Link } from "wouter";
+import { RouteLink as Link } from "./route-link";
 import { type ApiRow, DemoTag, StatusPill, displayDate, money, number, record, text } from "./clinic-ui";
 
 type HistoryKind = "appointment" | "prescription" | "bill";

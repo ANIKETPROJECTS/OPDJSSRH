@@ -6,7 +6,7 @@ import {
   Eye, EyeOff, MapPin, PenLine, Plus, Printer, Settings2, ShieldCheck,
   Stethoscope, Trash2, UserRound, Users, ClipboardPlus, Package2, ReceiptText, X,
 } from 'lucide-react';
-import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
+import { Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import {
   ACTIVE_SESSION_ROLE_KEY,
   getGetAdminSessionQueryKey, getGetClinicSettingsQueryKey, getGetReceptionistAccountQueryKey, getListPatientsQueryKey,
@@ -16,6 +16,10 @@ import {
 } from '@workspace/api-client-react';
 import type { AdminSession, ClinicSettings, ClinicService } from '@workspace/api-client-react';
 import { ErrorBoundary } from '@/components/error-boundary';
+import { RouteLink as Link } from '@/components/route-link';
+import { getCurrentAppRoute, routeWithSource } from '@/lib/navigation';
+import { BackButton } from '@/components/back-button';
+import { hasSafeReturnRoute } from '@/lib/navigation';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
@@ -299,6 +303,7 @@ function ReportsRoute() { return <ProtectedRoute adminOnly><ReportsPage /></Prot
 function AppShell({ session, children }: { session: AdminSession; children: ReactNode }) {
   const [location, setLocation] = useLocation();
   const queryClient = useQueryClient();
+  const currentRoute = getCurrentAppRoute();
   const logout = useLogoutAdmin();
   const allLinks = [
     { href: '/', label: session.role === 'receptionist' ? 'Receptionist desk' : 'Desk', icon: deskNavIcon },
@@ -331,9 +336,11 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
       <aside className="clinic-sidebar">
         <div className="clinic-sidebar-brand"><img src={skinVedaLogo} alt="SkinVeda Skin, Hair, Laser Clinic" /></div>
         <nav className="clinic-sidebar-nav" aria-label="Primary navigation">
-          {links.map((item) => <Link
+          {links.map((item) => {
+            const href = routeWithSource(item.href, currentRoute);
+            return <Link
             key={item.href}
-            href={item.href}
+            href={href}
             onPointerEnter={() => preloadRoute(item.href)}
             onPointerDown={() => preloadRoute(item.href)}
             onFocus={() => preloadRoute(item.href)}
@@ -341,7 +348,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
               if (event.pointerType !== 'touch' || item.href === location) return;
               event.preventDefault();
               recentTouchNavigation = { href: item.href, time: Date.now() };
-              setLocation(item.href);
+              setLocation(href);
               window.setTimeout(() => {
                 if (recentTouchNavigation?.href === item.href) recentTouchNavigation = null;
               }, 800);
@@ -359,7 +366,8 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
           >
             <img className="clinic-nav-icon" src={item.icon} alt="" aria-hidden="true" />
             <span>{item.label}</span>
-          </Link>)}
+          </Link>;
+          })}
         </nav>
         <div className="clinic-sidebar-account">
           <div className="clinic-sidebar-user">
@@ -475,7 +483,10 @@ function SettingsPage() {
     <div className="w-full px-6 pb-14 pt-6 md:px-10">
       <div className="mb-7 flex flex-wrap items-end justify-between gap-4 rise-in">
         <div><p className="mb-2 text-xs font-bold uppercase tracking-[.16em] text-primary">Workspace configuration</p><h1 className="font-display text-3xl font-bold tracking-[-.04em] md:text-[38px]">Clinic settings</h1><p className="mt-2 text-sm text-muted-foreground">Set your clinic up once. Changes are saved to your admin workspace.</p></div>
-        <div className="flex items-center gap-2 rounded-full border border-border bg-white px-3 py-2 text-[11px] font-medium text-muted-foreground"><ShieldCheck size={14} className="text-primary" /> Private to your admin session</div>
+        <div className="flex flex-wrap items-center gap-2">
+          {hasSafeReturnRoute() && <BackButton fallback="/settings" />}
+          <div className="flex items-center gap-2 rounded-full border border-border bg-white px-3 py-2 text-[11px] font-medium text-muted-foreground"><ShieldCheck size={14} className="text-primary" /> Private to your admin session</div>
+        </div>
       </div>
       <form onSubmit={saveSettings} className="space-y-5">
         <section className="panel p-5 md:p-7">

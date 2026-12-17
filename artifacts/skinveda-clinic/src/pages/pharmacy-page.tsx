@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useAdjustStock,
@@ -25,6 +25,8 @@ import { FileUp, PackagePlus, Plus, RefreshCw, Truck } from "lucide-react";
 import { ConfirmationDialog } from "../components/confirmation-dialog";
 import { Pagination, paginate } from "../components/pagination";
 import { InvoiceImport, type InvoiceData } from "../components/invoice-import";
+import { BackButton } from "../components/back-button";
+import { currentAppRouteWithQuery, hasSafeReturnRoute, replaceCurrentQueryState } from "../lib/navigation";
 import {
   type ApiRow,
   Button,
@@ -113,7 +115,10 @@ function isExpiredBatch(batch: ApiRow): boolean {
 
 export function PharmacyPage() {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<Tab>("inventory");
+  const [tab, setTab] = useState<Tab>(() => {
+    const value = new URLSearchParams(window.location.search).get("tab");
+    return ["inventory", "medicines", "suppliers", "purchases", "alerts", "expired"].includes(value ?? "") ? value as Tab : "inventory";
+  });
   const [screen, setScreen] = useState<PharmacyScreen>("list");
   const [viewPurchase, setViewPurchase] = useState<ApiRow | null>(null);
   const [action, setAction] = useState<{ type: "add" | "remove" | "payment" | "return"; id: string; purchaseId?: string; label: string; limit?: number } | null>(null);
@@ -121,14 +126,14 @@ export function PharmacyPage() {
   const [actionReason, setActionReason] = useState("");
   const [actionMode, setActionMode] = useState<"Cash" | "UPI" | "Card" | "Credit" | "Debit" | "Bank transfer">("UPI");
   const [actionPaymentDate, setActionPaymentDate] = useState(todayString());
-  const [search, setSearch] = useState("");
-  const [inventoryFilter, setInventoryFilter] = useState("all");
+  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("search") ?? "");
+  const [inventoryFilter, setInventoryFilter] = useState(() => new URLSearchParams(window.location.search).get("filter") ?? "all");
   const [medicineDraft, setMedicineDraft] = useState<MedicineInput>(emptyMedicine());
   const [editingMedicineId, setEditingMedicineId] = useState("");
   const [medicineReturnTarget, setMedicineReturnTarget] = useState<MedicineReturnTarget | null>(null);
   const [supplierDraft, setSupplierDraft] = useState<SupplierInput>(emptySupplier());
   const [editingSupplierId, setEditingSupplierId] = useState("");
-  const [selectedSupplierId, setSelectedSupplierId] = useState("");
+  const [selectedSupplierId, setSelectedSupplierId] = useState(() => new URLSearchParams(window.location.search).get("supplierId") ?? "");
   const [supplierReturnId, setSupplierReturnId] = useState("");
   const [returnToPurchaseLine, setReturnToPurchaseLine] = useState<number | null>(null);
   const [returnToPurchaseSupplier, setReturnToPurchaseSupplier] = useState(false);
@@ -147,12 +152,13 @@ export function PharmacyPage() {
   const [purchaseRoundOffPaise, setPurchaseRoundOffPaise] = useState(0);
   const [purchasePaymentMode, setPurchasePaymentMode] = useState<"Cash" | "UPI" | "Card" | "Credit" | "Debit" | "Bank transfer">("UPI");
   const [selectedLedgerId, setSelectedLedgerId] = useState("");
-  const [selectedInventoryMedicineId, setSelectedInventoryMedicineId] = useState("");
-  const [inventoryDetailView, setInventoryDetailView] = useState<"current" | "expired">("current");
-  const [listPage, setListPage] = useState(1);
+  const [selectedInventoryMedicineId, setSelectedInventoryMedicineId] = useState(() => new URLSearchParams(window.location.search).get("medicineId") ?? "");
+  const [inventoryDetailView, setInventoryDetailView] = useState<"current" | "expired">(() => new URLSearchParams(window.location.search).get("inventoryView") === "expired" ? "expired" : "current");
+  const [listPage, setListPage] = useState(() => Math.max(1, Number(new URLSearchParams(window.location.search).get("page")) || 1));
   const [formError, setFormError] = useState("");
   const [success, setSuccess] = useState("");
   const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
+  const listFilterKey = useRef(`${inventoryDetailView}|${inventoryFilter}|${screen}|${search}|${selectedInventoryMedicineId}|${selectedSupplierId}|${tab}`);
   const medicinesQuery = useListMedicines({ includeInactive: true });
   const stockQuery = useGetStock();
   const alertsQuery = useGetStockAlerts();
@@ -213,8 +219,22 @@ export function PharmacyPage() {
   const ledgerRows = rows(ledgerQuery.data);
   const ledgerPageData = paginate(ledgerRows, listPage);
   useEffect(() => {
+    const key = `${inventoryDetailView}|${inventoryFilter}|${screen}|${search}|${selectedInventoryMedicineId}|${selectedSupplierId}|${tab}`;
+    if (listFilterKey.current === key) return;
+    listFilterKey.current = key;
     setListPage(1);
   }, [inventoryDetailView, inventoryFilter, screen, search, selectedInventoryMedicineId, selectedSupplierId, tab]);
+  useEffect(() => {
+    replaceCurrentQueryState({
+      tab,
+      search,
+      filter: inventoryFilter,
+      supplierId: selectedSupplierId,
+      medicineId: selectedInventoryMedicineId,
+      inventoryView: inventoryDetailView,
+      page: listPage,
+    });
+  }, [inventoryDetailView, inventoryFilter, listPage, search, selectedInventoryMedicineId, selectedSupplierId, tab]);
   const purchaseEstimate = (() => {
     const bases = purchaseLines.map((line) => {
       const gross = line.purchaseRatePaise * line.quantity;
@@ -690,11 +710,12 @@ export function PharmacyPage() {
 
   return pageFrame(
     <>
+      {screen === "list" && hasSafeReturnRoute() && <div className="mb-3 flex justify-end"><BackButton fallback={currentAppRouteWithQuery({})} /></div>}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3"><nav aria-label="Pharmacy sections" className="flex flex-wrap gap-2">{tabs.map((item) => <button type="button" key={item.id} data-testid={`tab-pharmacy-${item.id}`} onClick={() => { setTab(item.id); setScreen("list"); setSearch(""); setSupplierReturnId(""); setFormError(""); setSuccess(""); }} className={`tab-button ${(tab === item.id && screen === "list") || (item.id === "inventory" && (screen === "inventory-detail" || screen === "inventory-ledger")) || (item.id === "suppliers" && (screen === "supplier" || screen === "supplier-detail")) ? "tab-button-active" : ""}`}>{item.label}{item.id === "alerts" && alertRows.length > 0 ? ` (${alertRows.length})` : item.id === "expired" && expiredBatchRows.length > 0 ? ` (${expiredBatchRows.length})` : ""}</button>)}</nav><Button type="button" onClick={refresh}><RefreshCw size={15} />Refresh</Button></div>
       {formError && <div className="mb-4"><ErrorNotice error={formError} fallback="The request could not be completed." /></div>}
       {success && <div className="mb-4"><Notice type="success">{success}</Notice></div>}
       {tab === "purchases" && screen === "invoice-import" && <InvoiceImport onClose={() => setScreen("list")} onExtracted={loadExtractedInvoice} />}
-      {tab === "purchases" && screen === "invoice-detail" && viewPurchase && <Panel title={`Invoice ${text(viewPurchase.invoiceNo)}`} detail="Saved invoice details as reviewed at the time of purchase." action={<Button type="button" onClick={returnToSupplierOrList}>{supplierReturnId ? "Back to supplier" : "Back to purchases"}</Button>}>
+      {tab === "purchases" && screen === "invoice-detail" && viewPurchase && <Panel title={`Invoice ${text(viewPurchase.invoiceNo)}`} detail="Saved invoice details as reviewed at the time of purchase." action={<BackButton fallback="/pharmacy" label={supplierReturnId ? "Back to supplier" : "Back to purchases"} onClick={returnToSupplierOrList} />}>
         <div className="space-y-5">
           <section className="rounded-lg border border-border p-4">
             <h3 className="mb-3 font-semibold">Invoice dates and totals</h3>
@@ -745,7 +766,7 @@ export function PharmacyPage() {
           </section>
         </div>
       </Panel>}
-      {screen === "action" && action && action.type !== "payment" && <Panel title={action.label} detail={action.type === "return" ? `Current stock: ${action.limit ?? 0} units. A return reduces stock and adjusts the supplier balance.` : "Adjust this batch and record the reason in its stock history."} action={<Button type="button" onClick={() => { returnToSupplierOrList(); setAction(null); setFormError(""); }}>{supplierReturnId ? "Back to supplier" : "Back"}</Button>}><form onSubmit={submitAction} className="max-w-2xl space-y-4">{action.type === "return" && <p className="text-sm text-muted-foreground">Return value is allocated proportionally from the discounted purchase total, including free units. Any supplier credit is shown on the original purchase and is not automatically applied elsewhere.</p>}<Field label="Quantity"><input className="input-control" type="number" min="1" step="1" required value={actionAmount} onChange={(event) => setActionAmount(event.target.value)} /></Field><Field label="Reason"><textarea className="input-control min-h-[80px] py-3" required value={actionReason} onChange={(event) => setActionReason(event.target.value)} /></Field><Button type="submit" variant="primary" disabled={adjustStock.isPending || returnPurchase.isPending}>Confirm {action.label.toLowerCase()}</Button></form></Panel>}
+      {screen === "action" && action && action.type !== "payment" && <Panel title={action.label} detail={action.type === "return" ? `Current stock: ${action.limit ?? 0} units. A return reduces stock and adjusts the supplier balance.` : "Adjust this batch and record the reason in its stock history."} action={<BackButton fallback="/pharmacy" label={supplierReturnId ? "Back to supplier" : "Back"} onClick={() => { returnToSupplierOrList(); setAction(null); setFormError(""); }} />}><form onSubmit={submitAction} className="max-w-2xl space-y-4">{action.type === "return" && <p className="text-sm text-muted-foreground">Return value is allocated proportionally from the discounted purchase total, including free units. Any supplier credit is shown on the original purchase and is not automatically applied elsewhere.</p>}<Field label="Quantity"><input className="input-control" type="number" min="1" step="1" required value={actionAmount} onChange={(event) => setActionAmount(event.target.value)} /></Field><Field label="Reason"><textarea className="input-control min-h-[80px] py-3" required value={actionReason} onChange={(event) => setActionReason(event.target.value)} /></Field><Button type="submit" variant="primary" disabled={adjustStock.isPending || returnPurchase.isPending}>Confirm {action.label.toLowerCase()}</Button></form></Panel>}
       {action?.type === "payment" && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !addPurchasePayment.isPending) { setAction(null); setFormError(""); } }}>
         <section role="dialog" aria-modal="true" aria-labelledby="purchase-payment-title" className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
           <div className="mb-5"><h2 id="purchase-payment-title" className="text-xl font-semibold">Mark purchase as paid</h2><p className="mt-1 text-sm text-muted-foreground">Invoice {action.label.replace(/^Payment for /, "")} · Outstanding {money(action.limit ?? 0)}</p></div>
@@ -789,7 +810,7 @@ export function PharmacyPage() {
             <Button type="button" onClick={openInventoryLedger}>Stock ledger</Button>
             <Button type="button" onClick={() => editMedicine(selectedInventoryMedicine)}>Edit medicine</Button>
             <Button type="button" variant="primary" onClick={() => addBatch(selectedInventoryMedicineId)}>New batch</Button>
-            <Button type="button" onClick={() => { setScreen("list"); setAction(null); setSelectedLedgerId(""); setFormError(""); }}>Back to inventory</Button>
+            <BackButton fallback="/pharmacy" label="Back to inventory" onClick={() => { setScreen("list"); setAction(null); setSelectedLedgerId(""); setFormError(""); }} />
           </div>}
         >
           {!selectedInventoryEntry ? <EmptyState title="Medicine not found" detail="Return to inventory and select a medicine again." /> : <>
@@ -840,7 +861,7 @@ export function PharmacyPage() {
         <Panel
           title={`Stock movement history · ${text(selectedInventoryMedicine.name, "Medicine")}`}
           detail="Purchases, returns, stock additions/removals, patient billing and expiry events."
-          action={<Button type="button" onClick={() => setScreen("inventory-detail")}>Back to batches</Button>}
+          action={<BackButton fallback="/pharmacy" label="Back to batches" onClick={() => setScreen("inventory-detail")} />}
         >
           {ledgerQuery.isLoading ? <LoadingBlock /> : ledgerQuery.isError ? <ErrorNotice error={ledgerQuery.error} fallback="Stock history could not be loaded." /> : ledgerRows.length === 0 ? <EmptyState title="No stock movements" detail="Purchases and stock changes will appear here." /> : <>
             <div className="table-scroll"><table className="data-table"><thead><tr><th>Date</th><th>Batch</th><th>Movement</th><th>Quantity</th><th>Invoice / bill</th><th>Supplier / patient</th><th>Reason / details</th></tr></thead><tbody>{ledgerPageData.items.map((movement) => {
@@ -873,7 +894,7 @@ export function PharmacyPage() {
       )}
       {tab === "medicines" && (
         <div>
-          {screen === "medicine" && <Panel title={editingMedicineId ? "Edit medicine" : "Add medicine"} detail="Enter the medicine name and category." action={<Button type="button" onClick={returnFromMedicineEditor}>{medicineBackLabel}</Button>}>
+          {screen === "medicine" && <Panel title={editingMedicineId ? "Edit medicine" : "Add medicine"} detail="Enter the medicine name and category." action={<BackButton fallback="/pharmacy" label={medicineBackLabel} onClick={returnFromMedicineEditor} />}>
             <form onSubmit={saveMedicine} className="space-y-3">
               <Field label="Medicine name"><input className="input-control" required value={medicineDraft.name} onChange={(event) => setMedicineDraft((current) => ({ ...current, name: event.target.value }))} /></Field>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -894,7 +915,7 @@ export function PharmacyPage() {
       )}
       {tab === "suppliers" && (
         <div>
-          {screen === "supplier" && <Panel title={editingSupplierId ? "Edit supplier" : "Add supplier"} detail="Manage supplier contact and business details." action={<Button type="button" onClick={() => { if (returnToPurchaseSupplier) { setReturnToPurchaseSupplier(false); setTab("purchases"); setScreen("purchase"); } else returnToSupplierOrList(); }}>{returnToPurchaseSupplier ? "Back to purchase" : supplierReturnId ? "Back to supplier details" : "Back to suppliers"}</Button>}>
+          {screen === "supplier" && <Panel title={editingSupplierId ? "Edit supplier" : "Add supplier"} detail="Manage supplier contact and business details." action={<BackButton fallback="/pharmacy" label={returnToPurchaseSupplier ? "Back to purchase" : supplierReturnId ? "Back to supplier details" : "Back to suppliers"} onClick={() => { if (returnToPurchaseSupplier) { setReturnToPurchaseSupplier(false); setTab("purchases"); setScreen("purchase"); } else returnToSupplierOrList(); }} />}>
             <form onSubmit={saveSupplier} className="space-y-3">
               <Field label="Supplier name"><input className="input-control" required value={supplierDraft.name} onChange={(event) => setSupplierDraft((current) => ({ ...current, name: event.target.value }))} /></Field>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -936,7 +957,7 @@ export function PharmacyPage() {
           </Panel>}
           {screen === "supplier-detail" && <Panel
             title={text(selectedSupplier.name, "Supplier details")}
-            action={<div className="flex flex-wrap gap-2"><Button type="button" onClick={() => editSupplier(selectedSupplier)}>Edit supplier</Button><Button type="button" onClick={() => { setScreen("list"); setSupplierReturnId(""); }}>Back to suppliers</Button></div>}
+            action={<div className="flex flex-wrap gap-2"><Button type="button" onClick={() => editSupplier(selectedSupplier)}>Edit supplier</Button><BackButton fallback="/pharmacy" label="Back to suppliers" onClick={() => { setScreen("list"); setSupplierReturnId(""); }} /></div>}
           >
             {suppliersQuery.isLoading ? <LoadingBlock /> : !selectedSupplier._id ? <EmptyState title="Supplier not found" detail="Return to the supplier directory and select a supplier again." /> : <>
               <dl className="grid gap-4 border-b border-border pb-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -976,7 +997,7 @@ export function PharmacyPage() {
       )}
       {tab === "purchases" && (
         <div className="space-y-5">
-          {screen === "purchase" && <Panel title="Record supplier purchase" detail="Saving a purchase creates or updates batches, records stock movement and calculates GST." action={<Button type="button" onClick={() => setScreen("list")}>Back to purchases</Button>}>
+          {screen === "purchase" && <Panel title="Record supplier purchase" detail="Saving a purchase creates or updates batches, records stock movement and calculates GST." action={<BackButton fallback="/pharmacy" label="Back to purchases" onClick={() => setScreen("list")} />}>
             <form onSubmit={savePurchase} className="space-y-4">
               {extractionId && <div className="rounded-lg border border-primary/30 bg-primary/5 p-4 text-sm"><strong>Invoice details are ready to review.</strong> Matching suppliers and medicines were selected automatically. New entries are created when you save the purchase. Check all amounts against the invoice. <button type="button" className="font-semibold text-primary underline" onClick={() => void openInvoiceFile(extractionId)}>View uploaded invoice</button>{extractionWarnings.length > 0 && <ul className="mt-2 list-disc pl-5">{extractionWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}</div>}
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

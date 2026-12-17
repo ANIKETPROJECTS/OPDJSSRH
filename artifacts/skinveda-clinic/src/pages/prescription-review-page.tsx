@@ -1,6 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
+import { BackButton } from "../components/back-button";
+import {
+  getReturnRoute,
+  hasSafeReturnRoute,
+  normalizeInternalAppRoute,
+  replaceCurrentQueryState,
+  routeWithQuery,
+  routeWithSource,
+} from "../lib/navigation";
 import {
   getGetClinicSettingsQueryKey,
   getGetPatientQueryKey,
@@ -16,7 +25,6 @@ import {
 } from "@workspace/api-client-react";
 import {
   ArrowUpRight,
-  ArrowLeft,
   CalendarDays,
   Check,
   ClipboardList,
@@ -165,11 +173,18 @@ function HandwrittenSheetPreview({ strokes, patient, settings, date, print = fal
 export function PrescriptionReviewPage() {
   const queryClient = useQueryClient();
   const [location, setLocation] = useLocation();
-  const [searchName, setSearchName] = useState("");
-  const [searchId, setSearchId] = useState("");
-  const [searchDate, setSearchDate] = useState("");
-  const [activeQueue, setActiveQueue] = useState<"today" | "previous">("today");
-  const [listPage, setListPage] = useState(1);
+  const initialParams = (() => {
+    const current = new URLSearchParams(window.location.search);
+    const source = normalizeInternalAppRoute(current.get("from"));
+    const safeSource = source ? new URL(source, window.location.origin) : null;
+    return safeSource ? safeSource.searchParams : current;
+  })();
+  const [searchName, setSearchName] = useState(() => initialParams.get("name") ?? "");
+  const [searchId, setSearchId] = useState(() => initialParams.get("id") ?? "");
+  const [searchDate, setSearchDate] = useState(() => initialParams.get("date") ?? "");
+  const [activeQueue, setActiveQueue] = useState<"today" | "previous">(() => initialParams.get("queue") === "previous" ? "previous" : "today");
+  const [listPage, setListPage] = useState(() => Math.max(1, Number(initialParams.get("page")) || 1));
+  const filterKey = useRef(`${activeQueue}|${searchDate}|${searchId}|${searchName}`);
   const [handoffWarning, setHandoffWarning] = useState("");
   const locationPath = location.split("?")[0] || "/prescription-review";
   const legacyQueryId = new URLSearchParams(location.split("?")[1] || "").get("prescriptionId") || "";
@@ -254,30 +269,43 @@ export function PrescriptionReviewPage() {
   const visiblePrescriptionPage = paginate(visibleRows, listPage);
   const todayCount = sortedPrescriptions.filter((prescription) => (text(prescription.createdLocalDate) || text(prescription.createdAt).slice(0, 10)) === today).length;
   const previousCount = sortedPrescriptions.length - todayCount;
+  const queuePath = routeWithQuery("/prescription-review", {
+    name: searchName,
+    id: searchId,
+    date: searchDate,
+    queue: activeQueue,
+    page: listPage,
+  });
+  const currentSource = normalizeInternalAppRoute(new URLSearchParams(window.location.search).get("from"));
+  const queueSource = selectedId && currentSource
+    ? normalizeInternalAppRoute(new URL(currentSource, window.location.origin).searchParams.get("from"))
+    : currentSource;
+  const queueRoute = queueSource ? routeWithSource(queuePath, queueSource) : queuePath;
 
   useEffect(() => {
     if (legacyQueryId && !routePrescriptionId) {
-      setLocation(`/prescription-review/${encodeURIComponent(legacyQueryId)}`);
+      setLocation(routeWithSource(`/prescription-review/${encodeURIComponent(legacyQueryId)}`, getReturnRoute(window.location.search, queueRoute)));
     }
-  }, [legacyQueryId, routePrescriptionId, setLocation]);
+  }, [legacyQueryId, queueRoute, routePrescriptionId, setLocation]);
   useEffect(() => {
+    const key = `${activeQueue}|${searchDate}|${searchId}|${searchName}`;
+    if (filterKey.current === key) return;
+    filterKey.current = key;
     setListPage(1);
   }, [activeQueue, searchDate, searchId, searchName]);
+  useEffect(() => {
+    if (!selectedId) replaceCurrentQueryState({ name: searchName, id: searchId, date: searchDate, queue: activeQueue, page: listPage });
+  }, [activeQueue, listPage, searchDate, searchId, searchName, selectedId]);
 
   function selectPrescription(id: string) {
     setHandoffWarning("");
-    setLocation(`/prescription-review/${encodeURIComponent(id)}`);
-  }
-
-  function returnToQueue() {
-    setHandoffWarning("");
-    setLocation("/prescription-review");
+    setLocation(routeWithSource(`/prescription-review/${encodeURIComponent(id)}`, queueRoute));
   }
 
   function handleReceptionSave(savedPrescription: ApiRow) {
     const nextId = text(savedPrescription._id);
     if (nextId && nextId !== selectedId) {
-      setLocation(`/prescription-review/${encodeURIComponent(nextId)}`);
+      setLocation(routeWithSource(`/prescription-review/${encodeURIComponent(nextId)}`, queueRoute));
     }
   }
 
@@ -312,13 +340,12 @@ export function PrescriptionReviewPage() {
       <PageTitle
         title={selectedId ? "Prescription details" : "Prescription review"}
         detail={selectedId ? "Review this patient’s saved prescription and complete the reception handoff." : "Choose today’s or a previous prescription to continue the handoff."}
-        action={
-          selectedId
-            ? <Button type="button" data-testid="button-back-to-prescription-list" onClick={returnToQueue}><ArrowLeft size={15} />Back to prescriptions</Button>
-            : <Button type="button" data-testid="button-refresh-prescription-review" onClick={() => void refreshAll()} disabled={listQuery.isFetching || detailQuery.isFetching}>
-              <RefreshCw size={15} className={listQuery.isFetching || detailQuery.isFetching ? "animate-spin" : ""} />
-              Refresh
-            </Button>
+        action={selectedId
+          ? <BackButton fallback={queueRoute} label="Back to prescriptions" />
+          : <div className="flex gap-2">{hasSafeReturnRoute() && <BackButton fallback="/prescription-review" />}<Button type="button" data-testid="button-refresh-prescription-review" onClick={() => void refreshAll()} disabled={listQuery.isFetching || detailQuery.isFetching}>
+            <RefreshCw size={15} className={listQuery.isFetching || detailQuery.isFetching ? "animate-spin" : ""} />
+            Refresh
+          </Button></div>
         }
       />
 

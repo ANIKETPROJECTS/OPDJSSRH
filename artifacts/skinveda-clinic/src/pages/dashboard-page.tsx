@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
-import { Link } from "wouter";
+import { RouteLink as Link } from "../components/route-link";
+import { BackButton } from "../components/back-button";
+import { hasSafeReturnRoute } from "../lib/navigation";
 import { useGetClinicSettings, useGetDashboard, useListAppointments } from "@workspace/api-client-react";
 import { Activity, ArrowRight, CalendarCheck, CalendarDays, ClipboardPlus, Clock3, FileText, Package2, PenLine, ReceiptText, RefreshCw, Users, Wallet, AlertTriangle } from "lucide-react";
 import { DemoTag, StatusPill, money, number, record, rows, text, todayString } from "@/components/clinic-ui";
@@ -58,7 +60,10 @@ export function DashboardPage({ isReceptionist = false }: { isReceptionist?: boo
   return <div className="mx-auto w-full max-w-[1600px] px-4 pb-12 pt-6 sm:px-6 lg:px-9">
     <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div><div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[.13em] text-primary"><span className="h-2 w-2 rounded-full bg-[#4d987f]" />Clinic overview</div><h1 className="font-display text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">Good day{clinicName ? `, ${clinicName}` : ""}</h1><p className="mt-1.5 text-sm text-muted-foreground">{date ? formatDay(date) : "Your clinic at a glance"} · India time</p></div>
-      <Link href="/appointments" className="button-primary"><CalendarDays size={16} />Open schedule</Link>
+      <div className="flex flex-wrap gap-2">
+        {hasSafeReturnRoute() && <BackButton fallback="/" />}
+        <Link href="/appointments" className="button-primary"><CalendarDays size={16} />Open schedule</Link>
+      </div>
     </header>
 
     {settings.isError && <div className="mb-5"><Retry message="Clinic details could not be loaded." onRetry={() => void settings.refetch()} /></div>}
