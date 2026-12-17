@@ -280,6 +280,7 @@ function ReportsRoute() { return <ProtectedRoute adminOnly><ReportsPage /></Prot
 function AppShell({ session, children }: { session: AdminSession; children: ReactNode }) {
   const [location, setLocation] = useLocation();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [appointmentFormOpen, setAppointmentFormOpen] = useState(false);
   const queryClient = useQueryClient();
   const currentRoute = getCurrentAppRoute();
   const logout = useLogoutAdmin();
@@ -301,8 +302,22 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
     : allLinks.filter((item) => !receptionistBlocked.includes(item.href));
   const activeLink = links.find((item) => item.href === location || (item.href !== '/' && location.startsWith(item.href + '/')));
   const isPatientSubroute = location.startsWith('/patients/');
-  const showHeaderBack = Boolean(activeLink && (isPatientSubroute || (location === '/patients' && hasSafeReturnRoute())));
+  const showHeaderBack = Boolean(activeLink && (
+    isPatientSubroute
+    || (location === '/patients' && hasSafeReturnRoute())
+    || (location === '/appointments' && hasSafeReturnRoute())
+  ));
   useEffect(() => setMobileNavOpen(false), [location]);
+  useEffect(() => {
+    if (location !== '/appointments') setAppointmentFormOpen(false);
+  }, [location]);
+  useEffect(() => {
+    const handleAppointmentFormState = (event: Event) => {
+      setAppointmentFormOpen((event as CustomEvent<boolean>).detail);
+    };
+    window.addEventListener('skinveda:appointment-form-state', handleAppointmentFormState);
+    return () => window.removeEventListener('skinveda:appointment-form-state', handleAppointmentFormState);
+  }, []);
   useEffect(() => {
     if (!mobileNavOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -380,7 +395,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
             <div className="clinic-header-breadcrumb flex min-w-0 items-center gap-2 text-sm text-muted-foreground"><span>SkinVeda</span><span className="text-border">/</span><span className="truncate font-medium text-foreground">{activeLink?.label || 'Workspace'}</span></div>
           </div>
           {location === '/patients' && <Link href="/patients/new" className="button-primary"><Users size={16} />Register patient</Link>}
-          {location === '/appointments' && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-appointment'))}><CalendarDays size={16} />New appointment</button>}
+          {location === '/appointments' && !appointmentFormOpen && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-appointment'))}><CalendarDays size={16} />New appointment</button>}
           {location === '/prescriptions' && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-prescription'))}><ClipboardPlus size={16} />New prescription</button>}
           {location === '/pharmacy' && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-medicine'))}><Plus size={16} />Add medicine</button>}
           {location === '/billing' && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-invoice'))}><Plus size={16} />New invoice</button>}

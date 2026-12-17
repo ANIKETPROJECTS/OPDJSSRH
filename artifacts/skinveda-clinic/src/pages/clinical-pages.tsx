@@ -31,7 +31,7 @@ import type {
   PrescriptionInput,
   HandwritingStroke,
 } from "@workspace/api-client-react";
-import { CalendarDays, ClipboardPlus, History, Plus, Printer, Search, ShieldAlert, UserPlus } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, ClipboardPlus, History, Plus, Printer, Search, ShieldAlert, UserPlus } from "lucide-react";
 import skinVedaLogo from "@assets/image_1796997899164.png";
 import repeatPrescriptionIcon from "@assets/repeat_1797387024025.png";
 import previousPrescriptionIcon from "@assets/back-arrow_1797387068471.png";
@@ -583,7 +583,6 @@ export function AppointmentsPage() {
   const appointmentsQuery = useListAppointments(range);
   const patientsQuery = useListPatients({});
   const followupsQuery = useListFollowups(followupRange);
-  const settingsQuery = useGetClinicSettings();
   const createAppointment = useCreateAppointment();
   const createPatient = useCreatePatient();
   const updateAppointment = useUpdateAppointment();
@@ -639,6 +638,9 @@ export function AppointmentsPage() {
     window.addEventListener("skinveda:new-appointment", open);
     return () => window.removeEventListener("skinveda:new-appointment", open);
   }, [date]);
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("skinveda:appointment-form-state", { detail: formOpen }));
+  }, [formOpen]);
 
   async function saveAppointment() {
     setError("");
@@ -747,18 +749,17 @@ export function AppointmentsPage() {
   }
 
   return pageFrame(
-    <>
+    <div className="appointment-module">
       {formOpen ? (
         <section className="space-y-5" data-testid="appointment-form-page">
           <PageTitle
             title={editingId ? "Reschedule appointment" : "New appointment"}
             detail="Patient and appointment details"
-            action={<BackButton fallback={appointmentSourceRoute} label={section === "followups" ? "Back to Follow-ups" : "Back to schedule"} onClick={() => { setEditingId(""); setError(""); setFormOpen(false); }} />}
           />
           <form onSubmit={save} className="space-y-6">
             <section className="space-y-4">
-              <h2 className="border-b border-border pb-2 text-base font-semibold">Patient</h2>
-              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              <h2 className="appointment-form-section-title">Patient</h2>
+              <div className="grid gap-5 md:grid-cols-2">
                 <Field label="Phone number">
                   <div className="patient-phone-input">
                     <span className="patient-phone-prefix">+91</span>
@@ -780,8 +781,8 @@ export function AppointmentsPage() {
               {!editingId && patientPhone.length === 10 && !matchedAppointmentPatient && <p className="text-sm text-muted-foreground">New phone number. A patient record will be added when you save this appointment.</p>}
             </section>
             <section className="space-y-4">
-              <h2 className="border-b border-border pb-2 text-base font-semibold">Appointment details</h2>
-              <div className="grid gap-4 md:grid-cols-2">
+              <h2 className="appointment-form-section-title">Appointment details</h2>
+              <div className="grid gap-5 md:grid-cols-2">
                 <Field label="Appointment type"><ClinicDropdown
                   className="appointment-type-dropdown"
                   ariaLabel="Appointment type"
@@ -801,7 +802,7 @@ export function AppointmentsPage() {
               </div>
             </section>
             {error && <ErrorNotice error={error} fallback="Appointment could not be saved." />}
-            <div className="flex flex-wrap gap-3 border-t border-border pt-4">
+            <div className="appointment-form-actions flex flex-wrap gap-3 border-t border-border pt-4">
               <Button type="submit" variant="primary" disabled={createPatient.isPending || createAppointment.isPending || updateAppointment.isPending || (!editingId && (patientsQuery.isLoading || patientsQuery.isError))}><Plus size={16} />{editingId ? "Save changes" : "Save appointment"}</Button>
               <Button type="button" onClick={() => { setEditingId(""); setError(""); setFormOpen(false); }}>Cancel</Button>
             </div>
@@ -809,29 +810,35 @@ export function AppointmentsPage() {
         </section>
       ) : (
         <>
-      {hasSafeReturnRoute() && <div className="mb-3 flex justify-end"><BackButton fallback="/appointments" /></div>}
-      <div className="mb-6 flex gap-2 overflow-x-auto border-b border-border" aria-label="Appointment sections">
-        {([["schedule", "Schedule"], ["followups", "Follow-ups"]] as const).map(([key, label]) => <button key={key} type="button" aria-current={section === key ? "page" : undefined} className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium ${section === key ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`} onClick={() => setSection(key)}>{label}</button>)}
+      <div className="appointment-tabs" role="group" aria-label="Appointment sections">
+        {([["schedule", "Schedule"], ["followups", "Follow-ups"]] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={section === key} className={`appointment-tab${section === key ? " is-active" : ""}`} onClick={() => setSection(key)}>{label}</button>)}
       </div>
       {section === "schedule" && <section>
-        <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
-          <div><h2 className="text-xl font-semibold">Schedule</h2><p className="mt-1 text-sm text-muted-foreground">{displayDate(range.from)}{range.to !== range.from ? ` – ${displayDate(range.to)}` : ""} · India time</p></div>
-          <div className="flex flex-wrap items-center gap-2"><input type="date" aria-label="Go to date" className="input-control !w-auto" value={date} onChange={(event) => { if (event.target.value) setDate(event.target.value); }} /><Button className="!min-h-[46px]" type="button" aria-label={`Previous ${view}`} onClick={() => moveCalendar(-1)}>‹</Button><Button className="!min-h-[46px]" type="button" aria-label={`Next ${view}`} onClick={() => moveCalendar(1)}>›</Button><Button className="!min-h-[46px]" type="button" onClick={() => { setView("day"); setDate(todayString()); }}><CalendarDays size={16} />Today</Button>{(["day", "week", "month"] as const).map((option) => <Button className="!min-h-[46px]" key={option} type="button" variant={view === option ? "primary" : "secondary"} aria-pressed={view === option} onClick={() => setView(option)}>{option[0]!.toUpperCase() + option.slice(1)}</Button>)}<Button className="!min-h-[46px]" type="button" onClick={() => window.print()}><Printer size={16} />Print</Button></div>
+        <div className="appointment-schedule-header">
+          <div className="appointment-schedule-heading"><h2>Schedule</h2><p>{displayDate(range.from)}{range.to !== range.from ? ` – ${displayDate(range.to)}` : ""} · India time</p></div>
+          <div className="appointment-schedule-controls">
+            <input type="date" aria-label="Go to date" className="input-control appointment-date-input" value={date} onChange={(event) => { if (event.target.value) setDate(event.target.value); }} />
+            <Button className="appointment-icon-button" type="button" aria-label={`Previous ${view}`} onClick={() => moveCalendar(-1)}><ChevronLeft size={18} /></Button>
+            <Button className="appointment-icon-button" type="button" aria-label={`Next ${view}`} onClick={() => moveCalendar(1)}><ChevronRight size={18} /></Button>
+            <Button className="appointment-toolbar-button" type="button" onClick={() => { setView("day"); setDate(todayString()); }}><CalendarDays size={17} />Today</Button>
+            <div className="appointment-view-switcher" aria-label="Calendar view">
+              {(["day", "week", "month"] as const).map((option) => <Button className="appointment-toolbar-button" key={option} type="button" variant={view === option ? "primary" : "secondary"} aria-pressed={view === option} onClick={() => setView(option)}>{option[0]!.toUpperCase() + option.slice(1)}</Button>)}
+            </div>
+          </div>
         </div>
         {saved && <div className="mb-4"><Notice type="success">{saved}</Notice></div>}
         {statusError && <div className="mb-4"><ErrorNotice error={statusError} fallback="Status could not be changed." /></div>}
-        {view !== "day" && !appointmentsQuery.isLoading && !appointmentsQuery.isError && <div className="mb-6 overflow-x-auto"><div className="min-w-[700px]">
-          <div className="grid grid-cols-7 border-l border-t border-border">{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => <div key={day} className="border-b border-r border-border bg-slate-50 px-3 py-2 text-xs font-semibold text-muted-foreground">{day}</div>)}</div>
-          <div className="grid grid-cols-7 border-l border-border">{Array.from({ length: view === "week" ? 7 : 42 }, (_, index) => {
+        {view !== "day" && !appointmentsQuery.isLoading && !appointmentsQuery.isError && <div className="appointment-calendar-scroll"><div className="appointment-calendar">
+          <div className="appointment-calendar-weekdays">{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => <div key={day} className="appointment-calendar-weekday">{day}</div>)}</div>
+          <div className="appointment-calendar-days">{Array.from({ length: view === "week" ? 7 : 42 }, (_, index) => {
             const day = new Date(`${range.from}T12:00:00Z`); day.setUTCDate(day.getUTCDate() + index);
             const dayKey = day.toISOString().slice(0, 10);
             const dayAppointments = rows(appointmentsQuery.data).filter((item) => text(item.date) === dayKey);
-            return <button key={dayKey} type="button" aria-label={`${displayDate(dayKey)}, ${dayAppointments.length} appointments`} onClick={() => { setDate(dayKey); setView("day"); }} className={`min-h-[105px] border-b border-r border-border p-2 text-left align-top hover:bg-emerald-50 ${dayKey === date ? "bg-emerald-50" : "bg-white"} ${view === "month" && dayKey.slice(0, 7) !== date.slice(0, 7) ? "text-gray-400" : ""}`}><span className="text-sm font-semibold">{day.getUTCDate()}</span>{dayAppointments.slice(0, 2).map((item) => <span key={text(item._id)} className="mt-1 block truncate rounded bg-emerald-50 px-1 py-0.5 text-xs text-emerald-900">{text(item.slot) || text(item.token, "Walk-in")} · {text(record(item.patientId).name, "Patient")}</span>)}{dayAppointments.length > 2 && <span className="mt-1 block text-xs text-muted-foreground">+{dayAppointments.length - 2} more</span>}</button>;
+            return <button key={dayKey} type="button" aria-label={`${displayDate(dayKey)}, ${dayAppointments.length} appointments`} onClick={() => { setDate(dayKey); setView("day"); }} className={`appointment-calendar-day${dayKey === date ? " is-selected" : ""}${view === "month" && dayKey.slice(0, 7) !== date.slice(0, 7) ? " is-outside-month" : ""}`}><span className="appointment-calendar-day-number">{day.getUTCDate()}</span>{dayAppointments.slice(0, 2).map((item) => <span key={text(item._id)} className="appointment-calendar-day-event">{text(item.slot) || text(item.token, "Walk-in")} · {text(record(item.patientId).name, "Patient")}</span>)}{dayAppointments.length > 2 && <span className="appointment-calendar-day-more">+{dayAppointments.length - 2} more</span>}</button>;
           })}</div>
-          <p className="mt-2 text-sm text-muted-foreground">Select a date to view its appointments.</p>
         </div></div>}
         {appointmentsQuery.isLoading ? <LoadingBlock /> : appointmentsQuery.isError ? <ErrorNotice error={appointmentsQuery.error} fallback="Appointments could not be loaded." /> : appointmentRows.length === 0 ? <EmptyState title="No appointments in this range" detail="Select New appointment to book a visit or add a walk-in." /> : <>
-          <div className="table-scroll"><table className="data-table"><thead><tr><th>Date / time</th><th>Patient</th><th>Visit</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+          <div className="table-scroll appointment-table-scroll"><table className="data-table appointment-table"><thead><tr><th>Date / time</th><th>Patient</th><th>Visit</th><th>Status</th><th>Actions</th></tr></thead><tbody>
           {appointmentPageData.items.map((appointment) => {
             const patient = record(appointment.patientId);
             return <tr key={text(appointment._id)}>
@@ -847,9 +854,15 @@ export function AppointmentsPage() {
         </>}
       </section>}
       {section === "followups" && <section>
-        <div className="mb-5 flex flex-wrap items-center gap-2"><input type="date" aria-label="Follow-up date" className="input-control !w-auto" value={followupDate} onChange={(event) => { if (event.target.value) setFollowupDate(event.target.value); }} />{(["day", "week", "month", "next30"] as const).map((option) => <Button key={option} className="!min-h-[46px]" type="button" variant={followupView === option ? "primary" : "secondary"} aria-pressed={followupView === option} onClick={() => setFollowupView(option)}>{option === "next30" ? "Next 30 days" : option[0]!.toUpperCase() + option.slice(1)}</Button>)}<span className="text-sm text-muted-foreground">{displayDate(followupRange.from)}{followupRange.from !== followupRange.to ? ` – ${displayDate(followupRange.to)}` : ""}</span></div>
+        <div className="appointment-followups-controls">
+          <input type="date" aria-label="Follow-up date" className="input-control appointment-date-input" value={followupDate} onChange={(event) => { if (event.target.value) setFollowupDate(event.target.value); }} />
+          <div className="appointment-view-switcher" aria-label="Follow-up range">
+            {(["day", "week", "month", "next30"] as const).map((option) => <Button key={option} className="appointment-toolbar-button" type="button" variant={followupView === option ? "primary" : "secondary"} aria-pressed={followupView === option} onClick={() => setFollowupView(option)}>{option === "next30" ? "Next 30 days" : option[0]!.toUpperCase() + option.slice(1)}</Button>)}
+          </div>
+          <span className="appointment-range-label">{displayDate(followupRange.from)}{followupRange.from !== followupRange.to ? ` – ${displayDate(followupRange.to)}` : ""}</span>
+        </div>
         {followupsQuery.isLoading ? <LoadingBlock /> : followupsQuery.isError ? <ErrorNotice error={followupsQuery.error} fallback="Follow-ups could not be loaded." /> : followupRows.length === 0 ? <EmptyState title="No follow-ups found" detail="Choose another date or range." /> : <>
-          <div className="table-scroll"><table className="data-table"><thead><tr><th>Patient</th><th>Phone</th><th>Follow-up date</th><th>Action</th></tr></thead><tbody>{followupPageData.items.map((followup) => {
+          <div className="table-scroll appointment-table-scroll"><table className="data-table appointment-table"><thead><tr><th>Patient</th><th>Phone</th><th>Follow-up date</th><th>Action</th></tr></thead><tbody>{followupPageData.items.map((followup) => {
           const patient = record(followup.patientId);
           return <tr key={text(followup._id)}><td className="font-semibold">{text(patient.name)} <DemoTag value={followup.isDemo || patient.isDemo} /></td><td>{text(patient.phone)}</td><td>{displayDate(followup.followUpDate)}</td><td><Button type="button" onClick={() => { setEditingId(""); setError(""); setPatientPhone(text(patient.phone).replace(/\D/g, "").slice(-10)); setPatientName(text(patient.name)); setPatientGender((text(patient.gender) || null) as PatientInput["gender"]); setForm({ ...blankAppointment(), patientId: text(patient._id), type: "Follow-up", date: text(followup.followUpDate, todayString()), isWalkIn: false }); setFormOpen(true); }}>Book follow-up</Button></td></tr>;
         })}</tbody></table></div>
@@ -887,11 +900,7 @@ export function AppointmentsPage() {
         />
         {cancellationReasonError && <p id="appointment-cancellation-error" className="mt-1 text-sm text-destructive" role="alert">{cancellationReasonError}</p>}
       </ConfirmationDialog>}
-      <PrintPortal paperSize={text(record(record(settingsQuery.data).printPreferences).prescriptionPaper, "A4")}><div className="print-only">
-        <h1 className="mb-4 text-2xl font-bold">Appointments · {displayDate(range.from)}{range.to !== range.from ? ` – ${displayDate(range.to)}` : ""}</h1>
-        <table className="w-full border-collapse text-sm"><thead><tr className="border-b text-left"><th className="py-2">Date / time</th><th>Patient</th><th>Phone</th><th>Type</th><th>Status</th></tr></thead><tbody>{rows(appointmentsQuery.data).map((appointment) => { const patient = record(appointment.patientId); return <tr key={text(appointment._id)} className="border-b"><td className="py-2">{displayDate(appointment.date)} · {text(appointment.slot, text(appointment.token, "Walk-in"))}</td><td>{text(patient.name)}</td><td>{text(patient.phone)}</td><td>{text(appointment.type)}</td><td>{text(appointment.status)}</td></tr>; })}</tbody></table>
-      </div></PrintPortal>
-    </>,
+    </div>,
   );
 }
 
