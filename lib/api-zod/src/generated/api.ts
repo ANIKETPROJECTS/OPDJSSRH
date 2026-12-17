@@ -78,13 +78,13 @@ export const loginAdminBodyIdentifierMin = 1;
 export const loginAdminBodyIdentifierMax = 120;
 
 export const loginAdminBodyPasswordMin = 1;
+export const loginAdminBodyPasswordMax = 200;
 
 
 
 export const LoginAdminBody = zod.object({
   "identifier": zod.string().min(loginAdminBodyIdentifierMin).max(loginAdminBodyIdentifierMax),
-  "password": zod.string().min(loginAdminBodyPasswordMin),
-  "role": zod.enum(['admin', 'receptionist']).optional()
+  "password": zod.string().min(loginAdminBodyPasswordMin).max(loginAdminBodyPasswordMax)
 })
 
 export const LoginAdminResponse = zod.object({

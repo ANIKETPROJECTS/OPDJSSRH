@@ -433,23 +433,17 @@ export interface ReasonInput {
   reason: string;
 }
 
-export type LoginCredentialsRole = typeof LoginCredentialsRole[keyof typeof LoginCredentialsRole];
-
-
-export const LoginCredentialsRole = {
-  admin: 'admin',
-  receptionist: 'receptionist',
-} as const;
-
 export interface LoginCredentials {
   /**
      * @minLength 1
      * @maxLength 120
      */
   identifier: string;
-  /** @minLength 1 */
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
   password: string;
-  role?: LoginCredentialsRole;
 }
 
 export type AdminSessionRole = typeof AdminSessionRole[keyof typeof AdminSessionRole];

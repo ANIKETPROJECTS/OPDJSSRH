@@ -5,7 +5,6 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { LoginCredentialsRole } from './loginCredentialsRole';
 
 export interface LoginCredentials {
   /**
@@ -13,7 +12,9 @@ export interface LoginCredentials {
      * @maxLength 120
      */
   identifier: string;
-  /** @minLength 1 */
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
   password: string;
-  role?: LoginCredentialsRole;
 }

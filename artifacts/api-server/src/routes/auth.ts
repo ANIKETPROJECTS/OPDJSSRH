@@ -25,6 +25,7 @@ import { AdminModel, ReceptionistAccountModel } from "../modules/accounts/models
 const router: IRouter = Router();
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_DURATION_MS = 15 * 60 * 1000;
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync("skinveda-invalid-login-sentinel", 12);
 
 router.post("/login", async (req, res): Promise<void> => {
   const parsed = LoginAdminBody.safeParse(req.body);
@@ -34,58 +35,68 @@ router.post("/login", async (req, res): Promise<void> => {
   }
 
   const identifier = parsed.data.identifier.trim().toLowerCase();
-  const requestedRole = parsed.data.role;
-  const admin = requestedRole === "receptionist"
-    ? null
-    : await AdminModel.findOne({ email: identifier });
-  const receptionist = requestedRole === "admin" || admin
-    ? null
-    : await ReceptionistAccountModel.findOne({
+  const [admin, receptionist] = await Promise.all([
+    AdminModel.findOne({ email: identifier }),
+    ReceptionistAccountModel.findOne({
       $or: [{ username: identifier }, { displayIdentifier: identifier }],
-    });
-  const account = admin ?? receptionist;
-  if (!account) {
+    }),
+  ]);
+  const candidates = [
+    ...(admin ? [{ account: admin, role: "admin" as const }] : []),
+    ...(receptionist ? [{ account: receptionist, role: "receptionist" as const }] : []),
+  ];
+  if (candidates.length === 0) {
+    await bcrypt.compare(parsed.data.password, DUMMY_PASSWORD_HASH);
     res.status(401).json({ error: "Username or password is incorrect." });
     return;
   }
 
   const now = new Date();
-  if (account.lockedUntil && account.lockedUntil.getTime() > now.getTime()) {
-    res.status(423).json({
-      error: "Too many failed attempts. Try again after the 15-minute lockout.",
-    });
+  for (const candidate of candidates) {
+    if (candidate.account.lockedUntil && candidate.account.lockedUntil.getTime() <= now.getTime()) {
+      candidate.account.failedAttempts = 0;
+      candidate.account.lockedUntil = null;
+    }
+  }
+  const unlockedCandidates = candidates.filter(
+    ({ account }) => !account.lockedUntil || account.lockedUntil.getTime() <= now.getTime(),
+  );
+  if (unlockedCandidates.length === 0) {
+    res.status(423).json({ error: "Sign-in is temporarily locked. Try again later." });
     return;
   }
 
-  if (account.lockedUntil && account.lockedUntil.getTime() <= now.getTime()) {
-    account.failedAttempts = 0;
-    account.lockedUntil = null;
-  }
-
-  const passwordMatches = await bcrypt.compare(parsed.data.password, account.passwordHash);
-  if (!passwordMatches) {
-    account.failedAttempts += 1;
-    if (account.failedAttempts >= MAX_FAILED_ATTEMPTS) {
-      account.lockedUntil = new Date(now.getTime() + LOCK_DURATION_MS);
-    }
-    await account.save();
-
-    if (account.lockedUntil) {
-      res.status(423).json({
-        error: "Too many failed attempts. Try again after the 15-minute lockout.",
-      });
-      return;
+  const passwordChecks = await Promise.all(unlockedCandidates.map(async (candidate) => ({
+    ...candidate,
+    matches: await bcrypt.compare(parsed.data.password, candidate.account.passwordHash),
+  })));
+  const matches = passwordChecks.filter((candidate) => candidate.matches);
+  if (matches.length !== 1) {
+    if (matches.length === 0) {
+      for (const candidate of unlockedCandidates) {
+        candidate.account.failedAttempts += 1;
+        if (candidate.account.failedAttempts >= MAX_FAILED_ATTEMPTS) {
+          candidate.account.lockedUntil = new Date(now.getTime() + LOCK_DURATION_MS);
+        }
+      }
+      await Promise.all(unlockedCandidates.map(({ account }) => account.save()));
+      if (unlockedCandidates.some(({ account }) => account.lockedUntil)) {
+        res.status(423).json({ error: "Sign-in is temporarily locked. Try again later." });
+        return;
+      }
     }
     res.status(401).json({ error: "Username or password is incorrect." });
     return;
   }
 
+  const { account, role } = matches[0]!;
   account.failedAttempts = 0;
   account.lockedUntil = null;
   await account.save();
-  const role = admin ? "admin" : "receptionist";
-  const loginIdentifier = admin ? admin.email : receptionist!.displayIdentifier || receptionist!.username;
-  const displayName = admin ? "Administrator" : receptionist?.displayName ?? "Madhuri Receptionist";
+  const loginIdentifier = role === "admin"
+    ? admin!.email
+    : receptionist!.displayIdentifier || receptionist!.username;
+  const displayName = role === "admin" ? "Administrator" : receptionist!.displayName;
   const token = createSessionToken(
     account.id,
     loginIdentifier,

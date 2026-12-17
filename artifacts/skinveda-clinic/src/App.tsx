@@ -23,7 +23,6 @@ import { hasSafeReturnRoute } from '@/lib/navigation';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
-import clinicIllustration from '@assets/skinveda-login-illustration.webp';
 import skinVedaLogo from '@assets/image_1796997899164.png';
 import deskNavIcon from '@assets/dashboard_1796999572589.png';
 import patientsNavIcon from '@assets/user_(4)_1796999633419.png';
@@ -97,22 +96,6 @@ function formatClinicDate(date: string) {
   return `${day}/${month}/${year}`;
 }
 
-function roleLoginPath(role: unknown) {
-  return role === 'receptionist' ? '/receptionist' : '/login';
-}
-
-function activeSessionLoginPath(location?: string) {
-  if (location === '/receptionist' || location === '/prescription-review' || location?.startsWith('/prescription-review/')) {
-    return '/receptionist';
-  }
-  if (typeof window === 'undefined') return '/login';
-  try {
-    return roleLoginPath(window.sessionStorage.getItem(ACTIVE_SESSION_ROLE_KEY));
-  } catch {
-    return '/login';
-  }
-}
-
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -131,11 +114,10 @@ function AppRoutes() {
   const queryClient = useQueryClient();
   useEffect(() => {
     const handleSessionExpired = () => {
-      const loginPath = activeSessionLoginPath(location);
       setActiveSessionRole(null);
       if (location === "/login" || location === "/receptionist") return;
       queryClient.clear();
-      setLocation(loginPath);
+      setLocation("/login");
     };
     window.addEventListener("skinveda:session-expired", handleSessionExpired);
     return () => window.removeEventListener("skinveda:session-expired", handleSessionExpired);
@@ -143,8 +125,8 @@ function AppRoutes() {
   return (
     <RoutedErrorBoundary resetKey={location}>
       <Switch>
-        <Route path="/login" component={AdminLoginRoute} />
-        <Route path="/receptionist" component={ReceptionistLoginRoute} />
+        <Route path="/login" component={LoginPage} />
+        <Route path="/receptionist" component={LoginPage} />
         <Route path="/" component={DeskRoute} />
         <Route path="/settings" component={SettingsRoute} />
         <Route path="/patients" component={PatientsRoute} />
@@ -169,16 +151,20 @@ function RoutedErrorBoundary({ children, resetKey }: { children: ReactNode; rese
   return <ErrorBoundary resetKey={resetKey}>{children}</ErrorBoundary>;
 }
 
-function AdminLoginRoute() { return <LoginPage expectedRole="admin" />; }
-function ReceptionistLoginRoute() { return <LoginPage expectedRole="receptionist" />; }
-
-function LoginPage({ expectedRole }: { expectedRole: AdminSession['role'] }) {
+function LoginPage() {
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
+  let hasStoredSessionRole = false;
+  try {
+    const storedRole = typeof window === 'undefined' ? null : window.sessionStorage.getItem(ACTIVE_SESSION_ROLE_KEY);
+    hasStoredSessionRole = storedRole === 'admin' || storedRole === 'receptionist';
+  } catch {
+    hasStoredSessionRole = false;
+  }
   const session = useGetAdminSession({
     query: {
       retry: false,
-      enabled: false,
+      enabled: hasStoredSessionRole,
       queryKey: getGetAdminSessionQueryKey(),
     },
   });
@@ -186,11 +172,11 @@ function LoginPage({ expectedRole }: { expectedRole: AdminSession['role'] }) {
   const [showPassword, setShowPassword] = useState(false);
   const { register, handleSubmit, formState: { errors } } = useForm<{ identifier: string; password: string }>();
   useEffect(() => {
-    if (session.data?.role === expectedRole) setLocation('/');
-  }, [expectedRole, session.data, setLocation]);
+    if (session.data) setLocation('/');
+  }, [session.data, setLocation]);
 
   function submit(values: { identifier: string; password: string }) {
-    login.mutate({ data: { identifier: values.identifier.trim(), password: values.password, role: expectedRole } }, {
+    login.mutate({ data: { identifier: values.identifier.trim(), password: values.password } }, {
       onSuccess: (data) => {
         queryClient.clear();
         queryClient.setQueryData(getGetAdminSessionQueryKey(), data);
@@ -202,25 +188,24 @@ function LoginPage({ expectedRole }: { expectedRole: AdminSession['role'] }) {
 
   return (
     <main className="login-page">
-      <section className="login-layout fade-in" aria-label={`SkinVeda ${expectedRole} sign in`}>
+      <section className="login-layout fade-in" aria-label="SkinVeda staff sign in">
         <div className="login-form-side">
           <div className="login-form-wrap">
             <img className="login-brand-image" src={skinVedaLogo} alt="SkinVeda Skin, Hair, Laser Clinic" />
             <div className="login-heading">
               <h1>Sign in</h1>
-              <p className="mt-1 text-sm text-muted-foreground">{expectedRole === 'admin' ? 'Administrator workspace' : 'Receptionist workspace'}</p>
             </div>
             <form onSubmit={handleSubmit(submit)} className="login-form" noValidate>
-              <Field label={expectedRole === 'admin' ? 'Administrator email' : 'Receptionist username or email'} htmlFor="login-identifier">
+              <Field label="Email or username" htmlFor="login-identifier">
                 <div className="login-input-row">
                   <img className="login-field-icon" src={emailIcon} alt="" aria-hidden="true" />
-                  <input id="login-identifier" data-testid="input-email" type="text" autoComplete="username" {...register('identifier', { required: expectedRole === 'admin' ? 'Enter the administrator email address.' : 'Enter the receptionist username or email.' })} placeholder={expectedRole === 'admin' ? 'Administrator email address' : 'madhuri or madhuri@gmail.com'} className="login-field-control" />
+                  <input id="login-identifier" data-testid="input-email" type="text" autoComplete="username" maxLength={120} {...register('identifier', { required: 'Enter your email or username.', maxLength: 120 })} placeholder="Enter your email or username" className="login-field-control" />
                 </div>
               </Field>
               <Field label="Password" htmlFor="login-password">
                 <div className="login-input-row">
                   <img className="login-field-icon" src={passwordIcon} alt="" aria-hidden="true" />
-                  <input id="login-password" data-testid="input-password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" {...register('password', { required: 'Enter your password.' })} placeholder="Enter your password" className="login-field-control login-password-control" />
+                  <input id="login-password" data-testid="input-password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" maxLength={200} {...register('password', { required: 'Enter your password.', maxLength: 200 })} placeholder="Enter your password" className="login-field-control login-password-control" />
                   <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword((visible) => !visible)} className="login-password-toggle">
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
@@ -231,17 +216,8 @@ function LoginPage({ expectedRole }: { expectedRole: AdminSession['role'] }) {
                 {login.isPending ? <><span className="mini-loader" /> Signing in…</> : <>Sign in <ArrowRight size={17} /></>}
               </button>
             </form>
-            <p className="mt-5 text-sm text-muted-foreground">
-              {expectedRole === 'admin' ? 'Receptionist?' : 'Administrator?'}{' '}
-              <Link href={expectedRole === 'admin' ? '/receptionist' : '/login'} onClick={() => setActiveSessionRole(expectedRole === 'admin' ? 'receptionist' : 'admin')} className="font-semibold text-primary underline underline-offset-4">
-                Sign in here
-              </Link>
-            </p>
             {session.isLoading && <div className="mt-5 h-1 animate-pulse rounded bg-secondary" aria-label="Checking session" />}
           </div>
-        </div>
-        <div className="login-artwork" aria-hidden="true">
-          <img src={clinicIllustration} alt="" width={1440} height={1080} decoding="async" />
         </div>
       </section>
     </main>
@@ -252,7 +228,7 @@ function DeskRoute() {
   const session = useGetAdminSession({ query: { retry: false } });
   const [, setLocation] = useLocation();
   useEffect(() => {
-    if (!session.isLoading && !session.data) setLocation(activeSessionLoginPath());
+    if (!session.isLoading && !session.data) setLocation('/login');
   }, [session.isLoading, session.data, setLocation]);
   if (session.isLoading) return <LoadingPage label="Opening your desk" />;
   if (!session.data) return <LoadingPage label="Taking you to sign in" />;
@@ -263,7 +239,7 @@ function SettingsRoute() {
   const session = useGetAdminSession({ query: { retry: false } });
   const [, setLocation] = useLocation();
   useEffect(() => {
-    if (!session.isLoading && !session.data) setLocation(activeSessionLoginPath());
+    if (!session.isLoading && !session.data) setLocation('/login');
   }, [session.isLoading, session.data, setLocation]);
   useEffect(() => {
     if (session.data?.role === 'receptionist') setLocation('/');
@@ -282,7 +258,7 @@ function ProtectedRoute({ children, adminOnly = false, receptionistOnly = false 
     if (receptionistOnly && session.data?.role === 'admin') setLocation('/');
   }, [adminOnly, receptionistOnly, session.data, setLocation]);
   useEffect(() => {
-    if (!session.isLoading && !session.data) setLocation(receptionistOnly ? '/receptionist' : activeSessionLoginPath());
+    if (!session.isLoading && !session.data) setLocation('/login');
   }, [session.isLoading, session.data, setLocation]);
   if (session.isLoading) return <LoadingPage label="Loading clinic workspace" />;
   if (!session.data) return <LoadingPage label="Taking you to sign in" />;
@@ -327,7 +303,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
       onSuccess: () => {
         setActiveSessionRole(null);
         queryClient.clear();
-        setLocation(roleLoginPath(session.role));
+        setLocation('/login');
       },
     });
   }

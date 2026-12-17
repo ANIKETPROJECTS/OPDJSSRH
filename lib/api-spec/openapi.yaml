@@ -1482,9 +1482,7 @@ components:
         password:
           type: string
           minLength: 1
-        role:
-          type: string
-          enum: [admin, receptionist]
+          maxLength: 200
       required: [identifier, password]
     AdminSession:
       type: object
