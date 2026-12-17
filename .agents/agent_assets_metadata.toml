@@ -14,3 +14,17 @@ mtime_ms = 1797338050884
 storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e552d28f-83de-4eb0-890d-21ad081c56eb/b366d4a5-3874-43bf-9dd4-3e574a5d4ca5/4fd74281-74eb-4a6d-8d48-3e2a24be4347"
 storage_version_token = "1797338059199448"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "UWOUJdORzJAovP9X2PcAf"
+uri = "file://deliverables/SkinVeda_Client_Onboarding_Scope_and_Quote_Worksheet.docx"
+type = "word_document"
+title = "SkinVeda onboarding scope and quote worksheet"
+description = "Editable Word document covering current modules, admin/receptionist access, manual WhatsApp prescription sharing, AI invoice extraction boundaries, client onboarding responsibilities, open decisions, and a blank commercial quotation worksheet."
+logical_id = "e7efbb69-03f6-4b1b-b1c1-68a509a54946"
+content_hash = "sha256:67ba1405d0aef2d29340e82636a2284cd6c0343b89550e1a45f186fbbf1a8a31"
+size = 14155
+mtime_ms = 1797496247207
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:e552d28f-83de-4eb0-890d-21ad081c56eb/e7efbb69-03f6-4b1b-b1c1-68a509a54946/a7cbcd12-d90c-4ab8-aa7e-0778fe2ae829"
+storage_version_token = "1797496257694662"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
