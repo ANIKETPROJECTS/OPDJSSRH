@@ -215,7 +215,7 @@ select.input-control {
 .clinic-select-trigger:hover:not(:disabled),
 .clinic-select-trigger[data-state="open"] { border-color: hsl(var(--primary)) !important; }
 .clinic-select-trigger:focus-visible { outline: 2px solid hsl(var(--primary) / .24) !important; outline-offset: 2px; }
-.clinic-select-trigger > span:first-child { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clinic-select-trigger > span:first-child { min-width: 0; flex: 1 1 auto; white-space: nowrap; }
 .clinic-select-trigger > svg { display: block; width: 16px; height: 16px; flex: 0 0 16px; margin-left: auto; color: #374151; opacity: 1 !important; }
 .clinic-select-content {
   z-index: 110;
@@ -700,14 +700,14 @@ select.input-control {
 .patient-phone-input:focus-within { border-color: hsl(var(--primary)); box-shadow: 0 0 0 2px hsl(var(--ring) / .18); }
 .patient-phone-prefix { display: flex; flex: 0 0 auto; align-items: center; border-right: 1px solid #d8dde3; padding: 0 14px; color: #111827; font-family: 'Poppins', sans-serif; font-size: 16px; font-weight: 600; }
 .patient-phone-input-control { min-height: 50px !important; height: auto !important; flex: 1 1 auto; border: 0 !important; border-radius: 0 !important; background: transparent !important; padding: 0 14px !important; color: #111827 !important; font-family: 'Poppins', sans-serif !important; font-size: 16px !important; outline: 0 !important; box-shadow: none !important; }
-.patient-editor-form { width: min(100%, 980px); }
+.patient-editor-form { width: 100%; max-width: none; }
 .patient-editor-fields { align-items: start; gap: 22px; }
 .patient-editor-actions { margin-top: 4px; border-top: 1px solid #e3e7eb; padding-top: 18px; }
 @media (min-width: 768px) {
   .patient-directory-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: flex-end; gap: 10px; padding: 0; }
   .patient-directory-search { min-width: 0; }
   .patient-directory-filters { flex-wrap: nowrap; margin-left: 0; justify-content: flex-end; gap: 10px; }
-  .patient-directory-gender { width: 138px; }
+  .patient-directory-gender { width: 174px; }
   .patient-directory-date-filter { width: 220px; }
   .patient-directory-clear { min-width: 88px; padding: 0 4px; font-size: 14px; }
 }

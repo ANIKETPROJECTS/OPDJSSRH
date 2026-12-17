@@ -456,7 +456,7 @@ export function PatientFormPage({ id }: { id?: string }) {
 
   return pageFrame(
     <>
-      <PageTitle title={id ? "Edit patient" : "Register new patient"} action={<BackButton fallback="/patients" label="Back to directory" />} />
+      <PageTitle title={id ? "Edit patient" : "Register new patient"} leading={<BackButton fallback="/patients" label="Back to directory" />} />
       {id && patientQuery.isLoading ? <LoadingBlock /> : (
         <form onSubmit={savePatient} className="patient-editor-form space-y-5">
           <div className="patient-editor-fields grid gap-5 md:grid-cols-2">
