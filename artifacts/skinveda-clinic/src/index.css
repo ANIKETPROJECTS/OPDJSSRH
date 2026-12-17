@@ -755,7 +755,7 @@ select.input-control {
   .rx-detail p { margin: 0 !important; color: #202b26 !important; white-space: pre-wrap; overflow-wrap: anywhere; }
   .rx-section-title { display: flex !important; align-items: center !important; gap: 3mm !important; margin-bottom: 2mm !important; break-after: avoid; }
   .rx-section-title h3 { margin: .6mm 0 0 !important; padding: 0 !important; border: 0 !important; color: #203a32 !important; font-size: 12pt !important; }
-  .rx-rx-mark { display: inline-flex !important; align-items: center !important; justify-content: center !important; width: 10mm !important; height: 10mm !important; border: 1pt solid #9bb5a8 !important; border-radius: 50% !important; color: #35685c !important; font-family: Georgia, serif !important; font-size: 13pt !important; font-style: italic !important; font-weight: 700 !important; }
+  .rx-rx-mark { display: inline-flex !important; align-items: center !important; justify-content: center !important; width: 10mm !important; height: 10mm !important; border: 1pt solid #9bb5a8 !important; border-radius: 0 !important; color: #35685c !important; font-family: Georgia, serif !important; font-size: 13pt !important; font-style: italic !important; font-weight: 700 !important; }
   .rx-medicine-section { break-inside: auto; page-break-inside: auto; }
   .rx-medicine-table { width: 100% !important; border-collapse: collapse !important; table-layout: fixed !important; font-size: 8pt !important; }
   .rx-medicine-table thead { display: table-header-group; }
@@ -1073,6 +1073,13 @@ select.input-control {
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+}
+
+/* SkinVeda uses square corners throughout the clinic interface. */
+*,
+*::before,
+*::after {
+  border-radius: 0 !important;
 }
 
 @media (max-width: 767px) {
