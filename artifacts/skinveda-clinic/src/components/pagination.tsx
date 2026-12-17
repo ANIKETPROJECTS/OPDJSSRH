@@ -1,11 +1,11 @@
 export const PAGE_SIZE = 10;
 
-export function paginate<T>(items: T[], page: number) {
-  const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+export function paginate<T>(items: T[], page: number, pageSize = PAGE_SIZE) {
+  const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
   const currentPage = Math.min(Math.max(1, page), pageCount);
-  const startIndex = (currentPage - 1) * PAGE_SIZE;
+  const startIndex = (currentPage - 1) * pageSize;
   return {
-    items: items.slice(startIndex, startIndex + PAGE_SIZE),
+    items: items.slice(startIndex, startIndex + pageSize),
     page: currentPage,
     pageCount,
   };
@@ -17,18 +17,20 @@ export function Pagination({
   onPageChange,
   id,
   label,
+  pageSize = PAGE_SIZE,
 }: {
   total: number;
   page: number;
   onPageChange: (page: number) => void;
   id: string;
   label: string;
+  pageSize?: number;
 }) {
-  if (total <= PAGE_SIZE) return null;
-  const pageCount = Math.ceil(total / PAGE_SIZE);
+  if (total <= pageSize) return null;
+  const pageCount = Math.ceil(total / pageSize);
   const currentPage = Math.min(Math.max(1, page), pageCount);
-  const firstItem = (currentPage - 1) * PAGE_SIZE + 1;
-  const lastItem = Math.min(currentPage * PAGE_SIZE, total);
+  const firstItem = (currentPage - 1) * pageSize + 1;
+  const lastItem = Math.min(currentPage * pageSize, total);
 
   return (
     <nav className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3" aria-label={`${label} pagination`} data-testid={`pagination-${id}`}>

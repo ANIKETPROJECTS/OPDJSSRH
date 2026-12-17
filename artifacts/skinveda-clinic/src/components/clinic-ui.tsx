@@ -1,5 +1,12 @@
-import type { ButtonHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+import { Children, isValidElement, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, LoaderCircle } from "lucide-react";
+import {
+  Select as Dropdown,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "./ui/select";
 
 export type ApiRow = Record<string, unknown>;
 
@@ -98,16 +105,66 @@ export function Field({ label, children, className = "" }: { label: ReactNode; c
   );
 }
 
-export function Select({ value, onChange, children, className = "", ...props }: {
+const EMPTY_DROPDOWN_VALUE = "__skinveda_empty_option__";
+
+type SelectOptionProps = {
+  value?: string;
+  disabled?: boolean;
+  children?: ReactNode;
+};
+
+export function Select({
+  value,
+  onChange,
+  children,
+  className = "",
+  disabled = false,
+  required,
+  name,
+  ...triggerProps
+}: {
   value: string;
   onChange: (value: string) => void;
   children: ReactNode;
   className?: string;
-} & Omit<SelectHTMLAttributes<HTMLSelectElement>, "value" | "onChange" | "className">) {
+  disabled?: boolean;
+  required?: boolean;
+  name?: string;
+} & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "value" | "onChange" | "className" | "children" | "disabled">) {
+  const options = Children.toArray(children).flatMap((child) => {
+    if (!isValidElement(child) || child.type !== "option") return [];
+    const option = child.props as SelectOptionProps;
+    const label = option.children;
+    const optionValue = option.value ?? (typeof label === "string" || typeof label === "number" ? String(label) : "");
+    return [{ value: optionValue, label, disabled: option.disabled ?? false }];
+  });
+  const hasEmptyOption = options.some((option) => option.value === "");
+  const activeValue = value === "" && hasEmptyOption ? EMPTY_DROPDOWN_VALUE : value || undefined;
+
   return (
-    <select {...props} value={value} onChange={(event) => onChange(event.target.value)} className={`input-control ${className}`}>
-      {children}
-    </select>
+    <Dropdown
+      value={activeValue}
+      onValueChange={(selected) => onChange(selected === EMPTY_DROPDOWN_VALUE ? "" : selected)}
+      disabled={disabled}
+      required={required}
+      name={name}
+    >
+      <SelectTrigger {...triggerProps} className={`clinic-select-trigger ${className}`}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent className="clinic-select-content" position="popper">
+        {options.map((option, index) => (
+          <SelectItem
+            key={`${option.value}-${index}`}
+            value={option.value === "" ? EMPTY_DROPDOWN_VALUE : option.value}
+            disabled={option.disabled}
+            className="clinic-select-item"
+          >
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Dropdown>
   );
 }
 

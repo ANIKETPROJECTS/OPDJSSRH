@@ -128,6 +128,8 @@ function filterDateLabel(value: string): string {
   return date ? new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(date) : "";
 }
 
+const PATIENTS_PER_PAGE = 25;
+
 const blankAppointment = (): AppointmentInput => ({
   patientId: "",
   date: todayString(),
@@ -247,6 +249,10 @@ export function PatientsPage() {
   const [gender, setGender] = useState(() => new URLSearchParams(window.location.search).get("gender") ?? "");
   const [registeredFrom, setRegisteredFrom] = useState(() => new URLSearchParams(window.location.search).get("registeredFrom") ?? "");
   const [registeredTo, setRegisteredTo] = useState(() => new URLSearchParams(window.location.search).get("registeredTo") ?? "");
+  const [patientPage, setPatientPage] = useState(() => {
+    const page = Number(new URLSearchParams(window.location.search).get("page"));
+    return Number.isInteger(page) && page > 0 ? page : 1;
+  });
   const [dateRangeOpen, setDateRangeOpen] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
@@ -258,6 +264,7 @@ export function PatientsPage() {
   });
   const deletePatient = useDeletePatient();
   const patientRows = rows(patientsQuery.data);
+  const patientPageData = paginate(patientRows, patientPage, PATIENTS_PER_PAGE);
   const fromDate = parseFilterDate(registeredFrom);
   const toDate = parseFilterDate(registeredTo);
   const selectedDateRange: DateRange | undefined = fromDate ? { from: fromDate, to: toDate } : undefined;
@@ -273,11 +280,17 @@ export function PatientsPage() {
     maxAge: null,
     registeredFrom,
     registeredTo,
+    page: patientPageData.page,
   });
 
   useEffect(() => {
-    replaceCurrentQueryState({ q: search, gender, minAge: null, maxAge: null, registeredFrom, registeredTo });
-  }, [gender, registeredFrom, registeredTo, search]);
+    replaceCurrentQueryState({ q: search, gender, minAge: null, maxAge: null, registeredFrom, registeredTo, page: patientPage > 1 ? patientPage : null });
+  }, [gender, patientPage, registeredFrom, registeredTo, search]);
+  useEffect(() => {
+    if (patientsQuery.data !== undefined && patientPageData.page !== patientPage) {
+      setPatientPage(patientPageData.page);
+    }
+  }, [patientPage, patientPageData.page, patientsQuery.data]);
 
   function removePatient(id: string, name: string) {
     setDeleteError("");
@@ -304,12 +317,12 @@ export function PatientsPage() {
             aria-label="Search patients"
             placeholder="Search by patient ID, name or phone number"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => { setSearch(event.target.value); setPatientPage(1); }}
           />
         </div>
         <div className="patient-directory-filters">
           <Field label="Gender" className="patient-directory-gender">
-            <Select className="patient-directory-control" value={gender} onChange={setGender}>
+            <Select className="patient-directory-control" value={gender} onChange={(value) => { setGender(value); setPatientPage(1); }}>
               <option value="">All genders</option><option>Female</option><option>Male</option><option>Other</option>
             </Select>
           </Field>
@@ -331,25 +344,29 @@ export function PatientsPage() {
                   onSelect={(range) => {
                     setRegisteredFrom(range?.from ? filterDateValue(range.from) : "");
                     setRegisteredTo(range?.to ? filterDateValue(range.to) : "");
+                    setPatientPage(1);
                     if (range?.from && range.to) setDateRangeOpen(false);
                   }}
                 />
               </PopoverContent>
             </Popover>
           </Field>
-          {hasRegistrationFilters && <button type="button" className="patient-directory-clear" onClick={() => { setGender(""); setRegisteredFrom(""); setRegisteredTo(""); }}>
+          {hasRegistrationFilters && <button type="button" className="patient-directory-clear" onClick={() => { setGender(""); setRegisteredFrom(""); setRegisteredTo(""); setPatientPage(1); }}>
             Clear filters
           </button>}
         </div>
       </div>
       {patientsQuery.isLoading ? <LoadingBlock /> : patientsQuery.isError ? <ErrorNotice error={patientsQuery.error} fallback="Patients could not be loaded." /> : patientRows.length === 0 ? <EmptyState title="No matching patients" detail="Register a new patient or adjust the search." /> : (
+        <>
         <div className="table-scroll patient-directory-table-wrap"><table className="data-table patient-directory-table"><thead><tr><th>Patient ID</th><th>Name</th><th>Number</th><th>Gender</th><th>Actions</th></tr></thead><tbody>
-          {patientRows.map((patient) => <tr key={text(patient._id)}>
+          {patientPageData.items.map((patient) => <tr key={text(patient._id)}>
             <td>{text(patient.patientId)}</td><td><Link href={routeWithSource(`/patients/${text(patient._id)}`, directoryRoute)} className="font-semibold hover:text-primary">{text(patient.name)}</Link> <DemoTag value={patient.isDemo} /></td>
             <td>{displayIndianPhone(patient.phone)}</td><td>{text(patient.gender)}</td>
             <td><div className="flex items-center gap-2">{[["view", routeWithSource(`/patients/${text(patient._id)}`, directoryRoute), "View"], ["edit", routeWithSource(`/patients/${text(patient._id)}/edit`, directoryRoute), "Edit"]].map(([icon, href, label]) => <Link key={icon} href={href!} className="icon-button" aria-label={`${label} ${text(patient.name)}`} title={label}><img src={`${import.meta.env.BASE_URL}icons/patient-${icon}.png`} className="h-5 w-5 object-contain" alt="" /></Link>)}<button type="button" className="icon-button" aria-label={`Delete ${text(patient.name)}`} title="Delete" disabled={deletePatient.isPending} onClick={() => removePatient(text(patient._id), text(patient.name))}><img src={`${import.meta.env.BASE_URL}icons/patient-delete.png`} className="h-5 w-5 object-contain" alt="" /></button></div></td>
           </tr>)}
         </tbody></table></div>
+        <Pagination total={patientRows.length} page={patientPageData.page} onPageChange={setPatientPage} id="patients" label="Patients" pageSize={PATIENTS_PER_PAGE} />
+        </>
       )}
       {pendingDelete && <ConfirmationDialog
         title={`Delete ${pendingDelete.name}?`}
@@ -441,8 +458,8 @@ export function PatientFormPage({ id }: { id?: string }) {
     <>
       <PageTitle title={id ? "Edit patient" : "Register new patient"} action={<BackButton fallback="/patients" label="Back to directory" />} />
       {id && patientQuery.isLoading ? <LoadingBlock /> : (
-        <form onSubmit={savePatient} className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2">
+        <form onSubmit={savePatient} className="patient-editor-form space-y-5">
+          <div className="patient-editor-fields grid gap-5 md:grid-cols-2">
             <Field label="Full name"><input className="input-control !rounded-none" autoComplete="name" value={draft.name} onChange={(event) => setField("name", event.target.value)} required /></Field>
             <Field label="Phone number">
               <div className="patient-phone-input">
@@ -457,9 +474,8 @@ export function PatientFormPage({ id }: { id?: string }) {
           {!id && phoneLookupQuery.isError && <div className="space-y-2"><ErrorNotice error={phoneLookupQuery.error} fallback="Could not check for an existing patient. Try again before registering." /><Button type="button" onClick={() => void phoneLookupQuery.refetch()}>Retry phone check</Button></div>}
           {!id && matchedPatient && <Notice type="warning">Existing patient found. Their name, gender, and notes were filled in. Open their record to make changes.</Notice>}
           {formError && <ErrorNotice error={formError} fallback="Review the patient details." />}
-          <div className="flex flex-wrap gap-3 pt-2">
+          <div className="patient-editor-actions flex flex-wrap gap-3 pt-2">
             <Button type="submit" variant="primary" disabled={createPatient.isPending || updatePatient.isPending || (!id && phoneLookupQuery.isError)}><UserPlus size={18} />{id ? "Save patient" : matchedPatient ? "Open existing patient" : "Register patient"}</Button>
-            <BackButton fallback="/patients" label="Cancel" />
           </div>
         </form>
       )}

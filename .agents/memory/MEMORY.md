@@ -7,3 +7,4 @@
 - [Patient age policy](patient-age-policy.md) — Do not collect, store, display, or retain patient age in SkinVeda.
 - [Patient phone country code](patient-phone-country-code.md) — Patient phone entry defaults to India’s +91 country code.
 - [Square-corner interface](square-corner-interface.md) — Use sharp square corners throughout SkinVeda; avoid rounded cards and controls.
+- [Clinic dropdowns](clinic-dropdowns.md) — Use app-styled dropdown menus throughout SkinVeda instead of browser-native select menus.

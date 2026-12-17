@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react";
+import { AlertTriangle, Trash2 } from "lucide-react";
 import { Button } from "./clinic-ui";
 
 type ConfirmationDialogProps = {
@@ -26,10 +27,12 @@ export function ConfirmationDialog({
 }: ConfirmationDialogProps) {
   const titleId = useId();
   const descriptionId = useId();
+  const isDeletion = /delete|remove/i.test(`${title} ${confirmLabel}`);
+  const ConfirmationIcon = isDeletion ? Trash2 : AlertTriangle;
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-4"
+      className="confirmation-dialog-backdrop fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-4"
       data-testid={`${testId}-backdrop`}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onCancel();
@@ -40,7 +43,7 @@ export function ConfirmationDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="w-full max-w-md rounded-2xl border border-border bg-white p-6 shadow-2xl"
+        className="confirmation-dialog-surface w-full max-w-lg border border-border bg-white p-6 shadow-2xl"
         onKeyDown={(event) => {
           if (event.key === "Escape") {
             event.preventDefault();
@@ -48,10 +51,16 @@ export function ConfirmationDialog({
           }
         }}
       >
-        <h2 id={titleId} className="text-lg font-semibold text-foreground" data-testid={`${testId}-title`}>{title}</h2>
-        <p id={descriptionId} className="mt-2 text-sm leading-6 text-muted-foreground" data-testid={`${testId}-description`}>{description}</p>
+        <div className="confirmation-dialog-heading">
+          <span className={`confirmation-dialog-icon${isDeletion ? " is-danger" : ""}`} aria-hidden="true"><ConfirmationIcon size={21} /></span>
+          <div className="min-w-0">
+            <p className="confirmation-dialog-eyebrow">{isDeletion ? "Permanent deletion" : "Please confirm"}</p>
+            <h2 id={titleId} className="confirmation-dialog-title" data-testid={`${testId}-title`}>{title}</h2>
+          </div>
+        </div>
+        <p id={descriptionId} className={`confirmation-dialog-description${isDeletion ? " is-danger" : ""}`} data-testid={`${testId}-description`}>{description}</p>
         {children && <div className="mt-4">{children}</div>}
-        <div className="mt-6 flex flex-wrap justify-end gap-2">
+        <div className="confirmation-dialog-actions mt-6 flex flex-wrap justify-end gap-3">
           <Button type="button" data-testid={`${testId}-cancel`} onClick={onCancel} autoFocus>{cancelLabel}</Button>
           <Button type="button" variant="danger" data-testid={`${testId}-confirm`} onClick={onConfirm} disabled={confirmDisabled}>{confirmLabel}</Button>
         </div>

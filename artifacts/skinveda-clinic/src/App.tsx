@@ -20,6 +20,7 @@ import { RouteLink as Link } from '@/components/route-link';
 import { getCurrentAppRoute, routeWithSource } from '@/lib/navigation';
 import { BackButton } from '@/components/back-button';
 import { hasSafeReturnRoute } from '@/lib/navigation';
+import { Select } from '@/components/clinic-ui';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
@@ -532,7 +533,7 @@ function SettingsPage() {
           </div>
           <div className="mt-4 grid gap-2 md:grid-cols-[minmax(0,1fr)_140px_110px_90px_auto]">
             <input aria-label="New service name" data-testid="input-service-name" className="input-control" value={serviceDraft.name} onChange={(e) => setServiceDraft({ ...serviceDraft, name: e.target.value })} placeholder="New service name" />
-            <select aria-label="New service type" className="input-control" value={serviceDraft.category} onChange={(e) => setServiceDraft({ ...serviceDraft, category: e.target.value as 'consultation' | 'procedure' })}><option value="consultation">Consultation</option><option value="procedure">Procedure</option></select>
+            <Select aria-label="New service type" className="service-category-select" value={serviceDraft.category} onChange={(value) => setServiceDraft({ ...serviceDraft, category: value as 'consultation' | 'procedure' })}><option value="consultation">Consultation</option><option value="procedure">Procedure</option></Select>
             <input aria-label="New service fee in rupees" data-testid="input-service-fee" className="input-control" type="number" min="0" step="0.01" value={serviceDraft.fee} onChange={(e) => setServiceDraft({ ...serviceDraft, fee: e.target.value })} placeholder="Fee in ₹" />
             <div className="relative"><input aria-label="GST percent" data-testid="input-service-gst" className="input-control pr-7" type="number" min="0" max="100" step="0.1" value={serviceDraft.gst} onChange={(e) => setServiceDraft({ ...serviceDraft, gst: e.target.value })} placeholder="GST" /><span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">%</span></div>
             <button type="button" data-testid="button-add-service" onClick={addService} className="button-secondary justify-center"><Plus size={15} /><span className="md:hidden">Add service</span></button>
@@ -562,7 +563,7 @@ function SettingsPage() {
 function ServiceRow({ service, onChange, onRemove }: { service: ClinicService; onChange: (service: ClinicService) => void; onRemove: () => void }) {
   return <div className="grid gap-2 border-t border-border px-4 py-2.5 md:grid-cols-[minmax(0,1fr)_140px_110px_90px_40px] md:items-center">
     <div className="min-w-0"><input aria-label="Service name" className="input-control" value={service.name} onChange={(e) => onChange({ ...service, name: e.target.value })} /><button type="button" data-testid={`button-service-toggle-${service.id}`} onClick={() => onChange({ ...service, active: !service.active })} className={`mt-1 text-[10px] font-semibold ${service.active ? 'text-primary' : 'text-muted-foreground'}`}>{service.active ? 'Active' : 'Inactive'} · change</button></div>
-    <select aria-label={`Type for ${service.name}`} className="input-control" value={service.category || 'other'} onChange={(e) => onChange({ ...service, category: e.target.value as 'consultation' | 'procedure' | 'other' })}><option value="other">Other</option><option value="consultation">Consultation</option><option value="procedure">Procedure</option></select>
+    <Select aria-label={`Type for ${service.name}`} className="service-category-select" value={service.category || 'other'} onChange={(value) => onChange({ ...service, category: value as 'consultation' | 'procedure' | 'other' })}><option value="other">Other</option><option value="consultation">Consultation</option><option value="procedure">Procedure</option></Select>
     <input aria-label={`Fee in rupees for ${service.name}`} className="input-control" type="number" min="0" step="0.01" value={service.feePaise / 100} onChange={(e) => onChange({ ...service, feePaise: Math.round(Number(e.target.value) * 100) })} />
     <input aria-label={`GST percent for ${service.name}`} className="input-control" type="number" min="0" max="100" step="0.1" value={service.gstPercent} onChange={(e) => onChange({ ...service, gstPercent: Number(e.target.value) })} />
     <button type="button" data-testid={`button-remove-service-${service.id}`} onClick={onRemove} aria-label={`Remove ${service.name}`} className="icon-button text-muted-foreground hover:text-destructive"><Trash2 size={15} /></button>
