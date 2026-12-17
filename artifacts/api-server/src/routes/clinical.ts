@@ -21,7 +21,6 @@ import { requireAdmin, requirePrescriptionEditor } from "../lib/auth";
 
 const router: IRouter = Router();
 router.use("/templates", requireAdmin);
-router.use("/followups", requireAdmin);
 const appointmentStatuses = ["Booked", "Waiting", "In consultation", "Completed", "Cancelled", "No-show"];
 
 function invalid(res: Response, message: string): void {
@@ -480,7 +479,8 @@ router.get("/followups", async (req, res): Promise<void> => {
   const followups = await PrescriptionModel.find({
     followUpDate: { $gte: from, $lte: to },
   })
-    .populate("patientId", "patientId name phone allergies")
+    .select("patientId followUpDate isDemo")
+    .populate("patientId", "patientId name phone isDemo")
     .sort({ followUpDate: 1 })
     .lean();
   res.json({ items: serialize(followups), total: followups.length });

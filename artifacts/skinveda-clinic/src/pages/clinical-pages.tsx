@@ -407,7 +407,7 @@ export function AppointmentsPage() {
   const [view, setView] = useState<"day" | "week" | "month">("day");
   const [appointmentPage, setAppointmentPage] = useState(1);
   const [followupPage, setFollowupPage] = useState(1);
-  const [section, setSection] = useState<"schedule" | "followups">(() => isAdmin && new URLSearchParams(window.location.search).get("section") === "followups" ? "followups" : "schedule");
+  const [section, setSection] = useState<"schedule" | "followups">(() => new URLSearchParams(window.location.search).get("section") === "followups" ? "followups" : "schedule");
   const [formOpen, setFormOpen] = useState(false);
   const [patientPhone, setPatientPhone] = useState("");
   const [patientName, setPatientName] = useState("");
@@ -435,7 +435,7 @@ export function AppointmentsPage() {
   const range = view === "month" ? dateRange(gridStart, 42) : dateRange(date, view === "day" ? 1 : 7);
   const appointmentsQuery = useListAppointments(range);
   const patientsQuery = useListPatients({});
-  const followupsQuery = useListFollowups(followupRange, { query: { enabled: isAdmin } });
+  const followupsQuery = useListFollowups(followupRange);
   const settingsQuery = useGetClinicSettings();
   const createAppointment = useCreateAppointment();
   const createPatient = useCreatePatient();
@@ -466,10 +466,6 @@ export function AppointmentsPage() {
     setPatientGender((text(matchedAppointmentPatient.gender) || null) as PatientInput["gender"]);
     setForm((current) => ({ ...current, patientId: text(matchedAppointmentPatient._id) }));
   }, [matchedAppointmentPatient]);
-
-  useEffect(() => {
-    if (!isAdmin && section === "followups") setSection("schedule");
-  }, [isAdmin, section]);
 
   useEffect(() => {
     const open = () => {
@@ -649,7 +645,7 @@ export function AppointmentsPage() {
       ) : (
         <>
       <div className="mb-6 flex gap-2 overflow-x-auto border-b border-border" aria-label="Appointment sections">
-        {(isAdmin ? [["schedule", "Schedule"], ["followups", "Follow-ups"]] as const : [["schedule", "Schedule"]] as const).map(([key, label]) => <button key={key} type="button" aria-current={section === key ? "page" : undefined} className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium ${section === key ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`} onClick={() => setSection(key)}>{label}</button>)}
+        {([["schedule", "Schedule"], ["followups", "Follow-ups"]] as const).map(([key, label]) => <button key={key} type="button" aria-current={section === key ? "page" : undefined} className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium ${section === key ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`} onClick={() => setSection(key)}>{label}</button>)}
       </div>
       {section === "schedule" && <section>
         <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
@@ -684,12 +680,12 @@ export function AppointmentsPage() {
           <Pagination total={appointmentRows.length} page={appointmentPageData.page} onPageChange={setAppointmentPage} id="appointments" label="Appointments" />
         </>}
       </section>}
-      {isAdmin && section === "followups" && <section>
+      {section === "followups" && <section>
         <div className="mb-5 flex flex-wrap items-center gap-2"><input type="date" aria-label="Follow-up date" className="input-control !w-auto" value={followupDate} onChange={(event) => { if (event.target.value) setFollowupDate(event.target.value); }} />{(["day", "week", "month", "next30"] as const).map((option) => <Button key={option} className="!min-h-[46px]" type="button" variant={followupView === option ? "primary" : "secondary"} aria-pressed={followupView === option} onClick={() => setFollowupView(option)}>{option === "next30" ? "Next 30 days" : option[0]!.toUpperCase() + option.slice(1)}</Button>)}<span className="text-sm text-muted-foreground">{displayDate(followupRange.from)}{followupRange.from !== followupRange.to ? ` – ${displayDate(followupRange.to)}` : ""}</span></div>
         {followupsQuery.isLoading ? <LoadingBlock /> : followupsQuery.isError ? <ErrorNotice error={followupsQuery.error} fallback="Follow-ups could not be loaded." /> : followupRows.length === 0 ? <EmptyState title="No follow-ups found" detail="Choose another date or range." /> : <>
           <div className="table-scroll"><table className="data-table"><thead><tr><th>Patient</th><th>Phone</th><th>Follow-up date</th><th>Action</th></tr></thead><tbody>{followupPageData.items.map((followup) => {
           const patient = record(followup.patientId);
-          return <tr key={text(followup._id)}><td className="font-semibold">{text(patient.name)} <DemoTag value={followup.isDemo || patient.isDemo} /></td><td>{text(patient.phone)}</td><td>{displayDate(followup.followUpDate)}</td><td><Button type="button" onClick={() => { setEditingId(""); setError(""); setPatientPhone(text(patient.phone).replace(/\D/g, "").slice(-10)); setPatientName(text(patient.name)); setPatientGender((text(patient.gender) || null) as PatientInput["gender"]); setForm({ ...blankAppointment(), patientId: text(patient._id), type: "Follow-up", date: text(followup.followUpDate, todayString()), isWalkIn: false }); setFormOpen(true); }}>Book follow-up</Button></td></tr>;
+          return <tr key={text(followup._id)}><td className="font-semibold">{text(patient.name)} <DemoTag value={followup.isDemo || patient.isDemo} /></td><td>{text(patient.phone)}</td><td>{displayDate(followup.followUpDate)}</td><td><Button type="button" onClick={() => { setEditingId(""); setError(""); setPatientPhone(text(patient.phone).replace(/\D/g, "").slice(-10)); setPatientName(text(patient.name)); setPatientAge(typeof patient.age === "number" ? patient.age : null); setPatientGender((text(patient.gender) || null) as PatientInput["gender"]); setForm({ ...blankAppointment(), patientId: text(patient._id), type: "Follow-up", date: text(followup.followUpDate, todayString()), isWalkIn: false }); setFormOpen(true); }}>Book follow-up</Button></td></tr>;
         })}</tbody></table></div>
           <Pagination total={followupRows.length} page={followupPageData.page} onPageChange={setFollowupPage} id="appointment-followups" label="Follow-ups" />
         </>}

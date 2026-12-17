@@ -51,6 +51,7 @@ The product implements the six phases in the attached build specification: secur
 ## User preferences
 
 - Complete all phases in the attached SkinVeda build specification when requested. Do not automatically add sample records.
+- Keep the UI and navigation consistent for modules shared by the Administrator and Receptionist; vary access only where role permissions require it.
 
 ## Gotchas
 
