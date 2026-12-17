@@ -37,6 +37,9 @@ export function InvoiceImport({onClose, onExtracted}: {onClose: () => void; onEx
   }
   return <Panel title="Upload supplier invoice" detail="The invoice will fill the purchase form for review before stock is updated." action={<Button type="button" onClick={onClose} disabled={busy}>Back to purchases</Button>}>
     {error && <Notice type="error">{error}</Notice>}
+    <p role="note" className="mb-4 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+      The invoice file is sent to OpenAI to extract supplier and purchase details. Upload supplier invoices only, not patient records.
+    </p>
     <label className="button-secondary inline-flex cursor-pointer gap-2"><FileUp size={16} />{busy ? "Reading invoice…" : "Choose PDF or image"}<input className="sr-only" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled={busy} onChange={(event) => void upload(event.target.files?.[0])} /></label>
     {busy && <p className="mt-3 text-sm text-muted-foreground">Reading the supplier and purchase details. This may take a minute.</p>}
   </Panel>;

@@ -658,6 +658,7 @@ select.input-control {
   .handwriting-print { display: block !important; width: 100% !important; max-width: 100% !important; height: auto !important; max-height: 190mm !important; object-fit: contain; }
   .report-paper { font-size: 9pt !important; }
   .rx-prescription { color: #1e2c26 !important; font-family: Arial, sans-serif !important; font-size: 9pt !important; line-height: 1.42 !important; }
+  .rx-prescription:not(.rx-with-handwriting) { display: flex !important; flex-direction: column !important; min-height: 273mm; }
   .rx-letterhead { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 8mm !important; margin: 0 0 4mm !important; padding: 0 0 3mm !important; border-bottom: 1.5pt solid #35685c !important; }
   .rx-brand { display: flex !important; align-items: center !important; gap: 4mm !important; min-width: 0; }
   .rx-clinic-logo { display: block !important; width: 27mm !important; max-height: 18mm !important; object-fit: contain !important; }
@@ -675,9 +676,8 @@ select.input-control {
   .rx-date-block strong { color: #203a32 !important; font-size: 10pt !important; }
   .rx-section { margin: 0 0 4mm !important; break-inside: avoid; page-break-inside: avoid; }
   .rx-section h3 { margin: 0 0 2mm !important; padding: 0 0 1.2mm !important; border-bottom: .5pt solid #d1dad4 !important; color: #294a3f !important; font-size: 9pt !important; font-weight: 700 !important; letter-spacing: .025em !important; }
-  .rx-patient-grid { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 2mm 5mm; }
+  .rx-patient-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 2mm 8mm; }
   .rx-patient-grid strong { display: block; color: #202b26 !important; font-size: 9pt !important; font-weight: 600 !important; overflow-wrap: anywhere; }
-  .rx-patient-name { grid-column: span 2; }
   .rx-allergy-note { margin: 2mm 0 0 !important; padding: 1.5mm 2mm !important; border-left: 2pt solid #9a4b3e !important; color: #552c26 !important; font-size: 8pt !important; }
   .rx-clinical-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5mm 6mm; }
   .rx-detail { min-width: 0; break-inside: avoid; page-break-inside: avoid; }
@@ -689,12 +689,12 @@ select.input-control {
   .rx-medicine-section { break-inside: auto; page-break-inside: auto; }
   .rx-medicine-table { width: 100% !important; border-collapse: collapse !important; table-layout: fixed !important; font-size: 8pt !important; }
   .rx-medicine-table thead { display: table-header-group; }
-  .rx-medicine-table th { padding: 1.8mm 1.4mm !important; border-top: .8pt solid #9eafa5 !important; border-bottom: .8pt solid #9eafa5 !important; color: #3d574c !important; font-size: 6.8pt !important; font-weight: 700 !important; letter-spacing: .04em !important; text-align: left !important; text-transform: uppercase !important; vertical-align: bottom !important; }
+  .rx-medicine-table th { padding: 1.8mm 1.4mm !important; border-top: .8pt solid #9eafa5 !important; border-bottom: .8pt solid #9eafa5 !important; color: #3d574c !important; font-size: 6.8pt !important; font-weight: 700 !important; letter-spacing: .04em !important; line-height: 1.2 !important; text-align: left !important; text-transform: uppercase !important; vertical-align: bottom !important; overflow-wrap: anywhere; }
   .rx-medicine-table td { padding: 2mm 1.4mm !important; border-bottom: .5pt solid #d7dfda !important; color: #202b26 !important; text-align: left !important; vertical-align: top !important; overflow-wrap: anywhere; }
-  .rx-medicine-table th:nth-child(1) { width: 23%; }
-  .rx-medicine-table th:nth-child(2) { width: 27%; }
-  .rx-medicine-table th:nth-child(3) { width: 23%; }
-  .rx-medicine-table th:nth-child(4) { width: 15%; }
+  .rx-medicine-table th:nth-child(1) { width: 27%; }
+  .rx-medicine-table th:nth-child(2) { width: 25%; }
+  .rx-medicine-table th:nth-child(3) { width: 22%; }
+  .rx-medicine-table th:nth-child(4) { width: 14%; }
   .rx-medicine-table th:nth-child(5) { width: 12%; text-align: center !important; }
   .rx-medicine-table td strong { font-size: 8.5pt !important; }
   .rx-medicine-table td small { display: block; margin-top: 1mm; color: #53675d !important; font-size: 7.4pt !important; white-space: pre-wrap; }
@@ -706,6 +706,7 @@ select.input-control {
   .rx-follow-up strong { color: #203a32 !important; font-size: 9pt !important; }
   .rx-handwriting-section { break-inside: avoid; page-break-inside: avoid; }
   .rx-signature { margin: 14mm 0 0 auto !important; padding: 0 !important; border: 0 !important; width: 60mm; text-align: center !important; break-inside: avoid; page-break-inside: avoid; }
+  .rx-prescription:not(.rx-with-handwriting) .rx-signature { margin: auto 0 0 auto !important; }
   .rx-signature-line { height: 9mm; border-bottom: .6pt solid #52655b; }
   .rx-signature strong, .rx-signature span { display: block; color: #354b40 !important; font-size: 8pt !important; }
   .rx-signature span { color: #6a7971 !important; font-size: 7pt !important; }
@@ -735,7 +736,7 @@ select.input-control {
   .paper-a5 .rx-doctor-details { max-width: 42mm; font-size: 6.5pt !important; }
   .paper-a5 .rx-doctor-details strong { font-size: 7.5pt !important; }
   .paper-a5 .rx-patient-grid { grid-template-columns: 1fr 1fr; gap: 1.5mm 3mm; }
-  .paper-a5 .rx-patient-name { grid-column: span 2; }
+  .paper-a5 .rx-prescription:not(.rx-with-handwriting) { min-height: 190mm; }
   .paper-a5 .rx-clinical-grid { gap: 1.8mm 3mm; }
   .paper-a5 .rx-medicine-table { font-size: 6.5pt !important; }
   .paper-a5 .rx-medicine-table th { padding: 1mm .7mm !important; font-size: 5.7pt !important; }

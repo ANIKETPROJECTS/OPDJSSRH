@@ -302,6 +302,7 @@ export function PatientFormPage({ id }: { id?: string }) {
       name: text(matchedPatient.name),
       phone: current.phone,
       gender: (text(matchedPatient.gender) || null) as PatientInput["gender"],
+      age: typeof matchedPatient.age === "number" ? matchedPatient.age : null,
       notes: text(matchedPatient.notes),
     }));
   }, [matchedPatient]);
@@ -320,7 +321,7 @@ export function PatientFormPage({ id }: { id?: string }) {
     const mutation = id ? updatePatient : createPatient;
     const patientData: PatientInput = id
       ? { ...draft, dob: draft.dob || null }
-      : { name: draft.name.trim(), phone: draft.phone, gender: draft.gender, notes: draft.notes };
+      : { name: draft.name.trim(), phone: draft.phone, gender: draft.gender, age: draft.age, notes: draft.notes };
     const variables = id ? { id, data: patientData } : { data: patientData };
     mutation.mutate(variables as never, {
       onSuccess: (result) => {
@@ -328,7 +329,7 @@ export function PatientFormPage({ id }: { id?: string }) {
         const savedPatient = record(response.patient ?? result);
         void queryClient.invalidateQueries({ queryKey: ["listPatients"] });
         void queryClient.invalidateQueries({ queryKey: ["/api/patients"] });
-        setLocation(`/patients/${text(savedPatient._id) || id || ""}`);
+        setLocation(id ? "/patients" : `/patients/${text(savedPatient._id) || ""}`);
       },
       onError: (error) => setFormError(errorMessage(error, "Patient details could not be saved.")),
     });
@@ -336,22 +337,23 @@ export function PatientFormPage({ id }: { id?: string }) {
 
   return pageFrame(
     <>
-      <PageTitle title={id ? "Edit patient" : "Register new patient"} action={<Link href={id ? `/patients/${id}` : "/patients"} className="button-secondary">Back to directory</Link>} />
+      <PageTitle title={id ? "Edit patient" : "Register new patient"} action={<Link href="/patients" className="button-secondary">Back to directory</Link>} />
       {id && patientQuery.isLoading ? <LoadingBlock /> : (
         <form onSubmit={savePatient} className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2">
             <Field label="Full name"><input className="input-control !rounded-none" autoComplete="name" value={draft.name} onChange={(event) => setField("name", event.target.value)} required /></Field>
             <Field label="Phone number"><input className="input-control !rounded-none" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} pattern="[0-9]{10}" placeholder="10-digit phone number" value={draft.phone} onChange={(event) => setField("phone", event.target.value.replace(/\D/g, "").slice(0, 10))} required /></Field>
+            <Field label="Age"><input className="input-control !rounded-none" type="number" inputMode="numeric" min={0} max={125} step={1} placeholder="Age in years" value={draft.age ?? ""} onChange={(event) => setField("age", event.target.value === "" ? null : Number(event.target.value))} /></Field>
             <Field label="Gender"><Select value={draft.gender ?? ""} onChange={(value) => setField("gender", (value || null) as PatientInput["gender"])}><option value="">Not recorded</option><option>Female</option><option>Male</option><option>Other</option></Select></Field>
             <Field label="Notes"><textarea className="input-control min-h-10 !rounded-none py-2" value={draft.notes} onChange={(event) => setField("notes", event.target.value)} rows={2} /></Field>
           </div>
           {!id && phoneLookupQuery.isFetching && <p role="status" className="text-sm text-muted-foreground">Checking for an existing patient…</p>}
           {!id && phoneLookupQuery.isError && <div className="space-y-2"><ErrorNotice error={phoneLookupQuery.error} fallback="Could not check for an existing patient. Try again before registering." /><Button type="button" onClick={() => void phoneLookupQuery.refetch()}>Retry phone check</Button></div>}
-          {!id && matchedPatient && <Notice type="warning">Existing patient found. Their name, gender, and notes were filled in. Open their record to make changes.</Notice>}
+          {!id && matchedPatient && <Notice type="warning">Existing patient found. Their name, age, gender, and notes were filled in. Open their record to make changes.</Notice>}
           {formError && <ErrorNotice error={formError} fallback="Review the patient details." />}
           <div className="flex flex-wrap gap-3 pt-2">
             <Button type="submit" variant="primary" disabled={createPatient.isPending || updatePatient.isPending || (!id && phoneLookupQuery.isError)}><UserPlus size={18} />{id ? "Save patient" : matchedPatient ? "Open existing patient" : "Register patient"}</Button>
-            <Link href={id ? `/patients/${id}` : "/patients"} className="button-secondary">Cancel</Link>
+            <Link href="/patients" className="button-secondary">Cancel</Link>
           </div>
         </form>
       )}
@@ -409,6 +411,7 @@ export function AppointmentsPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [patientPhone, setPatientPhone] = useState("");
   const [patientName, setPatientName] = useState("");
+  const [patientAge, setPatientAge] = useState<PatientInput["age"]>(null);
   const [patientGender, setPatientGender] = useState<PatientInput["gender"]>(null);
   const [form, setForm] = useState<AppointmentInput>({ ...blankAppointment(), isWalkIn: false });
   const [editingId, setEditingId] = useState("");
@@ -459,6 +462,7 @@ export function AppointmentsPage() {
   useEffect(() => {
     if (!matchedAppointmentPatient) return;
     setPatientName(text(matchedAppointmentPatient.name));
+    setPatientAge(typeof matchedAppointmentPatient.age === "number" ? matchedAppointmentPatient.age : null);
     setPatientGender((text(matchedAppointmentPatient.gender) || null) as PatientInput["gender"]);
     setForm((current) => ({ ...current, patientId: text(matchedAppointmentPatient._id) }));
   }, [matchedAppointmentPatient]);
@@ -469,7 +473,7 @@ export function AppointmentsPage() {
 
   useEffect(() => {
     const open = () => {
-      setEditingId(""); setError(""); setPatientPhone(""); setPatientName(""); setPatientGender(null);
+      setEditingId(""); setError(""); setPatientPhone(""); setPatientName(""); setPatientAge(null); setPatientGender(null);
       setForm({ ...blankAppointment(), date, isWalkIn: false }); setFormOpen(true);
     };
     window.addEventListener("skinveda:new-appointment", open);
@@ -493,9 +497,10 @@ export function AppointmentsPage() {
         if (matched) {
           patientId = text(matched._id);
           setPatientName(text(matched.name));
+          setPatientAge(typeof matched.age === "number" ? matched.age : null);
           setPatientGender((text(matched.gender) || null) as PatientInput["gender"]);
         } else {
-          const result = record(await createPatient.mutateAsync({ data: { name: patientName.trim(), phone: patientPhone, gender: patientGender } }));
+          const result = record(await createPatient.mutateAsync({ data: { name: patientName.trim(), phone: patientPhone, age: patientAge, gender: patientGender } }));
           const patient = record(result.patient);
           patientId = text(patient._id);
           if (!patientId) throw new Error("Patient was created but could not be selected. Search the directory before trying again.");
@@ -546,6 +551,7 @@ export function AppointmentsPage() {
     });
     setPatientPhone(text(patient.phone).replace(/\D/g, "").slice(-10));
     setPatientName(text(patient.name));
+    setPatientAge(typeof patient.age === "number" ? patient.age : null);
     setPatientGender((text(patient.gender) || null) as PatientInput["gender"]);
     setFormOpen(true);
     setError("");
@@ -594,20 +600,22 @@ export function AppointmentsPage() {
           <form onSubmit={save} className="space-y-6">
             <section className="space-y-4">
               <h2 className="border-b border-border pb-2 text-base font-semibold">Patient</h2>
-              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                 <Field label="Phone number"><input className="input-control !rounded-none" required type="tel" inputMode="numeric" maxLength={10} pattern="[0-9]{10}" placeholder="10-digit phone number" value={patientPhone} disabled={Boolean(editingId)} onChange={(event) => {
                   const value = event.target.value.replace(/\D/g, "").slice(0, 10);
                   setPatientPhone(value);
                   setPatientName("");
+                  setPatientAge(null);
                   setPatientGender(null);
                   setForm((current) => ({ ...current, patientId: "" }));
                   setError("");
                 }} /></Field>
-                <Field label="Patient name"><input className="input-control !rounded-none" required value={patientName} disabled={Boolean(editingId)} onChange={(event) => setPatientName(event.target.value)} /></Field>
-                <Field label="Gender"><Select className="!rounded-none" value={patientGender ?? ""} disabled={Boolean(editingId)} onChange={(value) => setPatientGender((value || null) as PatientInput["gender"])}><option value="">Not recorded</option><option>Female</option><option>Male</option><option>Other</option></Select></Field>
+                <Field label="Patient name"><input className="input-control !rounded-none" required value={patientName} disabled={Boolean(editingId || matchedAppointmentPatient)} onChange={(event) => setPatientName(event.target.value)} /></Field>
+                <Field label="Age"><input className="input-control !rounded-none" type="number" inputMode="numeric" min={0} max={125} step={1} placeholder="Age in years" value={patientAge ?? ""} disabled={Boolean(editingId || matchedAppointmentPatient)} onChange={(event) => setPatientAge(event.target.value === "" ? null : Number(event.target.value))} /></Field>
+                <Field label="Gender"><Select className="!rounded-none" value={patientGender ?? ""} disabled={Boolean(editingId || matchedAppointmentPatient)} onChange={(value) => setPatientGender((value || null) as PatientInput["gender"])}><option value="">Not recorded</option><option>Female</option><option>Male</option><option>Other</option></Select></Field>
               </div>
               {patientsQuery.isError && <div className="space-y-2"><ErrorNotice error={patientsQuery.error} fallback="Patients could not be loaded." /><Button type="button" onClick={() => void patientsQuery.refetch()}>Retry patient lookup</Button></div>}
-              {!editingId && matchedAppointmentPatient && <Notice type="success">Patient found in the directory. Name and gender have been filled in.</Notice>}
+              {!editingId && matchedAppointmentPatient && <Notice type="success">Patient found in the directory. Name, age, and gender have been filled in. Edit existing details in the Patients module.</Notice>}
               {!editingId && patientPhone.length === 10 && !matchedAppointmentPatient && <p className="text-sm text-muted-foreground">New phone number. A patient record will be added when you save this appointment.</p>}
             </section>
             <section className="space-y-4">
@@ -955,6 +963,9 @@ export function PrescriptionsPage() {
   const printSettings = record(settingsQuery.data);
   const printClinic = record(printSettings.clinic);
   const printDoctor = record(printSettings.doctor);
+  const hasPrintDoctor = Boolean(
+    text(printDoctor.name) || text(printDoctor.qualification) || text(printDoctor.registrationNumber),
+  );
   const printAllergies = Array.isArray(printPatient.allergies) ? printPatient.allergies.map(String).filter(Boolean) : [];
   const printServices = (Array.isArray(selectedPrescription?.serviceIds) ? selectedPrescription.serviceIds : [])
     .map((id) => (Array.isArray(printSettings.services) ? printSettings.services as unknown[] : []).map(record).find((service) => text(service.id) === text(id)))
@@ -1091,7 +1102,7 @@ export function PrescriptionsPage() {
            <div className="mt-6 flex flex-wrap gap-2"><Button type="button" disabled={Boolean(viewedPrescription.isBilled)} title={Boolean(viewedPrescription.isBilled) ? "Billed prescriptions are read-only" : undefined} onClick={() => void openPrescription(viewedPrescription, "edit")}>Edit</Button>{viewedHandwritingPages.length > 0 && <Link className="button-secondary" href={`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(text(viewedPrescription._id))}`}>{Boolean(viewedPrescription.isBilled) ? "View handwriting" : "Edit handwriting"}</Link>}<Button type="button" onClick={() => printPrescription(viewedPrescription)}><Printer size={15} />Print</Button><Button type="button" onClick={() => setViewedPrescription(null)}>Close</Button></div>
         </section>
       </div>}
-      {selectedPrescription && <PrintPortal paperSize={text(record(record(settingsQuery.data).printPreferences).prescriptionPaper, "A4")}><div className="print-only prescription-paper rx-prescription">
+      {selectedPrescription && <PrintPortal paperSize={text(record(record(settingsQuery.data).printPreferences).prescriptionPaper, "A4")}><div className={`print-only prescription-paper rx-prescription${selectedHandwritingPages.length ? " rx-with-handwriting" : ""}`}>
         <header className="rx-letterhead">
           <div className="rx-brand">
             <img src={skinVedaLogo} alt="SkinVeda clinic logo" className="rx-clinic-logo" />
@@ -1101,12 +1112,12 @@ export function PrescriptionsPage() {
               {text(printClinic.phone) && <p>Phone: {text(printClinic.phone)}</p>}
             </div>
           </div>
-          <div className="rx-doctor-details">
+          {hasPrintDoctor && <div className="rx-doctor-details">
             <span className="rx-overline">Prescribing doctor</span>
-            <strong>{text(printDoctor.name)}</strong>
+            {text(printDoctor.name) && <strong>{text(printDoctor.name)}</strong>}
             {text(printDoctor.qualification) && <span>{text(printDoctor.qualification)}</span>}
             {text(printDoctor.registrationNumber) && <span>Reg. No. {text(printDoctor.registrationNumber)}</span>}
-          </div>
+          </div>}
         </header>
 
         <div className="rx-title-row">
@@ -1117,7 +1128,7 @@ export function PrescriptionsPage() {
         <section className="rx-section rx-patient-section">
           <h3>Patient information</h3>
           <div className="rx-patient-grid">
-            <div className="rx-patient-name"><span>Patient name</span><strong>{text(printPatient.name, "Patient")}</strong></div>
+            <div><span>Patient name</span><strong>{text(printPatient.name, "Patient")}</strong></div>
             <div><span>Patient ID</span><strong>{text(printPatient.patientId, "—")}</strong></div>
             {typeof printPatient.age === "number" && <div><span>Age</span><strong>{printPatient.age} years</strong></div>}
             {text(printPatient.gender) && <div><span>Gender</span><strong>{text(printPatient.gender)}</strong></div>}
@@ -1142,7 +1153,7 @@ export function PrescriptionsPage() {
           <div className="rx-section-title"><span className="rx-rx-mark">Rx</span><div><span className="rx-overline">Treatment plan</span><h3>Medicines</h3></div></div>
           {Array.isArray(selectedPrescription.items) && selectedPrescription.items.length > 0 ? (
             <table className="rx-medicine-table">
-              <thead><tr><th>Medicine</th><th>Dose and instructions</th><th>Frequency and timing</th><th>Duration</th><th>Qty</th></tr></thead>
+              <thead><tr><th>Medicine</th><th>Dose &amp; instructions</th><th>Frequency / timing</th><th>Duration</th><th>Qty</th></tr></thead>
               <tbody>{(selectedPrescription.items as unknown[]).map((value: unknown, index: number) => {
                 const item = record(value);
                 return <tr key={index}>

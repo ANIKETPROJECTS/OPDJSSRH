@@ -41,7 +41,7 @@ const appointmentSchema = new Schema(
       }, { _id: false })],
       default: [],
     },
-    token: { type: String, required: true },
+    token: { type: String, default: "" },
     type: {
       type: String,
       enum: ["New consultation", "Follow-up", "Procedure", "Laser session"],
