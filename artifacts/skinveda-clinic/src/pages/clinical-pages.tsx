@@ -557,10 +557,10 @@ export function AppointmentsPage() {
   const [cancellationReason, setCancellationReason] = useState("");
   const [cancellationReasonError, setCancellationReasonError] = useState("");
   const [followupDate, setFollowupDate] = useState(() => new URLSearchParams(window.location.search).get("followupDate") || todayString());
-  const [followupView, setFollowupView] = useState<"day" | "week" | "month" | "next30">(() => {
+  const [followupView, setFollowupView] = useState<"day" | "week" | "month">(() => {
     const params = new URLSearchParams(window.location.search);
     const initial = params.get("followupView") || params.get("range");
-    return initial === "day" || initial === "week" || initial === "next30" ? initial : "month";
+    return initial === "day" || initial === "week" ? initial : "month";
   });
   const appointmentFilterKey = useRef(`${date}|${view}`);
   const followupFilterKey = useRef(`${followupDate}|${followupView}`);
@@ -570,7 +570,10 @@ export function AppointmentsPage() {
   nextMonth.setUTCDate(0);
   const followupRange = followupView === "month"
     ? { from: followupMonthStart, to: nextMonth.toISOString().slice(0, 10) }
-    : dateRange(followupDate, followupView === "week" ? 7 : followupView === "next30" ? 31 : 1);
+    : dateRange(followupDate, followupView === "week" ? 7 : 1);
+  const followupCalendarRange = followupView === "month"
+    ? dateRange(dateRange(followupMonthStart, 7).from, 42)
+    : followupRange;
   const monthStart = `${date.slice(0, 7)}-01`;
   const gridStart = dateRange(monthStart, 7).from;
   const range = view === "month" ? dateRange(gridStart, 42) : dateRange(date, view === "day" ? 1 : 7);
@@ -584,7 +587,7 @@ export function AppointmentsPage() {
     followupView,
     followupPage,
     followupSearch,
-    range: followupView === "next30" ? "next30" : null,
+    range: null,
   });
   const appointmentsQuery = useListAppointments(range);
   const patientsQuery = useListPatients({});
@@ -648,7 +651,7 @@ export function AppointmentsPage() {
       followupView,
       followupPage,
       followupSearch,
-      range: followupView === "next30" ? "next30" : null,
+      range: null,
     });
   }, [appointmentPage, appointmentSearch, date, followupDate, followupPage, followupSearch, followupView, section, view]);
   useEffect(() => {
@@ -922,14 +925,24 @@ export function AppointmentsPage() {
             <input type="search" aria-label="Search follow-ups" placeholder="Search by patient or phone" value={followupSearch} onChange={(event) => { setFollowupSearch(event.target.value); setFollowupPage(1); }} />
           </label>
           <input type="date" aria-label="Follow-up date" className="input-control appointment-date-input" value={followupDate} onChange={(event) => { if (event.target.value) setFollowupDate(event.target.value); }} />
+          <Button className="appointment-toolbar-button" type="button" onClick={() => { setFollowupView("day"); setFollowupDate(todayString()); }}><CalendarDays size={17} />Today</Button>
           <div className="appointment-view-switcher" aria-label="Follow-up range">
-            {(["day", "week", "month", "next30"] as const).map((option) => <Button key={option} className="appointment-toolbar-button" type="button" variant={followupView === option ? "primary" : "secondary"} aria-pressed={followupView === option} onClick={() => setFollowupView(option)}>{option === "next30" ? "Next 30 days" : option[0]!.toUpperCase() + option.slice(1)}</Button>)}
+            {(["day", "week", "month"] as const).map((option) => <Button key={option} className="appointment-toolbar-button" type="button" variant={followupView === option ? "primary" : "secondary"} aria-pressed={followupView === option} onClick={() => setFollowupView(option)}>{option[0]!.toUpperCase() + option.slice(1)}</Button>)}
           </div>
         </div>
+        {followupView !== "day" && !followupsQuery.isLoading && !followupsQuery.isError && <div className="appointment-calendar-scroll"><div className="appointment-calendar">
+          <div className="appointment-calendar-weekdays">{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => <div key={day} className="appointment-calendar-weekday">{day}</div>)}</div>
+          <div className="appointment-calendar-days">{Array.from({ length: followupView === "week" ? 7 : 42 }, (_, index) => {
+            const day = new Date(`${followupCalendarRange.from}T12:00:00Z`); day.setUTCDate(day.getUTCDate() + index);
+            const dayKey = day.toISOString().slice(0, 10);
+            const dayFollowups = followupFilteredRows.filter((item) => text(item.followUpDate) === dayKey);
+            return <button key={dayKey} type="button" aria-label={`${displayDate(dayKey)}, ${dayFollowups.length} follow-ups`} onClick={() => { setFollowupDate(dayKey); setFollowupView("day"); }} className={`appointment-calendar-day${dayKey === followupDate ? " is-selected" : ""}${followupView === "month" && dayKey.slice(0, 7) !== followupDate.slice(0, 7) ? " is-outside-month" : ""}`}><span className="appointment-calendar-day-number">{day.getUTCDate()}</span>{dayFollowups.slice(0, 2).map((item) => <span key={text(item._id)} className="appointment-calendar-day-event">Follow-up · {text(record(item.patientId).name, "Patient")}</span>)}{dayFollowups.length > 2 && <span className="appointment-calendar-day-more">+{dayFollowups.length - 2} more</span>}</button>;
+          })}</div>
+        </div></div>}
         {followupsQuery.isLoading ? <LoadingBlock /> : followupsQuery.isError ? <ErrorNotice error={followupsQuery.error} fallback="Follow-ups could not be loaded." /> : followupFilteredRows.length === 0 ? <EmptyState title={followupSearch ? "No matching follow-ups" : "No follow-ups found"} detail={followupSearch ? "Try a different patient name or phone number." : "Choose another date or range."} /> : <>
-          <div className="table-scroll appointment-table-scroll"><table className="data-table appointment-table appointment-followup-table"><thead><tr><th>Patient</th><th>Phone</th><th>Follow-up date</th><th>Action</th></tr></thead><tbody>{followupPageData.items.map((followup) => {
+          <div className="table-scroll appointment-table-scroll"><table className="data-table appointment-table appointment-followup-table"><thead><tr><th>Patient</th><th>Phone</th><th>Follow-up date</th></tr></thead><tbody>{followupPageData.items.map((followup) => {
           const patient = record(followup.patientId);
-          return <tr key={text(followup._id)}><td className="font-semibold">{text(patient.name)} <DemoTag value={followup.isDemo || patient.isDemo} /></td><td>{text(patient.phone)}</td><td>{displayDate(followup.followUpDate)}</td><td><Button type="button" onClick={() => { setEditingId(""); setError(""); setPatientPhone(text(patient.phone).replace(/\D/g, "").slice(-10)); setPatientName(text(patient.name)); setPatientGender((text(patient.gender) || null) as PatientInput["gender"]); setForm({ ...blankAppointment(), patientId: text(patient._id), type: "Follow-up", date: text(followup.followUpDate, todayString()), isWalkIn: false }); setFormOpen(true); }}>Book follow-up</Button></td></tr>;
+          return <tr key={text(followup._id)}><td className="font-semibold">{text(patient.name)} <DemoTag value={followup.isDemo || patient.isDemo} /></td><td>{text(patient.phone)}</td><td>{displayDate(followup.followUpDate)}</td></tr>;
         })}</tbody></table></div>
           <Pagination total={followupFilteredRows.length} page={followupPageData.page} onPageChange={setFollowupPage} id="appointment-followups" label="Follow-ups" pageSize={APPOINTMENTS_PER_PAGE} />
         </>}
