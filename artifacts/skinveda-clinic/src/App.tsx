@@ -274,6 +274,7 @@ function ReportsRoute() { return <ProtectedRoute adminOnly><ReportsPage /></Prot
 function AppShell({ session, children }: { session: AdminSession; children: ReactNode }) {
   const [location] = useLocation();
   const [appointmentFormOpen, setAppointmentFormOpen] = useState(false);
+  const [prescriptionFormOpen, setPrescriptionFormOpen] = useState(false);
   const currentRoute = getCurrentAppRoute();
   const allLinks = [
     { href: '/', label: session.role === 'receptionist' ? 'Receptionist desk' : 'Desk', icon: deskNavIcon },
@@ -297,9 +298,13 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
     isPatientSubroute
     || (location === '/patients' && hasSafeReturnRoute())
     || (location === '/appointments' && hasSafeReturnRoute())
+    || (location === '/prescriptions' && hasSafeReturnRoute())
   ));
   useEffect(() => {
     if (location !== '/appointments') setAppointmentFormOpen(false);
+  }, [location]);
+  useEffect(() => {
+    if (location !== '/prescriptions') setPrescriptionFormOpen(false);
   }, [location]);
   useEffect(() => {
     const handleAppointmentFormState = (event: Event) => {
@@ -307,6 +312,13 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
     };
     window.addEventListener('skinveda:appointment-form-state', handleAppointmentFormState);
     return () => window.removeEventListener('skinveda:appointment-form-state', handleAppointmentFormState);
+  }, []);
+  useEffect(() => {
+    const handlePrescriptionFormState = (event: Event) => {
+      setPrescriptionFormOpen((event as CustomEvent<boolean>).detail);
+    };
+    window.addEventListener('skinveda:prescription-form-state', handlePrescriptionFormState);
+    return () => window.removeEventListener('skinveda:prescription-form-state', handlePrescriptionFormState);
   }, []);
   useEffect(() => {
     const activeItem = document.querySelector<HTMLElement>("#clinic-primary-navigation .clinic-bottom-nav-item[aria-current='page']");
@@ -345,7 +357,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
           </div>
           {location === '/patients' && <Link href="/patients/new" className="button-primary"><Users size={16} />Register patient</Link>}
           {location === '/appointments' && !appointmentFormOpen && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-appointment'))}><CalendarDays size={16} />New appointment</button>}
-          {location === '/prescriptions' && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-prescription'))}><ClipboardPlus size={16} />New prescription</button>}
+          {location === '/prescriptions' && !prescriptionFormOpen && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-prescription'))}><ClipboardPlus size={16} />New prescription</button>}
           {location === '/pharmacy' && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-medicine'))}><Plus size={16} />Add medicine</button>}
           {location === '/billing' && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-invoice'))}><Plus size={16} />New invoice</button>}
         </header>

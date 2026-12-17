@@ -178,8 +178,18 @@ export function PrescriptionMedicineEditor({
       const rowStarted = Boolean(item.medicineName || item.dose.trim() || item.timing.trim() || item.instructions.trim())
         || item.quantity !== 7 || item.frequency !== "1-0-0" || item.duration !== "7 days";
 
-      return <article key={index} className="border-b border-border py-3 last:border-b-0" data-testid={`row-prescription-medicine-${index}`}>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(190px,1.7fr)_minmax(112px,1.05fr)_minmax(88px,0.75fr)_minmax(100px,0.85fr)_minmax(85px,0.7fr)_minmax(60px,0.5fr)_auto]">
+      return <article key={index} className="prescription-medicine-card" data-testid={`row-prescription-medicine-${index}`}>
+        <div className="prescription-medicine-card-head">
+          <div className="min-w-0">
+            <p className="prescription-medicine-title">Medicine {index + 1}</p>
+            {item.medicineName && <p className="prescription-medicine-selected-name">{item.medicineName}</p>}
+          </div>
+          <div className="prescription-medicine-card-actions">
+            <button type="button" className={`icon-button ${instructionsOpen[index] || item.instructions ? "text-primary" : ""}`} aria-label={`${instructionsOpen[index] ? "Hide" : item.instructions ? "Edit" : "Add"} instructions for medicine ${index + 1}`} aria-expanded={Boolean(instructionsOpen[index])} title={item.instructions ? "Edit instructions" : "Add instructions"} data-testid={`button-toggle-medicine-instructions-${index}`} onClick={() => setInstructionsOpen((current) => ({ ...current, [index]: !current[index] }))}><img src={writingIcon} alt="" aria-hidden="true" className="h-5 w-5 object-contain" /><span>Instructions</span></button>
+            <button type="button" className="icon-button text-destructive" aria-label={`Remove medicine ${index + 1}`} title="Remove medicine" data-testid={`button-remove-prescription-medicine-${index}`} onClick={() => removeItem(index)}><img src={closeIcon} alt="" aria-hidden="true" className="h-4 w-4 object-contain" /><span>Remove</span></button>
+          </div>
+        </div>
+        <div className="prescription-medicine-primary-grid">
           <div className="relative min-w-0">
             <label htmlFor={itemId} className="mb-1.5 block text-sm font-medium text-foreground">Medicine <span className="text-destructive">*</span></label>
             <div className="relative">
@@ -246,7 +256,9 @@ export function PrescriptionMedicineEditor({
             }} />
             {isCustomDose && <input className="input-control mt-1.5" required={Boolean(item.medicineName)} value={item.dose} onChange={(event) => updateItem(index, "dose", event.target.value)} placeholder="Type prescribed dose" aria-label={`Custom dose for medicine ${index + 1}`} data-testid={`input-prescription-custom-dose-${index}`} />}
           </Field>
+        </div>
 
+        <div className="prescription-medicine-details-grid">
           <Field label={<>Frequency <span className="text-destructive">*</span></>}>
             <ClinicDropdown
               options={[
@@ -292,14 +304,9 @@ export function PrescriptionMedicineEditor({
             {isCustomDuration && <input className="input-control mt-1.5" required value={item.duration} onChange={(event) => updateItem(index, "duration", event.target.value)} placeholder="e.g. 10 days" aria-label={`Custom duration for medicine ${index + 1}`} data-testid={`input-prescription-custom-duration-${index}`} />}
           </Field>
 
-          <Field label="Qty">
+          <Field label="Quantity">
             <input className="input-control text-center" type="number" min="1" max="10000" step="1" required={Boolean(item.medicineName)} value={item.quantity || ""} onChange={(event) => updateItem(index, "quantity", event.target.value === "" ? 0 : Number(event.target.value))} aria-label={`Quantity for medicine ${index + 1}`} data-testid={`input-prescription-quantity-${index}`} />
           </Field>
-
-          <div className="flex items-center gap-1 lg:mt-[28px] lg:self-start">
-            <button type="button" className={`icon-button ${instructionsOpen[index] || item.instructions ? "text-primary" : ""}`} aria-label={`${instructionsOpen[index] ? "Hide" : item.instructions ? "Edit" : "Add"} instructions for medicine ${index + 1}`} aria-expanded={Boolean(instructionsOpen[index])} title={item.instructions ? "Edit instructions" : "Add instructions"} data-testid={`button-toggle-medicine-instructions-${index}`} onClick={() => setInstructionsOpen((current) => ({ ...current, [index]: !current[index] }))}><img src={writingIcon} alt="" aria-hidden="true" className="h-5 w-5 object-contain" /></button>
-            <button type="button" className="icon-button text-destructive" aria-label={`Remove medicine ${index + 1}`} title="Remove medicine" data-testid={`button-remove-prescription-medicine-${index}`} onClick={() => removeItem(index)}><img src={closeIcon} alt="" aria-hidden="true" className="h-4 w-4 object-contain" /></button>
-          </div>
         </div>
 
         {instructionsOpen[index] && <div className="mt-3">

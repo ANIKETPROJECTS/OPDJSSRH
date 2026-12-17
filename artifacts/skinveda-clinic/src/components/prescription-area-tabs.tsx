@@ -7,7 +7,7 @@ const tabs: { id: PrescriptionArea; label: string }[] = [
 
 export function PrescriptionAreaTabs({ active, onChange }: { active: PrescriptionArea; onChange: (value: PrescriptionArea) => void }) {
   return (
-    <div aria-label="Filter prescription list" className="mb-5 flex flex-wrap gap-1 border-b border-border" role="group">
+    <div aria-label="Filter prescription list" className="prescription-area-tabs mb-5 flex flex-wrap gap-1 border-b border-border" role="group">
         {tabs.map((tab) => (
           <button
             key={tab.id}

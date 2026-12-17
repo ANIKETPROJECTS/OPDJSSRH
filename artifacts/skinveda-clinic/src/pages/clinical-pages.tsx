@@ -1113,6 +1113,9 @@ export function PrescriptionsPage() {
     window.addEventListener("skinveda:new-prescription", open);
     return () => window.removeEventListener("skinveda:new-prescription", open);
   }, []);
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("skinveda:prescription-form-state", { detail: formOpen }));
+  }, [formOpen]);
 
   function leaveForm() {
     resetForm();
@@ -1260,18 +1263,17 @@ export function PrescriptionsPage() {
     .filter((service): service is ApiRow => Boolean(service));
 
   return pageFrame(
-    <div className="prescription-page">
-      {!formOpen && hasSafeReturnRoute() && <div className="mb-4 flex justify-end"><BackButton fallback="/prescriptions" /></div>}
+    <div className="prescription-page prescription-module">
+      {!formOpen && <PageTitle title={prescriptionListType === "handwritten" ? "Handwritten Rx" : "Prescriptions"} detail="Create, review and manage patient prescriptions." />}
       {!formOpen && <PrescriptionAreaTabs active={prescriptionListType} onChange={setPrescriptionListType} />}
       {saved && !formOpen && <div className="mb-4"><Notice type="success">{saved}</Notice></div>}
       {error && !formOpen && <div className="mb-4"><ErrorNotice error={error} fallback="Prescription details could not be loaded." /></div>}
-      {formOpen && <div>
-        <div className="mb-4 flex justify-end"><BackButton fallback={prescriptionHomeRoute} /></div>
-        <section aria-labelledby="prescription-form-title" className="w-full bg-white">
-          <div className="mb-6 border-b pb-4">
-            <div className="flex flex-wrap items-center gap-3">
-              <h2 id="prescription-form-title" className="shrink-0 text-base font-semibold">Choose prescription type</h2>
-              <div className="min-w-0 flex-1">
+      {formOpen && <div className="prescription-editor">
+        <PageTitle title={editingId ? "Edit prescription" : "New prescription"} detail="Enter the visit findings and prescribed treatment." />
+        <section aria-labelledby="prescription-form-title" className="prescription-form-section prescription-visit-section">
+          <div className="prescription-section-heading">
+            <div><h2 id="prescription-form-title">Visit type</h2><p>Select consultation and any procedures for this visit.</p></div>
+            <div className="prescription-service-control">
               {settingsQuery.isError
                 ? <ErrorNotice error={settingsQuery.error} fallback="Clinic services could not be loaded." />
                 : settingsQuery.isLoading
@@ -1287,8 +1289,34 @@ export function PrescriptionsPage() {
                       setServiceIds((current) => selected ? (current.includes(id) ? current : [...current, id]) : current.filter((value) => value !== id));
                     }}
                   />}
-              </div>
-              <div className="flex shrink-0 flex-wrap gap-2 sm:ml-auto sm:justify-end">
+            </div>
+            {selectedClinicServices.length > 0 && <div className="prescription-selected-services" aria-label="Selected prescription types" data-testid="selected-prescription-services">
+              {selectedClinicServices.map((service) => <span key={text(service.id)}>{displayServiceName(service.name)}</span>)}
+            </div>}
+          </div>
+        </section>
+        <form onSubmit={submit} className="prescription-form">
+          <section className="prescription-form-section" aria-labelledby="prescription-patient-title">
+            <div className="prescription-section-heading">
+              <div><h2 id="prescription-patient-title">Patient and follow-up</h2><p>Confirm who this prescription is for and record the next review date.</p></div>
+            </div>
+            <div className="prescription-fields-grid">
+              <Field label="Patient"><ClinicDropdown
+                  options={patientOptions}
+                  value={patientId}
+                  onChange={setPatientId}
+                  placeholder="Choose a patient"
+                  searchable
+                  searchPlaceholder="Search by name, ID, or phone…"
+                  emptyMessage={patientsQuery.isLoading ? "Loading patients…" : patientsQuery.isError ? "Patients could not be loaded." : "No patients match your search."}
+                  ariaLabel="Patient"
+                  testId="select-prescription-patient"
+                  disabled={Boolean(editingId || appointmentId)}
+                /></Field>
+              <Field label="Follow-up date"><input className="input-control" type="date" value={followUpDate} onChange={(event) => setFollowUpDate(event.target.value)} /></Field>
+            </div>
+            {appointmentId && <p className="prescription-inline-note">Linked to the selected appointment.</p>}
+            <div className="prescription-history-actions">
               <Button
                 type="button"
                 data-testid="button-view-previous-prescriptions"
@@ -1296,7 +1324,7 @@ export function PrescriptionsPage() {
                 title={!patientId ? "Choose a patient first" : patientPrescriptionsQuery.isError ? "Open history options and retry loading" : previousPrescriptions.length ? "View this patient’s previous prescriptions" : "No previous prescriptions for this patient"}
                 onClick={() => setPreviousPrescriptionsOpen(true)}
               >
-                <img src={previousPrescriptionIcon} alt="" aria-hidden="true" className="h-4 w-4 shrink-0 object-contain" />View previous{previousPrescriptions.length ? ` (${previousPrescriptions.length})` : ""}
+                <img src={previousPrescriptionIcon} alt="" aria-hidden="true" className="h-4 w-4 shrink-0 object-contain" />Previous prescriptions{previousPrescriptions.length ? ` (${previousPrescriptions.length})` : ""}
               </Button>
               <Button
                 type="button"
@@ -1305,40 +1333,23 @@ export function PrescriptionsPage() {
                 title={!patientId ? "Choose a patient first" : previousPrescriptions.length ? "Copy the latest previous prescription into this draft" : "No previous prescription to repeat"}
                 onClick={repeatLast}
               >
-                <img src={repeatPrescriptionIcon} alt="" aria-hidden="true" className="h-4 w-4 shrink-0 object-contain" />Repeat last
+                <img src={repeatPrescriptionIcon} alt="" aria-hidden="true" className="h-4 w-4 shrink-0 object-contain" />Repeat last prescription
               </Button>
-              </div>
             </div>
-            {selectedClinicServices.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Selected prescription types" data-testid="selected-prescription-services">
-              {selectedClinicServices.map((service) => <span key={text(service.id)} className="rounded-full border border-[#b8d2c1] bg-[#edf5ef] px-2.5 py-1 text-xs font-medium text-[#254f43]">{displayServiceName(service.name)}</span>)}
-            </div>}
-          </div>
-          <form onSubmit={submit} className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Patient"><ClinicDropdown
-                options={patientOptions}
-                value={patientId}
-                onChange={setPatientId}
-                placeholder="Choose a patient"
-                searchable
-                searchPlaceholder="Search by name, ID, or phone…"
-                emptyMessage={patientsQuery.isLoading ? "Loading patients…" : patientsQuery.isError ? "Patients could not be loaded." : "No patients match your search."}
-                ariaLabel="Patient"
-                testId="select-prescription-patient"
-                disabled={Boolean(editingId || appointmentId)}
-              /></Field>
-              <Field label="Follow-up date"><input className="input-control" type="date" value={followUpDate} onChange={(event) => setFollowUpDate(event.target.value)} /></Field>
+          </section>
+          <section className="prescription-form-section" aria-labelledby="prescription-notes-title">
+            <div className="prescription-section-heading">
+              <div><h2 id="prescription-notes-title">Clinical notes</h2><p>Record the patient’s concerns, examination findings, diagnosis and advice.</p></div>
             </div>
-            {appointmentId && <p className="text-sm text-muted-foreground">Linked to the selected appointment.</p>}
-            {handwritingPages.some((page) => page.length > 0) && <p className="text-sm text-muted-foreground">This prescription includes handwriting. <Link className="font-semibold text-primary underline" href={routeWithSource(`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(editingId)}`, getCurrentAppRoute())}>Open in Handwritten Rx</Link></p>}
-            <div className="grid gap-3 sm:grid-cols-2">
+            {handwritingPages.some((page) => page.length > 0) && <p className="prescription-inline-note">This prescription includes handwriting. <Link className="font-semibold text-primary underline" href={routeWithSource(`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(editingId)}`, getCurrentAppRoute())}>Open in Handwritten Rx</Link></p>}
+            <div className="prescription-clinical-grid">
               <Field label="Complaints"><PrescriptionBulletTextarea rows={4} className="input-control prescription-clinical-textarea" value={complaints} onChange={setComplaints} data-testid="textarea-prescription-complaints" /></Field>
               <Field label="Findings"><PrescriptionBulletTextarea rows={4} className="input-control prescription-clinical-textarea" value={findings} onChange={setFindings} data-testid="textarea-prescription-findings" /></Field>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Diagnosis"><PrescriptionBulletTextarea rows={4} className="input-control prescription-clinical-textarea" value={diagnosis} onChange={setDiagnosis} data-testid="textarea-prescription-diagnosis" /></Field>
               <Field label="Advice"><PrescriptionBulletTextarea rows={4} className="input-control prescription-clinical-textarea" value={advice} onChange={setAdvice} data-testid="textarea-prescription-advice" /></Field>
             </div>
+          </section>
+          <section className="prescription-form-section prescription-medicines-section" aria-label="Prescribed medicines">
             <PrescriptionMedicineEditor
               items={items}
               medicines={medicines}
@@ -1347,20 +1358,26 @@ export function PrescriptionsPage() {
               onRetry={() => void medicinesQuery.refetch()}
               onChange={setItems}
             />
-            {error && <ErrorNotice error={error} fallback="Prescription could not be saved." />}
-            {saved && <Notice type="success">{saved}</Notice>}
-            <div className="flex flex-wrap gap-2"><Button variant="primary" type="submit" disabled={createPrescription.isPending || updatePrescription.isPending}><ClipboardPlus size={15} />{editingId ? "Save version" : "Save prescription"}</Button><Button type="button" onClick={leaveForm}>Cancel</Button></div>
-          </form>
-        </section></div>}
-      {!formOpen && <><div className="mb-5 grid gap-3 md:grid-cols-2 lg:grid-cols-4"><Field label="Search"><input className="input-control" placeholder="Name, patient ID, phone or diagnosis" value={searchPrescription} onChange={(event) => setSearchPrescription(event.target.value)} /></Field><Field label="Patient"><Select value={filterPatientId} onChange={setFilterPatientId}><option value="">All patients</option>{rows(patientsQuery.data).map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}</option>)}</Select></Field><Field label="From date"><input className="input-control" type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></Field><Field label="To date"><input className="input-control" type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></Field></div>
+          </section>
+          {error && <ErrorNotice error={error} fallback="Prescription could not be saved." />}
+          {saved && <Notice type="success">{saved}</Notice>}
+          <div className="prescription-form-actions"><Button variant="primary" type="submit" disabled={createPrescription.isPending || updatePrescription.isPending}><ClipboardPlus size={16} />{editingId ? "Save version" : "Save prescription"}</Button><Button type="button" onClick={leaveForm}>Cancel</Button></div>
+        </form>
+      </div>}
+      {!formOpen && <><div className="prescription-list-filters">
+            <Field label="Search"><span className="prescription-search-field"><Search size={17} aria-hidden="true" /><input className="input-control" placeholder="Name, patient ID, phone or diagnosis" value={searchPrescription} onChange={(event) => setSearchPrescription(event.target.value)} /></span></Field>
+            <Field label="Patient"><Select value={filterPatientId} onChange={setFilterPatientId}><option value="">All patients</option>{rows(patientsQuery.data).map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}</option>)}</Select></Field>
+            <Field label="From date"><input className="input-control" type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></Field>
+            <Field label="To date"><input className="input-control" type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></Field>
+          </div>
             {prescriptionsQuery.isLoading ? <LoadingBlock /> : prescriptionsQuery.isError ? <ErrorNotice error={prescriptionsQuery.error} fallback="Prescriptions could not be loaded." /> : prescriptions.length === 0 ? <EmptyState title={prescriptionListType === "handwritten" ? "No handwritten Rx found" : "No prescriptions found"} detail="Saved prescriptions appear here." /> : <>
-              <div className="table-scroll"><table className="data-table"><thead><tr><th>Date</th><th>Patient</th><th>Type</th><th>Diagnosis</th><th>Follow-up</th><th>Version</th><th>Actions</th></tr></thead><tbody>{prescriptionPageData.items.map((prescription) => {
+               <div className="table-scroll prescription-list-table-scroll"><table className="data-table prescription-list-table"><thead><tr><th>Date</th><th>Patient</th><th>Type</th><th>Diagnosis</th><th>Follow-up</th><th>Version</th><th>Actions</th></tr></thead><tbody>{prescriptionPageData.items.map((prescription) => {
             const patient = record(prescription.patientId);
             const billed = Boolean(prescription.isBilled) || number(prescription.billingRevision) > 0;
-             return <tr key={text(prescription._id)}><td>{displayDate(prescription.createdLocalDate)}</td><td className="font-semibold">{text(patient.name, "Patient")} <DemoTag value={prescription.isDemo || patient.isDemo} /></td><td>{Boolean(prescription.hasHandwriting) ? <span className="rounded-full bg-[#edf4ef] px-2 py-1 text-xs font-semibold text-primary">Handwritten Rx</span> : "Prescription"}</td><td>{text(prescription.diagnosis) || "—"}</td><td>{displayDate(prescription.followUpDate)}</td><td>{number(prescription.version, 1)}</td><td><div className="flex flex-wrap gap-2"><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(prescription, "view")}>{loadingPrescriptionId === text(prescription._id) ? "Loading…" : "View"}</Button><Button type="button" disabled={Boolean(loadingPrescriptionId) || billed} title={billed ? "Billed prescriptions are read-only" : undefined} onClick={() => void openPrescription(prescription, "edit")}>Edit</Button><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(prescription, "print")}><Printer size={15} />Print</Button></div></td></tr>;
+              return <tr key={text(prescription._id)}><td>{displayDate(prescription.createdLocalDate)}</td><td className="font-semibold">{text(patient.name, "Patient")} <DemoTag value={prescription.isDemo || patient.isDemo} /></td><td>{Boolean(prescription.hasHandwriting) ? <span className="prescription-type-tag">Handwritten Rx</span> : "Prescription"}</td><td>{text(prescription.diagnosis) || "—"}</td><td>{displayDate(prescription.followUpDate)}</td><td>{number(prescription.version, 1)}</td><td><div className="prescription-table-actions"><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(prescription, "view")}>{loadingPrescriptionId === text(prescription._id) ? "Loading…" : "View"}</Button><Button type="button" disabled={Boolean(loadingPrescriptionId) || billed} title={billed ? "Billed prescriptions are read-only" : undefined} onClick={() => void openPrescription(prescription, "edit")}>Edit</Button><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(prescription, "print")}><Printer size={15} />Print</Button></div></td></tr>;
            })}</tbody></table></div>
               <Pagination total={prescriptions.length} page={prescriptionPageData.page} onPageChange={setPrescriptionPage} id="prescriptions" label="Prescriptions" />
-            </>}</>}
+             </>}</>}
       {previousPrescriptionsOpen && <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/40 p-4" onClick={(event) => { if (event.target === event.currentTarget) setPreviousPrescriptionsOpen(false); }}>
         <section role="dialog" aria-modal="true" aria-labelledby="previous-prescriptions-title" className="my-6 w-full max-w-2xl rounded-xl bg-white p-6 shadow-xl">
           <div className="flex items-start justify-between gap-3">
