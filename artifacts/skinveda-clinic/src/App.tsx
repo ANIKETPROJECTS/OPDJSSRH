@@ -314,6 +314,29 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
   }, [location]);
   return (
     <div className="app-frame bg-white">
+      <aside className="clinic-sidebar">
+        <div className="clinic-sidebar-brand"><img src={skinVedaLogo} alt="SkinVeda Skin, Hair, Laser Clinic" /></div>
+        <nav id="clinic-sidebar-navigation" className="clinic-sidebar-nav" aria-label="Desktop primary navigation">
+          {links.map((item) => {
+            const isActive = location === item.href || (item.href !== '/' && location.startsWith(item.href + '/'));
+            return <Link
+              key={item.href}
+              href={routeWithSource(item.href, currentRoute)}
+              onPointerEnter={() => preloadRoute(item.href)}
+              onPointerDown={() => preloadRoute(item.href)}
+              onFocus={() => preloadRoute(item.href)}
+              data-testid={`desktop-link-${item.href === '/' ? 'desk' : item.href.slice(1)}`}
+              aria-label={item.label}
+              title={item.label}
+              aria-current={isActive ? 'page' : undefined}
+              className={`nav-item clinic-nav-item ${isActive ? 'nav-item-active' : ''}`}
+            >
+              <img className="clinic-nav-icon" src={item.icon} alt="" aria-hidden="true" />
+              <span>{item.label}</span>
+            </Link>;
+          })}
+        </nav>
+      </aside>
       <main className="clinic-main min-w-0 flex-1 bg-white">
         <header className="sticky top-0 z-10 flex h-[60px] items-center justify-between border-b border-border bg-white px-6 md:px-10">
           <div className="flex min-w-0 flex-1 items-center gap-2">

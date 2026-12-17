@@ -1245,6 +1245,7 @@ select.input-control {
   min-width: 74px;
   max-width: 132px;
   flex: 1 0 74px;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 4px;
@@ -1263,13 +1264,26 @@ select.input-control {
 .clinic-bottom-nav-item:hover { background: #f7faf8; color: hsl(var(--primary)); }
 .clinic-bottom-nav-item.is-active { border-top-color: hsl(var(--primary)); background: #f5f9f6; color: hsl(var(--primary)); font-weight: 700; }
 .app-frame:has(.handwriting-focus-mode) > .clinic-bottom-nav { display: none; }
-.app-frame:has(.handwriting-focus-mode) .clinic-main { padding-bottom: 0; }
+.app-frame:has(.handwriting-focus-mode) .clinic-main { width: 100% !important; margin-left: 0 !important; padding-bottom: 0; }
+.clinic-sidebar { display: none; }
 @media (max-width: 767px) {
   .clinic-main { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
   .clinic-bottom-nav { min-height: 72px; padding-right: 7px; padding-left: 7px; }
   .clinic-bottom-nav-item { min-width: 70px; flex-basis: 70px; font-size: 9px; }
   .clinic-bottom-nav-item .clinic-nav-icon { width: 23px; height: 23px; flex-basis: 23px; }
   .clinic-main > header { padding-right: 12px; padding-left: 12px; }
+}
+@media (min-width: 1024px) and (pointer: fine) {
+  .clinic-sidebar { display: flex; }
+  .clinic-bottom-nav { display: none; }
+  .clinic-main { width: calc(100% - 76px); margin-left: 76px !important; padding-bottom: 0; }
+  .app-frame:has(.clinic-sidebar:hover) .clinic-main,
+  .app-frame:has(.clinic-sidebar:focus-within) .clinic-main { width: calc(100% - 256px); margin-left: 256px !important; }
+}
+@media (max-width: 1023px), (pointer: coarse) {
+  .clinic-sidebar { display: none !important; }
+  .clinic-bottom-nav { display: flex; }
+  .clinic-main { margin-left: 0 !important; padding-bottom: calc(82px + env(safe-area-inset-bottom)); }
 }
 
 /* SkinVeda uses square corners throughout the clinic interface. */
