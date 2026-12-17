@@ -757,10 +757,7 @@ select.input-control {
 .login-layout {
   width: 100%;
   max-width: 540px;
-  border: 1px solid hsl(var(--border));
-  border-radius: 18px;
-  background: #fff;
-  box-shadow: 0 16px 42px rgb(29 54 45 / 6%);
+  background: transparent;
 }
 .login-form-side {
   display: flex;
@@ -768,8 +765,7 @@ select.input-control {
   align-items: center;
   justify-content: center;
   padding: clamp(34px, 5vw, 56px);
-  background: #fff;
-  border-radius: 18px;
+  background: transparent;
 }
 .login-form-wrap {
   width: 100%;
