@@ -32,7 +32,7 @@ import type {
   PrescriptionInput,
   HandwritingStroke,
 } from "@workspace/api-client-react";
-import { CalendarDays, ClipboardPlus, History, Plus, Printer, Search, ShieldAlert, UserPlus } from "lucide-react";
+import { CalendarDays, ClipboardPlus, History, LoaderCircle, Plus, Printer, Search, ShieldAlert, UserPlus } from "lucide-react";
 import repeatPrescriptionIcon from "@assets/repeat_1797387024025.png";
 import previousPrescriptionIcon from "@assets/back-arrow_1797387068471.png";
 import { ConfirmationDialog } from "../components/confirmation-dialog";
@@ -1004,6 +1004,15 @@ function isHandwritingOnlyPrescription(source: ApiRow): boolean {
   return Boolean(source.isHandwrittenOnly) || (!clinicalNotes && items.length === 0 && serviceIds.length === 0);
 }
 
+function prescriptionTypeLabel(prescription: ApiRow, services: ApiRow[]): string {
+  const serviceIds = Array.isArray(prescription.serviceIds) ? prescription.serviceIds : [];
+  const categories = new Set<string>(serviceIds
+    .map((id) => services.find((service) => text(service.id) === text(id)))
+    .filter((service): service is ApiRow => Boolean(service))
+    .map((service) => text(service.category).toLowerCase() === "consultation" ? "Consultation" : "Procedure"));
+  return ["Consultation", "Procedure"].filter((category) => categories.has(category)).join(" + ") || "—";
+}
+
 export function PrescriptionsPage() {
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
@@ -1015,6 +1024,7 @@ export function PrescriptionsPage() {
   const [prescriptionPage, setPrescriptionPage] = useState(() => Math.max(1, Number(new URLSearchParams(window.location.search).get("page")) || 1));
   const [dateFrom, setDateFrom] = useState(() => new URLSearchParams(window.location.search).get("dateFrom") ?? "");
   const [dateTo, setDateTo] = useState(() => new URLSearchParams(window.location.search).get("dateTo") ?? "");
+  const [dateRangeOpen, setDateRangeOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get("form") === "1" || Boolean(params.get("appointmentId"));
@@ -1053,6 +1063,13 @@ export function PrescriptionsPage() {
     return matchesType && matches && (!dateFrom || date >= dateFrom) && (!dateTo || date <= dateTo);
   });
   const prescriptionPageData = paginate(prescriptions, prescriptionPage);
+  const prescriptionFromDate = parseFilterDate(dateFrom);
+  const prescriptionToDate = parseFilterDate(dateTo);
+  const selectedPrescriptionDateRange: DateRange | undefined = prescriptionFromDate ? { from: prescriptionFromDate, to: prescriptionToDate } : undefined;
+  const prescriptionDateRangeLabel = dateFrom && dateTo
+    ? `${filterDateLabel(dateFrom)} – ${filterDateLabel(dateTo)}`
+    : dateFrom ? `${filterDateLabel(dateFrom)} – choose end date`
+      : dateTo ? `Through ${filterDateLabel(dateTo)}` : "Choose a date range";
   const medicines = rows(medicinesQuery.data);
   const patientOptions = rows(patientsQuery.data)
     .filter((patient) => patient.archived !== true || text(patient._id) === patientId)
@@ -1271,7 +1288,7 @@ export function PrescriptionsPage() {
 
   return pageFrame(
     <div className="prescription-page prescription-module">
-      {!formOpen && <PageTitle title={prescriptionListType === "handwritten" ? "Handwritten Rx" : "Prescriptions"} detail="Create, review and manage patient prescriptions." />}
+      {!formOpen && <PageTitle title={prescriptionListType === "handwritten" ? "Handwritten Rx" : "Prescriptions"} />}
       {!formOpen && <PrescriptionAreaTabs active={prescriptionListType} onChange={setPrescriptionListType} />}
       {saved && !formOpen && <div className="mb-4"><Notice type="success">{saved}</Notice></div>}
       {error && !formOpen && <div className="mb-4"><ErrorNotice error={error} fallback="Prescription details could not be loaded." /></div>}
@@ -1373,15 +1390,53 @@ export function PrescriptionsPage() {
       </div>}
       {!formOpen && <><div className="prescription-list-filters">
             <Field label="Search"><span className="prescription-search-field"><Search size={17} aria-hidden="true" /><input className="input-control" placeholder="Name, patient ID, phone or diagnosis" value={searchPrescription} onChange={(event) => setSearchPrescription(event.target.value)} /></span></Field>
-            <Field label="Patient"><Select value={filterPatientId} onChange={setFilterPatientId}><option value="">All patients</option>{rows(patientsQuery.data).map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}</option>)}</Select></Field>
-            <Field label="From date"><input className="input-control" type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></Field>
-            <Field label="To date"><input className="input-control" type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></Field>
+            <Field label="Date range" className="prescription-date-range-field">
+              <Popover open={dateRangeOpen} onOpenChange={setDateRangeOpen}>
+                <PopoverTrigger asChild>
+                  <button type="button" className="patient-directory-date-trigger prescription-date-range-trigger" aria-label={`Prescription date range: ${prescriptionDateRangeLabel}`} aria-expanded={dateRangeOpen}>
+                    <CalendarDays size={19} aria-hidden="true" />
+                    <span>{prescriptionDateRangeLabel}</span>
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="end" side="bottom" sideOffset={8} collisionPadding={12} className="patient-date-range-popover">
+                  <CalendarPicker
+                    className="patient-date-range-calendar"
+                    mode="range"
+                    selected={selectedPrescriptionDateRange}
+                    defaultMonth={prescriptionFromDate ?? new Date()}
+                    numberOfMonths={1}
+                    onSelect={(range) => {
+                      setDateFrom(range?.from ? filterDateValue(range.from) : "");
+                      setDateTo(range?.to ? filterDateValue(range.to) : "");
+                      setPrescriptionPage(1);
+                      if (range?.from && range.to) setDateRangeOpen(false);
+                    }}
+                  />
+                </PopoverContent>
+              </Popover>
+            </Field>
           </div>
             {prescriptionsQuery.isLoading ? <LoadingBlock /> : prescriptionsQuery.isError ? <ErrorNotice error={prescriptionsQuery.error} fallback="Prescriptions could not be loaded." /> : prescriptions.length === 0 ? <EmptyState title={prescriptionListType === "handwritten" ? "No handwritten Rx found" : "No prescriptions found"} detail="Saved prescriptions appear here." /> : <>
-               <div className="table-scroll prescription-list-table-scroll"><table className="data-table prescription-list-table"><thead><tr><th>Date</th><th>Patient</th><th>Type</th><th>Diagnosis</th><th>Follow-up</th><th>Version</th><th>Actions</th></tr></thead><tbody>{prescriptionPageData.items.map((prescription) => {
+               <div className="table-scroll prescription-list-table-scroll"><table className="data-table prescription-list-table"><thead><tr><th>Date</th><th title="Patient ID">ID</th><th>Patient</th><th>Type</th><th>Actions</th></tr></thead><tbody>{prescriptionPageData.items.map((prescription) => {
             const patient = record(prescription.patientId);
             const billed = Boolean(prescription.isBilled) || number(prescription.billingRevision) > 0;
-              return <tr key={text(prescription._id)}><td>{displayDate(prescription.createdLocalDate)}</td><td className="font-semibold">{text(patient.name, "Patient")} <DemoTag value={prescription.isDemo || patient.isDemo} /></td><td>{Boolean(prescription.hasHandwriting) ? <span className="prescription-type-tag">Handwritten Rx</span> : "Prescription"}</td><td>{text(prescription.diagnosis) || "—"}</td><td>{displayDate(prescription.followUpDate)}</td><td>{number(prescription.version, 1)}</td><td><div className="prescription-table-actions"><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(prescription, "view")}>{loadingPrescriptionId === text(prescription._id) ? "Loading…" : "View"}</Button><Button type="button" disabled={Boolean(loadingPrescriptionId) || billed} title={billed ? "Billed prescriptions are read-only" : undefined} onClick={() => void openPrescription(prescription, "edit")}>Edit</Button><Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => void openPrescription(prescription, "print")}><Printer size={15} />Print</Button></div></td></tr>;
+               return <tr key={text(prescription._id)}>
+                 <td>{displayDate(prescription.createdLocalDate)}</td>
+                 <td>{text(patient.patientId, "—")}</td>
+                 <td className="font-semibold">{text(patient.name, "Patient")} <DemoTag value={prescription.isDemo || patient.isDemo} /></td>
+                 <td>{prescriptionTypeLabel(prescription, clinicServices)}</td>
+                 <td><div className="prescription-table-actions">
+                   <button type="button" className="icon-button prescription-action-icon" aria-label={`View prescription for ${text(patient.name, "patient")}`} title="View" disabled={Boolean(loadingPrescriptionId)} aria-busy={loadingPrescriptionId === text(prescription._id)} data-testid={`button-view-prescription-${text(prescription._id)}`} onClick={() => void openPrescription(prescription, "view")}>
+                     {loadingPrescriptionId === text(prescription._id) ? <LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> : <img src={`${import.meta.env.BASE_URL}icons/patient-view.png`} className="h-5 w-5 object-contain" alt="" />}
+                   </button>
+                   <button type="button" className="icon-button prescription-action-icon" aria-label={`Edit prescription for ${text(patient.name, "patient")}`} title={billed ? "Billed prescriptions are read-only" : "Edit"} disabled={Boolean(loadingPrescriptionId) || billed} data-testid={`button-edit-prescription-${text(prescription._id)}`} onClick={() => void openPrescription(prescription, "edit")}>
+                     <img src={`${import.meta.env.BASE_URL}icons/patient-edit.png`} className="h-5 w-5 object-contain" alt="" />
+                   </button>
+                   <button type="button" className="icon-button prescription-action-icon" aria-label={`Print prescription for ${text(patient.name, "patient")}`} title="Print" disabled={Boolean(loadingPrescriptionId)} data-testid={`button-print-prescription-${text(prescription._id)}`} onClick={() => void openPrescription(prescription, "print")}>
+                     <Printer size={18} aria-hidden="true" />
+                   </button>
+                 </div></td>
+               </tr>;
            })}</tbody></table></div>
               <Pagination total={prescriptions.length} page={prescriptionPageData.page} onPageChange={setPrescriptionPage} id="prescriptions" label="Prescriptions" />
              </>}</>}
