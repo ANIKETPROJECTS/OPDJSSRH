@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import type { DateRange } from "react-day-picker";
 import {
+  useDeleteAppointment,
   useDeletePatient,
   getPrescription,
   useGetAdminSession,
@@ -551,6 +552,8 @@ export function AppointmentsPage() {
   const [saved, setSaved] = useState("");
   const [statusError, setStatusError] = useState("");
   const [cancellationTarget, setCancellationTarget] = useState<{ id: string; patientName: string } | null>(null);
+  const [pendingDeleteAppointment, setPendingDeleteAppointment] = useState<{ id: string; patientName: string; date: string; time: string } | null>(null);
+  const [deleteAppointmentError, setDeleteAppointmentError] = useState("");
   const [cancellationReason, setCancellationReason] = useState("");
   const [cancellationReasonError, setCancellationReasonError] = useState("");
   const [followupDate, setFollowupDate] = useState(() => new URLSearchParams(window.location.search).get("followupDate") || todayString());
@@ -590,6 +593,7 @@ export function AppointmentsPage() {
   const createPatient = useCreatePatient();
   const updatePatient = useUpdatePatient();
   const updateAppointment = useUpdateAppointment();
+  const deleteAppointment = useDeleteAppointment();
   const updateStatus = useUpdateAppointmentStatus();
   const activePatients = rows(patientsQuery.data).filter((patient) => patient.archived !== true);
   const matchedAppointmentPatient = useMemo(() => {
@@ -781,6 +785,28 @@ export function AppointmentsPage() {
       onError: (mutationError) => setStatusError(errorMessage(mutationError, "Appointment status could not be changed.")),
     });
   }
+  function requestAppointmentDelete(appointment: ApiRow) {
+    const patient = record(appointment.patientId);
+    setDeleteAppointmentError("");
+    setPendingDeleteAppointment({
+      id: text(appointment._id),
+      patientName: text(patient.name, "this patient"),
+      date: text(appointment.date),
+      time: text(appointment.slot) || text(appointment.scheduledSlot) || (appointment.isWalkIn ? text(appointment.token, "Walk-in") : ""),
+    });
+  }
+  function confirmDeleteAppointment() {
+    if (!pendingDeleteAppointment) return;
+    deleteAppointment.mutate({ id: pendingDeleteAppointment.id }, {
+      onSuccess: () => {
+        setPendingDeleteAppointment(null);
+        setDeleteAppointmentError("");
+        setSaved("Appointment deleted.");
+        void queryClient.invalidateQueries();
+      },
+      onError: (mutationError) => setDeleteAppointmentError(errorMessage(mutationError, "Appointment could not be deleted.")),
+    });
+  }
 
   return pageFrame(
     <div className="appointment-module">
@@ -882,7 +908,7 @@ export function AppointmentsPage() {
               <td>{text(appointment.type)}</td>
               <td>{text(appointment.note) || "—"}</td>
               <td><Select aria-label={`Status for ${text(patient.name, "patient")}`} className="appointment-status-select" value={text(appointment.status)} onChange={(value) => changeStatus(text(appointment._id), value as AppointmentStatusInput["status"])} disabled={updateStatus.isPending}><option>Booked</option><option>Waiting</option><option>In consultation</option><option>Completed</option><option>Cancelled</option><option>No-show</option></Select></td>
-              <td><div className="appointment-row-actions"><Button type="button" onClick={() => reschedule(appointment)} disabled={["Completed", "Cancelled"].includes(text(appointment.status))}>Reschedule</Button></div></td>
+              <td><div className="appointment-row-actions"><Button type="button" onClick={() => reschedule(appointment)} disabled={["Completed", "Cancelled"].includes(text(appointment.status))}>Reschedule</Button><button type="button" className="icon-button" aria-label={`Delete appointment for ${text(patient.name, "patient")}`} title="Delete appointment" disabled={deleteAppointment.isPending} onClick={() => requestAppointmentDelete(appointment)}><img src={`${import.meta.env.BASE_URL}icons/patient-delete.png`} className="h-5 w-5 object-contain" alt="" /></button></div></td>
             </tr>;
           })}
         </tbody></table></div>
@@ -899,7 +925,6 @@ export function AppointmentsPage() {
           <div className="appointment-view-switcher" aria-label="Follow-up range">
             {(["day", "week", "month", "next30"] as const).map((option) => <Button key={option} className="appointment-toolbar-button" type="button" variant={followupView === option ? "primary" : "secondary"} aria-pressed={followupView === option} onClick={() => setFollowupView(option)}>{option === "next30" ? "Next 30 days" : option[0]!.toUpperCase() + option.slice(1)}</Button>)}
           </div>
-          <span className="appointment-range-label">{displayDate(followupRange.from)}{followupRange.from !== followupRange.to ? ` – ${displayDate(followupRange.to)}` : ""}</span>
         </div>
         {followupsQuery.isLoading ? <LoadingBlock /> : followupsQuery.isError ? <ErrorNotice error={followupsQuery.error} fallback="Follow-ups could not be loaded." /> : followupFilteredRows.length === 0 ? <EmptyState title={followupSearch ? "No matching follow-ups" : "No follow-ups found"} detail={followupSearch ? "Try a different patient name or phone number." : "Choose another date or range."} /> : <>
           <div className="table-scroll appointment-table-scroll"><table className="data-table appointment-table appointment-followup-table"><thead><tr><th>Patient</th><th>Phone</th><th>Follow-up date</th><th>Action</th></tr></thead><tbody>{followupPageData.items.map((followup) => {
@@ -939,6 +964,18 @@ export function AppointmentsPage() {
           aria-describedby={cancellationReasonError ? "appointment-cancellation-error" : undefined}
         />
         {cancellationReasonError && <p id="appointment-cancellation-error" className="mt-1 text-sm text-destructive" role="alert">{cancellationReasonError}</p>}
+      </ConfirmationDialog>}
+      {pendingDeleteAppointment && <ConfirmationDialog
+        title={`Delete appointment for ${pendingDeleteAppointment.patientName}?`}
+        description={`This permanently deletes the appointment${pendingDeleteAppointment.date ? ` on ${displayDate(pendingDeleteAppointment.date)}` : ""}${pendingDeleteAppointment.time ? ` at ${pendingDeleteAppointment.time}` : ""}. Patient and prescription records remain unchanged. An appointment linked to a prescription cannot be deleted.`}
+        confirmLabel={deleteAppointment.isPending ? "Deleting…" : "Delete appointment"}
+        cancelLabel="Keep appointment"
+        onCancel={() => { setPendingDeleteAppointment(null); setDeleteAppointmentError(""); }}
+        onConfirm={confirmDeleteAppointment}
+        testId="delete-appointment"
+        confirmDisabled={deleteAppointment.isPending}
+      >
+        {deleteAppointmentError && <ErrorNotice error={deleteAppointmentError} fallback="Appointment could not be deleted." />}
       </ConfirmationDialog>}
     </div>,
   );

@@ -433,6 +433,44 @@ router.put("/appointments/:id", async (req, res): Promise<void> => {
   res.json(serialize(existing.toObject()));
 });
 
+router.delete("/appointments/:id", async (req, res): Promise<void> => {
+  if (!validId(req.params.id)) {
+    res.status(404).json({ error: "Appointment not found." });
+    return;
+  }
+
+  const session = await mongoose.startSession();
+  try {
+    let outcome: "deleted" | "missing" | "has-prescription" = "missing";
+    await session.withTransaction(async () => {
+      outcome = "missing";
+      const appointment = await AppointmentModel.findById(req.params.id).select("_id").session(session).lean();
+      if (!appointment) return;
+
+      const linkedPrescription = await PrescriptionModel.exists({ appointmentId: appointment._id }).session(session);
+      if (linkedPrescription) {
+        outcome = "has-prescription";
+        return;
+      }
+
+      const deletion = await AppointmentModel.deleteOne({ _id: appointment._id }, { session });
+      outcome = deletion.deletedCount ? "deleted" : "missing";
+    });
+
+    if (outcome === "missing") {
+      res.status(404).json({ error: "Appointment not found." });
+      return;
+    }
+    if (outcome === "has-prescription") {
+      res.status(409).json({ error: "This appointment has a linked prescription and cannot be deleted. Cancel it to preserve the clinical record." });
+      return;
+    }
+    res.json({ success: true, message: "Appointment record permanently deleted." });
+  } finally {
+    await session.endSession();
+  }
+});
+
 router.patch("/appointments/:id/status", async (req, res): Promise<void> => {
   const parsed = appointmentStatusInput.safeParse(req.body);
   if (!validId(req.params.id) || !parsed.success) {

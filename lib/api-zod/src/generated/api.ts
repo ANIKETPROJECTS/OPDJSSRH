@@ -499,6 +499,19 @@ export const UpdateAppointmentResponse = zod.record(zod.string(), zod.unknown())
 
 
 /**
+ * @summary Permanently delete an appointment record
+ */
+export const DeleteAppointmentParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const DeleteAppointmentResponse = zod.object({
+  "success": zod.boolean(),
+  "message": zod.string()
+})
+
+
+/**
  * @summary Change appointment status
  */
 export const UpdateAppointmentStatusParams = zod.object({

@@ -457,6 +457,20 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RecordResponse" }
+    delete:
+      operationId: deleteAppointment
+      tags: [appointments]
+      summary: Permanently delete an appointment record
+      responses:
+        "200":
+          description: Appointment record deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SuccessMessage" }
+        "404":
+          description: Appointment not found
+        "409":
+          description: Appointment has a linked prescription
   /appointments/{id}/status:
     parameters:
       - in: path
