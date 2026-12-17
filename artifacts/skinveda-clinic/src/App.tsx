@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/reac
 import { useForm } from 'react-hook-form';
 import {
   Activity, ArrowRight, BarChart3, CalendarDays, Check, Clock3, FileText, KeyRound,
-  Eye, EyeOff, MapPin, Menu, PenLine, Plus, Printer, Settings2, ShieldCheck,
+  Eye, EyeOff, MapPin, PenLine, Plus, Printer, Settings2, ShieldCheck,
   Stethoscope, Trash2, UserRound, Users, ClipboardPlus, Package2, ReceiptText, X,
 } from 'lucide-react';
 import { Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
@@ -81,8 +81,6 @@ function preloadRoute(href: string) {
               : null;
   if (loader) void loader().catch(() => undefined);
 }
-
-let recentTouchNavigation: { href: string; time: number } | null = null;
 
 const weekDays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 function errorText(error: unknown, fallback: string) {
@@ -242,13 +240,9 @@ function SettingsRoute() {
   useEffect(() => {
     if (!session.isLoading && !session.data) setLocation('/login');
   }, [session.isLoading, session.data, setLocation]);
-  useEffect(() => {
-    if (session.data?.role === 'receptionist') setLocation('/');
-  }, [session.data, setLocation]);
   if (session.isLoading) return <LoadingPage label="Loading clinic workspace" />;
   if (!session.data) return <LoadingPage label="Taking you to sign in" />;
-  if (session.data.role !== 'admin') return <LoadingPage label="Returning to the receptionist desk" />;
-  return <AppShell session={session.data}><SettingsPage /></AppShell>;
+  return <AppShell session={session.data}>{session.data.role === 'admin' ? <SettingsPage session={session.data} /> : <AccountSettingsPage session={session.data} />}</AppShell>;
 }
 
 function ProtectedRoute({ children, adminOnly = false, receptionistOnly = false }: { children: ReactNode; adminOnly?: boolean; receptionistOnly?: boolean }) {
@@ -278,12 +272,9 @@ function BillingRoute() { return <ProtectedRoute><BillingPage /></ProtectedRoute
 function ReportsRoute() { return <ProtectedRoute adminOnly><ReportsPage /></ProtectedRoute>; }
 
 function AppShell({ session, children }: { session: AdminSession; children: ReactNode }) {
-  const [location, setLocation] = useLocation();
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [location] = useLocation();
   const [appointmentFormOpen, setAppointmentFormOpen] = useState(false);
-  const queryClient = useQueryClient();
   const currentRoute = getCurrentAppRoute();
-  const logout = useLogoutAdmin();
   const allLinks = [
     { href: '/', label: session.role === 'receptionist' ? 'Receptionist desk' : 'Desk', icon: deskNavIcon },
     { href: '/patients', label: 'Patients', icon: patientsNavIcon },
@@ -294,9 +285,9 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
     { href: '/pharmacy', label: 'Pharmacy', icon: pharmacyNavIcon },
     { href: '/billing', label: 'Billing', icon: billingNavIcon },
     { href: '/reports', label: 'Reports', icon: reportsNavIcon },
-    { href: '/settings', label: 'Clinic settings', icon: settingsNavIcon },
+    { href: '/settings', label: session.role === 'admin' ? 'Clinic settings' : 'Settings', icon: settingsNavIcon },
   ];
-  const receptionistBlocked = ['/prescriptions', '/handwritten-prescriptions', '/reports', '/settings'];
+  const receptionistBlocked = ['/prescriptions', '/handwritten-prescriptions', '/reports'];
   const links = session.role === 'admin'
     ? allLinks.filter((item) => item.href !== '/prescription-review')
     : allLinks.filter((item) => !receptionistBlocked.includes(item.href));
@@ -307,7 +298,6 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
     || (location === '/patients' && hasSafeReturnRoute())
     || (location === '/appointments' && hasSafeReturnRoute())
   ));
-  useEffect(() => setMobileNavOpen(false), [location]);
   useEffect(() => {
     if (location !== '/appointments') setAppointmentFormOpen(false);
   }, [location]);
@@ -319,78 +309,14 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
     return () => window.removeEventListener('skinveda:appointment-form-state', handleAppointmentFormState);
   }, []);
   useEffect(() => {
-    if (!mobileNavOpen) return;
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMobileNavOpen(false);
-    };
-    window.addEventListener('keydown', closeOnEscape);
-    return () => window.removeEventListener('keydown', closeOnEscape);
-  }, [mobileNavOpen]);
-  function signOut() {
-    logout.mutate(undefined, {
-      onSuccess: () => {
-        setActiveSessionRole(null);
-        queryClient.clear();
-        setLocation('/login');
-      },
-    });
-  }
+    const activeItem = document.querySelector<HTMLElement>("#clinic-primary-navigation .clinic-bottom-nav-item[aria-current='page']");
+    activeItem?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  }, [location]);
   return (
-    <div className="app-frame bg-white md:flex">
-      {mobileNavOpen && <button type="button" className="clinic-sidebar-backdrop" aria-label="Close navigation menu" onClick={() => setMobileNavOpen(false)} />}
-      <aside className={`clinic-sidebar${mobileNavOpen ? ' clinic-sidebar-mobile-open' : ''}`}>
-        <div className="clinic-sidebar-brand"><img src={skinVedaLogo} alt="SkinVeda Skin, Hair, Laser Clinic" /></div>
-        <nav id="clinic-primary-navigation" className="clinic-sidebar-nav" aria-label="Primary navigation">
-          {links.map((item) => {
-            const href = routeWithSource(item.href, currentRoute);
-            return <Link
-            key={item.href}
-            href={href}
-            onPointerEnter={() => preloadRoute(item.href)}
-            onPointerDown={() => preloadRoute(item.href)}
-            onFocus={() => preloadRoute(item.href)}
-            onPointerUp={(event) => {
-              if (event.pointerType !== 'touch' || item.href === location) return;
-              event.preventDefault();
-              recentTouchNavigation = { href: item.href, time: Date.now() };
-              setLocation(href);
-              window.setTimeout(() => {
-                if (recentTouchNavigation?.href === item.href) recentTouchNavigation = null;
-              }, 800);
-            }}
-            onClick={(event) => {
-              setMobileNavOpen(false);
-              if (recentTouchNavigation?.href !== item.href || Date.now() - recentTouchNavigation.time > 800) return;
-              event.preventDefault();
-              recentTouchNavigation = null;
-            }}
-            data-testid={`link-${item.href === '/' ? 'desk' : item.href.slice(1)}`}
-            aria-label={item.label}
-            title={item.label}
-            aria-current={location === item.href || (item.href !== '/' && location.startsWith(item.href + '/')) ? 'page' : undefined}
-            className={`nav-item clinic-nav-item ${location === item.href || (item.href !== '/' && location.startsWith(item.href + '/')) ? 'nav-item-active' : ''}`}
-          >
-            <img className="clinic-nav-icon" src={item.icon} alt="" aria-hidden="true" />
-            <span>{item.label}</span>
-          </Link>;
-          })}
-        </nav>
-        <div className="clinic-sidebar-account">
-          <div className="clinic-sidebar-user">
-            <div className="clinic-sidebar-avatar">{(session.displayName[0] || 'A').toUpperCase()}</div>
-            <div className="clinic-sidebar-user-copy"><p className="truncate text-sm font-medium text-foreground" data-testid="text-admin-email">{session.identifier}</p><p className="text-xs text-muted-foreground">{session.role === 'admin' ? 'Administrator' : 'Receptionist'}</p></div>
-          </div>
-          <button type="button" data-testid="button-logout" aria-label="Sign out" title={logout.isPending ? 'Signing out…' : 'Sign out'} onClick={signOut} disabled={logout.isPending} className="clinic-sidebar-logout">
-            <img src={powerOffIcon} alt="" aria-hidden="true" />
-            <span>{logout.isPending ? 'Signing out…' : 'Sign out'}</span>
-          </button>
-          {logout.isError && <p className="clinic-sidebar-logout-error" role="alert">Could not sign out. Please retry.</p>}
-        </div>
-      </aside>
-        <main className="clinic-main min-w-0 flex-1 bg-white">
+    <div className="app-frame bg-white">
+      <main className="clinic-main min-w-0 flex-1 bg-white">
         <header className="sticky top-0 z-10 flex h-[60px] items-center justify-between border-b border-border bg-white px-6 md:px-10">
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <button type="button" className="clinic-mobile-nav-toggle md:hidden" aria-label="Open navigation menu" aria-expanded={mobileNavOpen} aria-controls="clinic-primary-navigation" onClick={() => setMobileNavOpen(true)}><Menu size={20} aria-hidden="true" /></button>
             {showHeaderBack && activeLink && <BackButton fallback={activeLink.href} />}
             <div className="clinic-header-breadcrumb flex min-w-0 items-center gap-2 text-sm text-muted-foreground"><span>SkinVeda</span><span className="text-border">/</span><span className="truncate font-medium text-foreground">{activeLink?.label || 'Workspace'}</span></div>
           </div>
@@ -404,11 +330,31 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
           <div key={location} className="clinic-route-content">{children}</div>
         </Suspense>
       </main>
+      <nav id="clinic-primary-navigation" className="clinic-bottom-nav" aria-label="Primary navigation">
+        {links.map((item) => {
+          const isActive = location === item.href || (item.href !== '/' && location.startsWith(item.href + '/'));
+          return <Link
+            key={item.href}
+            href={routeWithSource(item.href, currentRoute)}
+            onPointerEnter={() => preloadRoute(item.href)}
+            onPointerDown={() => preloadRoute(item.href)}
+            onFocus={() => preloadRoute(item.href)}
+            data-testid={`link-${item.href === '/' ? 'desk' : item.href.slice(1)}`}
+            aria-label={item.label}
+            title={item.label}
+            aria-current={isActive ? 'page' : undefined}
+            className={`clinic-bottom-nav-item${isActive ? ' is-active' : ''}`}
+          >
+            <img className="clinic-nav-icon" src={item.icon} alt="" aria-hidden="true" />
+            <span>{item.label}</span>
+          </Link>;
+        })}
+      </nav>
     </div>
   );
 }
 
-function SettingsPage() {
+function SettingsPage({ session }: { session: AdminSession }) {
   const settingsQuery = useGetClinicSettings();
   const update = useUpdateClinicSettings();
   const queryClient = useQueryClient();
@@ -498,6 +444,7 @@ function SettingsPage() {
           <div className="flex items-center gap-2 rounded-full border border-border bg-white px-3 py-2 text-[11px] font-medium text-muted-foreground"><ShieldCheck size={14} className="text-primary" /> Private to your admin session</div>
         </div>
       </div>
+      <AccountPanel session={session} />
       <form onSubmit={saveSettings} className="space-y-5">
         <section className="panel p-5 md:p-7">
           <PanelHeading number="01" icon={<MapPin size={17} />} title="Clinic identity" description="The details used across your clinic workspace and printed documents." />
@@ -574,6 +521,43 @@ function SettingsPage() {
       <ReceptionistAccountPanel />
     </div>
   );
+}
+
+function AccountSettingsPage({ session }: { session: AdminSession }) {
+  return <div className="mx-auto w-full max-w-[920px] px-5 pb-14 pt-8 md:px-9">
+    <div className="mb-7"><p className="mb-2 text-xs font-bold uppercase tracking-[.16em] text-primary">Signed-in account</p><h1 className="font-display text-3xl font-bold tracking-[-.04em] md:text-[38px]">Settings</h1><p className="mt-2 text-sm text-muted-foreground">View your account and sign out securely.</p></div>
+    <AccountPanel session={session} />
+  </div>;
+}
+
+function AccountPanel({ session }: { session: AdminSession }) {
+  const [, setLocation] = useLocation();
+  const queryClient = useQueryClient();
+  const logout = useLogoutAdmin();
+  function signOut() {
+    logout.mutate(undefined, {
+      onSuccess: () => {
+        setActiveSessionRole(null);
+        queryClient.clear();
+        setLocation('/login');
+      },
+    });
+  }
+  return <section className="panel mb-5 p-5 md:p-7">
+    <div className="flex flex-wrap items-start justify-between gap-4">
+      <div><h2 className="font-display text-lg font-bold">Profile and account</h2><p className="mt-1 text-xs text-muted-foreground">Signed-in account details</p></div>
+      <button type="button" data-testid="button-logout" aria-label="Sign out" onClick={signOut} disabled={logout.isPending} className="button-secondary">
+        <img className="h-5 w-5 object-contain" src={powerOffIcon} alt="" aria-hidden="true" />
+        {logout.isPending ? 'Signing out…' : 'Sign out'}
+      </button>
+    </div>
+    <div className="mt-5 grid gap-4 sm:grid-cols-3">
+      <div><p className="text-xs font-semibold text-muted-foreground">Name</p><p className="mt-1 text-sm font-medium" data-testid="text-profile-name">{session.displayName}</p></div>
+      <div><p className="text-xs font-semibold text-muted-foreground">Username or email</p><p className="mt-1 break-all text-sm font-medium" data-testid="text-admin-email">{session.identifier}</p></div>
+      <div><p className="text-xs font-semibold text-muted-foreground">Role</p><p className="mt-1 text-sm font-medium">{session.role === 'admin' ? 'Administrator' : 'Receptionist'}</p></div>
+    </div>
+    {logout.isError && <p className="mt-4 text-sm text-destructive" role="alert">Could not sign out. Please retry.</p>}
+  </section>;
 }
 
 function ServiceRow({ service, onChange, onRemove }: { service: ClinicService; onChange: (service: ClinicService) => void; onRemove: () => void }) {

@@ -1221,6 +1221,57 @@ select.input-control {
   }
 }
 
+.app-frame { display: flex; min-height: 100dvh; flex-direction: column; }
+.clinic-main { width: 100%; min-height: 100dvh; margin-left: 0 !important; padding-bottom: calc(82px + env(safe-area-inset-bottom)); }
+.clinic-bottom-nav {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 35;
+  display: flex;
+  min-height: 76px;
+  align-items: stretch;
+  gap: 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border-top: 1px solid #dfe4e1;
+  background: #fff;
+  padding: 7px 10px calc(7px + env(safe-area-inset-bottom));
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.clinic-bottom-nav::-webkit-scrollbar { display: none; }
+.clinic-bottom-nav-item {
+  display: flex;
+  min-width: 74px;
+  max-width: 132px;
+  flex: 1 0 74px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-top: 2px solid transparent;
+  padding: 4px 8px 2px;
+  color: #4b625b;
+  font-family: 'Poppins', sans-serif;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+}
+.clinic-bottom-nav-item .clinic-nav-icon { width: 25px; height: 25px; flex: 0 0 25px; object-fit: contain; }
+.clinic-bottom-nav-item span { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clinic-bottom-nav-item:hover { background: #f7faf8; color: hsl(var(--primary)); }
+.clinic-bottom-nav-item.is-active { border-top-color: hsl(var(--primary)); background: #f5f9f6; color: hsl(var(--primary)); font-weight: 700; }
+.app-frame:has(.handwriting-focus-mode) > .clinic-bottom-nav { display: none; }
+.app-frame:has(.handwriting-focus-mode) .clinic-main { padding-bottom: 0; }
+@media (max-width: 767px) {
+  .clinic-main { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
+  .clinic-bottom-nav { min-height: 72px; padding-right: 7px; padding-left: 7px; }
+  .clinic-bottom-nav-item { min-width: 70px; flex-basis: 70px; font-size: 9px; }
+  .clinic-bottom-nav-item .clinic-nav-icon { width: 23px; height: 23px; flex-basis: 23px; }
+  .clinic-main > header { padding-right: 12px; padding-left: 12px; }
+}
+
 /* SkinVeda uses square corners throughout the clinic interface. */
 *,
 *::before,
