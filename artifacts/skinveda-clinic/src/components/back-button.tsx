@@ -14,11 +14,11 @@ export function BackButton({ fallback, label, className = "", onClick, disabled 
   const [location] = useLocation();
   const target = onClick ? "" : getReturnRoute(window.location.search, fallback);
   const text = label ?? returnButtonLabel(target || null);
-  const classes = `button-secondary ${className}`.trim();
-  const content = <><ArrowLeft size={15} /><span>{text}</span></>;
+  const classes = `button-secondary back-button-icon ${className}`.trim();
+  const content = <ArrowLeft size={18} aria-hidden="true" />;
 
   if (onClick) {
-    return <button type="button" onClick={onClick} disabled={disabled} className={classes}>{content}</button>;
+    return <button type="button" onClick={onClick} disabled={disabled} className={classes} aria-label={text} title={text}>{content}</button>;
   }
-  return <Link href={target || location} className={classes}>{content}</Link>;
+  return <Link href={target || location} className={classes} aria-label={text} title={text}>{content}</Link>;
 }

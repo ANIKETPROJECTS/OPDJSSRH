@@ -14,12 +14,6 @@ export interface PatientInput {
   phone: string;
   /** @nullable */
   gender?: PatientInputGender;
-  /**
-     * @minimum 0
-     * @maximum 125
-     * @nullable
-     */
-  age?: number | null;
   /** @nullable */
   dob?: Date | null;
   address?: string;

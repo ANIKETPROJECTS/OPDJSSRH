@@ -317,8 +317,6 @@ export const ListPatientsQueryParams = zod.object({
   "q": zod.coerce.string().optional(),
   "includeArchived": zod.coerce.boolean().optional(),
   "gender": zod.coerce.string().optional(),
-  "minAge": zod.coerce.number().int().optional(),
-  "maxAge": zod.coerce.number().int().optional(),
   "registeredFrom": zod.coerce.string().optional(),
   "registeredTo": zod.coerce.string().optional()
 })
@@ -336,16 +334,12 @@ export const createPatientBodyNameMin = 1;
 
 export const createPatientBodyPhoneMin = 1;
 
-export const createPatientBodyAgeMin = 0;
-export const createPatientBodyAgeMax = 125;
-
 
 
 export const CreatePatientBody = zod.object({
   "name": zod.string().min(createPatientBodyNameMin),
   "phone": zod.string().min(createPatientBodyPhoneMin),
   "gender": zod.union([zod.literal('Female'),zod.literal('Male'),zod.literal('Other'),zod.literal(null)]).nullish(),
-  "age": zod.int().min(createPatientBodyAgeMin).max(createPatientBodyAgeMax).nullish(),
   "dob": zod.coerce.date().nullish(),
   "address": zod.string().optional(),
   "email": zod.string().optional(),
@@ -382,16 +376,12 @@ export const updatePatientBodyNameMin = 1;
 
 export const updatePatientBodyPhoneMin = 1;
 
-export const updatePatientBodyAgeMin = 0;
-export const updatePatientBodyAgeMax = 125;
-
 
 
 export const UpdatePatientBody = zod.object({
   "name": zod.string().min(updatePatientBodyNameMin),
   "phone": zod.string().min(updatePatientBodyPhoneMin),
   "gender": zod.union([zod.literal('Female'),zod.literal('Male'),zod.literal('Other'),zod.literal(null)]).nullish(),
-  "age": zod.int().min(updatePatientBodyAgeMin).max(updatePatientBodyAgeMax).nullish(),
   "dob": zod.coerce.date().nullish(),
   "address": zod.string().optional(),
   "email": zod.string().optional(),

@@ -80,7 +80,6 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
           phone: `DEMO-PHONE-PLUS-${String(index + 1).padStart(4, "0")}`,
           email: `extra-patient-${String(index + 1).padStart(3, "0")}@example.invalid`,
           gender: (["Female", "Male", "Female", "Other"] as const)[index % 4],
-          age: 19 + ((index * 5) % 58),
           address: `Sample ${["Lakeview", "Orchard", "Riverside", "Hilltop"][index % 4]}, Sample City`,
           bloodGroup: (["O+", "B+", "A+", "AB+", ""] as const)[index % 5],
           allergies: index % 7 === 0 ? ["Synthetic sample · fragrance"] : [],

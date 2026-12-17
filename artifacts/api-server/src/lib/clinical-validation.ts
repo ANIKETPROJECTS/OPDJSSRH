@@ -8,7 +8,6 @@ export const patientInput = z
     name: z.string().trim().min(1).max(120),
     phone: z.string().trim().min(1).max(30),
     gender: z.enum(["Female", "Male", "Other"]).nullable().optional().default(null),
-    age: z.number().int().min(0).max(125).nullable().optional(),
     dob: dateString.nullable().optional(),
     address: optionalText,
     email: z.string().trim().max(254).optional().default(""),

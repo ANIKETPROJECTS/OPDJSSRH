@@ -6,7 +6,6 @@ const patientSchema = new Schema(
     name: { type: String, required: true, trim: true },
     phone: { type: String, required: true, trim: true, index: true },
     gender: { type: String, enum: ["Female", "Male", "Other", null], default: null },
-    age: { type: Number, min: 0, max: 125, default: null },
     dob: { type: String, default: null },
     address: { type: String, default: "" },
     email: { type: String, default: "" },

@@ -62,12 +62,6 @@ export interface PatientInput {
   phone: string;
   /** @nullable */
   gender?: PatientInputGender;
-  /**
-     * @minimum 0
-     * @maximum 125
-     * @nullable
-     */
-  age?: number | null;
   /** @nullable */
   dob?: string | null;
   address?: string;
@@ -585,8 +579,6 @@ export type ListPatientsParams = {
   q?: string;
   includeArchived?: boolean;
   gender?: string;
-  minAge?: number;
-  maxAge?: number;
   registeredFrom?: string;
   registeredTo?: string;
 };

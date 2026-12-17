@@ -157,8 +157,8 @@ function HandwrittenSheetPreview({ strokes, patient, settings, date, print = fal
             <p className="mt-1 text-[11px] text-muted-foreground">{text(patient.patientId) && <>Patient ID: {text(patient.patientId)}</>}{text(patient.patientId) && text(patient.phone) && " · "}{text(patient.phone) && <>Phone: {text(patient.phone)}</>}</p>
           </div>
           <div className="text-right">
-            <p className="text-xs text-muted-foreground"><b>Age / Gender</b></p>
-            <p className="font-semibold">{patient.age == null ? "—" : String(patient.age)} / {text(patient.gender, "—")}</p>
+            <p className="text-xs text-muted-foreground"><b>Gender</b></p>
+            <p className="font-semibold">{text(patient.gender, "—")}</p>
             <p className="mt-1 text-xs text-muted-foreground"><b>Date:</b> {displayDate(date)}</p>
           </div>
         </div>

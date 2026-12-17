@@ -25,7 +25,7 @@ import {
 } from "@/components/clinic-ui";
 import skinVedaLogo from "@assets/image_1796997899164.png";
 
-type Patient = { id: string; code: string; name: string; age: string; gender: string; phone: string };
+type Patient = { id: string; code: string; name: string; gender: string; phone: string };
 type Editor = { id: string | null; patient: Patient | null; date: string; version: number; billed: boolean };
 type SavedSheetDelete = { id: string; patientName: string; version: number };
 type PendingLeave = { type: "new" } | { type: "open"; id: string } | { type: "navigate"; href: string };
@@ -33,8 +33,7 @@ const MAX_HANDWRITING_PAGES = 10;
 
 function toPatient(value: unknown): Patient {
   const p = record(value);
-  const age = p.age;
-  return { id: text(p._id) || (typeof value === "string" ? value : ""), code: text(p.patientId), name: text(p.name, "Patient"), age: typeof age === "number" ? String(age) : "", gender: text(p.gender), phone: text(p.phone) };
+  return { id: text(p._id) || (typeof value === "string" ? value : ""), code: text(p.patientId), name: text(p.name, "Patient"), gender: text(p.gender), phone: text(p.phone) };
 }
 
 function toHandwritingPages(value: unknown, legacy: unknown): HandwritingStroke[][] {
@@ -66,7 +65,7 @@ function tabletWritingMode() {
 
 function SheetHeader({ info, editor, print = false, patientSlot }: { info: ReturnType<typeof clinicInfo>; editor: Editor; print?: boolean; patientSlot?: React.ReactNode }) {
   const mark = (f: { value: string; demo: boolean }) => <span className={f.demo ? "italic text-[#8a6a14]" : ""}>{f.value}{f.demo && " [DEMO]"}</span>;
-  const p = editor.patient ?? { id: "", code: "", name: "", age: "", gender: "", phone: "" };
+  const p = editor.patient ?? { id: "", code: "", name: "", gender: "", phone: "" };
   return <div className={print ? "" : "select-none border-b border-[#cfdcd6] bg-[#fbfcfa]"} data-testid="sheet-header" style={print ? { borderBottom: "1px solid #cfdcd6", background: "#fbfcfa", paddingBottom: "2mm" } : undefined}>
     {info.anyDemo && <div className={print ? "" : "bg-[#fff1c7] px-4 py-2 text-center text-xs font-semibold text-[#6d5410]"} style={print ? { border: "1.5px dashed #000", textAlign: "center", fontWeight: 700, padding: "1.5mm", marginBottom: "3mm", letterSpacing: ".1em" } : undefined} data-testid="text-demo-warning">Demo details — not valid credentials. Update Clinic settings before clinical use.</div>}
     <div className={print ? "" : "grid grid-cols-[76px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-4 pt-4 sm:grid-cols-[100px_minmax(150px,1fr)_minmax(250px,auto)] sm:gap-4 md:px-6"} style={print ? { display: "grid", gridTemplateColumns: "27mm minmax(0,1fr) 65mm", alignItems: "center", gap: "4mm", padding: "4mm 6mm 0" } : undefined}>
@@ -89,8 +88,8 @@ function SheetHeader({ info, editor, print = false, patientSlot }: { info: Retur
         {(p.code || p.phone) && <p className={print ? "" : "mt-1 text-[11px] text-muted-foreground"}>{p.code && <>Patient ID: {p.code}</>}{p.code && p.phone && " · "}{p.phone && <>Phone: {p.phone}</>}</p>}
       </div>
       <div className="text-right">
-        <p className={print ? "" : "text-xs text-muted-foreground"}><b>Age / Gender</b></p>
-        <p className={print ? "" : "font-semibold"}>{p.age || "-"} / {p.gender || "-"}</p>
+        <p className={print ? "" : "text-xs text-muted-foreground"}><b>Gender</b></p>
+        <p className={print ? "" : "font-semibold"}>{p.gender || "-"}</p>
         <p className={print ? "" : "mt-1 text-xs text-muted-foreground"}><b>Date:</b> {displayDate(editor.date)}</p>
       </div>
     </div>

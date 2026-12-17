@@ -52,7 +52,7 @@ const blankMedicine = (): MedicineRow => ({ medicineId: "", medicineName: "", do
 
 function patientDraft(patient: ApiRow): PatientDraft {
   return {
-    name: text(patient.name), phone: text(patient.phone), gender: text(patient.gender), age: patient.age == null ? "" : String(patient.age),
+    name: text(patient.name), phone: text(patient.phone), gender: text(patient.gender),
     dob: text(patient.dob).slice(0, 10), address: text(patient.address), email: text(patient.email), bloodGroup: text(patient.bloodGroup),
     allergies: Array.isArray(patient.allergies) ? patient.allergies.map(String).join(", ") : text(patient.allergies),
     medicalHistory: text(patient.medicalHistory), currentMedicines: text(patient.currentMedicines), skinType: text(patient.skinType),
@@ -178,11 +178,6 @@ export function ReceptionPrescriptionEditor({ prescription, services, servicesLo
       setNotice({ type: "error", text: "A changed phone number must contain exactly 10 digits." });
       return;
     }
-    const age = draftPatient.age.trim() ? Number(draftPatient.age) : null;
-    if (age !== null && (!Number.isInteger(age) || age < 0 || age > 125)) {
-      setNotice({ type: "error", text: "Enter an age from 0 to 125." });
-      return;
-    }
     const invalidMedicine = medicineRows.some((item) => !item.medicineId || !item.medicineName || !Number.isInteger(Number(item.quantity)) || Number(item.quantity) < 1);
     if (invalidMedicine) {
       setNotice({ type: "error", text: "Choose a catalog medicine and a whole-number quantity of at least 1 for every medicine row." });
@@ -200,7 +195,6 @@ export function ReceptionPrescriptionEditor({ prescription, services, servicesLo
     const patientPayload: PatientInput = {
       name: draftPatient.name.trim(), phone: draftPatient.phone.trim(),
       gender: (draftPatient.gender || null) as PatientInput["gender"],
-      age,
       dob: draftPatient.dob || null, address: draftPatient.address, email: draftPatient.email, bloodGroup: draftPatient.bloodGroup,
       allergies: draftPatient.allergies.split(",").map((item) => item.trim()).filter(Boolean),
       medicalHistory: draftPatient.medicalHistory, currentMedicines: draftPatient.currentMedicines,

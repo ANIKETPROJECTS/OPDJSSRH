@@ -18,6 +18,13 @@ export async function connectDatabase(): Promise<void> {
     appName: "SkinVeda Clinic Management",
   });
   await removeObsoletePatientIdentityIndex();
+  const patientAgeCleanup = await PatientModel.collection.updateMany(
+    { age: { $exists: true } },
+    { $unset: { age: "" } },
+  );
+  if (patientAgeCleanup.modifiedCount > 0) {
+    logger.info({ count: patientAgeCleanup.modifiedCount }, "Removed legacy patient age fields");
+  }
   logger.info("Connected to MongoDB Atlas");
 }
 

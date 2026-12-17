@@ -285,12 +285,6 @@ paths:
           name: gender
           schema: { type: string }
         - in: query
-          name: minAge
-          schema: { type: integer }
-        - in: query
-          name: maxAge
-          schema: { type: integer }
-        - in: query
           name: registeredFrom
           schema: { type: string }
         - in: query
@@ -1204,7 +1198,6 @@ components:
         name: { type: string, minLength: 1 }
         phone: { type: string, minLength: 1 }
         gender: { type: [string, "null"], enum: [Female, Male, Other, null] }
-        age: { type: ["integer", "null"], minimum: 0, maximum: 125 }
         dob: { type: ["string", "null"], format: date }
         address: { type: string }
         email: { type: string }

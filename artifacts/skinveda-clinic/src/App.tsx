@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/reac
 import { useForm } from 'react-hook-form';
 import {
   Activity, ArrowRight, BarChart3, CalendarDays, Check, Clock3, FileText, KeyRound,
-  Eye, EyeOff, MapPin, PenLine, Plus, Printer, Settings2, ShieldCheck,
+  Eye, EyeOff, MapPin, Menu, PenLine, Plus, Printer, Settings2, ShieldCheck,
   Stethoscope, Trash2, UserRound, Users, ClipboardPlus, Package2, ReceiptText, X,
 } from 'lucide-react';
 import { Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
@@ -278,6 +278,7 @@ function ReportsRoute() { return <ProtectedRoute adminOnly><ReportsPage /></Prot
 
 function AppShell({ session, children }: { session: AdminSession; children: ReactNode }) {
   const [location, setLocation] = useLocation();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const queryClient = useQueryClient();
   const currentRoute = getCurrentAppRoute();
   const logout = useLogoutAdmin();
@@ -298,6 +299,16 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
     ? allLinks.filter((item) => item.href !== '/prescription-review')
     : allLinks.filter((item) => !receptionistBlocked.includes(item.href));
   const activeLink = links.find((item) => item.href === location || (item.href !== '/' && location.startsWith(item.href + '/')));
+  const showHeaderBack = Boolean(activeLink && location === '/patients' && hasSafeReturnRoute());
+  useEffect(() => setMobileNavOpen(false), [location]);
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileNavOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [mobileNavOpen]);
   function signOut() {
     logout.mutate(undefined, {
       onSuccess: () => {
@@ -309,9 +320,10 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
   }
   return (
     <div className="app-frame bg-white md:flex">
-      <aside className="clinic-sidebar">
+      {mobileNavOpen && <button type="button" className="clinic-sidebar-backdrop" aria-label="Close navigation menu" onClick={() => setMobileNavOpen(false)} />}
+      <aside className={`clinic-sidebar${mobileNavOpen ? ' clinic-sidebar-mobile-open' : ''}`}>
         <div className="clinic-sidebar-brand"><img src={skinVedaLogo} alt="SkinVeda Skin, Hair, Laser Clinic" /></div>
-        <nav className="clinic-sidebar-nav" aria-label="Primary navigation">
+        <nav id="clinic-primary-navigation" className="clinic-sidebar-nav" aria-label="Primary navigation">
           {links.map((item) => {
             const href = routeWithSource(item.href, currentRoute);
             return <Link
@@ -330,6 +342,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
               }, 800);
             }}
             onClick={(event) => {
+              setMobileNavOpen(false);
               if (recentTouchNavigation?.href !== item.href || Date.now() - recentTouchNavigation.time > 800) return;
               event.preventDefault();
               recentTouchNavigation = null;
@@ -359,7 +372,11 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
       </aside>
         <main className="clinic-main min-w-0 flex-1 bg-white">
         <header className="sticky top-0 z-10 flex h-[60px] items-center justify-between border-b border-border bg-white px-6 md:px-10">
-          <div className="flex items-center gap-2 text-sm text-muted-foreground"><span>SkinVeda</span><span className="text-border">/</span><span className="font-medium text-foreground">{activeLink?.label || 'Workspace'}</span></div>
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <button type="button" className="clinic-mobile-nav-toggle md:hidden" aria-label="Open navigation menu" aria-expanded={mobileNavOpen} aria-controls="clinic-primary-navigation" onClick={() => setMobileNavOpen(true)}><Menu size={20} aria-hidden="true" /></button>
+            {showHeaderBack && activeLink && <BackButton fallback={activeLink.href} />}
+            <div className="clinic-header-breadcrumb flex min-w-0 items-center gap-2 text-sm text-muted-foreground"><span>SkinVeda</span><span className="text-border">/</span><span className="truncate font-medium text-foreground">{activeLink?.label || 'Workspace'}</span></div>
+          </div>
           {location === '/patients' && <Link href="/patients/new" className="button-primary"><Users size={16} />Register patient</Link>}
           {location === '/appointments' && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-appointment'))}><CalendarDays size={16} />New appointment</button>}
           {location === '/prescriptions' && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-prescription'))}><ClipboardPlus size={16} />New prescription</button>}

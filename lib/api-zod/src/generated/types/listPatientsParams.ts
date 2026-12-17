@@ -10,8 +10,6 @@ export type ListPatientsParams = {
   q?: string;
   includeArchived?: boolean;
   gender?: string;
-  minAge?: number;
-  maxAge?: number;
   registeredFrom?: string;
   registeredTo?: string;
 };

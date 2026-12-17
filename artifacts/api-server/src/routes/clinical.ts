@@ -149,20 +149,19 @@ router.get("/patients", async (req, res): Promise<void> => {
   const filter: Record<string, unknown> = includeArchived ? {} : { archived: false };
   if (query) {
     const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const phoneDigits = query.replace(/\D/g, "");
+    const phoneSearch = phoneDigits.length >= 10 && phoneDigits.length <= 12 &&
+      (phoneDigits.length === 10 || phoneDigits.startsWith("91"))
+      ? phoneDigits.slice(-10).split("").join("\\D*")
+      : escaped;
     filter.$or = [
       { patientId: new RegExp(escaped, "i") },
       { name: new RegExp(escaped, "i") },
-      { phone: new RegExp(escaped, "i") },
+      { phone: new RegExp(phoneSearch, "i") },
     ];
   }
   const gender = typeof req.query.gender === "string" ? req.query.gender : "";
   if (["Female", "Male", "Other"].includes(gender)) filter.gender = gender;
-  const age: Record<string, number> = {};
-  for (const [key, operator] of [["minAge", "$gte"], ["maxAge", "$lte"]] as const) {
-    const raw = req.query[key];
-    if (typeof raw === "string" && /^\d+$/.test(raw)) age[operator] = Number(raw);
-  }
-  if (Object.keys(age).length) filter.age = age;
   const dates: Record<string, Date> = {};
   for (const [key, operator] of [["registeredFrom", "$gte"], ["registeredTo", "$lt"]] as const) {
     const raw = req.query[key];
@@ -332,7 +331,7 @@ router.get("/appointments", async (req, res): Promise<void> => {
   const filter: Record<string, unknown> = { date: { $gte: from, $lte: to } };
   if (appointmentStatuses.includes(status)) filter.status = status;
   const appointments = await AppointmentModel.find(filter)
-    .populate("patientId", "patientId name age dob phone allergies archived")
+    .populate("patientId", "patientId name dob phone allergies archived")
     .sort({ date: 1, slot: 1, createdAt: 1 })
     .limit(1000)
     .lean();

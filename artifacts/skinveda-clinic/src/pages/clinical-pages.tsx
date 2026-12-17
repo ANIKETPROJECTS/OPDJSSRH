@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
+import type { DateRange } from "react-day-picker";
 import {
   useDeletePatient,
   getPrescription,
@@ -21,6 +22,8 @@ import {
   useUpdatePatient,
   useUpdatePrescription,
 } from "@workspace/api-client-react";
+import { Calendar as CalendarPicker } from "../components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
 import type {
   AppointmentInput,
   AppointmentStatusInput,
@@ -79,7 +82,6 @@ const blankPatient = (): PatientInput => ({
   name: "",
   phone: "",
   gender: null,
-  age: null,
   dob: "",
   address: "",
   email: "",
@@ -91,6 +93,40 @@ const blankPatient = (): PatientInput => ({
   referralSource: "",
   notes: "",
 });
+
+function localIndianPhone(value: unknown): string {
+  const raw = text(value).trim();
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length === 12 && digits.startsWith("91")) return digits.slice(2);
+  if (digits.length === 10) return digits;
+  return raw;
+}
+
+function storedIndianPhone(value: string): string {
+  const local = localIndianPhone(value);
+  return /^\d{10}$/.test(local) ? `+91${local}` : value.trim();
+}
+
+function displayIndianPhone(value: unknown): string {
+  const raw = text(value).trim();
+  const digits = raw.replace(/\D/g, "");
+  const local = digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits.length === 10 ? digits : "";
+  return local ? `+91 ${local.slice(0, 5)} ${local.slice(5)}` : raw;
+}
+
+function parseFilterDate(value: string): Date | undefined {
+  const [year, month, day] = value.split("-").map(Number);
+  return year && month && day ? new Date(year, month - 1, day, 12) : undefined;
+}
+
+function filterDateValue(value: Date): string {
+  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+}
+
+function filterDateLabel(value: string): string {
+  const date = parseFilterDate(value);
+  return date ? new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(date) : "";
+}
 
 const blankAppointment = (): AppointmentInput => ({
   patientId: "",
@@ -190,9 +226,8 @@ function handwritingPagesFrom(prescription: ApiRow): HandwritingStroke[][] {
 function patientDraftFrom(patient: Record<string, unknown>): PatientInput {
   return {
     name: text(patient.name),
-    phone: text(patient.phone),
+    phone: localIndianPhone(patient.phone),
     gender: (text(patient.gender) || null) as PatientInput["gender"],
-    age: typeof patient.age === "number" ? patient.age : null,
     dob: text(patient.dob),
     address: text(patient.address),
     email: text(patient.email),
@@ -210,32 +245,39 @@ export function PatientsPage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
   const [gender, setGender] = useState(() => new URLSearchParams(window.location.search).get("gender") ?? "");
-  const [minAge, setMinAge] = useState(() => new URLSearchParams(window.location.search).get("minAge") ?? "");
-  const [maxAge, setMaxAge] = useState(() => new URLSearchParams(window.location.search).get("maxAge") ?? "");
   const [registeredFrom, setRegisteredFrom] = useState(() => new URLSearchParams(window.location.search).get("registeredFrom") ?? "");
   const [registeredTo, setRegisteredTo] = useState(() => new URLSearchParams(window.location.search).get("registeredTo") ?? "");
+  const [dateRangeOpen, setDateRangeOpen] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
+  const searchDigits = search.replace(/\D/g, "");
+  const patientSearch = searchDigits.length === 12 && searchDigits.startsWith("91") ? searchDigits.slice(2) : search;
   const patientsQuery = useListPatients({
-    q: search, gender: gender || undefined,
-    minAge: minAge === "" ? undefined : Number(minAge),
-    maxAge: maxAge === "" ? undefined : Number(maxAge),
+    q: patientSearch, gender: gender || undefined,
     registeredFrom: registeredFrom || undefined, registeredTo: registeredTo || undefined,
   });
   const deletePatient = useDeletePatient();
   const patientRows = rows(patientsQuery.data);
+  const fromDate = parseFilterDate(registeredFrom);
+  const toDate = parseFilterDate(registeredTo);
+  const selectedDateRange: DateRange | undefined = fromDate ? { from: fromDate, to: toDate } : undefined;
+  const dateRangeLabel = registeredFrom && registeredTo
+    ? `${filterDateLabel(registeredFrom)} – ${filterDateLabel(registeredTo)}`
+    : registeredFrom ? `${filterDateLabel(registeredFrom)} – choose end date`
+      : registeredTo ? `Through ${filterDateLabel(registeredTo)}` : "Choose a date range";
+  const hasRegistrationFilters = Boolean(gender || registeredFrom || registeredTo);
   const directoryRoute = currentAppRouteWithQuery({
     q: search,
     gender,
-    minAge,
-    maxAge,
+    minAge: null,
+    maxAge: null,
     registeredFrom,
     registeredTo,
   });
 
   useEffect(() => {
-    replaceCurrentQueryState({ q: search, gender, minAge, maxAge, registeredFrom, registeredTo });
-  }, [gender, maxAge, minAge, registeredFrom, registeredTo, search]);
+    replaceCurrentQueryState({ q: search, gender, minAge: null, maxAge: null, registeredFrom, registeredTo });
+  }, [gender, registeredFrom, registeredTo, search]);
 
   function removePatient(id: string, name: string) {
     setDeleteError("");
@@ -254,24 +296,57 @@ export function PatientsPage() {
   }
 
   return pageFrame(
-    <>
-      {hasSafeReturnRoute() && <div className="mb-4 flex justify-end"><BackButton fallback="/patients" /></div>}
-      <div className="mb-5 flex flex-wrap items-center gap-4">
-        <div className="relative min-w-0 flex-1"><Search size={18} className="field-icon" /><input aria-label="Search patients" className="input-control" style={{ paddingLeft: "44px" }} placeholder="Search by patient ID, name or phone number" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
-      </div>
-      <div className="mb-6 grid gap-4 rounded-lg border border-border p-4 sm:grid-cols-2 lg:grid-cols-5">
-        <Field label="Gender"><Select value={gender} onChange={setGender}><option value="">All genders</option><option>Female</option><option>Male</option><option>Other</option></Select></Field>
-        <Field label="Minimum age"><input className="input-control" type="number" min="0" max="125" value={minAge} onChange={(e) => setMinAge(e.target.value)} /></Field>
-        <Field label="Maximum age"><input className="input-control" type="number" min="0" max="125" value={maxAge} onChange={(e) => setMaxAge(e.target.value)} /></Field>
-        <Field label="Registered from"><input className="input-control" type="date" value={registeredFrom} onChange={(e) => setRegisteredFrom(e.target.value)} /></Field>
-        <Field label="Registered to"><input className="input-control" type="date" value={registeredTo} onChange={(e) => setRegisteredTo(e.target.value)} /></Field>
-        <button type="button" className="text-left text-sm font-medium text-primary" onClick={() => { setGender(""); setMinAge(""); setMaxAge(""); setRegisteredFrom(""); setRegisteredTo(""); }}>Clear filters</button>
+    <div className="patient-directory-page">
+      <div className="patient-directory-toolbar mb-6">
+        <div className="patient-directory-search">
+          <Search size={20} aria-hidden="true" />
+          <input
+            aria-label="Search patients"
+            placeholder="Search by patient ID, name or phone number"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </div>
+        <div className="patient-directory-filters">
+          <Field label="Gender" className="patient-directory-gender">
+            <Select className="patient-directory-control" value={gender} onChange={setGender}>
+              <option value="">All genders</option><option>Female</option><option>Male</option><option>Other</option>
+            </Select>
+          </Field>
+          <Field label="Registration dates" className="patient-directory-date-filter">
+            <Popover open={dateRangeOpen} onOpenChange={setDateRangeOpen}>
+              <PopoverTrigger asChild>
+                <button type="button" className="patient-directory-date-trigger" aria-label={`Registration date range: ${dateRangeLabel}`} aria-expanded={dateRangeOpen}>
+                  <CalendarDays size={19} aria-hidden="true" />
+                  <span>{dateRangeLabel}</span>
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="end" side="bottom" sideOffset={8} collisionPadding={12} className="patient-date-range-popover">
+                <CalendarPicker
+                  className="patient-date-range-calendar"
+                  mode="range"
+                  selected={selectedDateRange}
+                  defaultMonth={fromDate ?? new Date()}
+                  numberOfMonths={1}
+                  onSelect={(range) => {
+                    setRegisteredFrom(range?.from ? filterDateValue(range.from) : "");
+                    setRegisteredTo(range?.to ? filterDateValue(range.to) : "");
+                    if (range?.from && range.to) setDateRangeOpen(false);
+                  }}
+                />
+              </PopoverContent>
+            </Popover>
+          </Field>
+          {hasRegistrationFilters && <button type="button" className="patient-directory-clear" onClick={() => { setGender(""); setRegisteredFrom(""); setRegisteredTo(""); }}>
+            Clear filters
+          </button>}
+        </div>
       </div>
       {patientsQuery.isLoading ? <LoadingBlock /> : patientsQuery.isError ? <ErrorNotice error={patientsQuery.error} fallback="Patients could not be loaded." /> : patientRows.length === 0 ? <EmptyState title="No matching patients" detail="Register a new patient or adjust the search." /> : (
-        <div className="table-scroll"><table className="data-table"><thead><tr><th>Patient ID</th><th>Name</th><th>Number</th><th>Age</th><th>Gender</th><th>Actions</th></tr></thead><tbody>
+        <div className="table-scroll patient-directory-table-wrap"><table className="data-table patient-directory-table"><thead><tr><th>Patient ID</th><th>Name</th><th>Number</th><th>Gender</th><th>Actions</th></tr></thead><tbody>
           {patientRows.map((patient) => <tr key={text(patient._id)}>
             <td>{text(patient.patientId)}</td><td><Link href={routeWithSource(`/patients/${text(patient._id)}`, directoryRoute)} className="font-semibold hover:text-primary">{text(patient.name)}</Link> <DemoTag value={patient.isDemo} /></td>
-            <td>{text(patient.phone)}</td><td>{patient.age == null ? "—" : text(String(patient.age))}</td><td>{text(patient.gender)}</td>
+            <td>{displayIndianPhone(patient.phone)}</td><td>{text(patient.gender)}</td>
             <td><div className="flex items-center gap-2">{[["view", routeWithSource(`/patients/${text(patient._id)}`, directoryRoute), "View"], ["edit", routeWithSource(`/patients/${text(patient._id)}/edit`, directoryRoute), "Edit"]].map(([icon, href, label]) => <Link key={icon} href={href!} className="icon-button" aria-label={`${label} ${text(patient.name)}`} title={label}><img src={`${import.meta.env.BASE_URL}icons/patient-${icon}.png`} className="h-5 w-5 object-contain" alt="" /></Link>)}<button type="button" className="icon-button" aria-label={`Delete ${text(patient.name)}`} title="Delete" disabled={deletePatient.isPending} onClick={() => removePatient(text(patient._id), text(patient.name))}><img src={`${import.meta.env.BASE_URL}icons/patient-delete.png`} className="h-5 w-5 object-contain" alt="" /></button></div></td>
           </tr>)}
         </tbody></table></div>
@@ -288,7 +363,7 @@ export function PatientsPage() {
       >
         {deleteError && <ErrorNotice error={deleteError} fallback="Patient could not be deleted." />}
       </ConfirmationDialog>}
-    </>,
+    </div>,
   );
 }
 
@@ -326,7 +401,6 @@ export function PatientFormPage({ id }: { id?: string }) {
       name: text(matchedPatient.name),
       phone: current.phone,
       gender: (text(matchedPatient.gender) || null) as PatientInput["gender"],
-      age: typeof matchedPatient.age === "number" ? matchedPatient.age : null,
       notes: text(matchedPatient.notes),
     }));
   }, [matchedPatient]);
@@ -335,7 +409,9 @@ export function PatientFormPage({ id }: { id?: string }) {
     setFormError("");
     if (!draft.name.trim() || !draft.phone.trim()) return setFormError("Enter the patient name and phone number.");
     const storedPhone = text(record(patientQuery.data).phone).trim();
-    if (!/^\d{10}$/.test(draft.phone) && !(id && draft.phone.trim() === storedPhone)) {
+    const localPhone = localIndianPhone(draft.phone);
+    const phoneUnchanged = Boolean(id && (draft.phone.trim() === storedPhone || localPhone === localIndianPhone(storedPhone)));
+    if (!/^\d{10}$/.test(localPhone) && !phoneUnchanged) {
       return setFormError("Enter a valid 10-digit phone number.");
     }
     if (!id && matchedPatient) {
@@ -344,8 +420,8 @@ export function PatientFormPage({ id }: { id?: string }) {
     }
     const mutation = id ? updatePatient : createPatient;
     const patientData: PatientInput = id
-      ? { ...draft, dob: draft.dob || null }
-      : { name: draft.name.trim(), phone: draft.phone, gender: draft.gender, age: draft.age, notes: draft.notes };
+      ? { ...draft, phone: storedIndianPhone(draft.phone), dob: draft.dob || null }
+      : { name: draft.name.trim(), phone: storedIndianPhone(draft.phone), gender: draft.gender, notes: draft.notes };
     const variables = id ? { id, data: patientData } : { data: patientData };
     mutation.mutate(variables as never, {
       onSuccess: (result) => {
@@ -368,14 +444,18 @@ export function PatientFormPage({ id }: { id?: string }) {
         <form onSubmit={savePatient} className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2">
             <Field label="Full name"><input className="input-control !rounded-none" autoComplete="name" value={draft.name} onChange={(event) => setField("name", event.target.value)} required /></Field>
-            <Field label="Phone number"><input className="input-control !rounded-none" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} pattern="[0-9]{10}" placeholder="10-digit phone number" value={draft.phone} onChange={(event) => setField("phone", event.target.value.replace(/\D/g, "").slice(0, 10))} required /></Field>
-            <Field label="Age"><input className="input-control !rounded-none" type="number" inputMode="numeric" min={0} max={125} step={1} placeholder="Age in years" value={draft.age ?? ""} onChange={(event) => setField("age", event.target.value === "" ? null : Number(event.target.value))} /></Field>
+            <Field label="Phone number">
+              <div className="patient-phone-input">
+                <span className="patient-phone-prefix">+91</span>
+                <input className="input-control patient-phone-input-control" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} pattern="[0-9]{10}" placeholder="98765 43210" aria-label="10-digit phone number" value={draft.phone} onChange={(event) => setField("phone", event.target.value.replace(/\D/g, "").slice(0, 10))} required />
+              </div>
+            </Field>
             <Field label="Gender"><Select value={draft.gender ?? ""} onChange={(value) => setField("gender", (value || null) as PatientInput["gender"])}><option value="">Not recorded</option><option>Female</option><option>Male</option><option>Other</option></Select></Field>
             <Field label="Notes"><textarea className="input-control min-h-10 !rounded-none py-2" value={draft.notes} onChange={(event) => setField("notes", event.target.value)} rows={2} /></Field>
           </div>
           {!id && phoneLookupQuery.isFetching && <p role="status" className="text-sm text-muted-foreground">Checking for an existing patient…</p>}
           {!id && phoneLookupQuery.isError && <div className="space-y-2"><ErrorNotice error={phoneLookupQuery.error} fallback="Could not check for an existing patient. Try again before registering." /><Button type="button" onClick={() => void phoneLookupQuery.refetch()}>Retry phone check</Button></div>}
-          {!id && matchedPatient && <Notice type="warning">Existing patient found. Their name, age, gender, and notes were filled in. Open their record to make changes.</Notice>}
+          {!id && matchedPatient && <Notice type="warning">Existing patient found. Their name, gender, and notes were filled in. Open their record to make changes.</Notice>}
           {formError && <ErrorNotice error={formError} fallback="Review the patient details." />}
           <div className="flex flex-wrap gap-3 pt-2">
             <Button type="submit" variant="primary" disabled={createPatient.isPending || updatePatient.isPending || (!id && phoneLookupQuery.isError)}><UserPlus size={18} />{id ? "Save patient" : matchedPatient ? "Open existing patient" : "Register patient"}</Button>
@@ -398,14 +478,21 @@ export function PatientRecordPage({ id }: { id: string }) {
       <PageTitle title={text(activePatient.name, "Patient record")} action={<div className="flex gap-2"><BackButton fallback="/patients" label="Back to directory" /><Link href={routeWithSource(`/patients/${id}/edit`, getCurrentAppRoute())} className="button-primary">Edit patient</Link></div>} />
       {patientQuery.isLoading ? <LoadingBlock /> : patientQuery.isError ? <ErrorNotice error={patientQuery.error} fallback="The patient could not be opened." /> : (
         <div className="space-y-6">
-          {Array.isArray(activePatient.allergies) && activePatient.allergies.length > 0 && <div className="allergy-banner"><ShieldAlert size={20} /><div><strong>Allergy warning</strong><p>{(activePatient.allergies as string[]).join(", ")}</p></div></div>}
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            <div><p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Patient</p><p className="mt-1 text-base font-semibold">{text(activePatient.patientId)} · {text(activePatient.name)} <DemoTag value={activePatient.isDemo} /></p><p className="mt-1 text-sm text-muted-foreground">{text(activePatient.phone)} · {activePatient.age == null ? "Age not recorded" : `${text(String(activePatient.age))} years`}</p></div>
-            <div><p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Medical history</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6">{text(activePatient.medicalHistory) || "No history recorded."}</p></div>
-            <div><p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Current medicines</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6">{text(activePatient.currentMedicines) || "No medicines recorded."}</p></div>
-            <div><p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Notes</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6">{text(activePatient.notes) || "No notes."}</p></div>
-            <div><p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Registered on</p><p className="mt-1 text-sm">{text(activePatient.createdAt) ? new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }).format(new Date(text(activePatient.createdAt))) : "Not available"}</p></div>
-          </div>
+          <section className="rounded-xl border border-border bg-white p-5 shadow-sm md:p-7" aria-label="Patient registration details">
+            <div className="mb-5 flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
+              <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-[.12em] text-muted-foreground">Patient record</p><p className="mt-1 break-all text-sm font-semibold text-foreground">{text(activePatient.patientId, "ID unavailable")}</p></div>
+              <DemoTag value={activePatient.isDemo} />
+            </div>
+            <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="rounded-lg border border-border bg-slate-50/70 p-4"><dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Phone number</dt><dd className="mt-2 break-all text-sm font-medium">{displayIndianPhone(activePatient.phone) || "Not recorded"}</dd></div>
+              <div className="rounded-lg border border-border bg-slate-50/70 p-4"><dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Gender</dt><dd className="mt-2 text-sm font-medium">{text(activePatient.gender, "Not recorded")}</dd></div>
+              <div className="rounded-lg border border-border bg-slate-50/70 p-4 sm:col-span-2"><dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Registered on</dt><dd className="mt-2 text-sm font-medium">{text(activePatient.createdAt) ? new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }).format(new Date(text(activePatient.createdAt))) : "Not available"}</dd></div>
+            </dl>
+            <div className="mt-4 rounded-lg border border-border p-4">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Registration notes</h2>
+              <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6">{text(activePatient.notes) || "No notes recorded."}</p>
+            </div>
+          </section>
           <div className="border-t border-border pt-6">
             <div className="mb-4 flex flex-wrap items-center gap-2"><History size={18} className="text-primary" /><h2 className="text-lg font-semibold">Visit history</h2>{sessionQuery.data?.role === "admin" && <Link href={routeWithSource(`/prescriptions?patientId=${encodeURIComponent(id)}`, getCurrentAppRoute())} className="button-secondary ml-auto">View prescriptions</Link>}</div>
             {historyQuery.isLoading ? <LoadingBlock /> : historyQuery.isError ? <ErrorNotice error={historyQuery.error} fallback="Patient history could not be loaded." /> : <PatientHistory events={rows(historyQuery.data)} patientId={id} />}
@@ -440,7 +527,6 @@ export function AppointmentsPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [patientPhone, setPatientPhone] = useState("");
   const [patientName, setPatientName] = useState("");
-  const [patientAge, setPatientAge] = useState<PatientInput["age"]>(null);
   const [patientGender, setPatientGender] = useState<PatientInput["gender"]>(null);
   const [form, setForm] = useState<AppointmentInput>({ ...blankAppointment(), isWalkIn: false });
   const [editingId, setEditingId] = useState("");
@@ -525,14 +611,13 @@ export function AppointmentsPage() {
   useEffect(() => {
     if (!matchedAppointmentPatient) return;
     setPatientName(text(matchedAppointmentPatient.name));
-    setPatientAge(typeof matchedAppointmentPatient.age === "number" ? matchedAppointmentPatient.age : null);
     setPatientGender((text(matchedAppointmentPatient.gender) || null) as PatientInput["gender"]);
     setForm((current) => ({ ...current, patientId: text(matchedAppointmentPatient._id) }));
   }, [matchedAppointmentPatient]);
 
   useEffect(() => {
     const open = () => {
-      setEditingId(""); setError(""); setPatientPhone(""); setPatientName(""); setPatientAge(null); setPatientGender(null);
+      setEditingId(""); setError(""); setPatientPhone(""); setPatientName(""); setPatientGender(null);
       setForm({ ...blankAppointment(), date, isWalkIn: false }); setFormOpen(true);
     };
     window.addEventListener("skinveda:new-appointment", open);
@@ -556,10 +641,9 @@ export function AppointmentsPage() {
         if (matched) {
           patientId = text(matched._id);
           setPatientName(text(matched.name));
-          setPatientAge(typeof matched.age === "number" ? matched.age : null);
           setPatientGender((text(matched.gender) || null) as PatientInput["gender"]);
         } else {
-          const result = record(await createPatient.mutateAsync({ data: { name: patientName.trim(), phone: patientPhone, age: patientAge, gender: patientGender } }));
+          const result = record(await createPatient.mutateAsync({ data: { name: patientName.trim(), phone: storedIndianPhone(patientPhone), gender: patientGender } }));
           const patient = record(result.patient);
           patientId = text(patient._id);
           if (!patientId) throw new Error("Patient was created but could not be selected. Search the directory before trying again.");
@@ -610,7 +694,6 @@ export function AppointmentsPage() {
     });
     setPatientPhone(text(patient.phone).replace(/\D/g, "").slice(-10));
     setPatientName(text(patient.name));
-    setPatientAge(typeof patient.age === "number" ? patient.age : null);
     setPatientGender((text(patient.gender) || null) as PatientInput["gender"]);
     setFormOpen(true);
     setError("");
@@ -659,22 +742,25 @@ export function AppointmentsPage() {
           <form onSubmit={save} className="space-y-6">
             <section className="space-y-4">
               <h2 className="border-b border-border pb-2 text-base font-semibold">Patient</h2>
-              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                <Field label="Phone number"><input className="input-control !rounded-none" required type="tel" inputMode="numeric" maxLength={10} pattern="[0-9]{10}" placeholder="10-digit phone number" value={patientPhone} disabled={Boolean(editingId)} onChange={(event) => {
-                  const value = event.target.value.replace(/\D/g, "").slice(0, 10);
-                  setPatientPhone(value);
-                  setPatientName("");
-                  setPatientAge(null);
-                  setPatientGender(null);
-                  setForm((current) => ({ ...current, patientId: "" }));
-                  setError("");
-                }} /></Field>
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                <Field label="Phone number">
+                  <div className="patient-phone-input">
+                    <span className="patient-phone-prefix">+91</span>
+                    <input className="input-control patient-phone-input-control" required type="tel" inputMode="numeric" maxLength={10} pattern="[0-9]{10}" placeholder="98765 43210" aria-label="10-digit phone number" value={patientPhone} disabled={Boolean(editingId)} onChange={(event) => {
+                      const value = event.target.value.replace(/\D/g, "").slice(0, 10);
+                      setPatientPhone(value);
+                      setPatientName("");
+                      setPatientGender(null);
+                      setForm((current) => ({ ...current, patientId: "" }));
+                      setError("");
+                    }} />
+                  </div>
+                </Field>
                 <Field label="Patient name"><input className="input-control !rounded-none" required value={patientName} disabled={Boolean(editingId || matchedAppointmentPatient)} onChange={(event) => setPatientName(event.target.value)} /></Field>
-                <Field label="Age"><input className="input-control !rounded-none" type="number" inputMode="numeric" min={0} max={125} step={1} placeholder="Age in years" value={patientAge ?? ""} disabled={Boolean(editingId || matchedAppointmentPatient)} onChange={(event) => setPatientAge(event.target.value === "" ? null : Number(event.target.value))} /></Field>
                 <Field label="Gender"><Select className="!rounded-none" value={patientGender ?? ""} disabled={Boolean(editingId || matchedAppointmentPatient)} onChange={(value) => setPatientGender((value || null) as PatientInput["gender"])}><option value="">Not recorded</option><option>Female</option><option>Male</option><option>Other</option></Select></Field>
               </div>
               {patientsQuery.isError && <div className="space-y-2"><ErrorNotice error={patientsQuery.error} fallback="Patients could not be loaded." /><Button type="button" onClick={() => void patientsQuery.refetch()}>Retry patient lookup</Button></div>}
-              {!editingId && matchedAppointmentPatient && <Notice type="success">Patient found in the directory. Name, age, and gender have been filled in. Edit existing details in the Patients module.</Notice>}
+              {!editingId && matchedAppointmentPatient && <Notice type="success">Patient found in the directory. Name and gender have been filled in. Edit existing details in the Patients module.</Notice>}
               {!editingId && patientPhone.length === 10 && !matchedAppointmentPatient && <p className="text-sm text-muted-foreground">New phone number. A patient record will be added when you save this appointment.</p>}
             </section>
             <section className="space-y-4">
@@ -749,7 +835,7 @@ export function AppointmentsPage() {
         {followupsQuery.isLoading ? <LoadingBlock /> : followupsQuery.isError ? <ErrorNotice error={followupsQuery.error} fallback="Follow-ups could not be loaded." /> : followupRows.length === 0 ? <EmptyState title="No follow-ups found" detail="Choose another date or range." /> : <>
           <div className="table-scroll"><table className="data-table"><thead><tr><th>Patient</th><th>Phone</th><th>Follow-up date</th><th>Action</th></tr></thead><tbody>{followupPageData.items.map((followup) => {
           const patient = record(followup.patientId);
-          return <tr key={text(followup._id)}><td className="font-semibold">{text(patient.name)} <DemoTag value={followup.isDemo || patient.isDemo} /></td><td>{text(patient.phone)}</td><td>{displayDate(followup.followUpDate)}</td><td><Button type="button" onClick={() => { setEditingId(""); setError(""); setPatientPhone(text(patient.phone).replace(/\D/g, "").slice(-10)); setPatientName(text(patient.name)); setPatientAge(typeof patient.age === "number" ? patient.age : null); setPatientGender((text(patient.gender) || null) as PatientInput["gender"]); setForm({ ...blankAppointment(), patientId: text(patient._id), type: "Follow-up", date: text(followup.followUpDate, todayString()), isWalkIn: false }); setFormOpen(true); }}>Book follow-up</Button></td></tr>;
+          return <tr key={text(followup._id)}><td className="font-semibold">{text(patient.name)} <DemoTag value={followup.isDemo || patient.isDemo} /></td><td>{text(patient.phone)}</td><td>{displayDate(followup.followUpDate)}</td><td><Button type="button" onClick={() => { setEditingId(""); setError(""); setPatientPhone(text(patient.phone).replace(/\D/g, "").slice(-10)); setPatientName(text(patient.name)); setPatientGender((text(patient.gender) || null) as PatientInput["gender"]); setForm({ ...blankAppointment(), patientId: text(patient._id), type: "Follow-up", date: text(followup.followUpDate, todayString()), isWalkIn: false }); setFormOpen(true); }}>Book follow-up</Button></td></tr>;
         })}</tbody></table></div>
           <Pagination total={followupRows.length} page={followupPageData.page} onPageChange={setFollowupPage} id="appointment-followups" label="Follow-ups" />
         </>}
@@ -1216,7 +1302,6 @@ export function PrescriptionsPage() {
           <div className="rx-patient-grid">
             <div><span>Patient name</span><strong>{text(printPatient.name, "Patient")}</strong></div>
             <div><span>Patient ID</span><strong>{text(printPatient.patientId, "—")}</strong></div>
-            {typeof printPatient.age === "number" && <div><span>Age</span><strong>{printPatient.age} years</strong></div>}
             {text(printPatient.gender) && <div><span>Gender</span><strong>{text(printPatient.gender)}</strong></div>}
             {text(printPatient.phone) && <div><span>Phone</span><strong>{text(printPatient.phone)}</strong></div>}
           </div>

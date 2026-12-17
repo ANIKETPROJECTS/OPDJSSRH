@@ -157,7 +157,6 @@ export async function seedDemoDataIfEmpty(): Promise<void> {
           phone: `DEMO-PHONE-${String(index + 1).padStart(4, "0")}`,
           email: `patient${String(index + 1).padStart(3, "0")}@example.invalid`,
           gender: (["Female", "Male", "Female", "Other"] as const)[index % 4],
-          age: 21 + ((index * 7) % 43),
           address: `Sample ${["Park", "Garden", "Heights", "Colony"][index % 4]}, Demo City`,
           bloodGroup: (["O+", "B+", "A+", "AB+", ""] as const)[index % 5],
           allergies: [...allergies],
