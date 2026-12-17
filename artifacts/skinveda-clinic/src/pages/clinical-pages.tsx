@@ -309,7 +309,10 @@ export function PatientFormPage({ id }: { id?: string }) {
     event.preventDefault();
     setFormError("");
     if (!draft.name.trim() || !draft.phone.trim()) return setFormError("Enter the patient name and phone number.");
-    if (!/^\d{10}$/.test(draft.phone)) return setFormError("Enter a valid 10-digit phone number.");
+    const storedPhone = text(record(patientQuery.data).phone).trim();
+    if (!/^\d{10}$/.test(draft.phone) && !(id && draft.phone.trim() === storedPhone)) {
+      return setFormError("Enter a valid 10-digit phone number.");
+    }
     if (!id && matchedPatient) {
       setLocation(`/patients/${text(matchedPatient._id)}`);
       return;

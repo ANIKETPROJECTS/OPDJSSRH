@@ -173,6 +173,11 @@ export function ReceptionPrescriptionEditor({ prescription, services, servicesLo
       setNotice({ type: "error", text: "Patient name and phone are required." });
       return;
     }
+    const originalPhone = text(currentPatient.phone).trim();
+    if (draftPatient.phone.trim() !== originalPhone && !/^\d{10}$/.test(draftPatient.phone.trim())) {
+      setNotice({ type: "error", text: "A changed phone number must contain exactly 10 digits." });
+      return;
+    }
     const age = draftPatient.age.trim() ? Number(draftPatient.age) : null;
     if (age !== null && (!Number.isInteger(age) || age < 0 || age > 125)) {
       setNotice({ type: "error", text: "Enter an age from 0 to 125." });
@@ -264,18 +269,8 @@ export function ReceptionPrescriptionEditor({ prescription, services, servicesLo
       <h3 className="mb-3 text-sm font-semibold text-[#30483d]">Patient details</h3>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <InputField label="Full name" id="patient-name" value={draftPatient.name} onChange={(v) => patientField("name", v)} />
-        <InputField label="Phone" id="patient-phone" value={draftPatient.phone} onChange={(v) => patientField("phone", v)} />
+        <InputField label="Phone" id="patient-phone" type="tel" value={draftPatient.phone} onChange={(v) => patientField("phone", v)} />
         <Field label="Gender"><Select data-testid="select-review-patient-gender" value={draftPatient.gender} onChange={(v) => patientField("gender", v)}><option value="">Not specified</option><option>Female</option><option>Male</option><option>Other</option></Select></Field>
-        <InputField label="Age" id="patient-age" type="number" value={draftPatient.age} onChange={(v) => patientField("age", v)} />
-        <InputField label="Date of birth" id="patient-dob" type="date" value={draftPatient.dob} onChange={(v) => patientField("dob", v)} />
-        <InputField label="Email" id="patient-email" type="email" value={draftPatient.email} onChange={(v) => patientField("email", v)} />
-        <InputField label="Blood group" id="patient-blood-group" value={draftPatient.bloodGroup} onChange={(v) => patientField("bloodGroup", v)} />
-        <InputField label="Skin type" id="patient-skin-type" value={draftPatient.skinType} onChange={(v) => patientField("skinType", v)} />
-        <InputField label="Referral source" id="patient-referral-source" value={draftPatient.referralSource} onChange={(v) => patientField("referralSource", v)} />
-        <Field label="Address" className="sm:col-span-2 lg:col-span-3"><textarea data-testid="input-review-patient-address" className="input-control min-h-16 resize-y py-2 text-sm" value={draftPatient.address} onChange={(event) => patientField("address", event.target.value)} /></Field>
-        <Field label="Allergies (comma separated)"><textarea data-testid="input-review-patient-allergies" className="input-control min-h-16 resize-y py-2 text-sm" value={draftPatient.allergies} onChange={(event) => patientField("allergies", event.target.value)} /></Field>
-        <Field label="Medical history"><textarea data-testid="input-review-patient-medical-history" className="input-control min-h-16 resize-y py-2 text-sm" value={draftPatient.medicalHistory} onChange={(event) => patientField("medicalHistory", event.target.value)} /></Field>
-        <Field label="Current medicines"><textarea data-testid="input-review-patient-current-medicines" className="input-control min-h-16 resize-y py-2 text-sm" value={draftPatient.currentMedicines} onChange={(event) => patientField("currentMedicines", event.target.value)} /></Field>
         <Field label="Patient notes" className="sm:col-span-2 lg:col-span-3"><textarea data-testid="input-review-patient-notes" className="input-control min-h-16 resize-y py-2 text-sm" value={draftPatient.notes} onChange={(event) => patientField("notes", event.target.value)} /></Field>
       </div>
     </section>
