@@ -9,7 +9,7 @@ import {
 import { Link, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import {
   ACTIVE_SESSION_ROLE_KEY,
-  getGetAdminSessionQueryKey, getGetClinicSettingsQueryKey, getGetReceptionistAccountQueryKey,
+  getGetAdminSessionQueryKey, getGetClinicSettingsQueryKey, getGetReceptionistAccountQueryKey, getListPatientsQueryKey,
   setActiveSessionRole,
   useChangeAdminPassword, useGetAdminSession, useGetClinicSettings, useGetReceptionistAccount,
   useLoginAdmin, useLogoutAdmin, useUpdateClinicSettings, useUpdateReceptionistAccount,
@@ -39,6 +39,7 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 15_000, refetchOnWindowFocus: false } },
 });
 queryClient.setQueryDefaults(getGetAdminSessionQueryKey(), { staleTime: 0 });
+queryClient.setQueryDefaults(getListPatientsQueryKey(), { staleTime: 0, refetchOnWindowFocus: true });
 
 const loadDashboardPage = () => import('@/pages/dashboard-page');
 const loadClinicalPages = () => import('@/pages/clinical-pages');

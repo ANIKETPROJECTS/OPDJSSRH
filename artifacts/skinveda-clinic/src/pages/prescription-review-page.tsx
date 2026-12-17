@@ -214,6 +214,7 @@ export function PrescriptionReviewPage() {
     query: {
       enabled: Boolean(patientId),
       queryKey: getGetPatientQueryKey(patientId),
+      staleTime: 0,
       refetchOnWindowFocus: true,
     },
   });

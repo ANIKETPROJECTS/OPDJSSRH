@@ -274,7 +274,7 @@ export function PatientFormPage({ id }: { id?: string }) {
   const [draft, setDraft] = useState<PatientInput>(blankPatient());
   const [loadedId, setLoadedId] = useState("");
   const [formError, setFormError] = useState("");
-  const patientQuery = useGetPatient(id ?? "", { query: { enabled: Boolean(id) } });
+  const patientQuery = useGetPatient(id ?? "", { query: { enabled: Boolean(id), staleTime: 0, refetchOnWindowFocus: true } });
   const phoneLookupQuery = useListPatients(
     { q: draft.phone },
     { query: { enabled: !id && /^\d{10}$/.test(draft.phone) } },
@@ -358,7 +358,7 @@ export function PatientFormPage({ id }: { id?: string }) {
 
 export function PatientRecordPage({ id }: { id: string }) {
   const sessionQuery = useGetAdminSession();
-  const patientQuery = useGetPatient(id);
+  const patientQuery = useGetPatient(id, { query: { staleTime: 0, refetchOnWindowFocus: true } });
   const historyQuery = useGetPatientHistory(id);
   const activePatient = record(patientQuery.data);
 

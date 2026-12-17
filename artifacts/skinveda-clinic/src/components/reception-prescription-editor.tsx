@@ -101,7 +101,7 @@ export function ReceptionPrescriptionEditor({ prescription, services, servicesLo
   const queryClient = useQueryClient();
   const prescriptionId = text(prescription._id);
   const patientId = typeof prescription.patientId === "string" ? prescription.patientId : text(record(prescription.patientId)._id);
-  const patientQuery = useGetPatient(patientId, { query: { enabled: Boolean(patientId), queryKey: getGetPatientQueryKey(patientId), refetchOnWindowFocus: true } });
+  const patientQuery = useGetPatient(patientId, { query: { enabled: Boolean(patientId), queryKey: getGetPatientQueryKey(patientId), staleTime: 0, refetchOnWindowFocus: true } });
   const updatePrescription = useUpdatePrescription();
   const updatePatient = useUpdatePatient();
   const medicineQuery = useListMedicines({}, { query: { queryKey: getListMedicinesQueryKey({}), refetchOnWindowFocus: true } });
