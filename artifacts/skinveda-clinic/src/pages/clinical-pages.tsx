@@ -31,7 +31,7 @@ import type {
   PrescriptionInput,
   HandwritingStroke,
 } from "@workspace/api-client-react";
-import { CalendarDays, ChevronLeft, ChevronRight, ClipboardPlus, History, Plus, Printer, Search, ShieldAlert, UserPlus } from "lucide-react";
+import { CalendarDays, ClipboardPlus, History, Plus, Printer, Search, ShieldAlert, UserPlus } from "lucide-react";
 import skinVedaLogo from "@assets/image_1796997899164.png";
 import repeatPrescriptionIcon from "@assets/repeat_1797387024025.png";
 import previousPrescriptionIcon from "@assets/back-arrow_1797387068471.png";
@@ -129,6 +129,7 @@ function filterDateLabel(value: string): string {
 }
 
 const PATIENTS_PER_PAGE = 25;
+const APPOINTMENTS_PER_PAGE = 25;
 
 const blankAppointment = (): AppointmentInput => ({
   patientId: "",
@@ -530,8 +531,6 @@ function dateRange(date: string, days: number): { from: string; to: string } {
 
 export function AppointmentsPage() {
   const queryClient = useQueryClient();
-  const sessionQuery = useGetAdminSession();
-  const isAdmin = sessionQuery.data?.role === "admin";
   const [date, setDate] = useState(() => new URLSearchParams(window.location.search).get("date") || todayString());
   const [view, setView] = useState<"day" | "week" | "month">(() => {
     const initial = new URLSearchParams(window.location.search).get("view");
@@ -539,6 +538,8 @@ export function AppointmentsPage() {
   });
   const [appointmentPage, setAppointmentPage] = useState(() => Math.max(1, Number(new URLSearchParams(window.location.search).get("page")) || 1));
   const [followupPage, setFollowupPage] = useState(() => Math.max(1, Number(new URLSearchParams(window.location.search).get("followupPage")) || 1));
+  const [appointmentSearch, setAppointmentSearch] = useState(() => new URLSearchParams(window.location.search).get("appointmentSearch") ?? "");
+  const [followupSearch, setFollowupSearch] = useState(() => new URLSearchParams(window.location.search).get("followupSearch") ?? "");
   const [section, setSection] = useState<"schedule" | "followups">(() => new URLSearchParams(window.location.search).get("section") === "followups" ? "followups" : "schedule");
   const [formOpen, setFormOpen] = useState(false);
   const [patientPhone, setPatientPhone] = useState("");
@@ -574,10 +575,12 @@ export function AppointmentsPage() {
     date,
     view,
     page: appointmentPage,
+    appointmentSearch,
     section,
     followupDate,
     followupView,
     followupPage,
+    followupSearch,
     range: followupView === "next30" ? "next30" : null,
   });
   const appointmentsQuery = useListAppointments(range);
@@ -585,6 +588,7 @@ export function AppointmentsPage() {
   const followupsQuery = useListFollowups(followupRange);
   const createAppointment = useCreateAppointment();
   const createPatient = useCreatePatient();
+  const updatePatient = useUpdatePatient();
   const updateAppointment = useUpdateAppointment();
   const updateStatus = useUpdateAppointmentStatus();
   const activePatients = rows(patientsQuery.data).filter((patient) => patient.archived !== true);
@@ -594,9 +598,28 @@ export function AppointmentsPage() {
     return activePatients.find((patient) => digits(patient.phone).slice(-10) === patientPhone) ?? null;
   }, [patientsQuery.data, patientPhone]);
   const appointmentRows = rows(appointmentsQuery.data);
-  const appointmentPageData = paginate(appointmentRows, appointmentPage);
+  const appointmentFilteredRows = appointmentRows.filter((appointment) => {
+    const patient = record(appointment.patientId);
+    const query = appointmentSearch.trim().toLowerCase();
+    return !query || [
+      patient.name,
+      patient.phone,
+      appointment.type,
+      appointment.note,
+      appointment.status,
+      appointment.date,
+      appointment.slot,
+    ].some((value) => text(value).toLowerCase().includes(query));
+  });
+  const appointmentPageData = paginate(appointmentFilteredRows, appointmentPage, APPOINTMENTS_PER_PAGE);
   const followupRows = rows(followupsQuery.data);
-  const followupPageData = paginate(followupRows, followupPage);
+  const followupFilteredRows = followupRows.filter((followup) => {
+    const patient = record(followup.patientId);
+    const query = followupSearch.trim().toLowerCase();
+    return !query || [patient.name, patient.phone, followup.followUpDate]
+      .some((value) => text(value).toLowerCase().includes(query));
+  });
+  const followupPageData = paginate(followupFilteredRows, followupPage, APPOINTMENTS_PER_PAGE);
 
   useEffect(() => {
     const key = `${date}|${view}`;
@@ -615,13 +638,21 @@ export function AppointmentsPage() {
       date,
       view,
       page: appointmentPage,
+      appointmentSearch,
       section,
       followupDate,
       followupView,
       followupPage,
+      followupSearch,
       range: followupView === "next30" ? "next30" : null,
     });
-  }, [appointmentPage, date, followupDate, followupPage, followupView, section, view]);
+  }, [appointmentPage, appointmentSearch, date, followupDate, followupPage, followupSearch, followupView, section, view]);
+  useEffect(() => {
+    if (appointmentsQuery.data !== undefined && appointmentPageData.page !== appointmentPage) setAppointmentPage(appointmentPageData.page);
+  }, [appointmentPage, appointmentPageData.page, appointmentsQuery.data]);
+  useEffect(() => {
+    if (followupsQuery.data !== undefined && followupPageData.page !== followupPage) setFollowupPage(followupPageData.page);
+  }, [followupPage, followupPageData.page, followupsQuery.data]);
 
   useEffect(() => {
     if (!matchedAppointmentPatient) return;
@@ -645,23 +676,37 @@ export function AppointmentsPage() {
   async function saveAppointment() {
     setError("");
     setSaved("");
+    const submittedPhone = patientPhone;
+    const submittedName = patientName.trim();
+    const submittedGender = patientGender;
     if (!form.date || !form.slot) return setError("Choose an appointment date and time.");
-    if (!editingId && !/^\d{10}$/.test(patientPhone)) return setError("Enter a valid 10-digit phone number.");
-    if (!editingId && !patientName.trim()) return setError("Enter the patient name.");
+    if (!editingId && !/^\d{10}$/.test(submittedPhone)) return setError("Enter a valid 10-digit phone number.");
+    if (!editingId && !submittedName) return setError("Enter the patient name.");
     let patientId = form.patientId;
     let patientCreated = false;
+    let patientUpdated = false;
     try {
       if (!editingId) {
         const refreshedPatients = await patientsQuery.refetch();
         if (refreshedPatients.isError) throw refreshedPatients.error;
         const digits = (value: unknown) => text(value).replace(/\D/g, "");
-        const matched = rows(refreshedPatients.data).find((patient) => patient.archived !== true && digits(patient.phone).slice(-10) === patientPhone);
+        const matched = rows(refreshedPatients.data).find((patient) => patient.archived !== true && digits(patient.phone).slice(-10) === submittedPhone);
         if (matched) {
           patientId = text(matched._id);
-          setPatientName(text(matched.name));
-          setPatientGender((text(matched.gender) || null) as PatientInput["gender"]);
+          const existingDraft = patientDraftFrom(matched);
+          const updatedDraft: PatientInput = {
+            ...existingDraft,
+            dob: existingDraft.dob || null,
+            name: submittedName,
+            phone: storedIndianPhone(submittedPhone),
+            gender: submittedGender,
+          };
+          if (updatedDraft.name !== existingDraft.name || updatedDraft.gender !== existingDraft.gender) {
+            await updatePatient.mutateAsync({ id: patientId, data: updatedDraft });
+            patientUpdated = true;
+          }
         } else {
-          const result = record(await createPatient.mutateAsync({ data: { name: patientName.trim(), phone: storedIndianPhone(patientPhone), gender: patientGender } }));
+          const result = record(await createPatient.mutateAsync({ data: { name: submittedName, phone: storedIndianPhone(submittedPhone), gender: submittedGender } }));
           const patient = record(result.patient);
           patientId = text(patient._id);
           if (!patientId) throw new Error("Patient was created but could not be selected. Search the directory before trying again.");
@@ -681,23 +726,12 @@ export function AppointmentsPage() {
       setEditingId("");
       await queryClient.invalidateQueries();
     } catch (mutationError) {
-      setError(`${errorMessage(mutationError, "Appointment could not be saved.")}${patientCreated ? " The patient was added to the directory; choose an available time and save again." : ""}`);
+      setError(`${errorMessage(mutationError, "Appointment could not be saved.")}${patientCreated ? " The patient was added to the directory; choose an available time and save again." : patientUpdated ? " The patient details were updated." : ""}`);
     }
   }
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void saveAppointment();
-  }
-  function moveCalendar(direction: number) {
-    const current = new Date(`${date}T12:00:00Z`);
-    if (view === "month") {
-      const originalDay = current.getUTCDate();
-      current.setUTCDate(1);
-      current.setUTCMonth(current.getUTCMonth() + direction);
-      const last = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth() + 1, 0)).getUTCDate();
-      current.setUTCDate(Math.min(originalDay, last));
-    } else current.setUTCDate(current.getUTCDate() + direction * (view === "week" ? 7 : 1));
-    setDate(current.toISOString().slice(0, 10));
   }
   function reschedule(appointment: ApiRow) {
     const patient = record(appointment.patientId);
@@ -773,11 +807,10 @@ export function AppointmentsPage() {
                     }} />
                   </div>
                 </Field>
-                <Field label="Patient name"><input className="input-control !rounded-none" required value={patientName} disabled={Boolean(editingId || matchedAppointmentPatient)} onChange={(event) => setPatientName(event.target.value)} /></Field>
-                <Field label="Gender"><Select className="!rounded-none" value={patientGender ?? ""} disabled={Boolean(editingId || matchedAppointmentPatient)} onChange={(value) => setPatientGender((value || null) as PatientInput["gender"])}><option value="">Not recorded</option><option>Female</option><option>Male</option><option>Other</option></Select></Field>
+                <Field label="Patient name"><input className="input-control !rounded-none" required value={patientName} disabled={Boolean(editingId)} onChange={(event) => setPatientName(event.target.value)} /></Field>
+                <Field label="Gender"><Select className="!rounded-none" value={patientGender ?? ""} disabled={Boolean(editingId)} onChange={(value) => setPatientGender((value || null) as PatientInput["gender"])}><option value="">Not recorded</option><option>Female</option><option>Male</option><option>Other</option></Select></Field>
               </div>
               {patientsQuery.isError && <div className="space-y-2"><ErrorNotice error={patientsQuery.error} fallback="Patients could not be loaded." /><Button type="button" onClick={() => void patientsQuery.refetch()}>Retry patient lookup</Button></div>}
-              {!editingId && matchedAppointmentPatient && <Notice type="success">Patient found in the directory. Name and gender have been filled in. Edit existing details in the Patients module.</Notice>}
               {!editingId && patientPhone.length === 10 && !matchedAppointmentPatient && <p className="text-sm text-muted-foreground">New phone number. A patient record will be added when you save this appointment.</p>}
             </section>
             <section className="space-y-4">
@@ -803,7 +836,7 @@ export function AppointmentsPage() {
             </section>
             {error && <ErrorNotice error={error} fallback="Appointment could not be saved." />}
             <div className="appointment-form-actions flex flex-wrap gap-3 border-t border-border pt-4">
-              <Button type="submit" variant="primary" disabled={createPatient.isPending || createAppointment.isPending || updateAppointment.isPending || (!editingId && (patientsQuery.isLoading || patientsQuery.isError))}><Plus size={16} />{editingId ? "Save changes" : "Save appointment"}</Button>
+              <Button type="submit" variant="primary" disabled={createPatient.isPending || updatePatient.isPending || createAppointment.isPending || updateAppointment.isPending || (!editingId && (patientsQuery.isLoading || patientsQuery.isError))}><Plus size={16} />{editingId ? "Save changes" : "Save appointment"}</Button>
               <Button type="button" onClick={() => { setEditingId(""); setError(""); setFormOpen(false); }}>Cancel</Button>
             </div>
           </form>
@@ -815,11 +848,12 @@ export function AppointmentsPage() {
       </div>
       {section === "schedule" && <section>
         <div className="appointment-schedule-header">
-          <div className="appointment-schedule-heading"><h2>Schedule</h2><p>{displayDate(range.from)}{range.to !== range.from ? ` – ${displayDate(range.to)}` : ""} · India time</p></div>
+          <label className="appointment-search-bar">
+            <Search size={19} aria-hidden="true" />
+            <input type="search" aria-label="Search appointments" placeholder="Search by patient, phone, type or note" value={appointmentSearch} onChange={(event) => { setAppointmentSearch(event.target.value); setAppointmentPage(1); }} />
+          </label>
           <div className="appointment-schedule-controls">
             <input type="date" aria-label="Go to date" className="input-control appointment-date-input" value={date} onChange={(event) => { if (event.target.value) setDate(event.target.value); }} />
-            <Button className="appointment-icon-button" type="button" aria-label={`Previous ${view}`} onClick={() => moveCalendar(-1)}><ChevronLeft size={18} /></Button>
-            <Button className="appointment-icon-button" type="button" aria-label={`Next ${view}`} onClick={() => moveCalendar(1)}><ChevronRight size={18} /></Button>
             <Button className="appointment-toolbar-button" type="button" onClick={() => { setView("day"); setDate(todayString()); }}><CalendarDays size={17} />Today</Button>
             <div className="appointment-view-switcher" aria-label="Calendar view">
               {(["day", "week", "month"] as const).map((option) => <Button className="appointment-toolbar-button" key={option} type="button" variant={view === option ? "primary" : "secondary"} aria-pressed={view === option} onClick={() => setView(option)}>{option[0]!.toUpperCase() + option.slice(1)}</Button>)}
@@ -833,40 +867,46 @@ export function AppointmentsPage() {
           <div className="appointment-calendar-days">{Array.from({ length: view === "week" ? 7 : 42 }, (_, index) => {
             const day = new Date(`${range.from}T12:00:00Z`); day.setUTCDate(day.getUTCDate() + index);
             const dayKey = day.toISOString().slice(0, 10);
-            const dayAppointments = rows(appointmentsQuery.data).filter((item) => text(item.date) === dayKey);
+            const dayAppointments = appointmentFilteredRows.filter((item) => text(item.date) === dayKey);
             return <button key={dayKey} type="button" aria-label={`${displayDate(dayKey)}, ${dayAppointments.length} appointments`} onClick={() => { setDate(dayKey); setView("day"); }} className={`appointment-calendar-day${dayKey === date ? " is-selected" : ""}${view === "month" && dayKey.slice(0, 7) !== date.slice(0, 7) ? " is-outside-month" : ""}`}><span className="appointment-calendar-day-number">{day.getUTCDate()}</span>{dayAppointments.slice(0, 2).map((item) => <span key={text(item._id)} className="appointment-calendar-day-event">{text(item.slot) || text(item.token, "Walk-in")} · {text(record(item.patientId).name, "Patient")}</span>)}{dayAppointments.length > 2 && <span className="appointment-calendar-day-more">+{dayAppointments.length - 2} more</span>}</button>;
           })}</div>
         </div></div>}
-        {appointmentsQuery.isLoading ? <LoadingBlock /> : appointmentsQuery.isError ? <ErrorNotice error={appointmentsQuery.error} fallback="Appointments could not be loaded." /> : appointmentRows.length === 0 ? <EmptyState title="No appointments in this range" detail="Select New appointment to book a visit or add a walk-in." /> : <>
-          <div className="table-scroll appointment-table-scroll"><table className="data-table appointment-table"><thead><tr><th>Date / time</th><th>Patient</th><th>Visit</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+        {appointmentsQuery.isLoading ? <LoadingBlock /> : appointmentsQuery.isError ? <ErrorNotice error={appointmentsQuery.error} fallback="Appointments could not be loaded." /> : appointmentFilteredRows.length === 0 ? <EmptyState title={appointmentSearch ? "No matching appointments" : "No appointments in this range"} detail={appointmentSearch ? "Try a different patient name, phone, visit type, or note." : "Select New appointment to book a visit or add a walk-in."} /> : <>
+          <div className="table-scroll appointment-table-scroll"><table className="data-table appointment-table"><thead><tr><th>Date</th><th>Time</th><th>Patient</th><th>Visit</th><th>Notes</th><th>Status</th><th>Actions</th></tr></thead><tbody>
           {appointmentPageData.items.map((appointment) => {
             const patient = record(appointment.patientId);
             return <tr key={text(appointment._id)}>
-              <td>{displayDate(appointment.date)}<div className="mt-1 text-sm text-muted-foreground">{text(appointment.slot) || text(appointment.scheduledSlot) || text(appointment.token, "Walk-in")}</div></td>
-              <td><Link href={routeWithSource(`/patients/${text(patient._id)}`, appointmentSourceRoute)} className="font-semibold hover:text-primary">{text(patient.name, "Unknown patient")}</Link> <DemoTag value={patient.isDemo || appointment.isDemo} /><div className="mt-1 text-sm text-muted-foreground">{text(patient.patientId)}</div>{Array.isArray(patient.allergies) && patient.allergies.length > 0 && <div className="mt-1 text-sm font-semibold text-destructive">Allergies: {(patient.allergies as string[]).join(", ")}</div>}</td>
-              <td>{text(appointment.type)}{Boolean(appointment.note) && <div className="mt-1 max-w-[220px] text-sm text-muted-foreground">{text(appointment.note)}</div>}</td>
-              <td><Select aria-label={`Status for ${text(patient.name, "patient")}`} className="!w-auto" value={text(appointment.status)} onChange={(value) => changeStatus(text(appointment._id), value as AppointmentStatusInput["status"])} disabled={updateStatus.isPending}><option>Booked</option><option>Waiting</option><option>In consultation</option><option>Completed</option><option>Cancelled</option><option>No-show</option></Select></td>
-              <td><div className="flex flex-wrap gap-2">{isAdmin && <Link className="button-secondary" href={routeWithSource(`/prescriptions?patientId=${encodeURIComponent(text(patient._id, text(appointment.patientId)))}&appointmentId=${encodeURIComponent(text(appointment._id))}`, appointmentSourceRoute)}>Prescription</Link>}<Button type="button" onClick={() => reschedule(appointment)} disabled={["Completed", "Cancelled"].includes(text(appointment.status))}>Reschedule</Button></div></td>
+              <td>{displayDate(appointment.date)}</td>
+              <td>{text(appointment.slot) || text(appointment.scheduledSlot) || (appointment.isWalkIn ? text(appointment.token, "Walk-in") : "—")}</td>
+              <td><Link href={routeWithSource(`/patients/${text(patient._id)}`, appointmentSourceRoute)} className="font-semibold hover:text-primary">{text(patient.name, "Unknown patient")}</Link> <DemoTag value={patient.isDemo || appointment.isDemo} />{Array.isArray(patient.allergies) && patient.allergies.length > 0 && <div className="mt-1 text-sm font-semibold text-destructive">Allergies: {(patient.allergies as string[]).join(", ")}</div>}</td>
+              <td>{text(appointment.type)}</td>
+              <td>{text(appointment.note) || "—"}</td>
+              <td><Select aria-label={`Status for ${text(patient.name, "patient")}`} className="appointment-status-select" value={text(appointment.status)} onChange={(value) => changeStatus(text(appointment._id), value as AppointmentStatusInput["status"])} disabled={updateStatus.isPending}><option>Booked</option><option>Waiting</option><option>In consultation</option><option>Completed</option><option>Cancelled</option><option>No-show</option></Select></td>
+              <td><div className="appointment-row-actions"><Button type="button" onClick={() => reschedule(appointment)} disabled={["Completed", "Cancelled"].includes(text(appointment.status))}>Reschedule</Button></div></td>
             </tr>;
           })}
         </tbody></table></div>
-          <Pagination total={appointmentRows.length} page={appointmentPageData.page} onPageChange={setAppointmentPage} id="appointments" label="Appointments" />
+          <Pagination total={appointmentFilteredRows.length} page={appointmentPageData.page} onPageChange={setAppointmentPage} id="appointments" label="Appointments" pageSize={APPOINTMENTS_PER_PAGE} />
         </>}
       </section>}
       {section === "followups" && <section>
         <div className="appointment-followups-controls">
+          <label className="appointment-search-bar">
+            <Search size={19} aria-hidden="true" />
+            <input type="search" aria-label="Search follow-ups" placeholder="Search by patient or phone" value={followupSearch} onChange={(event) => { setFollowupSearch(event.target.value); setFollowupPage(1); }} />
+          </label>
           <input type="date" aria-label="Follow-up date" className="input-control appointment-date-input" value={followupDate} onChange={(event) => { if (event.target.value) setFollowupDate(event.target.value); }} />
           <div className="appointment-view-switcher" aria-label="Follow-up range">
             {(["day", "week", "month", "next30"] as const).map((option) => <Button key={option} className="appointment-toolbar-button" type="button" variant={followupView === option ? "primary" : "secondary"} aria-pressed={followupView === option} onClick={() => setFollowupView(option)}>{option === "next30" ? "Next 30 days" : option[0]!.toUpperCase() + option.slice(1)}</Button>)}
           </div>
           <span className="appointment-range-label">{displayDate(followupRange.from)}{followupRange.from !== followupRange.to ? ` – ${displayDate(followupRange.to)}` : ""}</span>
         </div>
-        {followupsQuery.isLoading ? <LoadingBlock /> : followupsQuery.isError ? <ErrorNotice error={followupsQuery.error} fallback="Follow-ups could not be loaded." /> : followupRows.length === 0 ? <EmptyState title="No follow-ups found" detail="Choose another date or range." /> : <>
-          <div className="table-scroll appointment-table-scroll"><table className="data-table appointment-table"><thead><tr><th>Patient</th><th>Phone</th><th>Follow-up date</th><th>Action</th></tr></thead><tbody>{followupPageData.items.map((followup) => {
+        {followupsQuery.isLoading ? <LoadingBlock /> : followupsQuery.isError ? <ErrorNotice error={followupsQuery.error} fallback="Follow-ups could not be loaded." /> : followupFilteredRows.length === 0 ? <EmptyState title={followupSearch ? "No matching follow-ups" : "No follow-ups found"} detail={followupSearch ? "Try a different patient name or phone number." : "Choose another date or range."} /> : <>
+          <div className="table-scroll appointment-table-scroll"><table className="data-table appointment-table appointment-followup-table"><thead><tr><th>Patient</th><th>Phone</th><th>Follow-up date</th><th>Action</th></tr></thead><tbody>{followupPageData.items.map((followup) => {
           const patient = record(followup.patientId);
           return <tr key={text(followup._id)}><td className="font-semibold">{text(patient.name)} <DemoTag value={followup.isDemo || patient.isDemo} /></td><td>{text(patient.phone)}</td><td>{displayDate(followup.followUpDate)}</td><td><Button type="button" onClick={() => { setEditingId(""); setError(""); setPatientPhone(text(patient.phone).replace(/\D/g, "").slice(-10)); setPatientName(text(patient.name)); setPatientGender((text(patient.gender) || null) as PatientInput["gender"]); setForm({ ...blankAppointment(), patientId: text(patient._id), type: "Follow-up", date: text(followup.followUpDate, todayString()), isWalkIn: false }); setFormOpen(true); }}>Book follow-up</Button></td></tr>;
         })}</tbody></table></div>
-          <Pagination total={followupRows.length} page={followupPageData.page} onPageChange={setFollowupPage} id="appointment-followups" label="Follow-ups" />
+          <Pagination total={followupFilteredRows.length} page={followupPageData.page} onPageChange={setFollowupPage} id="appointment-followups" label="Follow-ups" pageSize={APPOINTMENTS_PER_PAGE} />
         </>}
       </section>}
         </>
