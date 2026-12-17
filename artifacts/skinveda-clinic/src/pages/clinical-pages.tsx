@@ -33,7 +33,6 @@ import type {
   HandwritingStroke,
 } from "@workspace/api-client-react";
 import { CalendarDays, ClipboardPlus, History, Plus, Printer, Search, ShieldAlert, UserPlus } from "lucide-react";
-import skinVedaLogo from "@assets/image_1796997899164.png";
 import repeatPrescriptionIcon from "@assets/repeat_1797387024025.png";
 import previousPrescriptionIcon from "@assets/back-arrow_1797387068471.png";
 import { ConfirmationDialog } from "../components/confirmation-dialog";
@@ -44,7 +43,7 @@ import { emptyRxItem, PrescriptionMedicineEditor, type RxItemDraft } from "../co
 import { PrescriptionAreaTabs } from "../components/prescription-area-tabs";
 import { PatientHistory } from "../components/patient-history";
 import { PrintPortal } from "../components/print-portal";
-import { HandwritingPreview } from "../components/prescription-handwriting";
+import { PrescriptionDocument } from "../components/prescription-document";
 import { ClinicServiceSelector, displayServiceName } from "../components/clinic-service-selector";
 import { ClinicDropdown } from "../components/clinic-dropdown";
 import {
@@ -1249,18 +1248,26 @@ export function PrescriptionsPage() {
       setLoadingPrescriptionId("");
     }
   }
-  const printPatientRef = selectedPrescription?.patientId;
-  const printPatient = rows(patientsQuery.data).find((patient) => text(patient._id) === text(record(printPatientRef)._id, text(printPatientRef))) ?? record(printPatientRef);
   const printSettings = record(settingsQuery.data);
   const printClinic = record(printSettings.clinic);
   const printDoctor = record(printSettings.doctor);
-  const hasPrintDoctor = Boolean(
-    text(printDoctor.name) || text(printDoctor.qualification) || text(printDoctor.registrationNumber),
-  );
-  const printAllergies = Array.isArray(printPatient.allergies) ? printPatient.allergies.map(String).filter(Boolean) : [];
-  const printServices = (Array.isArray(selectedPrescription?.serviceIds) ? selectedPrescription.serviceIds : [])
-    .map((id) => (Array.isArray(printSettings.services) ? printSettings.services as unknown[] : []).map(record).find((service) => text(service.id) === text(id)))
+  const prescriptionPaperSize = text(record(printSettings.printPreferences).prescriptionPaper, "A4") === "A5" ? "A5" : "A4";
+  const resolvePatient = (prescription: ApiRow | null) => {
+    const patientRef = prescription?.patientId;
+    const patientId = text(record(patientRef)._id, text(patientRef));
+    return rows(patientsQuery.data).find((patient) => text(patient._id) === patientId) ?? record(patientRef);
+  };
+  const printPatient = resolvePatient(selectedPrescription);
+  const viewedPatient = resolvePatient(viewedPrescription);
+  const serviceRows = Array.isArray(printSettings.services) ? (printSettings.services as unknown[]).map(record) : [];
+  const servicesFor = (prescription: ApiRow | null) => (Array.isArray(prescription?.serviceIds) ? prescription.serviceIds : [])
+    .map((id) => serviceRows.find((service) => text(service.id) === text(id)))
     .filter((service): service is ApiRow => Boolean(service));
+  const printServices = servicesFor(selectedPrescription);
+  const viewedServices = servicesFor(viewedPrescription);
+  const allergiesFor = (patient: ApiRow) => Array.isArray(patient.allergies) ? patient.allergies.map(String).filter(Boolean) : [];
+  const printAllergies = allergiesFor(printPatient);
+  const viewedAllergies = allergiesFor(viewedPatient);
 
   return pageFrame(
     <div className="prescription-page prescription-module">
@@ -1392,109 +1399,45 @@ export function PrescriptionsPage() {
               </div>)}</div>}
         </section>
       </div>}
-      {viewedPrescription && <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4" onClick={(event) => { if (event.target === event.currentTarget) setViewedPrescription(null); }}>
-         <section role="dialog" aria-modal="true" aria-labelledby="prescription-view-title" className="my-6 w-full max-w-2xl rounded-xl bg-white p-6 shadow-xl">
-           <div className="flex items-start justify-between gap-3"><div><h2 id="prescription-view-title" className="text-xl font-semibold">{Boolean(viewedPrescription.isHandwrittenOnly) ? "Handwritten Rx" : "Prescription details"}</h2><p className="mt-1 text-sm text-muted-foreground">{text(record(viewedPrescription.patientId).name, "Patient")} · {displayDate(viewedPrescription.createdLocalDate)} · Version {number(viewedPrescription.version, 1)}</p></div><button type="button" className="icon-button text-xl" aria-label="Close" onClick={() => setViewedPrescription(null)}>×</button></div>
-          <div className="mt-6 grid gap-4 sm:grid-cols-2">{[["Complaints", viewedPrescription.complaints], ["Findings", viewedPrescription.findings], ["Diagnosis", viewedPrescription.diagnosis], ["Advice", viewedPrescription.advice], ["Follow-up", displayDate(viewedPrescription.followUpDate)]].map(([label, value]) => <div key={String(label)}><p className="text-xs font-semibold uppercase text-muted-foreground">{String(label)}</p><p className="mt-1 whitespace-pre-wrap text-sm">{text(value) || "—"}</p></div>)}</div>
-          {Array.isArray(viewedPrescription.serviceIds) && viewedPrescription.serviceIds.length > 0 && <div className="mt-6"><h3 className="text-base font-semibold">Consultation and procedures</h3><p className="mt-2 text-sm">{viewedPrescription.serviceIds.map((id) => { const service = (Array.isArray(record(settingsQuery.data).services) ? record(settingsQuery.data).services as unknown[] : []).map(record).find((entry) => text(entry.id) === text(id)); return service ? text(service.name) : "Unavailable service"; }).join(" · ")}</p></div>}
-           {viewedHandwritingPages.length > 0 && <section className="mt-6" data-testid="view-handwritten-pages">
-             <h3 className="mb-2 text-base font-semibold">Handwritten prescription · {viewedHandwritingPages.length} page{viewedHandwritingPages.length === 1 ? "" : "s"}</h3>
-             <div className="space-y-4">{viewedHandwritingPages.map((page, index) => <div key={index} className="overflow-hidden rounded border border-border">
-               <p className="bg-[#f7f8f5] px-3 py-2 text-xs font-semibold text-muted-foreground">Page {index + 1} of {viewedHandwritingPages.length}</p>
-               {page.length ? <HandwritingPreview strokes={page} /> : <div className="aspect-[1000/1414] bg-white" aria-label="Blank handwritten prescription page" />}
-             </div>)}</div>
-           </section>}
-          <h3 className="mt-6 text-base font-semibold">Medicines</h3><div className="mt-2 space-y-2">{(Array.isArray(viewedPrescription.items) ? viewedPrescription.items as ApiRow[] : []).map((item, index) => <div key={index} className="border-b border-border py-2 text-sm"><strong>{text(item.medicineName)}</strong><p className="mt-1 text-muted-foreground">{[text(item.dose), text(item.frequency), text(item.timing), text(item.duration), `Qty ${number(item.quantity)}`, text(item.instructions)].filter(Boolean).join(" · ")}</p></div>)}</div>
-          {Boolean(viewedPrescription.isBilled) && <div className="mt-5"><Notice type="warning">This prescription has been billed and is read-only.</Notice></div>}
-           <div className="mt-6 flex flex-wrap gap-2"><Button type="button" disabled={Boolean(viewedPrescription.isBilled)} title={Boolean(viewedPrescription.isBilled) ? "Billed prescriptions are read-only" : undefined} onClick={() => void openPrescription(viewedPrescription, "edit")}>Edit</Button>{viewedHandwritingPages.length > 0 && <Link className="button-secondary" href={`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(text(viewedPrescription._id))}`}>{Boolean(viewedPrescription.isBilled) ? "View handwriting" : "Edit handwriting"}</Link>}<Button type="button" onClick={() => printPrescription(viewedPrescription)}><Printer size={15} />Print</Button><Button type="button" onClick={() => setViewedPrescription(null)}>Close</Button></div>
+      {viewedPrescription && <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/45 p-2 sm:p-4" onClick={(event) => { if (event.target === event.currentTarget) setViewedPrescription(null); }}>
+        <section role="dialog" aria-modal="true" aria-labelledby="prescription-view-title" className="rx-preview-dialog my-3 w-full">
+          <div className="rx-preview-toolbar">
+            <div className="min-w-0"><h2 id="prescription-view-title">Prescription preview</h2><p>{text(viewedPatient.name, "Patient")} · {displayDate(viewedPrescription.createdLocalDate)} · Version {number(viewedPrescription.version, 1)}</p></div>
+            <div className="rx-preview-actions">
+              <span className="rx-paper-size-label">{prescriptionPaperSize} paper</span>
+              <Button type="button" disabled={Boolean(viewedPrescription.isBilled)} title={Boolean(viewedPrescription.isBilled) ? "Billed prescriptions are read-only" : undefined} onClick={() => void openPrescription(viewedPrescription, "edit")}>Edit</Button>
+              {viewedHandwritingPages.length > 0 && <Link className="button-secondary" href={`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(text(viewedPrescription._id))}`}>{Boolean(viewedPrescription.isBilled) ? "View handwriting" : "Edit handwriting"}</Link>}
+              <Button type="button" onClick={() => printPrescription(viewedPrescription)}><Printer size={15} />Print</Button>
+              <Button type="button" aria-label="Close prescription preview" onClick={() => setViewedPrescription(null)}>Close</Button>
+            </div>
+          </div>
+          {Boolean(viewedPrescription.isBilled) && <div className="rx-preview-warning"><Notice type="warning">This prescription has been billed and is read-only.</Notice></div>}
+          <div className={`rx-document-canvas${prescriptionPaperSize === "A5" ? " is-a5" : ""}`}>
+            <PrescriptionDocument
+              prescription={viewedPrescription}
+              patient={viewedPatient}
+              clinic={printClinic}
+              doctor={printDoctor}
+              services={viewedServices}
+              allergies={viewedAllergies}
+              handwritingPages={viewedHandwritingPages}
+              className={`rx-document-preview${prescriptionPaperSize === "A5" ? " paper-a5" : " paper-a4"}`}
+            />
+          </div>
         </section>
       </div>}
-      {selectedPrescription && <PrintPortal paperSize={text(record(record(settingsQuery.data).printPreferences).prescriptionPaper, "A4")}><div className={`print-only prescription-paper rx-prescription${selectedHandwritingPages.length ? " rx-with-handwriting" : ""}`}>
-        <header className="rx-letterhead">
-          <div className="rx-brand">
-            <img src={skinVedaLogo} alt="SkinVeda clinic logo" className="rx-clinic-logo" />
-            <div className="rx-clinic-details">
-              <h1>{text(printClinic.name, "SkinVeda Skin, Hair and Laser Clinic")}</h1>
-              {text(printClinic.address) && <p>{text(printClinic.address)}</p>}
-              {text(printClinic.phone) && <p>Phone: {text(printClinic.phone)}</p>}
-            </div>
-          </div>
-          {hasPrintDoctor && <div className="rx-doctor-details">
-            <span className="rx-overline">Prescribing doctor</span>
-            {text(printDoctor.name) && <strong>{text(printDoctor.name)}</strong>}
-            {text(printDoctor.qualification) && <span>{text(printDoctor.qualification)}</span>}
-            {text(printDoctor.registrationNumber) && <span>Reg. No. {text(printDoctor.registrationNumber)}</span>}
-          </div>}
-        </header>
-
-        <div className="rx-title-row">
-          <div><span className="rx-overline">Clinical record</span><h2>Prescription</h2></div>
-          <div className="rx-date-block"><span>Prescription date</span><strong>{displayDate(selectedPrescription.createdLocalDate)}</strong></div>
-        </div>
-
-        <section className="rx-section rx-patient-section">
-          <h3>Patient information</h3>
-          <div className="rx-patient-grid">
-            <div><span>Patient name</span><strong>{text(printPatient.name, "Patient")}</strong></div>
-            <div><span>Patient ID</span><strong>{text(printPatient.patientId, "—")}</strong></div>
-            {text(printPatient.gender) && <div><span>Gender</span><strong>{text(printPatient.gender)}</strong></div>}
-            {text(printPatient.phone) && <div><span>Phone</span><strong>{text(printPatient.phone)}</strong></div>}
-          </div>
-          {printAllergies.length > 0 && <p className="rx-allergy-note"><strong>Known allergies:</strong> {printAllergies.join(", ")}</p>}
-        </section>
-
-        {(Boolean(selectedPrescription.complaints) || Boolean(selectedPrescription.findings) || Boolean(selectedPrescription.diagnosis) || printServices.length > 0) && (
-          <section className="rx-section">
-            <h3>Consultation and assessment</h3>
-            <div className="rx-clinical-grid">
-              {Boolean(selectedPrescription.complaints) && <div className="rx-detail"><span>Chief complaints</span><p>{text(selectedPrescription.complaints)}</p></div>}
-              {Boolean(selectedPrescription.findings) && <div className="rx-detail"><span>Examination findings</span><p>{text(selectedPrescription.findings)}</p></div>}
-              {Boolean(selectedPrescription.diagnosis) && <div className="rx-detail"><span>Diagnosis</span><p>{text(selectedPrescription.diagnosis)}</p></div>}
-              {printServices.length > 0 && <div className="rx-detail"><span>Consultation and selected services</span><p>{printServices.map((service) => text(service.name)).join(" · ")}</p></div>}
-            </div>
-          </section>
-        )}
-
-        <section className="rx-section rx-medicine-section">
-          <div className="rx-section-title"><span className="rx-rx-mark">Rx</span><div><span className="rx-overline">Treatment plan</span><h3>Medicines</h3></div></div>
-          {Array.isArray(selectedPrescription.items) && selectedPrescription.items.length > 0 ? (
-            <table className="rx-medicine-table">
-              <thead><tr><th>Medicine</th><th>Dose &amp; instructions</th><th>Frequency / timing</th><th>Duration</th><th>Qty</th></tr></thead>
-              <tbody>{(selectedPrescription.items as unknown[]).map((value: unknown, index: number) => {
-                const item = record(value);
-                return <tr key={index}>
-                  <td><strong>{text(item.medicineName, "Medicine")}</strong></td>
-                  <td>{text(item.dose) || "—"}{text(item.instructions) && <small>{text(item.instructions)}</small>}</td>
-                  <td>{[text(item.frequency), text(item.timing)].filter(Boolean).join(" · ") || "—"}</td>
-                  <td>{text(item.duration) || "—"}</td>
-                  <td className="rx-quantity">{number(item.quantity)}</td>
-                </tr>;
-              })}</tbody>
-            </table>
-          ) : <p className="rx-empty-medicines">No typed medicines were recorded.</p>}
-        </section>
-
-        {(Boolean(selectedPrescription.advice) || Boolean(selectedPrescription.followUpDate)) && (
-          <section className="rx-advice-section">
-            {Boolean(selectedPrescription.advice) && <div className="rx-detail"><span>Advice and care instructions</span><p>{text(selectedPrescription.advice)}</p></div>}
-            {Boolean(selectedPrescription.followUpDate) && <div className="rx-follow-up"><span>Next follow-up</span><strong>{displayDate(selectedPrescription.followUpDate)}</strong></div>}
-          </section>
-        )}
-
-        {selectedHandwritingPages.map((page, index) => (
-          <section key={index} className="rx-section rx-handwriting-section handwriting-print-page" style={{ breakAfter: index < selectedHandwritingPages.length - 1 ? "page" : "auto" }}>
-            <h3>Handwritten prescription · Page {index + 1} of {selectedHandwritingPages.length}</h3>
-            {page.length ? <HandwritingPreview strokes={page} className="handwriting-print" /> : <div className="handwriting-print aspect-[1000/1414] bg-white" />}
-          </section>
-        ))}
-
-        <footer className="rx-signature">
-          <div className="rx-signature-line" />
-          <strong>{text(printDoctor.name, "Prescribing doctor")}</strong>
-          <span>Doctor’s signature and clinic stamp</span>
-        </footer>
-        <p className="rx-document-footer">{text(printClinic.name, "SkinVeda Skin, Hair and Laser Clinic")} · Patient copy</p>
-      </div></PrintPortal>}
+      {selectedPrescription && <PrintPortal paperSize={prescriptionPaperSize}>
+        <PrescriptionDocument
+          prescription={selectedPrescription}
+          patient={printPatient}
+          clinic={printClinic}
+          doctor={printDoctor}
+          services={printServices}
+          allergies={printAllergies}
+          handwritingPages={selectedHandwritingPages}
+          className="print-only prescription-paper"
+        />
+      </PrintPortal>}
     </div>,
   );
 }
