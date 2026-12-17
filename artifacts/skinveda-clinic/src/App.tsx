@@ -300,7 +300,8 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
     ? allLinks.filter((item) => item.href !== '/prescription-review')
     : allLinks.filter((item) => !receptionistBlocked.includes(item.href));
   const activeLink = links.find((item) => item.href === location || (item.href !== '/' && location.startsWith(item.href + '/')));
-  const showHeaderBack = Boolean(activeLink && location === '/patients' && hasSafeReturnRoute());
+  const isPatientSubroute = location.startsWith('/patients/');
+  const showHeaderBack = Boolean(activeLink && (isPatientSubroute || (location === '/patients' && hasSafeReturnRoute())));
   useEffect(() => setMobileNavOpen(false), [location]);
   useEffect(() => {
     if (!mobileNavOpen) return;

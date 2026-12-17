@@ -55,23 +55,18 @@ export function errorMessage(error: unknown, fallback = "The request could not b
 export function PageTitle({
   title,
   detail,
-  leading,
   action,
 }: {
   eyebrow?: string;
   title: string;
   detail?: string;
-  leading?: ReactNode;
   action?: ReactNode;
 }) {
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
-      <div className="flex min-w-0 items-center gap-3">
-        {leading}
-        <div className="min-w-0">
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-foreground">{title}</h1>
-          {detail && <p className="mt-1 text-base text-muted-foreground">{detail}</p>}
-        </div>
+      <div>
+        <h1 className="font-display text-3xl font-semibold tracking-tight text-foreground">{title}</h1>
+        {detail && <p className="mt-1 text-base text-muted-foreground">{detail}</p>}
       </div>
       {action}
     </div>

@@ -456,7 +456,7 @@ export function PatientFormPage({ id }: { id?: string }) {
 
   return pageFrame(
     <>
-      <PageTitle title={id ? "Edit patient" : "Register new patient"} leading={<BackButton fallback="/patients" label="Back to directory" />} />
+      <PageTitle title={id ? "Edit patient" : "Register new patient"} />
       {id && patientQuery.isLoading ? <LoadingBlock /> : (
         <form onSubmit={savePatient} className="patient-editor-form space-y-5">
           <div className="patient-editor-fields grid gap-5 md:grid-cols-2">
@@ -491,7 +491,7 @@ export function PatientRecordPage({ id }: { id: string }) {
 
   return pageFrame(
     <>
-      <PageTitle title={text(activePatient.name, "Patient record")} action={<div className="flex gap-2"><BackButton fallback="/patients" label="Back to directory" /><Link href={routeWithSource(`/patients/${id}/edit`, getCurrentAppRoute())} className="button-primary">Edit patient</Link></div>} />
+      <PageTitle title={text(activePatient.name, "Patient record")} action={<Link href={routeWithSource(`/patients/${id}/edit`, getCurrentAppRoute())} className="button-primary">Edit patient</Link>} />
       {patientQuery.isLoading ? <LoadingBlock /> : patientQuery.isError ? <ErrorNotice error={patientQuery.error} fallback="The patient could not be opened." /> : (
         <div className="space-y-6">
           <section className="rounded-xl border border-border bg-white p-5 shadow-sm md:p-7" aria-label="Patient registration details">
