@@ -32,7 +32,7 @@ import type {
   PrescriptionInput,
   HandwritingStroke,
 } from "@workspace/api-client-react";
-import { CalendarDays, ClipboardPlus, History, LoaderCircle, Plus, Printer, Search, ShieldAlert, UserPlus, X } from "lucide-react";
+import { CalendarDays, ClipboardPlus, Eye, History, LoaderCircle, Plus, Printer, Search, ShieldAlert, UserPlus, X } from "lucide-react";
 import repeatPrescriptionIcon from "@assets/repeat_1797387024025.png";
 import previousPrescriptionIcon from "@assets/back-arrow_1797387068471.png";
 import { ConfirmationDialog } from "../components/confirmation-dialog";
@@ -1359,7 +1359,7 @@ export function PrescriptionsPage() {
                   aria-label={!patientId ? "Choose a patient to view previous prescriptions" : `View previous prescriptions${previousPrescriptions.length ? ` (${previousPrescriptions.length})` : ""}`}
                   onClick={() => setPreviousPrescriptionsOpen(true)}
                 >
-                  <img src={previousPrescriptionIcon} alt="" aria-hidden="true" className="h-5 w-5 shrink-0 object-contain" />
+                  <img src={previousPrescriptionIcon} alt="" aria-hidden="true" className="h-5 w-5 shrink-0 object-contain" />Previous
                 </Button>
                 <Button
                   type="button"
@@ -1370,7 +1370,7 @@ export function PrescriptionsPage() {
                   aria-label="Repeat the latest prescription"
                   onClick={repeatLast}
                 >
-                  <img src={repeatPrescriptionIcon} alt="" aria-hidden="true" className="h-5 w-5 shrink-0 object-contain" />
+                  <img src={repeatPrescriptionIcon} alt="" aria-hidden="true" className="h-5 w-5 shrink-0 object-contain" />Repeat
                 </Button>
               </div>
             </div>
@@ -1458,18 +1458,33 @@ export function PrescriptionsPage() {
            })}</tbody></table></div>
               <Pagination total={prescriptions.length} page={prescriptionPageData.page} onPageChange={setPrescriptionPage} id="prescriptions" label="Prescriptions" />
              </>}</>}
-      {previousPrescriptionsOpen && <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/40 p-4" onClick={(event) => { if (event.target === event.currentTarget) setPreviousPrescriptionsOpen(false); }}>
-        <section role="dialog" aria-modal="true" aria-labelledby="previous-prescriptions-title" className="my-6 w-full max-w-2xl rounded-xl bg-white p-6 shadow-xl">
-          <div className="flex items-start justify-between gap-3">
-            <div><h2 id="previous-prescriptions-title" className="text-xl font-semibold">Previous prescriptions</h2><p className="mt-1 text-sm text-muted-foreground">{text(record(rows(patientsQuery.data).find((patient) => text(patient._id) === patientId)).name, "Selected patient")}</p></div>
-            <button type="button" className="icon-button text-xl" aria-label="Close previous prescriptions" onClick={() => setPreviousPrescriptionsOpen(false)}>×</button>
+      {previousPrescriptionsOpen && <div className="fixed inset-0 z-40 flex items-center justify-center overflow-y-auto bg-black/40 p-3 sm:p-4" onClick={(event) => { if (event.target === event.currentTarget) setPreviousPrescriptionsOpen(false); }}>
+        <section role="dialog" aria-modal="true" aria-labelledby="previous-prescriptions-title" className="prescription-history-dialog">
+          <div className="prescription-history-dialog-header">
+            <h2 id="previous-prescriptions-title">Previous prescriptions</h2>
+            <button type="button" className="icon-button prescription-history-close-button" aria-label="Close previous prescriptions" onClick={() => setPreviousPrescriptionsOpen(false)}><X size={18} aria-hidden="true" /></button>
           </div>
           {patientPrescriptionsQuery.isError ? <div className="mt-5"><ErrorNotice error={patientPrescriptionsQuery.error} fallback="Prescription history could not be loaded." /><Button type="button" className="mt-3" onClick={() => void patientPrescriptionsQuery.refetch()}>Retry</Button></div>
-            : previousPrescriptions.length === 0 ? <p className="mt-5 rounded-lg border border-dashed p-5 text-center text-sm text-muted-foreground">No previous prescriptions for this patient.</p>
-              : <div className="mt-5 divide-y">{previousPrescriptions.map((previous) => <div className="flex flex-wrap items-center justify-between gap-3 py-3" key={text(previous._id)}>
-                <div><p className="font-semibold">{displayDate(previous.createdLocalDate)} · {text(previous.diagnosis, "No diagnosis")}</p><p className="text-xs text-muted-foreground">Version {number(previous.version, 1)}</p></div>
-                <Button type="button" disabled={Boolean(loadingPrescriptionId)} onClick={() => { setPreviousPrescriptionsOpen(false); void openPrescription(previous, "view"); }}>{loadingPrescriptionId === text(previous._id) ? "Loading…" : "View"}</Button>
-              </div>)}</div>}
+            : previousPrescriptions.length === 0 ? <p className="prescription-history-empty">No previous prescriptions for this patient.</p>
+              : <div className="prescription-history-list" role="list">{previousPrescriptions.map((previous) => {
+                const prescriptionDate = displayDate(previous.createdLocalDate);
+                const prescriptionId = text(previous._id);
+                const isLoading = loadingPrescriptionId === prescriptionId;
+                return <div className="prescription-history-row" role="listitem" key={prescriptionId}>
+                  <time>{prescriptionDate}</time>
+                  <button
+                    type="button"
+                    className="icon-button prescription-history-view-button"
+                    aria-label={`View prescription dated ${prescriptionDate}`}
+                    title="View prescription"
+                    data-testid={`button-view-history-prescription-${prescriptionId}`}
+                    disabled={Boolean(loadingPrescriptionId)}
+                    onClick={() => { setPreviousPrescriptionsOpen(false); void openPrescription(previous, "view"); }}
+                  >
+                    {isLoading ? <LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                  </button>
+                </div>;
+              })}</div>}
         </section>
       </div>}
       {viewedPrescription && <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/45 p-2 sm:p-4" onClick={(event) => { if (event.target === event.currentTarget) setViewedPrescription(null); }}>
