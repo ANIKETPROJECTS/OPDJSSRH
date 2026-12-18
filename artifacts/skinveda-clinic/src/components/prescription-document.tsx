@@ -2,10 +2,13 @@ import { displayDate, number, text, type ApiRow } from "./clinic-ui";
 import { HandwritingPreview } from "./prescription-handwriting";
 import type { HandwritingStroke } from "@workspace/api-client-react";
 import skinVedaLogo from "@assets/image_1796997899164.png";
+import timeIcon from "@assets/time_1797622472540.png";
+import locationIcon from "@assets/maps-and-flags_(1)_1797622469491.png";
+import callIcon from "@assets/call_1797622466844.png";
 
 const DOCTOR_NAME = "Dr. Megha Patil Mahajan";
 const DOCTOR_QUALIFICATION = "(B.A.M.S., F.M.S.)";
-const CLINIC_ADDRESS = "Shop No. 7, Ground Floor, Prabhat Plaza, Shiv Mandir Road, Opp. Vijayalaxmi Sales, Behind Isha Netralay, Ambernath East, Kansai Section, Ambernath, Maharashtra 421501";
+const CLINIC_ADDRESS = "Shop No. 7, Prabhat Plaza, Shiv Mandir Road, Opp. Vijayalaxmi Sales, Ambernath East, Maharashtra – 421501.";
 
 export function PrescriptionDocument({
   prescription,
@@ -24,10 +27,8 @@ export function PrescriptionDocument({
 }) {
   return <div className={`rx-prescription ${className}${handwritingPages.length ? " rx-with-handwriting" : ""}`} data-testid="prescription-document">
     <header className="rx-letterhead">
-      <div className="rx-letterhead-brand">
+      <div className="rx-letterhead-profile">
         <img src={skinVedaLogo} alt="SkinVeda clinic logo" className="rx-clinic-logo" />
-      </div>
-      <div className="rx-letterhead-content">
         <div className="rx-doctor-details">
           <strong>{DOCTOR_NAME}</strong>
           <span>{DOCTOR_QUALIFICATION}</span>
@@ -35,16 +36,27 @@ export function PrescriptionDocument({
           <span>Trichology &amp; Obesity Management</span>
           <span>Reg. No. 1-87325-A</span>
         </div>
-        <div className="rx-letterhead-meta">
-          <div className="rx-timings">
-            <strong>Timings (Mon–Sat)</strong>
-            <span>Morning: 10:00 AM to 2:00 PM</span>
-            <span>Evening: 5:00 PM to 8:30 PM</span>
-          </div>
-          <div className="rx-clinic-contact">
-            <strong>Contact Number: 93715 66551</strong>
-            <address>{CLINIC_ADDRESS}</address>
-          </div>
+      </div>
+      <div className="rx-letterhead-fact rx-timings">
+        <img src={timeIcon} alt="" aria-hidden="true" className="rx-letterhead-fact-icon" />
+        <div className="rx-letterhead-fact-copy">
+          <strong>Timings (Mon–Sat)</strong>
+          <span>Morning: 10:00 AM to 2:00 PM</span>
+          <span>Evening: 5:00 PM to 8:30 PM</span>
+        </div>
+      </div>
+      <div className="rx-letterhead-fact rx-location">
+        <img src={locationIcon} alt="" aria-hidden="true" className="rx-letterhead-fact-icon" />
+        <div className="rx-letterhead-fact-copy">
+          <strong>Location</strong>
+          <address>{CLINIC_ADDRESS}</address>
+        </div>
+      </div>
+      <div className="rx-letterhead-fact rx-clinic-contact">
+        <img src={callIcon} alt="" aria-hidden="true" className="rx-letterhead-fact-icon" />
+        <div className="rx-letterhead-fact-copy">
+          <strong>Call</strong>
+          <a href="tel:9371566551">93715 66551</a>
         </div>
       </div>
     </header>
