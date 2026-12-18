@@ -38,6 +38,12 @@ const settingsSchema = new Schema(
     printPreferences: {
       prescriptionPaper: { type: String, enum: ["A4", "A5"], required: true, default: "A4" },
     },
+    letterheadAssets: {
+      doctorSignatureFileId: { type: Schema.Types.ObjectId, default: null },
+      doctorSignatureMimeType: { type: String, enum: ["image/png", "image/jpeg"], default: null },
+      clinicStampFileId: { type: Schema.Types.ObjectId, default: null },
+      clinicStampMimeType: { type: String, enum: ["image/png", "image/jpeg"], default: null },
+    },
   },
   { timestamps: true, minimize: false },
 );

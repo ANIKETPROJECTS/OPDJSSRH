@@ -18,6 +18,8 @@ export * from './billLineInputType';
 export * from './billMedicineProvidedInput';
 export * from './clinicDetails';
 export * from './clinicHours';
+export * from './clinicPrintAssetUpload';
+export * from './clinicPrintAssetUploadInput';
 export * from './clinicService';
 export * from './clinicServiceCategory';
 export * from './clinicSettings';

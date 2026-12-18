@@ -9,4 +9,14 @@ import type { PrintPreferencesPrescriptionPaper } from './printPreferencesPrescr
 
 export interface PrintPreferences {
   prescriptionPaper: PrintPreferencesPrescriptionPaper;
+  /**
+     * @maxLength 350000
+     * @pattern ^(|data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+)$
+     */
+  signatureImageDataUrl?: string;
+  /**
+     * @maxLength 350000
+     * @pattern ^(|data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+)$
+     */
+  stampImageDataUrl?: string;
 }

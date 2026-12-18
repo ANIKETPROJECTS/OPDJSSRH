@@ -399,6 +399,8 @@ function SettingsPage({ session }: { session: AdminSession }) {
   const [formError, setFormError] = useState('');
   const [saved, setSaved] = useState(false);
   const [serviceError, setServiceError] = useState('');
+  const [assetError, setAssetError] = useState('');
+  const [assetBusy, setAssetBusy] = useState<'signature' | 'stamp' | null>(null);
   useEffect(() => {
     if (settingsQuery.data && draft === null) setDraft(structuredClone(settingsQuery.data));
   }, [settingsQuery.data, draft]);
@@ -444,6 +446,65 @@ function SettingsPage({ session }: { session: AdminSession }) {
       },
       onError: (error) => setFormError(errorText(error, 'Settings could not be saved. Please try again.')),
     });
+  }
+
+  function updatePrintAsset(kind: 'signature' | 'stamp', dataUrl: string) {
+    if (!draft) return;
+    const key = kind === 'signature' ? 'signatureImageDataUrl' : 'stampImageDataUrl';
+    const printPreferences = { ...draft.printPreferences, [key]: dataUrl };
+    updateGroup('printPreferences', printPreferences);
+    queryClient.setQueryData<ClinicSettings>(getGetClinicSettingsQueryKey(), (current) =>
+      current ? { ...current, printPreferences: { ...current.printPreferences, [key]: dataUrl } } : current,
+    );
+  }
+
+  async function uploadPrintAsset(kind: 'signature' | 'stamp', file: File) {
+    setAssetError('');
+    if (!['image/png', 'image/jpeg'].includes(file.type)) {
+      setAssetError('Choose a PNG or JPEG image.');
+      return;
+    }
+    if (file.size > 250 * 1024) {
+      setAssetError('Signature and stamp images must be 250 KB or smaller.');
+      return;
+    }
+    setAssetBusy(kind);
+    try {
+      const formData = new FormData();
+      formData.set('file', file);
+      const response = await fetch(`/api/settings/assets/${kind}`, {
+        method: 'POST',
+        headers: { 'x-skinveda-session-role': 'admin' },
+        body: formData,
+      });
+      const result = await response.json() as { dataUrl?: string; error?: string };
+      if (!response.ok || !result.dataUrl) throw new Error(result.error || 'Image upload failed.');
+      updatePrintAsset(kind, result.dataUrl);
+    } catch (error) {
+      setAssetError(errorText(error, 'Image upload failed. Please try again.'));
+    } finally {
+      setAssetBusy(null);
+    }
+  }
+
+  async function removePrintAsset(kind: 'signature' | 'stamp') {
+    setAssetError('');
+    setAssetBusy(kind);
+    try {
+      const response = await fetch(`/api/settings/assets/${kind}`, {
+        method: 'DELETE',
+        headers: { 'x-skinveda-session-role': 'admin' },
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({})) as { error?: string };
+        throw new Error(result.error || 'Image could not be removed.');
+      }
+      updatePrintAsset(kind, '');
+    } catch (error) {
+      setAssetError(errorText(error, 'Image could not be removed. Please try again.'));
+    } finally {
+      setAssetBusy(null);
+    }
   }
 
   function addHoliday() {
@@ -542,7 +603,48 @@ function SettingsPage({ session }: { session: AdminSession }) {
         <section className="panel p-5 md:p-7">
           <PanelHeading number="05" icon={<Printer size={17} />} title="Print preferences" description="Choose the paper format used for invoices, prescriptions, appointments and reports." />
           <div className="mt-5 flex flex-wrap gap-3">
-            {(['A4', 'A5'] as const).map((paper) => <button type="button" key={paper} data-testid={`button-paper-${paper.toLowerCase()}`} onClick={() => updateGroup('printPreferences', { prescriptionPaper: paper })} aria-pressed={draft.printPreferences.prescriptionPaper === paper} className={`paper-option ${draft.printPreferences.prescriptionPaper === paper ? 'paper-option-active' : ''}`}><span className="flex h-8 w-7 items-center justify-center rounded border border-current/20 text-[9px] font-bold">{paper}</span><span><b className="block text-xs">{paper} paper</b><small className="mt-0.5 block text-[10px] text-muted-foreground">{paper === 'A4' ? 'Standard full-size' : 'Compact paper'}</small></span>{draft.printPreferences.prescriptionPaper === paper && <Check size={15} className="ml-2 text-primary" />}</button>)}
+            {(['A4', 'A5'] as const).map((paper) => <button type="button" key={paper} data-testid={`button-paper-${paper.toLowerCase()}`} onClick={() => updateGroup('printPreferences', { ...draft.printPreferences, prescriptionPaper: paper })} aria-pressed={draft.printPreferences.prescriptionPaper === paper} className={`paper-option ${draft.printPreferences.prescriptionPaper === paper ? 'paper-option-active' : ''}`}><span className="flex h-8 w-7 items-center justify-center rounded border border-current/20 text-[9px] font-bold">{paper}</span><span><b className="block text-xs">{paper} paper</b><small className="mt-0.5 block text-[10px] text-muted-foreground">{paper === 'A4' ? 'Standard full-size' : 'Compact paper'}</small></span>{draft.printPreferences.prescriptionPaper === paper && <Check size={15} className="ml-2 text-primary" />}</button>)}
+          </div>
+          <div className="mt-6 border-t border-border pt-5">
+            <div className="mb-4">
+              <h3 className="text-sm font-semibold">Prescription signature and clinic stamp</h3>
+              <p className="mt-1 text-xs text-muted-foreground">Uploaded images are saved immediately and appear automatically on prescriptions. Use PNG or JPEG files up to 250 KB.</p>
+            </div>
+            <div className="grid gap-3 md:grid-cols-2">
+              {([
+                { kind: 'signature', key: 'signatureImageDataUrl', title: 'Doctor signature', alt: 'Saved doctor signature' },
+                { kind: 'stamp', key: 'stampImageDataUrl', title: 'Clinic stamp', alt: 'Saved clinic stamp' },
+              ] as const).map((asset) => {
+                const imageUrl = draft.printPreferences[asset.key] || '';
+                return <div key={asset.kind} className="grid min-h-[124px] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border border-border p-4">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold">{asset.title}</p>
+                    {imageUrl
+                      ? <img src={imageUrl} alt={asset.alt} className="mt-2 h-14 max-w-full border border-border object-contain p-1" />
+                      : <p className="mt-2 text-xs text-muted-foreground">No image uploaded</p>}
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <label className={`button-secondary cursor-pointer justify-center ${assetBusy ? 'pointer-events-none opacity-60' : ''}`}>
+                      {assetBusy === asset.kind ? <span className="mini-loader" /> : <FileText size={14} />}
+                      {assetBusy === asset.kind ? 'Uploading…' : 'Upload'}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg"
+                        className="sr-only"
+                        disabled={assetBusy !== null}
+                        onChange={(event) => {
+                          const file = event.currentTarget.files?.[0];
+                          event.currentTarget.value = '';
+                          if (file) void uploadPrintAsset(asset.kind, file);
+                        }}
+                      />
+                    </label>
+                    {imageUrl && <button type="button" className="button-secondary justify-center" disabled={assetBusy !== null} onClick={() => void removePrintAsset(asset.kind)}><Trash2 size={14} />Remove</button>}
+                  </div>
+                </div>;
+              })}
+            </div>
+            {assetError && <p role="alert" className="mt-3 text-xs text-destructive">{assetError}</p>}
           </div>
         </section>
         {formError && <div role="alert" data-testid="status-settings-error" className="notice notice-error">{formError}</div>}

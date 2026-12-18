@@ -30,6 +30,8 @@ import type {
   AppointmentStatusInput,
   BillInput,
   BillMedicineProvidedInput,
+  ClinicPrintAssetUpload,
+  ClinicPrintAssetUploadInput,
   ClinicSettings,
   ClinicSettingsUpdate,
   CollectionResponse,
@@ -1209,6 +1211,153 @@ export const useUpdateClinicSettings = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getUpdateClinicSettingsMutationOptions(options), queryClient);
+    }
+
+export const getUploadClinicPrintAssetUrl = (kind: 'signature' | 'stamp',) => {
+
+
+
+
+  return `/api/settings/assets/${kind}`
+}
+
+/**
+ * @summary Upload a clinic signature or stamp image
+ */
+export const uploadClinicPrintAsset = async (kind: 'signature' | 'stamp',
+    clinicPrintAssetUploadInput: ClinicPrintAssetUploadInput, options?: Parameters<typeof customFetch>[1]): Promise<ClinicPrintAssetUpload> => {
+    const formData = new FormData();
+formData.append(`file`, clinicPrintAssetUploadInput.file);
+
+  return customFetch<ClinicPrintAssetUpload>(getUploadClinicPrintAssetUrl(kind),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+
+
+export const getUploadClinicPrintAssetMutationKey = () => ['uploadClinicPrintAsset'] as const;
+
+export const getUploadClinicPrintAssetMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadClinicPrintAsset>>, TError,UploadClinicPrintAssetMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof uploadClinicPrintAsset>>, TError,UploadClinicPrintAssetMutationVariables, TContext> => {
+
+const mutationKey = getUploadClinicPrintAssetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof uploadClinicPrintAsset>>, UploadClinicPrintAssetMutationVariables> = (props) => {
+          const {kind,data} = props ?? {};
+
+          return  uploadClinicPrintAsset(kind,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UploadClinicPrintAssetMutationResult = NonNullable<Awaited<ReturnType<typeof uploadClinicPrintAsset>>>
+    export type UploadClinicPrintAssetMutationBody = BodyType<ClinicPrintAssetUploadInput>
+    export type UploadClinicPrintAssetMutationError = ErrorType<void>
+    export type UploadClinicPrintAssetMutationVariables = {kind: 'signature' | 'stamp';data: BodyType<ClinicPrintAssetUploadInput>}
+
+    /** @summary Upload a clinic signature or stamp image */
+export const useUploadClinicPrintAsset = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadClinicPrintAsset>>, TError,UploadClinicPrintAssetMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof uploadClinicPrintAsset>>,
+        TError,
+        UploadClinicPrintAssetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUploadClinicPrintAssetMutationOptions(options), queryClient);
+    }
+
+export const getDeleteClinicPrintAssetUrl = (kind: 'signature' | 'stamp',) => {
+
+
+
+
+  return `/api/settings/assets/${kind}`
+}
+
+/**
+ * @summary Remove a clinic signature or stamp image
+ */
+export const deleteClinicPrintAsset = async (kind: 'signature' | 'stamp', options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeleteClinicPrintAssetUrl(kind),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteClinicPrintAssetMutationKey = () => ['deleteClinicPrintAsset'] as const;
+
+export const getDeleteClinicPrintAssetMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteClinicPrintAsset>>, TError,DeleteClinicPrintAssetMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteClinicPrintAsset>>, TError,DeleteClinicPrintAssetMutationVariables, TContext> => {
+
+const mutationKey = getDeleteClinicPrintAssetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteClinicPrintAsset>>, DeleteClinicPrintAssetMutationVariables> = (props) => {
+          const {kind} = props ?? {};
+
+          return  deleteClinicPrintAsset(kind,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteClinicPrintAssetMutationResult = NonNullable<Awaited<ReturnType<typeof deleteClinicPrintAsset>>>
+
+    export type DeleteClinicPrintAssetMutationError = ErrorType<void>
+    export type DeleteClinicPrintAssetMutationVariables = {kind: 'signature' | 'stamp'}
+
+    /** @summary Remove a clinic signature or stamp image */
+export const useDeleteClinicPrintAsset = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteClinicPrintAsset>>, TError,DeleteClinicPrintAssetMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteClinicPrintAsset>>,
+        TError,
+        DeleteClinicPrintAssetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteClinicPrintAssetMutationOptions(options), queryClient);
     }
 
 export const getListPatientsUrl = (params?: ListPatientsParams,) => {

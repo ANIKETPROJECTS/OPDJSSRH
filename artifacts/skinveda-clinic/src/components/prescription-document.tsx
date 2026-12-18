@@ -13,6 +13,8 @@ export function PrescriptionDocument({
   services,
   allergies,
   handwritingPages,
+  signatureImageDataUrl,
+  stampImageDataUrl,
   className,
 }: {
   prescription: ApiRow;
@@ -20,6 +22,8 @@ export function PrescriptionDocument({
   services: ApiRow[];
   allergies: string[];
   handwritingPages: HandwritingStroke[][];
+  signatureImageDataUrl: string;
+  stampImageDataUrl: string;
   className: string;
 }) {
   return <div className={`rx-prescription ${className}${handwritingPages.length ? " rx-with-handwriting" : ""}`} data-testid="prescription-document">
@@ -58,17 +62,16 @@ export function PrescriptionDocument({
     </header>
 
     <div className="rx-title-row">
-      <div><span className="rx-overline">Clinical record</span><h2>Prescription</h2></div>
-      <div className="rx-date-block"><span>Prescription date</span><strong>{displayDate(prescription.createdLocalDate)}</strong></div>
+      <div className="rx-date-block" aria-label={`Prescription date ${displayDate(prescription.createdLocalDate)}`}><strong>{displayDate(prescription.createdLocalDate)}</strong></div>
     </div>
 
     <section className="rx-section rx-patient-section">
       <h3>Patient information</h3>
       <div className="rx-patient-grid">
-        <div><span>Patient name</span><strong>{text(patient.name, "Patient")}</strong></div>
         <div><span>Patient ID</span><strong>{text(patient.patientId, "—")}</strong></div>
-        {text(patient.gender) && <div><span>Gender</span><strong>{text(patient.gender)}</strong></div>}
-        {text(patient.phone) && <div><span>Phone</span><strong>{text(patient.phone)}</strong></div>}
+        <div><span>Patient name</span><strong>{text(patient.name, "Patient")}</strong></div>
+        <div><span>Gender</span><strong>{text(patient.gender, "—")}</strong></div>
+        <div><span>Phone number</span><strong>{text(patient.phone, "—")}</strong></div>
       </div>
       {allergies.length > 0 && <p className="rx-allergy-note"><strong>Known allergies:</strong> {allergies.join(", ")}</p>}
     </section>
@@ -79,20 +82,22 @@ export function PrescriptionDocument({
         {Boolean(prescription.complaints) && <div className="rx-detail"><span>Chief complaints</span><p>{text(prescription.complaints)}</p></div>}
         {Boolean(prescription.findings) && <div className="rx-detail"><span>Examination findings</span><p>{text(prescription.findings)}</p></div>}
         {Boolean(prescription.diagnosis) && <div className="rx-detail"><span>Diagnosis</span><p>{text(prescription.diagnosis)}</p></div>}
-        {services.length > 0 && <div className="rx-detail"><span>Consultation and selected services</span><p>{services.map((service) => text(service.name)).join(" · ")}</p></div>}
+        {services.length > 0 && <div className="rx-detail"><span>Consultation and Procedures</span><p>{services.map((service) => text(service.name)).join(" · ")}</p></div>}
       </div>
     </section>}
 
     <section className="rx-section rx-medicine-section">
-      <div className="rx-section-title"><span className="rx-rx-mark">Rx</span><div><span className="rx-overline">Treatment plan</span><h3>Medicines</h3></div></div>
+      <div className="rx-section-title"><div><span className="rx-overline">Treatment plan</span><h3>Medicines</h3></div></div>
       {Array.isArray(prescription.items) && prescription.items.length > 0 ? <table className="rx-medicine-table">
-        <thead><tr><th>Medicine</th><th>Dose &amp; instructions</th><th>Frequency / timing</th><th>Duration</th><th>Qty</th></tr></thead>
+        <thead><tr><th>Medicine</th><th>Dose</th><th>Instructions</th><th>Frequency</th><th>Timing</th><th>Duration</th><th>Qty</th></tr></thead>
         <tbody>{(prescription.items as unknown[]).map((value, index) => {
           const item = value && typeof value === "object" ? value as ApiRow : {};
           return <tr key={index}>
             <td><strong>{text(item.medicineName, "Medicine")}</strong></td>
-            <td>{text(item.dose) || "—"}{text(item.instructions) && <small>{text(item.instructions)}</small>}</td>
-            <td>{[text(item.frequency), text(item.timing)].filter(Boolean).join(" · ") || "—"}</td>
+            <td>{text(item.dose) || "—"}</td>
+            <td>{text(item.instructions) || "—"}</td>
+            <td>{text(item.frequency) || "—"}</td>
+            <td>{text(item.timing) || "—"}</td>
             <td>{text(item.duration) || "—"}</td>
             <td className="rx-quantity">{number(item.quantity)}</td>
           </tr>;
@@ -116,10 +121,13 @@ export function PrescriptionDocument({
     </section>)}
 
     <footer className="rx-signature">
+      {(signatureImageDataUrl || stampImageDataUrl) && <div className="rx-signature-assets">
+        {signatureImageDataUrl && <img src={signatureImageDataUrl} alt="Doctor signature" className="rx-signature-image" />}
+        {stampImageDataUrl && <img src={stampImageDataUrl} alt="Clinic stamp" className="rx-stamp-image" />}
+      </div>}
       <div className="rx-signature-line" />
       <strong>{DOCTOR_NAME}</strong>
       <span>Doctor’s signature and clinic stamp</span>
     </footer>
-    <p className="rx-document-footer">Patient copy</p>
   </div>;
 }

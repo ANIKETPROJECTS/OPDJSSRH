@@ -269,6 +269,55 @@ paths:
           description: No valid session
         "403":
           description: Administrator access required
+  /settings/assets/{kind}:
+    post:
+      operationId: uploadClinicPrintAsset
+      tags: [settings]
+      summary: Upload a clinic signature or stamp image
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [signature, stamp]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/ClinicPrintAssetUploadInput"
+      responses:
+        "200":
+          description: Uploaded image preview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClinicPrintAssetUpload"
+        "400":
+          description: Invalid image
+        "401":
+          description: No valid session
+        "403":
+          description: Administrator access required
+    delete:
+      operationId: deleteClinicPrintAsset
+      tags: [settings]
+      summary: Remove a clinic signature or stamp image
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [signature, stamp]
+      responses:
+        "204":
+          description: Asset removed
+        "401":
+          description: No valid session
+        "403":
+          description: Administrator access required
   /patients:
     get:
       operationId: listPatients
@@ -1578,7 +1627,30 @@ components:
         prescriptionPaper:
           type: string
           enum: [A4, A5]
+        signatureImageDataUrl:
+          type: string
+          maxLength: 350000
+          pattern: '^(|data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+)$'
+        stampImageDataUrl:
+          type: string
+          maxLength: 350000
+          pattern: '^(|data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+)$'
       required: [prescriptionPaper]
+    ClinicPrintAssetUpload:
+      type: object
+      properties:
+        dataUrl:
+          type: string
+          maxLength: 350000
+          pattern: '^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+$'
+      required: [dataUrl]
+    ClinicPrintAssetUploadInput:
+      type: object
+      required: [file]
+      properties:
+        file:
+          type: string
+          format: binary
     ClinicSettings:
       type: object
       properties:

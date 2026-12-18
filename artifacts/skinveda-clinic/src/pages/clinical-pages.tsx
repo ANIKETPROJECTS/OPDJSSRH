@@ -1502,6 +1502,8 @@ export function PrescriptionsPage() {
               services={viewedServices}
               allergies={viewedAllergies}
               handwritingPages={viewedHandwritingPages}
+              signatureImageDataUrl={text(record(printSettings.printPreferences).signatureImageDataUrl)}
+              stampImageDataUrl={text(record(printSettings.printPreferences).stampImageDataUrl)}
               className={`rx-document-preview${prescriptionPaperSize === "A5" ? " paper-a5" : " paper-a4"}`}
             />
           </div>
@@ -1514,6 +1516,8 @@ export function PrescriptionsPage() {
           services={printServices}
           allergies={printAllergies}
           handwritingPages={selectedHandwritingPages}
+          signatureImageDataUrl={text(record(printSettings.printPreferences).signatureImageDataUrl)}
+          stampImageDataUrl={text(record(printSettings.printPreferences).stampImageDataUrl)}
           className="print-only prescription-paper"
         />
       </PrintPortal>}

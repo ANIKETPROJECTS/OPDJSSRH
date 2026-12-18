@@ -178,6 +178,14 @@ export const getClinicSettingsResponseServicesItemFeePaiseMin = 0;
 export const getClinicSettingsResponseServicesItemGstPercentMin = 0;
 export const getClinicSettingsResponseServicesItemGstPercentMax = 100;
 
+export const getClinicSettingsResponsePrintPreferencesSignatureImageDataUrlMax = 350000;
+
+
+export const getClinicSettingsResponsePrintPreferencesSignatureImageDataUrlRegExp = new RegExp('^(|data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+)$');
+export const getClinicSettingsResponsePrintPreferencesStampImageDataUrlMax = 350000;
+
+
+export const getClinicSettingsResponsePrintPreferencesStampImageDataUrlRegExp = new RegExp('^(|data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+)$');
 
 
 export const GetClinicSettingsResponse = zod.object({
@@ -209,7 +217,9 @@ export const GetClinicSettingsResponse = zod.object({
   "active": zod.boolean()
 })),
   "printPreferences": zod.object({
-  "prescriptionPaper": zod.enum(['A4', 'A5'])
+  "prescriptionPaper": zod.enum(['A4', 'A5']),
+  "signatureImageDataUrl": zod.string().max(getClinicSettingsResponsePrintPreferencesSignatureImageDataUrlMax).regex(getClinicSettingsResponsePrintPreferencesSignatureImageDataUrlRegExp).optional(),
+  "stampImageDataUrl": zod.string().max(getClinicSettingsResponsePrintPreferencesStampImageDataUrlMax).regex(getClinicSettingsResponsePrintPreferencesStampImageDataUrlRegExp).optional()
 })
 })
 
@@ -228,6 +238,14 @@ export const updateClinicSettingsBodyServicesItemFeePaiseMin = 0;
 export const updateClinicSettingsBodyServicesItemGstPercentMin = 0;
 export const updateClinicSettingsBodyServicesItemGstPercentMax = 100;
 
+export const updateClinicSettingsBodyPrintPreferencesSignatureImageDataUrlMax = 350000;
+
+
+export const updateClinicSettingsBodyPrintPreferencesSignatureImageDataUrlRegExp = new RegExp('^(|data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+)$');
+export const updateClinicSettingsBodyPrintPreferencesStampImageDataUrlMax = 350000;
+
+
+export const updateClinicSettingsBodyPrintPreferencesStampImageDataUrlRegExp = new RegExp('^(|data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+)$');
 
 
 export const UpdateClinicSettingsBody = zod.object({
@@ -259,7 +277,9 @@ export const UpdateClinicSettingsBody = zod.object({
   "active": zod.boolean()
 })),
   "printPreferences": zod.object({
-  "prescriptionPaper": zod.enum(['A4', 'A5'])
+  "prescriptionPaper": zod.enum(['A4', 'A5']),
+  "signatureImageDataUrl": zod.string().max(updateClinicSettingsBodyPrintPreferencesSignatureImageDataUrlMax).regex(updateClinicSettingsBodyPrintPreferencesSignatureImageDataUrlRegExp).optional(),
+  "stampImageDataUrl": zod.string().max(updateClinicSettingsBodyPrintPreferencesStampImageDataUrlMax).regex(updateClinicSettingsBodyPrintPreferencesStampImageDataUrlRegExp).optional()
 })
 })
 
@@ -274,6 +294,14 @@ export const updateClinicSettingsResponseServicesItemFeePaiseMin = 0;
 export const updateClinicSettingsResponseServicesItemGstPercentMin = 0;
 export const updateClinicSettingsResponseServicesItemGstPercentMax = 100;
 
+export const updateClinicSettingsResponsePrintPreferencesSignatureImageDataUrlMax = 350000;
+
+
+export const updateClinicSettingsResponsePrintPreferencesSignatureImageDataUrlRegExp = new RegExp('^(|data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+)$');
+export const updateClinicSettingsResponsePrintPreferencesStampImageDataUrlMax = 350000;
+
+
+export const updateClinicSettingsResponsePrintPreferencesStampImageDataUrlRegExp = new RegExp('^(|data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+)$');
 
 
 export const UpdateClinicSettingsResponse = zod.object({
@@ -305,9 +333,43 @@ export const UpdateClinicSettingsResponse = zod.object({
   "active": zod.boolean()
 })),
   "printPreferences": zod.object({
-  "prescriptionPaper": zod.enum(['A4', 'A5'])
+  "prescriptionPaper": zod.enum(['A4', 'A5']),
+  "signatureImageDataUrl": zod.string().max(updateClinicSettingsResponsePrintPreferencesSignatureImageDataUrlMax).regex(updateClinicSettingsResponsePrintPreferencesSignatureImageDataUrlRegExp).optional(),
+  "stampImageDataUrl": zod.string().max(updateClinicSettingsResponsePrintPreferencesStampImageDataUrlMax).regex(updateClinicSettingsResponsePrintPreferencesStampImageDataUrlRegExp).optional()
 })
 })
+
+
+/**
+ * @summary Upload a clinic signature or stamp image
+ */
+export const UploadClinicPrintAssetParams = zod.object({
+  "kind": zod.enum(['signature', 'stamp'])
+})
+
+export const UploadClinicPrintAssetBody = zod.object({
+  "file": zod.instanceof(Blob)
+})
+
+export const uploadClinicPrintAssetResponseDataUrlMax = 350000;
+
+
+export const uploadClinicPrintAssetResponseDataUrlRegExp = new RegExp('^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+$');
+
+
+export const UploadClinicPrintAssetResponse = zod.object({
+  "dataUrl": zod.string().max(uploadClinicPrintAssetResponseDataUrlMax).regex(uploadClinicPrintAssetResponseDataUrlRegExp)
+})
+
+
+/**
+ * @summary Remove a clinic signature or stamp image
+ */
+export const DeleteClinicPrintAssetParams = zod.object({
+  "kind": zod.enum(['signature', 'stamp'])
+})
+
+export const DeleteClinicPrintAssetResponse = zod.void()
 
 
 /**

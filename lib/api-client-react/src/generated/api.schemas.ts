@@ -531,6 +531,28 @@ export const PrintPreferencesPrescriptionPaper = {
 
 export interface PrintPreferences {
   prescriptionPaper: PrintPreferencesPrescriptionPaper;
+  /**
+     * @maxLength 350000
+     * @pattern ^(|data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+)$
+     */
+  signatureImageDataUrl?: string;
+  /**
+     * @maxLength 350000
+     * @pattern ^(|data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+)$
+     */
+  stampImageDataUrl?: string;
+}
+
+export interface ClinicPrintAssetUpload {
+  /**
+     * @maxLength 350000
+     * @pattern ^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+$
+     */
+  dataUrl: string;
+}
+
+export interface ClinicPrintAssetUploadInput {
+  file: Blob | File;
 }
 
 export interface ClinicSettings {
