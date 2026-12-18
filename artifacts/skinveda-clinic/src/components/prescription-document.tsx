@@ -37,20 +37,20 @@ export function PrescriptionDocument({
       <div className="rx-letterhead-contact-details">
         <div className="rx-letterhead-fact rx-timings">
           <div className="rx-letterhead-fact-copy">
-            <strong>Timings (Mon–Sat)</strong>
+          <strong>Timings (Mon–Sat):</strong>
             <span>Morning: 10:00 AM to 2:00 PM</span>
             <span>Evening: 5:00 PM to 8:30 PM</span>
           </div>
         </div>
         <div className="rx-letterhead-fact rx-location">
           <div className="rx-letterhead-fact-copy">
-            <strong>Location</strong>
+            <strong>Location:</strong>
             <address>{CLINIC_ADDRESS}</address>
           </div>
         </div>
         <div className="rx-letterhead-fact rx-clinic-contact">
           <div className="rx-letterhead-fact-copy">
-            <strong>Call</strong>
+            <strong>Call:</strong>
             <a href="tel:9371566551">93715 66551</a>
           </div>
         </div>
