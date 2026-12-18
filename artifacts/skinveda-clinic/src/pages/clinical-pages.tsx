@@ -1293,7 +1293,7 @@ export function PrescriptionsPage() {
       {saved && !formOpen && <div className="mb-4"><Notice type="success">{saved}</Notice></div>}
       {error && !formOpen && <div className="mb-4"><ErrorNotice error={error} fallback="Prescription details could not be loaded." /></div>}
       {formOpen && <div className="prescription-editor">
-        <PageTitle title={editingId ? "Edit prescription" : "New prescription"} detail="Enter the visit findings and prescribed treatment." />
+        <PageTitle title={editingId ? "Edit prescription" : "New prescription"} />
         <section aria-labelledby="prescription-form-title" className="prescription-form-section prescription-visit-section">
           <div className="prescription-section-heading">
             <div><h2 id="prescription-form-title">Visit type</h2><p>Select consultation and any procedures for this visit.</p></div>

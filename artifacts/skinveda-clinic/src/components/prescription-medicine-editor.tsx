@@ -160,6 +160,7 @@ export function PrescriptionMedicineEditor({
       <Button type="button" data-testid="button-add-prescription-medicine" onClick={addItem}><Plus size={14} />Add medicine</Button>
     </div>
 
+    <div className="prescription-medicine-rows">
     {items.map((item, index) => {
       const itemId = `prescription-medicine-${index}`;
       const query = (activePickerIndex === index ? searchByIndex[index] ?? "" : item.medicineName).trim().toLowerCase();
@@ -178,17 +179,7 @@ export function PrescriptionMedicineEditor({
       const rowStarted = Boolean(item.medicineName || item.dose.trim() || item.timing.trim() || item.instructions.trim())
         || item.quantity !== 7 || item.frequency !== "1-0-0" || item.duration !== "7 days";
 
-      return <article key={index} className="prescription-medicine-card" data-testid={`row-prescription-medicine-${index}`}>
-        <div className="prescription-medicine-card-head">
-          <div className="min-w-0">
-            <p className="prescription-medicine-title">Medicine {index + 1}</p>
-            {item.medicineName && <p className="prescription-medicine-selected-name">{item.medicineName}</p>}
-          </div>
-          <div className="prescription-medicine-card-actions">
-            <button type="button" className={`icon-button ${instructionsOpen[index] || item.instructions ? "text-primary" : ""}`} aria-label={`${instructionsOpen[index] ? "Hide" : item.instructions ? "Edit" : "Add"} instructions for medicine ${index + 1}`} aria-expanded={Boolean(instructionsOpen[index])} title={item.instructions ? "Edit instructions" : "Add instructions"} data-testid={`button-toggle-medicine-instructions-${index}`} onClick={() => setInstructionsOpen((current) => ({ ...current, [index]: !current[index] }))}><img src={writingIcon} alt="" aria-hidden="true" className="h-5 w-5 object-contain" /><span>Instructions</span></button>
-            <button type="button" className="icon-button text-destructive" aria-label={`Remove medicine ${index + 1}`} title="Remove medicine" data-testid={`button-remove-prescription-medicine-${index}`} onClick={() => removeItem(index)}><img src={closeIcon} alt="" aria-hidden="true" className="h-4 w-4 object-contain" /><span>Remove</span></button>
-          </div>
-        </div>
+      return <article key={index} className="prescription-medicine-row" data-testid={`row-prescription-medicine-${index}`}>
         <div className="prescription-medicine-primary-grid">
           <div className="relative min-w-0">
             <label htmlFor={itemId} className="mb-1.5 block text-sm font-medium text-foreground">Medicine <span className="text-destructive">*</span></label>
@@ -309,13 +300,23 @@ export function PrescriptionMedicineEditor({
           </Field>
         </div>
 
-        {instructionsOpen[index] && <div className="mt-3">
+        <div className="prescription-medicine-row-actions">
+          <button type="button" className={`icon-button ${instructionsOpen[index] || item.instructions ? "text-primary" : ""}`} aria-label={`${instructionsOpen[index] ? "Hide" : item.instructions ? "Edit" : "Add"} instructions for medicine ${index + 1}`} aria-expanded={Boolean(instructionsOpen[index])} title={item.instructions ? "Edit instructions" : "Add instructions"} data-testid={`button-toggle-medicine-instructions-${index}`} onClick={() => setInstructionsOpen((current) => ({ ...current, [index]: !current[index] }))}>
+            <img src={writingIcon} alt="" aria-hidden="true" className="h-5 w-5 object-contain" />
+          </button>
+          <button type="button" className="icon-button text-destructive" aria-label={`Remove medicine ${index + 1}`} title="Remove medicine" data-testid={`button-remove-prescription-medicine-${index}`} onClick={() => removeItem(index)}>
+            <img src={closeIcon} alt="" aria-hidden="true" className="h-4 w-4 object-contain" />
+          </button>
+        </div>
+
+        {instructionsOpen[index] && <div className="prescription-medicine-instructions">
           <Field label="Instructions (optional)">
             <textarea rows={1} className="input-control prescription-instructions-textarea" value={item.instructions} onChange={(event) => updateItem(index, "instructions", event.target.value)} placeholder="Additional patient instructions" data-testid={`input-prescription-instructions-${index}`} />
           </Field>
         </div>}
       </article>;
     })}
+    </div>
   </section>;
 }
 
