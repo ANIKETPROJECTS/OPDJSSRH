@@ -32,7 +32,7 @@ import type {
   PrescriptionInput,
   HandwritingStroke,
 } from "@workspace/api-client-react";
-import { CalendarDays, ClipboardPlus, History, LoaderCircle, Plus, Printer, Search, ShieldAlert, UserPlus } from "lucide-react";
+import { CalendarDays, ClipboardPlus, History, LoaderCircle, Plus, Printer, Search, ShieldAlert, UserPlus, X } from "lucide-react";
 import repeatPrescriptionIcon from "@assets/repeat_1797387024025.png";
 import previousPrescriptionIcon from "@assets/back-arrow_1797387068471.png";
 import { ConfirmationDialog } from "../components/confirmation-dialog";
@@ -1315,16 +1315,28 @@ export function PrescriptionsPage() {
                   />}
             </div>
             {selectedClinicServices.length > 0 && <div className="prescription-selected-services" aria-label="Selected prescription types" data-testid="selected-prescription-services">
-              {selectedClinicServices.map((service) => <span key={text(service.id)}>{displayServiceName(service.name)}</span>)}
+              {selectedClinicServices.map((service) => <span className="prescription-selected-service" key={text(service.id)}>
+                <span>{displayServiceName(service.name)}</span>
+                <button
+                  type="button"
+                  className="prescription-remove-service"
+                  aria-label={`Remove ${displayServiceName(service.name)} from this prescription`}
+                  title={`Remove ${displayServiceName(service.name)}`}
+                  data-testid={`button-remove-prescription-service-${text(service.id)}`}
+                  onClick={() => setServiceIds((current) => current.filter((id) => id !== text(service.id)))}
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              </span>)}
             </div>}
           </div>
         </section>
         <form onSubmit={submit} className="prescription-form">
           <section className="prescription-form-section" aria-labelledby="prescription-patient-title">
             <div className="prescription-section-heading">
-              <div><h2 id="prescription-patient-title">Patient and follow-up</h2><p>Confirm who this prescription is for and record the next review date.</p></div>
+              <div><h2 id="prescription-patient-title">Patient</h2><p>Select the patient for this prescription.</p></div>
             </div>
-            <div className="prescription-fields-grid">
+            <div className="prescription-fields-grid prescription-patient-grid">
               <Field label="Patient"><ClinicDropdown
                   options={patientOptions}
                   value={patientId}
@@ -1337,7 +1349,6 @@ export function PrescriptionsPage() {
                   testId="select-prescription-patient"
                   disabled={Boolean(editingId || appointmentId)}
                 /></Field>
-              <Field label="Follow-up date"><input className="input-control" type="date" value={followUpDate} onChange={(event) => setFollowUpDate(event.target.value)} /></Field>
             </div>
             {appointmentId && <p className="prescription-inline-note">Linked to the selected appointment.</p>}
             <div className="prescription-history-actions">
@@ -1382,6 +1393,9 @@ export function PrescriptionsPage() {
               onRetry={() => void medicinesQuery.refetch()}
               onChange={setItems}
             />
+          </section>
+          <section className="prescription-form-section prescription-follow-up-section" aria-label="Prescription follow-up">
+            <Field label="Follow-up date"><input className="input-control" type="date" value={followUpDate} onChange={(event) => setFollowUpDate(event.target.value)} /></Field>
           </section>
           {error && <ErrorNotice error={error} fallback="Prescription could not be saved." />}
           {saved && <Notice type="success">{saved}</Notice>}
