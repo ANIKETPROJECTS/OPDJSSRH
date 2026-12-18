@@ -1349,28 +1349,32 @@ export function PrescriptionsPage() {
                   testId="select-prescription-patient"
                   disabled={Boolean(editingId || appointmentId)}
                 /></Field>
+              <div className="prescription-history-actions">
+                <Button
+                  type="button"
+                  className="prescription-history-icon-button"
+                  data-testid="button-view-previous-prescriptions"
+                  disabled={!patientId || patientPrescriptionsQuery.isLoading || Boolean(loadingPrescriptionId) || (!previousPrescriptions.length && !patientPrescriptionsQuery.isError)}
+                  title={!patientId ? "Choose a patient first" : patientPrescriptionsQuery.isError ? "Open history options and retry loading" : previousPrescriptions.length ? `View previous prescriptions (${previousPrescriptions.length})` : "No previous prescriptions for this patient"}
+                  aria-label={!patientId ? "Choose a patient to view previous prescriptions" : `View previous prescriptions${previousPrescriptions.length ? ` (${previousPrescriptions.length})` : ""}`}
+                  onClick={() => setPreviousPrescriptionsOpen(true)}
+                >
+                  <img src={previousPrescriptionIcon} alt="" aria-hidden="true" className="h-5 w-5 shrink-0 object-contain" />
+                </Button>
+                <Button
+                  type="button"
+                  className="prescription-history-icon-button"
+                  data-testid="button-repeat-last-prescription"
+                  disabled={!patientId || patientPrescriptionsQuery.isLoading || patientPrescriptionsQuery.isError || !previousPrescriptions.length || Boolean(loadingPrescriptionId)}
+                  title={!patientId ? "Choose a patient first" : previousPrescriptions.length ? "Copy the latest previous prescription into this draft" : "No previous prescription to repeat"}
+                  aria-label="Repeat the latest prescription"
+                  onClick={repeatLast}
+                >
+                  <img src={repeatPrescriptionIcon} alt="" aria-hidden="true" className="h-5 w-5 shrink-0 object-contain" />
+                </Button>
+              </div>
             </div>
             {appointmentId && <p className="prescription-inline-note">Linked to the selected appointment.</p>}
-            <div className="prescription-history-actions">
-              <Button
-                type="button"
-                data-testid="button-view-previous-prescriptions"
-                disabled={!patientId || patientPrescriptionsQuery.isLoading || Boolean(loadingPrescriptionId) || (!previousPrescriptions.length && !patientPrescriptionsQuery.isError)}
-                title={!patientId ? "Choose a patient first" : patientPrescriptionsQuery.isError ? "Open history options and retry loading" : previousPrescriptions.length ? "View this patient’s previous prescriptions" : "No previous prescriptions for this patient"}
-                onClick={() => setPreviousPrescriptionsOpen(true)}
-              >
-                <img src={previousPrescriptionIcon} alt="" aria-hidden="true" className="h-4 w-4 shrink-0 object-contain" />Previous prescriptions{previousPrescriptions.length ? ` (${previousPrescriptions.length})` : ""}
-              </Button>
-              <Button
-                type="button"
-                data-testid="button-repeat-last-prescription"
-                disabled={!patientId || patientPrescriptionsQuery.isLoading || patientPrescriptionsQuery.isError || !previousPrescriptions.length || Boolean(loadingPrescriptionId)}
-                title={!patientId ? "Choose a patient first" : previousPrescriptions.length ? "Copy the latest previous prescription into this draft" : "No previous prescription to repeat"}
-                onClick={repeatLast}
-              >
-                <img src={repeatPrescriptionIcon} alt="" aria-hidden="true" className="h-4 w-4 shrink-0 object-contain" />Repeat last prescription
-              </Button>
-            </div>
           </section>
           <section className="prescription-form-section" aria-labelledby="prescription-notes-title">
             <div className="prescription-section-heading">
@@ -1384,6 +1388,9 @@ export function PrescriptionsPage() {
               <Field label="Advice"><PrescriptionBulletTextarea rows={4} className="input-control prescription-clinical-textarea" value={advice} onChange={setAdvice} data-testid="textarea-prescription-advice" /></Field>
             </div>
           </section>
+          <section className="prescription-form-section prescription-follow-up-section" aria-label="Prescription follow-up">
+            <Field label="Follow-up date"><input className="input-control" type="date" value={followUpDate} onChange={(event) => setFollowUpDate(event.target.value)} /></Field>
+          </section>
           <section className="prescription-form-section prescription-medicines-section" aria-label="Prescribed medicines">
             <PrescriptionMedicineEditor
               items={items}
@@ -1393,9 +1400,6 @@ export function PrescriptionsPage() {
               onRetry={() => void medicinesQuery.refetch()}
               onChange={setItems}
             />
-          </section>
-          <section className="prescription-form-section prescription-follow-up-section" aria-label="Prescription follow-up">
-            <Field label="Follow-up date"><input className="input-control" type="date" value={followUpDate} onChange={(event) => setFollowUpDate(event.target.value)} /></Field>
           </section>
           {error && <ErrorNotice error={error} fallback="Prescription could not be saved." />}
           {saved && <Notice type="success">{saved}</Notice>}

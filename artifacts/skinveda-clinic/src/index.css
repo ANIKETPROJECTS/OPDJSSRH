@@ -1461,9 +1461,21 @@ select.input-control {
 .prescription-remove-service { display: inline-flex; width: 26px; height: 26px; align-items: center; justify-content: center; border: 0; background: transparent; color: #315b4e; }
 .prescription-remove-service:hover { background: #dcebe0; color: #173e33; }
 .prescription-fields-grid { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
-.prescription-patient-grid { grid-template-columns: minmax(0, 460px); }
+.prescription-patient-grid { grid-template-columns: minmax(260px, 460px) max-content; align-items: end; }
 .prescription-follow-up-section { width: min(100%, 360px); }
-.prescription-history-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.prescription-history-actions { display: flex; flex-wrap: nowrap; align-items: flex-end; gap: 8px; margin-top: 0; }
+.prescription-history-icon-button {
+  display: inline-flex;
+  width: 52px;
+  min-width: 52px;
+  height: 52px;
+  min-height: 52px !important;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 0 !important;
+}
+.prescription-history-icon-button img { width: 21px; height: 21px; object-fit: contain; }
 .prescription-inline-note { margin-top: 12px; color: #4b5563; font-size: 14px; line-height: 1.5; }
 .prescription-clinical-grid { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .prescription-clinical-textarea { min-height: 144px; font-size: 16px; line-height: 1.55; }
@@ -1480,9 +1492,10 @@ select.input-control {
 .prescription-medicine-row {
   display: grid;
   min-width: 0;
-  grid-template-columns: minmax(180px, 2fr) minmax(112px, 1.2fr) minmax(100px, 1fr) minmax(105px, 1fr) minmax(105px, 1fr) minmax(70px, .7fr) 88px;
+  width: 100%;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, .9fr) minmax(0, .9fr) minmax(0, .9fr) minmax(0, .6fr) 88px;
   align-items: end;
-  gap: 10px;
+  gap: clamp(4px, .8vw, 10px);
 }
 .prescription-medicine-primary-grid,
 .prescription-medicine-details-grid { display: contents; }
@@ -1583,9 +1596,13 @@ select.input-control {
 }
 @media (min-width: 768px) and (max-width: 900px) {
   .prescription-medicine-row {
-    grid-template-columns: minmax(150px, 1.8fr) minmax(92px, 1.05fr) minmax(74px, .8fr) minmax(80px, .9fr) minmax(82px, .9fr) minmax(58px, .6fr) 88px;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, .95fr) minmax(0, .85fr) minmax(0, .85fr) minmax(0, .85fr) minmax(0, .55fr) 88px;
     gap: 6px;
   }
+  .prescription-medicine-row label > span { font-size: 12px !important; white-space: nowrap; }
+  .prescription-medicine-row .input-control,
+  .prescription-medicine-row .clinic-dropdown-trigger { font-size: 13px; }
+  .prescription-medicine-row .clinic-dropdown-trigger { padding-right: 6px; padding-left: 6px; }
 }
 
 .app-frame { display: flex; min-height: 100dvh; flex-direction: column; }
