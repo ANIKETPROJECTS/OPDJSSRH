@@ -1266,8 +1266,6 @@ export function PrescriptionsPage() {
     }
   }
   const printSettings = record(settingsQuery.data);
-  const printClinic = record(printSettings.clinic);
-  const printDoctor = record(printSettings.doctor);
   const prescriptionPaperSize = text(record(printSettings.printPreferences).prescriptionPaper, "A4") === "A5" ? "A5" : "A4";
   const resolvePatient = (prescription: ApiRow | null) => {
     const patientRef = prescription?.patientId;
@@ -1487,14 +1485,11 @@ export function PrescriptionsPage() {
               })}</div>}
         </section>
       </div>}
-      {viewedPrescription && <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/45 p-2 sm:p-4" onClick={(event) => { if (event.target === event.currentTarget) setViewedPrescription(null); }}>
+      {viewedPrescription && <div className="rx-preview-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/45 p-2 sm:p-4" onClick={(event) => { if (event.target === event.currentTarget) setViewedPrescription(null); }}>
         <section role="dialog" aria-modal="true" aria-labelledby="prescription-view-title" className="rx-preview-dialog my-3 w-full">
           <div className="rx-preview-toolbar">
-            <div className="min-w-0"><h2 id="prescription-view-title">Prescription preview</h2><p>{text(viewedPatient.name, "Patient")} · {displayDate(viewedPrescription.createdLocalDate)} · Version {number(viewedPrescription.version, 1)}</p></div>
+            <div className="min-w-0"><h2 id="prescription-view-title">Prescription preview</h2></div>
             <div className="rx-preview-actions">
-              <span className="rx-paper-size-label">{prescriptionPaperSize} paper</span>
-              <Button type="button" disabled={Boolean(viewedPrescription.isBilled)} title={Boolean(viewedPrescription.isBilled) ? "Billed prescriptions are read-only" : undefined} onClick={() => void openPrescription(viewedPrescription, "edit")}>Edit</Button>
-              {viewedHandwritingPages.length > 0 && <Link className="button-secondary" href={`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(text(viewedPrescription._id))}`}>{Boolean(viewedPrescription.isBilled) ? "View handwriting" : "Edit handwriting"}</Link>}
               <Button type="button" onClick={() => printPrescription(viewedPrescription)}><Printer size={15} />Print</Button>
               <Button type="button" aria-label="Close prescription preview" onClick={() => setViewedPrescription(null)}>Close</Button>
             </div>
@@ -1504,8 +1499,6 @@ export function PrescriptionsPage() {
             <PrescriptionDocument
               prescription={viewedPrescription}
               patient={viewedPatient}
-              clinic={printClinic}
-              doctor={printDoctor}
               services={viewedServices}
               allergies={viewedAllergies}
               handwritingPages={viewedHandwritingPages}
@@ -1518,8 +1511,6 @@ export function PrescriptionsPage() {
         <PrescriptionDocument
           prescription={selectedPrescription}
           patient={printPatient}
-          clinic={printClinic}
-          doctor={printDoctor}
           services={printServices}
           allergies={printAllergies}
           handwritingPages={selectedHandwritingPages}

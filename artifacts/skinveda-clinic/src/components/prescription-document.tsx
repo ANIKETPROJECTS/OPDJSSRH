@@ -3,11 +3,13 @@ import { HandwritingPreview } from "./prescription-handwriting";
 import type { HandwritingStroke } from "@workspace/api-client-react";
 import skinVedaLogo from "@assets/image_1796997899164.png";
 
+const DOCTOR_NAME = "Dr. Megha Patil Mahajan";
+const DOCTOR_QUALIFICATION = "(B.A.M.S., F.M.S.)";
+const CLINIC_ADDRESS = "Shop No. 7, Ground Floor, Prabhat Plaza, Shiv Mandir Road, Opp. Vijayalaxmi Sales, Behind Isha Netralay, Ambernath East, Kansai Section, Ambernath, Maharashtra 421501";
+
 export function PrescriptionDocument({
   prescription,
   patient,
-  clinic,
-  doctor,
   services,
   allergies,
   handwritingPages,
@@ -15,30 +17,36 @@ export function PrescriptionDocument({
 }: {
   prescription: ApiRow;
   patient: ApiRow;
-  clinic: ApiRow;
-  doctor: ApiRow;
   services: ApiRow[];
   allergies: string[];
   handwritingPages: HandwritingStroke[][];
   className: string;
 }) {
-  const hasDoctor = Boolean(text(doctor.name) || text(doctor.qualification) || text(doctor.registrationNumber));
   return <div className={`rx-prescription ${className}${handwritingPages.length ? " rx-with-handwriting" : ""}`} data-testid="prescription-document">
     <header className="rx-letterhead">
-      <div className="rx-brand">
+      <div className="rx-letterhead-brand">
         <img src={skinVedaLogo} alt="SkinVeda clinic logo" className="rx-clinic-logo" />
-        <div className="rx-clinic-details">
-          <h1>{text(clinic.name, "SkinVeda Skin, Hair and Laser Clinic")}</h1>
-          {text(clinic.address) && <p>{text(clinic.address)}</p>}
-          {text(clinic.phone) && <p>Phone: {text(clinic.phone)}</p>}
+      </div>
+      <div className="rx-letterhead-content">
+        <div className="rx-doctor-details">
+          <strong>{DOCTOR_NAME}</strong>
+          <span>{DOCTOR_QUALIFICATION}</span>
+          <span>Diploma in Cosmetology</span>
+          <span>Trichology &amp; Obesity Management</span>
+          <span>Reg. No. 1-87325-A</span>
+        </div>
+        <div className="rx-letterhead-meta">
+          <div className="rx-timings">
+            <strong>Timings (Mon–Sat)</strong>
+            <span>Morning: 10:00 AM to 2:00 PM</span>
+            <span>Evening: 5:00 PM to 8:30 PM</span>
+          </div>
+          <div className="rx-clinic-contact">
+            <strong>Contact Number: 93715 66551</strong>
+            <address>{CLINIC_ADDRESS}</address>
+          </div>
         </div>
       </div>
-      {hasDoctor && <div className="rx-doctor-details">
-        <span className="rx-overline">Prescribing doctor</span>
-        {text(doctor.name) && <strong>{text(doctor.name)}</strong>}
-        {text(doctor.qualification) && <span>{text(doctor.qualification)}</span>}
-        {text(doctor.registrationNumber) && <span>Reg. No. {text(doctor.registrationNumber)}</span>}
-      </div>}
     </header>
 
     <div className="rx-title-row">
@@ -101,9 +109,9 @@ export function PrescriptionDocument({
 
     <footer className="rx-signature">
       <div className="rx-signature-line" />
-      <strong>{text(doctor.name, "Prescribing doctor")}</strong>
+      <strong>{DOCTOR_NAME}</strong>
       <span>Doctor’s signature and clinic stamp</span>
     </footer>
-    <p className="rx-document-footer">{text(clinic.name, "SkinVeda Skin, Hair and Laser Clinic")} · Patient copy</p>
+    <p className="rx-document-footer">Patient copy</p>
   </div>;
 }
