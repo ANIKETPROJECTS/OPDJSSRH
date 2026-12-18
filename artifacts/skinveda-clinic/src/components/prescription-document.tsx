@@ -2,9 +2,6 @@ import { displayDate, number, text, type ApiRow } from "./clinic-ui";
 import { HandwritingPreview } from "./prescription-handwriting";
 import type { HandwritingStroke } from "@workspace/api-client-react";
 import skinVedaLogo from "@assets/image_1796997899164.png";
-import timeIcon from "@assets/time_1797622472540.png";
-import locationIcon from "@assets/maps-and-flags_(1)_1797622469491.png";
-import callIcon from "@assets/call_1797622466844.png";
 
 const DOCTOR_NAME = "Dr. Megha Patil Mahajan";
 const DOCTOR_QUALIFICATION = "(B.A.M.S., F.M.S.)";
@@ -37,26 +34,25 @@ export function PrescriptionDocument({
           <span>Reg. No. 1-87325-A</span>
         </div>
       </div>
-      <div className="rx-letterhead-fact rx-timings">
-        <img src={timeIcon} alt="" aria-hidden="true" className="rx-letterhead-fact-icon" />
-        <div className="rx-letterhead-fact-copy">
-          <strong>Timings (Mon–Sat)</strong>
-          <span>Morning: 10:00 AM to 2:00 PM</span>
-          <span>Evening: 5:00 PM to 8:30 PM</span>
+      <div className="rx-letterhead-contact-details">
+        <div className="rx-letterhead-fact rx-timings">
+          <div className="rx-letterhead-fact-copy">
+            <strong>Timings (Mon–Sat)</strong>
+            <span>Morning: 10:00 AM to 2:00 PM</span>
+            <span>Evening: 5:00 PM to 8:30 PM</span>
+          </div>
         </div>
-      </div>
-      <div className="rx-letterhead-fact rx-location">
-        <img src={locationIcon} alt="" aria-hidden="true" className="rx-letterhead-fact-icon" />
-        <div className="rx-letterhead-fact-copy">
-          <strong>Location</strong>
-          <address>{CLINIC_ADDRESS}</address>
+        <div className="rx-letterhead-fact rx-location">
+          <div className="rx-letterhead-fact-copy">
+            <strong>Location</strong>
+            <address>{CLINIC_ADDRESS}</address>
+          </div>
         </div>
-      </div>
-      <div className="rx-letterhead-fact rx-clinic-contact">
-        <img src={callIcon} alt="" aria-hidden="true" className="rx-letterhead-fact-icon" />
-        <div className="rx-letterhead-fact-copy">
-          <strong>Call</strong>
-          <a href="tel:9371566551">93715 66551</a>
+        <div className="rx-letterhead-fact rx-clinic-contact">
+          <div className="rx-letterhead-fact-copy">
+            <strong>Call</strong>
+            <a href="tel:9371566551">93715 66551</a>
+          </div>
         </div>
       </div>
     </header>
