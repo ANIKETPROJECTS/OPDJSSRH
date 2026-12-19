@@ -923,13 +923,13 @@ select.input-control {
 .rx-document-preview .rx-medicine-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 11px; }
 .rx-document-preview .rx-medicine-table th { border-top: 1px solid #9eafa5; border-bottom: 1px solid #9eafa5; padding: 2mm 1.4mm; color: #3d574c; font-size: 9px; font-weight: 700; letter-spacing: .04em; line-height: 1.2; text-align: left; text-transform: uppercase; vertical-align: bottom; overflow-wrap: anywhere; }
 .rx-document-preview .rx-medicine-table td { border-bottom: 1px solid #d7dfda; padding: 2mm 1.4mm; color: #202b26; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-.rx-document-preview .rx-medicine-table th:nth-child(1) { width: 22%; }
+.rx-document-preview .rx-medicine-table th:nth-child(1) { width: 20%; }
 .rx-document-preview .rx-medicine-table th:nth-child(2) { width: 10%; }
-.rx-document-preview .rx-medicine-table th:nth-child(3) { width: 18%; }
+.rx-document-preview .rx-medicine-table th:nth-child(3) { width: 13%; }
 .rx-document-preview .rx-medicine-table th:nth-child(4) { width: 13%; }
-.rx-document-preview .rx-medicine-table th:nth-child(5) { width: 13%; }
-.rx-document-preview .rx-medicine-table th:nth-child(6) { width: 12%; }
-.rx-document-preview .rx-medicine-table th:nth-child(7) { width: 12%; text-align: center; }
+.rx-document-preview .rx-medicine-table th:nth-child(5) { width: 11%; }
+.rx-document-preview .rx-medicine-table th:nth-child(6) { width: 8%; text-align: center; }
+.rx-document-preview .rx-medicine-table th:nth-child(7) { width: 25%; }
 .rx-document-preview .rx-medicine-table td strong { font-size: 12px; }
 .rx-document-preview .rx-medicine-table td small { display: block; margin-top: 1mm; color: #53675d; font-size: 10px; white-space: pre-wrap; }
 .rx-document-preview .rx-medicine-table .rx-quantity { text-align: center; font-weight: 700; }
@@ -1047,13 +1047,13 @@ select.input-control {
   .rx-medicine-table thead { display: table-header-group; }
   .rx-medicine-table th { padding: 1.8mm 1.4mm !important; border-top: .8pt solid #9eafa5 !important; border-bottom: .8pt solid #9eafa5 !important; color: #3d574c !important; font-size: 6.8pt !important; font-weight: 700 !important; letter-spacing: .04em !important; line-height: 1.2 !important; text-align: left !important; text-transform: uppercase !important; vertical-align: bottom !important; overflow-wrap: anywhere; }
   .rx-medicine-table td { padding: 2mm 1.4mm !important; border-bottom: .5pt solid #d7dfda !important; color: #202b26 !important; text-align: left !important; vertical-align: top !important; overflow-wrap: anywhere; }
-  .rx-medicine-table th:nth-child(1) { width: 22%; }
+  .rx-medicine-table th:nth-child(1) { width: 20%; }
   .rx-medicine-table th:nth-child(2) { width: 10%; }
-  .rx-medicine-table th:nth-child(3) { width: 18%; }
+  .rx-medicine-table th:nth-child(3) { width: 13%; }
   .rx-medicine-table th:nth-child(4) { width: 13%; }
-  .rx-medicine-table th:nth-child(5) { width: 13%; }
-  .rx-medicine-table th:nth-child(6) { width: 12%; }
-  .rx-medicine-table th:nth-child(7) { width: 12%; text-align: center !important; }
+  .rx-medicine-table th:nth-child(5) { width: 11%; }
+  .rx-medicine-table th:nth-child(6) { width: 8%; text-align: center !important; }
+  .rx-medicine-table th:nth-child(7) { width: 25%; }
   .rx-medicine-table td strong { font-size: 8.5pt !important; }
   .rx-medicine-table td small { display: block; margin-top: 1mm; color: #53675d !important; font-size: 7.4pt !important; white-space: pre-wrap; }
   .rx-medicine-table .rx-quantity { text-align: center !important; font-weight: 700 !important; }

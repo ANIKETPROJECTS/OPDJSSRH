@@ -82,24 +82,24 @@ export function PrescriptionDocument({
         {Boolean(prescription.complaints) && <div className="rx-detail"><span>Chief complaints</span><p>{text(prescription.complaints)}</p></div>}
         {Boolean(prescription.findings) && <div className="rx-detail"><span>Examination findings</span><p>{text(prescription.findings)}</p></div>}
         {Boolean(prescription.diagnosis) && <div className="rx-detail"><span>Diagnosis</span><p>{text(prescription.diagnosis)}</p></div>}
-        {services.length > 0 && <div className="rx-detail"><span>Consultation and Procedures</span><p>{services.map((service) => text(service.name)).join(" · ")}</p></div>}
+        {services.length > 0 && <div className="rx-detail"><span>Consultation and PROCEDURES</span><p>{services.map((service) => text(service.name)).join(" · ")}</p></div>}
       </div>
     </section>}
 
     <section className="rx-section rx-medicine-section">
       <div className="rx-section-title"><div><span className="rx-overline">Treatment plan</span><h3>Medicines</h3></div></div>
       {Array.isArray(prescription.items) && prescription.items.length > 0 ? <table className="rx-medicine-table">
-        <thead><tr><th>Medicine</th><th>Dose</th><th>Instructions</th><th>Frequency</th><th>Timing</th><th>Duration</th><th>Qty</th></tr></thead>
+        <thead><tr><th>Medicine</th><th>Dose</th><th>Frequency</th><th>Timing</th><th>Duration</th><th>Qty</th><th>Instructions</th></tr></thead>
         <tbody>{(prescription.items as unknown[]).map((value, index) => {
           const item = value && typeof value === "object" ? value as ApiRow : {};
           return <tr key={index}>
             <td><strong>{text(item.medicineName, "Medicine")}</strong></td>
             <td>{text(item.dose) || "—"}</td>
-            <td>{text(item.instructions) || "—"}</td>
             <td>{text(item.frequency) || "—"}</td>
             <td>{text(item.timing) || "—"}</td>
             <td>{text(item.duration) || "—"}</td>
             <td className="rx-quantity">{number(item.quantity)}</td>
+            <td>{text(item.instructions) || "—"}</td>
           </tr>;
         })}</tbody>
       </table> : <p className="rx-empty-medicines">No typed medicines were recorded.</p>}
