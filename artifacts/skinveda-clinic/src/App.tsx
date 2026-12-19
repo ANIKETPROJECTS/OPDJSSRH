@@ -299,6 +299,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
     || (location === '/patients' && hasSafeReturnRoute())
     || (location === '/appointments' && hasSafeReturnRoute())
     || (location === '/prescriptions' && hasSafeReturnRoute())
+    || (location === '/pharmacy' && hasSafeReturnRoute())
   ));
   useEffect(() => {
     if (location !== '/appointments') setAppointmentFormOpen(false);

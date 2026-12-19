@@ -21,12 +21,12 @@ import {
   type PurchaseInput,
   type SupplierInput,
 } from "@workspace/api-client-react";
-import { FileUp, PackagePlus, Plus, RefreshCw, Truck } from "lucide-react";
+import { FileUp, PackagePlus, Plus, Truck } from "lucide-react";
 import { ConfirmationDialog } from "../components/confirmation-dialog";
 import { Pagination, paginate } from "../components/pagination";
 import { InvoiceImport, type InvoiceData } from "../components/invoice-import";
 import { BackButton } from "../components/back-button";
-import { currentAppRouteWithQuery, hasSafeReturnRoute, replaceCurrentQueryState } from "../lib/navigation";
+import { currentAppRouteWithQuery, replaceCurrentQueryState } from "../lib/navigation";
 import {
   type ApiRow,
   Button,
@@ -128,6 +128,11 @@ export function PharmacyPage() {
   const [actionPaymentDate, setActionPaymentDate] = useState(todayString());
   const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("search") ?? "");
   const [inventoryFilter, setInventoryFilter] = useState(() => new URLSearchParams(window.location.search).get("filter") ?? "all");
+  const [categoryFilter, setCategoryFilter] = useState(() => new URLSearchParams(window.location.search).get("category") ?? "");
+  const [medicineStatusFilter, setMedicineStatusFilter] = useState(() => new URLSearchParams(window.location.search).get("medicineStatus") ?? "all");
+  const [supplierLicenceFilter, setSupplierLicenceFilter] = useState(() => new URLSearchParams(window.location.search).get("supplierLicence") ?? "all");
+  const [purchaseStatusFilter, setPurchaseStatusFilter] = useState(() => new URLSearchParams(window.location.search).get("purchaseStatus") ?? "all");
+  const [alertTypeFilter, setAlertTypeFilter] = useState(() => new URLSearchParams(window.location.search).get("alertType") ?? "all");
   const [medicineDraft, setMedicineDraft] = useState<MedicineInput>(emptyMedicine());
   const [editingMedicineId, setEditingMedicineId] = useState("");
   const [medicineReturnTarget, setMedicineReturnTarget] = useState<MedicineReturnTarget | null>(null);
@@ -158,7 +163,7 @@ export function PharmacyPage() {
   const [formError, setFormError] = useState("");
   const [success, setSuccess] = useState("");
   const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
-  const listFilterKey = useRef(`${inventoryDetailView}|${inventoryFilter}|${screen}|${search}|${selectedInventoryMedicineId}|${selectedSupplierId}|${tab}`);
+  const listFilterKey = useRef(`${inventoryDetailView}|${inventoryFilter}|${categoryFilter}|${medicineStatusFilter}|${supplierLicenceFilter}|${purchaseStatusFilter}|${alertTypeFilter}|${screen}|${search}|${selectedInventoryMedicineId}|${selectedSupplierId}|${tab}`);
   const medicinesQuery = useListMedicines({ includeInactive: true });
   const stockQuery = useGetStock();
   const alertsQuery = useGetStockAlerts();
@@ -196,45 +201,73 @@ export function PharmacyPage() {
     const batches = Array.isArray(entry.batches) ? entry.batches as ApiRow[] : [];
     return batches.filter(isExpiredBatch).map((batch) => ({ medicine, batch, batches, medicineId: text(medicine._id) }));
   }).filter(({ medicine, batch }) =>
-    !query || [medicine.name, medicine.genericName, batch.batchNo, batch.expiry].some((value) => text(value).toLowerCase().includes(query)),
+    (!query || [medicine.name, medicine.genericName, batch.batchNo, batch.expiry].some((value) => text(value).toLowerCase().includes(query)))
+    && (!categoryFilter || text(medicine.category) === categoryFilter),
   );
   const filteredStock = stockRows.filter((entry) => {
     const medicine = record(entry.medicine);
     const match = !query || [medicine.name, medicine.genericName, medicine.manufacturer, medicine.rack, ...(Array.isArray(entry.batches) ? entry.batches.map((batch) => record(batch).batchNo) : [])].some((value) => text(value).toLowerCase().includes(query));
+    const categoryMatch = !categoryFilter || text(medicine.category) === categoryFilter;
     const quantity = number(entry.quantity);
     const status = inventoryFilter === "all" || (inventoryFilter === "low" && quantity > 0 && quantity <= number(medicine.reorderLevel)) || (inventoryFilter === "out" && quantity <= 0) || (inventoryFilter === "expired" && Array.isArray(entry.batches) && entry.batches.some((batch) => isExpiredBatch(record(batch)) && number(record(batch).quantity) > 0));
-    return match && status;
+    return match && categoryMatch && status;
   });
-  const filteredMedicines = medicineRows.filter((medicine) => !query || [medicine.name, medicine.genericName, medicine.manufacturer].some((value) => text(value).toLowerCase().includes(query)));
-  const filteredSuppliers = supplierRows.filter((supplier) => !query || [supplier.name, supplier.contactPerson, supplier.phone, supplier.gstin, supplier.fssaiLicence, supplier.email, ...(Array.isArray(supplier.contactPersons) ? supplier.contactPersons : []), ...(Array.isArray(supplier.phoneNumbers) ? supplier.phoneNumbers : [])].some((value) => text(value).toLowerCase().includes(query)));
-  const filteredPurchases = purchaseRows.filter((purchase) => !query || [purchase.invoiceNo, record(purchase.supplierId).name].some((value) => text(value).toLowerCase().includes(query)));
+  const filteredMedicines = medicineRows.filter((medicine) =>
+    (!query || [medicine.name, medicine.genericName, medicine.manufacturer].some((value) => text(value).toLowerCase().includes(query)))
+    && (!categoryFilter || text(medicine.category) === categoryFilter)
+    && (medicineStatusFilter === "all" || (medicineStatusFilter === "active" ? medicine.active !== false : medicine.active === false)),
+  );
+  const filteredSuppliers = supplierRows.filter((supplier) => {
+    const matchesSearch = !query || [supplier.name, supplier.contactPerson, supplier.phone, supplier.gstin, supplier.drugLicence, supplier.fssaiLicence, supplier.email, ...(Array.isArray(supplier.contactPersons) ? supplier.contactPersons : []), ...(Array.isArray(supplier.phoneNumbers) ? supplier.phoneNumbers : [])].some((value) => text(value).toLowerCase().includes(query));
+    const hasLicence = Boolean(text(supplier.drugLicence) || text(supplier.fssaiLicence));
+    return matchesSearch && (supplierLicenceFilter === "all" || (supplierLicenceFilter === "licensed" ? hasLicence : !hasLicence));
+  });
+  const filteredPurchases = purchaseRows.filter((purchase) =>
+    (!query || [purchase.invoiceNo, record(purchase.supplierId).name].some((value) => text(value).toLowerCase().includes(query)))
+    && (purchaseStatusFilter === "all" || text(purchase.status).toLowerCase() === purchaseStatusFilter),
+  );
+  const filteredAlerts = alertRows.filter((alert) => {
+    const batch = record(alert.batch);
+    const medicine = record(alert.medicine);
+    const matchesSearch = !query || [alert.medicineName, medicine.name, batch.batchNo, alert.type].some((value) => text(value).toLowerCase().includes(query));
+    const type = text(alert.type);
+    const matchesType = alertTypeFilter === "all"
+      || (alertTypeFilter === "stock" && ["low_stock", "out_of_stock"].includes(type))
+      || (alertTypeFilter === "expiry" && (type === "expired" || type.startsWith("expiring_")));
+    return matchesSearch && matchesType;
+  });
   const stockPageData = paginate(filteredStock, listPage);
   const medicinePageData = paginate(filteredMedicines, listPage);
   const supplierPageData = paginate(filteredSuppliers, listPage);
   const supplierPurchasePageData = paginate(selectedSupplierPurchases, listPage);
   const purchasePageData = paginate(filteredPurchases, listPage);
-  const alertPageData = paginate(alertRows, listPage);
+  const alertPageData = paginate(filteredAlerts, listPage);
   const expiredBatchPageData = paginate(expiredBatchRows, listPage);
   const inventoryBatchPageData = paginate(visibleInventoryBatches, listPage);
   const ledgerRows = rows(ledgerQuery.data);
   const ledgerPageData = paginate(ledgerRows, listPage);
   useEffect(() => {
-    const key = `${inventoryDetailView}|${inventoryFilter}|${screen}|${search}|${selectedInventoryMedicineId}|${selectedSupplierId}|${tab}`;
+    const key = `${inventoryDetailView}|${inventoryFilter}|${categoryFilter}|${medicineStatusFilter}|${supplierLicenceFilter}|${purchaseStatusFilter}|${alertTypeFilter}|${screen}|${search}|${selectedInventoryMedicineId}|${selectedSupplierId}|${tab}`;
     if (listFilterKey.current === key) return;
     listFilterKey.current = key;
     setListPage(1);
-  }, [inventoryDetailView, inventoryFilter, screen, search, selectedInventoryMedicineId, selectedSupplierId, tab]);
+  }, [alertTypeFilter, categoryFilter, inventoryDetailView, inventoryFilter, medicineStatusFilter, purchaseStatusFilter, screen, search, selectedInventoryMedicineId, selectedSupplierId, supplierLicenceFilter, tab]);
   useEffect(() => {
     replaceCurrentQueryState({
       tab,
       search,
       filter: inventoryFilter,
+      category: categoryFilter,
+      medicineStatus: medicineStatusFilter,
+      supplierLicence: supplierLicenceFilter,
+      purchaseStatus: purchaseStatusFilter,
+      alertType: alertTypeFilter,
       supplierId: selectedSupplierId,
       medicineId: selectedInventoryMedicineId,
       inventoryView: inventoryDetailView,
       page: listPage,
     });
-  }, [inventoryDetailView, inventoryFilter, listPage, search, selectedInventoryMedicineId, selectedSupplierId, tab]);
+  }, [alertTypeFilter, categoryFilter, inventoryDetailView, inventoryFilter, listPage, medicineStatusFilter, purchaseStatusFilter, search, selectedInventoryMedicineId, selectedSupplierId, supplierLicenceFilter, tab]);
   const purchaseEstimate = (() => {
     const bases = purchaseLines.map((line) => {
       const gross = line.purchaseRatePaise * line.quantity;
@@ -710,8 +743,7 @@ export function PharmacyPage() {
 
   return pageFrame(
     <div className="pharmacy-module">
-      {screen === "list" && hasSafeReturnRoute() && <div className="mb-3 flex justify-end"><BackButton fallback={currentAppRouteWithQuery({})} /></div>}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3"><nav aria-label="Pharmacy sections" className="flex flex-wrap gap-2">{tabs.map((item) => <button type="button" key={item.id} data-testid={`tab-pharmacy-${item.id}`} onClick={() => { setTab(item.id); setScreen("list"); setSearch(""); setSupplierReturnId(""); setFormError(""); setSuccess(""); }} className={`tab-button ${(tab === item.id && screen === "list") || (item.id === "inventory" && (screen === "inventory-detail" || screen === "inventory-ledger")) || (item.id === "suppliers" && (screen === "supplier" || screen === "supplier-detail")) ? "tab-button-active" : ""}`}>{item.label}{item.id === "alerts" && alertRows.length > 0 ? ` (${alertRows.length})` : item.id === "expired" && expiredBatchRows.length > 0 ? ` (${expiredBatchRows.length})` : ""}</button>)}</nav><Button type="button" onClick={refresh}><RefreshCw size={15} />Refresh</Button></div>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3"><nav aria-label="Pharmacy sections" className="flex flex-wrap gap-2">{tabs.map((item) => <button type="button" key={item.id} data-testid={`tab-pharmacy-${item.id}`} onClick={() => { setTab(item.id); setScreen("list"); setSearch(""); setSupplierReturnId(""); setFormError(""); setSuccess(""); }} className={`tab-button ${(tab === item.id && screen === "list") || (item.id === "inventory" && (screen === "inventory-detail" || screen === "inventory-ledger")) || (item.id === "suppliers" && (screen === "supplier" || screen === "supplier-detail")) ? "tab-button-active" : ""}`}>{item.label}{item.id === "alerts" && alertRows.length > 0 ? ` (${alertRows.length})` : item.id === "expired" && expiredBatchRows.length > 0 ? ` (${expiredBatchRows.length})` : ""}</button>)}</nav></div>
       {formError && <div className="mb-4"><ErrorNotice error={formError} fallback="The request could not be completed." /></div>}
       {success && <div className="mb-4"><Notice type="success">{success}</Notice></div>}
       {tab === "purchases" && screen === "invoice-import" && <InvoiceImport onClose={() => setScreen("list")} onExtracted={loadExtractedInvoice} />}
@@ -780,7 +812,55 @@ export function PharmacyPage() {
           </form>
         </section>
       </div>}
-      {screen === "list" && tab !== "alerts" && <div className="mb-5 flex flex-wrap items-end gap-3"><div className="w-full max-w-sm"><Field label={`Search ${tab}`}><input className="input-control" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={tab === "inventory" ? "Medicine, batch or rack" : tab === "purchases" ? "Invoice or supplier" : `Search ${tab}`} /></Field></div>{tab === "inventory" && <div className="w-full max-w-xs"><Field label="Stock status"><Select value={inventoryFilter} onChange={setInventoryFilter}><option value="all">All stock</option><option value="low">Low stock</option><option value="out">Out of stock</option><option value="expired">Has expired stock</option></Select></Field></div>}{tab === "medicines" && <Button type="button" variant="primary" onClick={() => { setEditingMedicineId(""); setMedicineDraft(emptyMedicine()); setMedicineReturnTarget(null); setScreen("medicine"); }}>Add medicine</Button>}{tab === "suppliers" && <Button type="button" variant="primary" onClick={() => { setEditingSupplierId(""); setSupplierDraft(emptySupplier()); setScreen("supplier"); }}>Add supplier</Button>}{tab === "purchases" && <><Button type="button" variant="primary" onClick={() => setScreen("invoice-import")}><FileUp size={15} />Upload invoice</Button><Button type="button" onClick={newManualPurchase}>Record purchase</Button></>}</div>}
+      {screen === "list" && <div className="pharmacy-list-toolbar mb-6">
+        <div className="pharmacy-list-search">
+          <Field label={`Search ${tab}`}>
+            <input
+              aria-label={`Search ${tab}`}
+              data-testid={`input-pharmacy-search-${tab}`}
+              className="input-control"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={tab === "inventory" ? "Medicine, batch or rack" : tab === "purchases" ? "Invoice or supplier" : tab === "alerts" ? "Medicine, batch or alert" : `Search ${tab}`}
+            />
+          </Field>
+        </div>
+        {(tab === "inventory" || tab === "medicines" || tab === "expired") && <Field label="Category" className="pharmacy-filter-control">
+          <Select aria-label="Filter by category" data-testid="filter-pharmacy-category" value={categoryFilter} onChange={setCategoryFilter}>
+            <option value="">All categories</option>
+            {knownMedicineCategories.map((category) => <option key={category} value={category}>{category}</option>)}
+          </Select>
+        </Field>}
+        {tab === "inventory" && <Field label="Stock status" className="pharmacy-filter-control">
+          <Select aria-label="Filter by stock status" data-testid="filter-pharmacy-stock-status" value={inventoryFilter} onChange={setInventoryFilter}>
+            <option value="all">All stock</option><option value="low">Low stock</option><option value="out">Out of stock</option><option value="expired">Has expired stock</option>
+          </Select>
+        </Field>}
+        {tab === "medicines" && <Field label="Medicine status" className="pharmacy-filter-control">
+          <Select aria-label="Filter by medicine status" data-testid="filter-pharmacy-medicine-status" value={medicineStatusFilter} onChange={setMedicineStatusFilter}>
+            <option value="all">All medicines</option><option value="active">Active</option><option value="inactive">Inactive</option>
+          </Select>
+        </Field>}
+        {tab === "suppliers" && <Field label="Licence status" className="pharmacy-filter-control">
+          <Select aria-label="Filter suppliers by licence" data-testid="filter-pharmacy-supplier-licence" value={supplierLicenceFilter} onChange={setSupplierLicenceFilter}>
+            <option value="all">All suppliers</option><option value="licensed">Has licence</option><option value="unlicensed">No licence</option>
+          </Select>
+        </Field>}
+        {tab === "purchases" && <>
+          <Field label="Payment status" className="pharmacy-filter-control">
+            <Select aria-label="Filter purchases by payment status" data-testid="filter-pharmacy-purchase-status" value={purchaseStatusFilter} onChange={setPurchaseStatusFilter}>
+              <option value="all">All statuses</option><option value="paid">Paid</option><option value="partial">Partial</option><option value="unpaid">Unpaid</option>
+            </Select>
+          </Field>
+          <div className="pharmacy-list-actions"><Button type="button" variant="primary" onClick={() => setScreen("invoice-import")}><FileUp size={15} />Upload invoice</Button><Button type="button" onClick={newManualPurchase}>Record purchase</Button></div>
+        </>}
+        {tab === "suppliers" && <Button type="button" variant="primary" onClick={() => { setEditingSupplierId(""); setSupplierDraft(emptySupplier()); setScreen("supplier"); }}>Add supplier</Button>}
+        {tab === "alerts" && <Field label="Alert type" className="pharmacy-filter-control">
+          <Select aria-label="Filter alerts by type" data-testid="filter-pharmacy-alert-type" value={alertTypeFilter} onChange={setAlertTypeFilter}>
+            <option value="all">All alerts</option><option value="stock">Stock alerts</option><option value="expiry">Expiry alerts</option>
+          </Select>
+        </Field>}
+      </div>}
       {tab === "inventory" && screen === "list" && (
         <Panel title="Current inventory" detail="Open a medicine to view its batches, add or remove stock, and review expiry dates.">
           {stockQuery.isLoading ? <LoadingBlock /> : stockQuery.isError ? <ErrorNotice error={stockQuery.error} fallback="Inventory could not be loaded." /> : filteredStock.length === 0 ? <EmptyState title="No matching inventory" detail="Change the filters or record a supplier purchase." /> : <>
@@ -1092,7 +1172,7 @@ export function PharmacyPage() {
       )}
       {tab === "alerts" && screen === "list" && (
         <Panel title="Stock and expiry alerts" detail="Review low stock, out-of-stock medicines and batches nearing expiry.">
-          {alertsQuery.isLoading ? <LoadingBlock /> : alertsQuery.isError ? <ErrorNotice error={alertsQuery.error} fallback="Stock alerts could not be loaded." /> : alertRows.length === 0 ? <EmptyState title="No current alerts" detail="Stock and expiry alerts will appear here." /> : <>
+          {alertsQuery.isLoading ? <LoadingBlock /> : alertsQuery.isError ? <ErrorNotice error={alertsQuery.error} fallback="Stock alerts could not be loaded." /> : filteredAlerts.length === 0 ? <EmptyState title="No matching alerts" detail="Change the search or alert type filter." /> : <>
             <div className="table-scroll"><table className="data-table"><thead><tr><th>Alert</th><th>Medicine</th><th>Batch</th><th>Expiry / quantity</th><th></th></tr></thead><tbody>{alertPageData.items.map((alert, index) => {
             const batch = record(alert.batch);
             const medicine = record(alert.medicine);
@@ -1101,7 +1181,7 @@ export function PharmacyPage() {
             const medicineId = text(medicine._id, text(record(batch.medicineId)._id));
             return <tr key={`${alertType}-${text(batch._id, text(medicine._id))}-${index}`}><td><StatusPill value={label} /></td><td>{text(alert.medicineName, text(medicine.name))} <DemoTag value={medicine.isDemo || batch.isDemo} /></td><td>{text(batch.batchNo) || "—"}</td><td>{Boolean(batch.expiry) ? displayDate(batch.expiry) : `${number(alert.quantity)} units`}</td><td>{Boolean(medicineId) && <Button type="button" onClick={() => openInventoryMedicine(medicineId)}>Manage batches</Button>}</td></tr>;
           })}</tbody></table></div>
-            <Pagination total={alertRows.length} page={alertPageData.page} onPageChange={setListPage} id="pharmacy-alerts" label="Stock alerts" />
+            <Pagination total={filteredAlerts.length} page={alertPageData.page} onPageChange={setListPage} id="pharmacy-alerts" label="Stock alerts" />
           </>}
         </Panel>
       )}
