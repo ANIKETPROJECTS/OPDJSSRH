@@ -1031,6 +1031,8 @@ export function PrescriptionsPage() {
   });
   const prescriptionFilterKey = useRef(`${dateFrom}|${dateTo}|${filterPatientId}|${prescriptionListType}|${searchPrescription}`);
   const [viewedPrescription, setViewedPrescription] = useState<ApiRow | null>(null);
+  const previewCanvasRef = useRef<HTMLDivElement>(null);
+  const [previewScale, setPreviewScale] = useState(1);
   const [previousPrescriptionsOpen, setPreviousPrescriptionsOpen] = useState(false);
   const [editingId, setEditingId] = useState("");
   const [selectedPrescription, setSelectedPrescription] = useState<ApiRow | null>(null);
@@ -1267,6 +1269,30 @@ export function PrescriptionsPage() {
   }
   const printSettings = record(settingsQuery.data);
   const prescriptionPaperSize = text(record(printSettings.printPreferences).prescriptionPaper, "A4") === "A5" ? "A5" : "A4";
+  useEffect(() => {
+    const canvas = previewCanvasRef.current;
+    if (!viewedPrescription || !canvas) return;
+    const updateScale = () => {
+      const styles = window.getComputedStyle(canvas);
+      const availableWidth = canvas.clientWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight);
+      const availableHeight = canvas.clientHeight - parseFloat(styles.paddingTop) - parseFloat(styles.paddingBottom);
+      if (availableWidth <= 0 || availableHeight <= 0) return;
+      const pageWidthMm = prescriptionPaperSize === "A5" ? 148 : 210;
+      const pageHeightMm = prescriptionPaperSize === "A5" ? 210 : 297;
+      const pageWidthPx = Math.min(pageWidthMm * 96 / 25.4, availableWidth);
+      const pageHeightPx = pageWidthPx * pageHeightMm / pageWidthMm;
+      const nextScale = Math.max(0.25, Math.min(1, availableHeight / pageHeightPx));
+      setPreviewScale((current) => Math.abs(current - nextScale) > 0.005 ? nextScale : current);
+    };
+    const observer = new ResizeObserver(updateScale);
+    observer.observe(canvas);
+    window.addEventListener("resize", updateScale);
+    updateScale();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", updateScale);
+    };
+  }, [viewedPrescription, prescriptionPaperSize]);
   const resolvePatient = (prescription: ApiRow | null) => {
     const patientRef = prescription?.patientId;
     const patientId = text(record(patientRef)._id, text(patientRef));
@@ -1486,7 +1512,7 @@ export function PrescriptionsPage() {
         </section>
       </div>}
       {viewedPrescription && <div className="rx-preview-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/45 p-2 sm:p-4" onClick={(event) => { if (event.target === event.currentTarget) setViewedPrescription(null); }}>
-        <section role="dialog" aria-modal="true" aria-labelledby="prescription-view-title" className="rx-preview-dialog my-3 w-full">
+        <section role="dialog" aria-modal="true" aria-labelledby="prescription-view-title" className="rx-preview-dialog my-0 w-full">
           <div className="rx-preview-toolbar">
             <div className="min-w-0"><h2 id="prescription-view-title">Prescription preview</h2></div>
             <div className="rx-preview-actions">
@@ -1495,17 +1521,19 @@ export function PrescriptionsPage() {
             </div>
           </div>
           {Boolean(viewedPrescription.isBilled) && <div className="rx-preview-warning"><Notice type="warning">This prescription has been billed and is read-only.</Notice></div>}
-          <div className={`rx-document-canvas${prescriptionPaperSize === "A5" ? " is-a5" : ""}`}>
-            <PrescriptionDocument
-              prescription={viewedPrescription}
-              patient={viewedPatient}
-              services={viewedServices}
-              allergies={viewedAllergies}
-              handwritingPages={viewedHandwritingPages}
-              signatureImageDataUrl={text(record(printSettings.printPreferences).signatureImageDataUrl)}
-              stampImageDataUrl={text(record(printSettings.printPreferences).stampImageDataUrl)}
-              className={`rx-document-preview${prescriptionPaperSize === "A5" ? " paper-a5" : " paper-a4"}`}
-            />
+          <div ref={previewCanvasRef} className={`rx-document-canvas${prescriptionPaperSize === "A5" ? " is-a5" : ""}`}>
+            <div className={`rx-document-scale-frame${prescriptionPaperSize === "A5" ? " is-a5" : ""}`} style={{ zoom: previewScale }}>
+              <PrescriptionDocument
+                prescription={viewedPrescription}
+                patient={viewedPatient}
+                services={viewedServices}
+                allergies={viewedAllergies}
+                handwritingPages={viewedHandwritingPages}
+                signatureImageDataUrl={text(record(printSettings.printPreferences).signatureImageDataUrl)}
+                stampImageDataUrl={text(record(printSettings.printPreferences).stampImageDataUrl)}
+                className={`rx-document-preview${prescriptionPaperSize === "A5" ? " paper-a5" : " paper-a4"}`}
+              />
+            </div>
           </div>
         </section>
       </div>}

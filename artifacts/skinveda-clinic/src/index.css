@@ -845,6 +845,7 @@ select.input-control {
   display: flex;
   width: min(100%, 1120px);
   max-width: none;
+  height: calc(100dvh - 48px);
   max-height: calc(100dvh - 48px);
   flex-direction: column;
   overflow: hidden;
@@ -871,7 +872,9 @@ select.input-control {
 .rx-preview-actions .button-primary,
 .rx-preview-actions .button-secondary { min-height: 42px; padding: 0 13px; font-size: 13px; }
 .rx-preview-warning { flex: 0 0 auto; background: #fff; padding: 10px 20px 0; }
-.rx-document-canvas { min-height: 0; flex: 1 1 auto; overflow: auto; padding: 24px; overscroll-behavior: contain; }
+.rx-document-canvas { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; align-items: center; overflow: auto; padding: 24px; overscroll-behavior: contain; }
+.rx-document-scale-frame { width: min(210mm, 100%); flex: 0 0 auto; }
+.rx-document-scale-frame.is-a5 { width: min(148mm, 100%); }
 .rx-document-preview {
   display: flex;
   width: min(210mm, 100%);
@@ -958,7 +961,7 @@ select.input-control {
 .rx-document-preview.paper-a5 .rx-medicine-table th { font-size: 8px; }
 .rx-document-canvas.is-a5 { padding-top: 28px; }
 @media (max-width: 767px) {
-  .prescription-page .rx-preview-dialog { max-height: calc(100dvh - 24px); }
+  .prescription-page .rx-preview-dialog { height: calc(100dvh - 24px); max-height: calc(100dvh - 24px); }
   .rx-preview-backdrop { padding: max(12px, env(safe-area-inset-top)) 10px max(12px, env(safe-area-inset-bottom)); }
   .rx-preview-toolbar { align-items: flex-start; padding: 14px; }
   .rx-preview-actions { justify-content: flex-start; }
