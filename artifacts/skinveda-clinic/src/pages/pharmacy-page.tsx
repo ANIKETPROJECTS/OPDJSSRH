@@ -90,7 +90,7 @@ const emptyLine = (): PurchaseLineDraft => ({
 });
 
 function pageFrame(children: ReactNode) {
-  return <div className="w-full px-6 pb-12 pt-6 md:px-10">{children}</div>;
+  return <div className="pharmacy-page-frame w-full px-6 pb-12 pt-6 md:px-10">{children}</div>;
 }
 
 function compactMedicineBatchPrefix(name: string): string {
@@ -709,7 +709,7 @@ export function PharmacyPage() {
   ];
 
   return pageFrame(
-    <>
+    <div className="pharmacy-module">
       {screen === "list" && hasSafeReturnRoute() && <div className="mb-3 flex justify-end"><BackButton fallback={currentAppRouteWithQuery({})} /></div>}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3"><nav aria-label="Pharmacy sections" className="flex flex-wrap gap-2">{tabs.map((item) => <button type="button" key={item.id} data-testid={`tab-pharmacy-${item.id}`} onClick={() => { setTab(item.id); setScreen("list"); setSearch(""); setSupplierReturnId(""); setFormError(""); setSuccess(""); }} className={`tab-button ${(tab === item.id && screen === "list") || (item.id === "inventory" && (screen === "inventory-detail" || screen === "inventory-ledger")) || (item.id === "suppliers" && (screen === "supplier" || screen === "supplier-detail")) ? "tab-button-active" : ""}`}>{item.label}{item.id === "alerts" && alertRows.length > 0 ? ` (${alertRows.length})` : item.id === "expired" && expiredBatchRows.length > 0 ? ` (${expiredBatchRows.length})` : ""}</button>)}</nav><Button type="button" onClick={refresh}><RefreshCw size={15} />Refresh</Button></div>
       {formError && <div className="mb-4"><ErrorNotice error={formError} fallback="The request could not be completed." /></div>}
@@ -1130,7 +1130,7 @@ export function PharmacyPage() {
         testId="medicine-csv-import"
         confirmDisabled={importMedicines.isPending}
       />}
-    </>,
+    </div>,
   );
 }
 
