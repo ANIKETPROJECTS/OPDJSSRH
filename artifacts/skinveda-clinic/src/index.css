@@ -1944,6 +1944,16 @@ select.input-control {
   justify-content: center;
   padding: 0;
 }
+.pharmacy-module .pharmacy-expired-purchase-action,
+.pharmacy-module .pharmacy-expired-purchase-action:hover:not(:disabled) {
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.pharmacy-module .pharmacy-expired-purchase-action:focus-visible {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: 2px;
+}
 .pharmacy-module .pharmacy-list-toolbar label > span {
   margin-bottom: 6px;
   color: #111827;

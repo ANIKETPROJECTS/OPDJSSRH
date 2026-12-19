@@ -1284,11 +1284,11 @@ export function PharmacyPage() {
                 <td>{text(medicine.category) || "—"}</td>
                 <td>{batchLabel}</td>
                 <td className="whitespace-nowrap">{displayDate(batch.expiry)}</td>
-                <td>{number(batch.quantity)} {text(medicine.unit)}</td>
+                <td>{number(batch.quantity)}</td>
                 <td>
                   <Button
                     type="button"
-                    className="pharmacy-icon-action"
+                    className="pharmacy-icon-action pharmacy-expired-purchase-action"
                     data-testid={`button-view-expired-purchase-${text(batch._id)}`}
                     aria-label={purchase ? `View purchase details for ${text(medicine.name)}, batch ${batchLabel}` : `No purchase details found for ${text(medicine.name)}, batch ${batchLabel}`}
                     title={purchase ? "View purchase details" : "No purchase record found"}
