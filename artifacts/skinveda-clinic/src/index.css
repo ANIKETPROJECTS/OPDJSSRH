@@ -2090,6 +2090,15 @@ select.input-control {
 }
 .pharmacy-detail-table { margin-top: 4px; }
 .pharmacy-detail-panel .data-table { min-width: 740px; }
+.pharmacy-return-guidance {
+  max-width: 760px;
+  border-left: 3px solid #2c735f;
+  background: #f2f7f4;
+  padding: 12px 14px;
+  color: #42534a;
+  font-size: 14px;
+  line-height: 1.55;
+}
 .pharmacy-module nav[aria-label="Pharmacy sections"] {
   min-width: 0;
   flex-wrap: nowrap;
