@@ -9,7 +9,6 @@ import {
   useGetStock,
   useGetStockLedger,
   getPurchaseInvoiceFile,
-  useImportMedicines,
   useListMedicines,
   useListPurchases,
   useListSuppliers,
@@ -29,6 +28,7 @@ import { Pagination, paginate } from "../components/pagination";
 import { InvoiceImport, type InvoiceData } from "../components/invoice-import";
 import { BackButton } from "../components/back-button";
 import { replaceCurrentQueryState } from "../lib/navigation";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
 import {
   type ApiRow,
   Button,
@@ -143,6 +143,7 @@ export function PharmacyPage() {
   const [purchaseStatusFilter, setPurchaseStatusFilter] = useState(() => new URLSearchParams(window.location.search).get("purchaseStatus") ?? "all");
   const [medicineDraft, setMedicineDraft] = useState<MedicineInput>(emptyMedicine());
   const [editingMedicineId, setEditingMedicineId] = useState("");
+  const [medicineEditOpen, setMedicineEditOpen] = useState(false);
   const [medicineReturnTarget, setMedicineReturnTarget] = useState<MedicineReturnTarget | null>(null);
   const [supplierDraft, setSupplierDraft] = useState<SupplierInput>(emptySupplier());
   const [editingSupplierId, setEditingSupplierId] = useState("");
@@ -170,7 +171,6 @@ export function PharmacyPage() {
   const [listPage, setListPage] = useState(() => Math.max(1, Number(new URLSearchParams(window.location.search).get("page")) || 1));
   const [formError, setFormError] = useState("");
   const [success, setSuccess] = useState("");
-  const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
   const listFilterKey = useRef(`${inventoryDetailView}|${inventoryFilter}|${categoryFilter}|${medicineStatusFilter}|${supplierLicenceFilter}|${purchaseStatusFilter}|${screen}|${search}|${selectedInventoryMedicineId}|${selectedSupplierId}|${tab}`);
   const medicinesQuery = useListMedicines({ includeInactive: true });
   const stockQuery = useGetStock();
@@ -179,7 +179,6 @@ export function PharmacyPage() {
   const ledgerQuery = useGetStockLedger(selectedLedgerId, { query: { enabled: Boolean(selectedLedgerId) } });
   const createMedicine = useCreateMedicine();
   const updateMedicine = useUpdateMedicine();
-  const importMedicines = useImportMedicines();
   const createSupplier = useCreateSupplier();
   const updateSupplier = useUpdateSupplier();
   const createPurchase = useCreatePurchase();
@@ -327,6 +326,7 @@ export function PharmacyPage() {
         setEditingMedicineId("");
         const returnTarget = medicineReturnTarget;
         setMedicineReturnTarget(null);
+        setMedicineEditOpen(false);
         setTab(returnTarget?.tab ?? "medicines");
         setScreen(returnTarget?.screen ?? "list");
         refresh();
@@ -351,13 +351,13 @@ export function PharmacyPage() {
       reorderLevel: number(medicine.reorderLevel),
       active: medicine.active !== false,
     });
-    setTab("medicines");
-    setScreen("medicine");
+    setMedicineEditOpen(true);
     setFormError("");
   }
   function returnFromMedicineEditor() {
     setEditingMedicineId("");
     setMedicineDraft(emptyMedicine());
+    setMedicineEditOpen(false);
     setFormError("");
     if (returnToPurchaseLine !== null) {
       setReturnToPurchaseLine(null);
@@ -375,34 +375,6 @@ export function PharmacyPage() {
   const medicineBackLabel = returnToPurchaseLine !== null
     ? "Back to purchase"
     : medicineReturnTarget?.tab === "inventory" ? "Back to inventory" : "Back to medicines";
-  function importCsv(file?: File) {
-    if (!file) return;
-    setPendingImportFile(file);
-  }
-
-  async function confirmImportCsv() {
-    const file = pendingImportFile;
-    if (!file) return;
-    setPendingImportFile(null);
-    setFormError("");
-    setSuccess("");
-    try {
-      const csv = await file.text();
-      importMedicines.mutate({ data: { csv } }, {
-        onSuccess: (result) => {
-          const response = record(result);
-          const count = number(response.imported);
-          const errors = Array.isArray(response.errors) ? response.errors.map(record) : [];
-          setSuccess(`${count} medicine rows imported${errors.length ? `; ${errors.length} row${errors.length === 1 ? "" : "s"} need review` : ""}.`);
-          if (errors.length) setFormError(errors.map((entry) => `Row ${number(entry.row)}: ${text(entry.message)}`).join(" · "));
-          refresh();
-        },
-        onError: (error) => setFormError(errorMessage(error, "CSV could not be imported.")),
-      });
-    } catch {
-      setFormError("The selected CSV file could not be read.");
-    }
-  }
   function saveSupplier(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError("");
@@ -866,7 +838,7 @@ export function PharmacyPage() {
         {(tab === "inventory" || tab === "medicines" || tab === "expired") && <Field label="Category" className="pharmacy-filter-control">
           <Select aria-label="Filter by category" data-testid="filter-pharmacy-category" value={categoryFilter} onChange={setCategoryFilter}>
             <option value="">All categories</option>
-            {knownMedicineCategories.map((category) => <option key={category} value={category}>{category}</option>)}
+            {knownMedicineCategories.map((category) => <option key={category} value={category}>{category.toUpperCase()}</option>)}
           </Select>
         </Field>}
         {tab === "inventory" && <Field label="Stock status" className="pharmacy-filter-control">
@@ -1027,19 +999,18 @@ export function PharmacyPage() {
       {tab === "medicines" && (
         <div>
           {screen === "medicine" && <Panel action={<BackButton fallback="/pharmacy" label={medicineBackLabel} onClick={returnFromMedicineEditor} />}>
-            <form onSubmit={saveMedicine} className="space-y-3">
-              <Field label="Medicine name"><input className="input-control" required value={medicineDraft.name} onChange={(event) => setMedicineDraft((current) => ({ ...current, name: event.target.value }))} /></Field>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Category"><Select value={knownMedicineCategories.includes(medicineDraft.category) ? medicineDraft.category : "__custom__"} onChange={(value) => setMedicineDraft((current) => ({ ...current, category: value === "__custom__" ? "" : value }))}>{knownMedicineCategories.map((value) => <option key={value}>{value}</option>)}<option value="__custom__">Add new type…</option></Select></Field>
-                {!knownMedicineCategories.includes(medicineDraft.category) && <Field label="New medicine type"><input className="input-control" required maxLength={80} placeholder="Enter category" value={medicineDraft.category} onChange={(event) => setMedicineDraft((current) => ({ ...current, category: event.target.value }))} /></Field>}
+            <form onSubmit={saveMedicine} className="space-y-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label="Medicine name"><input className="input-control" required value={medicineDraft.name} onChange={(event) => setMedicineDraft((current) => ({ ...current, name: event.target.value }))} /></Field>
+                <Field label="Category"><Select value={knownMedicineCategories.includes(medicineDraft.category) ? medicineDraft.category : "__custom__"} onChange={(value) => setMedicineDraft((current) => ({ ...current, category: value === "__custom__" ? "" : value as MedicineInput["category"] }))}>{knownMedicineCategories.map((value) => <option key={value} value={value}>{value.toUpperCase()}</option>)}<option value="__custom__">Add new type…</option></Select></Field>
+                {!knownMedicineCategories.includes(medicineDraft.category) && <Field label="New medicine type"><input className="input-control uppercase" required maxLength={80} placeholder="Enter category" value={medicineDraft.category} onChange={(event) => setMedicineDraft((current) => ({ ...current, category: event.target.value.toUpperCase() as MedicineInput["category"] }))} /></Field>}
               </div>
               <div className="flex gap-2"><Button type="submit" variant="primary" disabled={createMedicine.isPending || updateMedicine.isPending}><PackagePlus size={15} />{editingMedicineId ? "Save medicine" : "Add medicine"}</Button>{editingMedicineId && <Button type="button" onClick={returnFromMedicineEditor}>Cancel</Button>}</div>
             </form>
-            <div className="mt-5 border-t border-border pt-4"><label className="button-secondary cursor-pointer"><FileUp size={15} />Import medicine CSV<input className="sr-only" type="file" accept=".csv,text/csv" onChange={(event) => { void importCsv(event.target.files?.[0]); event.currentTarget.value = ""; }} /></label><p className="mt-2 text-[10px] leading-4 text-muted-foreground">Required headers: name, category, unit, pack size. Optional columns: generic name, manufacturer, GST, HSN, schedule, rack, reorder level.</p></div>
           </Panel>}
           {screen === "list" && <Panel className="pharmacy-list-panel">
             {medicinesQuery.isLoading ? <LoadingBlock /> : medicinesQuery.isError ? <ErrorNotice error={medicinesQuery.error} fallback="Medicines could not be loaded." /> : filteredMedicines.length === 0 ? <EmptyState title="No matching medicines" detail="New medicines are added when recording a purchase." /> : <>
-              <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine name</th><th>Category</th><th>Actions</th></tr></thead><tbody>{medicinePageData.items.map((medicine) => <tr key={text(medicine._id)}><td><strong>{text(medicine.name)}</strong> <DemoTag value={medicine.isDemo} /></td><td>{text(medicine.category)}</td><td><Button type="button" className="pharmacy-icon-action" aria-label={`Edit ${text(medicine.name)}`} title="Edit medicine" onClick={() => editMedicine(medicine)}><Pencil size={18} aria-hidden="true" /></Button></td></tr>)}</tbody></table></div>
+              <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine name</th><th>Category</th><th>Actions</th></tr></thead><tbody>{medicinePageData.items.map((medicine) => <tr key={text(medicine._id)}><td><strong>{text(medicine.name)}</strong> <DemoTag value={medicine.isDemo} /></td><td className="uppercase">{text(medicine.category)}</td><td><Button type="button" className="pharmacy-icon-action" aria-label={`Edit ${text(medicine.name)}`} title="Edit medicine" onClick={() => editMedicine(medicine)}><Pencil size={18} aria-hidden="true" /></Button></td></tr>)}</tbody></table></div>
               <Pagination total={filteredMedicines.length} page={medicinePageData.page} onPageChange={setListPage} id="pharmacy-medicines" label="Medicine catalog" />
             </>}
           </Panel>}
@@ -1268,16 +1239,36 @@ export function PharmacyPage() {
           </>}
         </Panel>
       )}
-      {pendingImportFile && <ConfirmationDialog
-        title="Import medicine CSV?"
-        description="Rows with matching medicine names update existing records. Review the file before continuing."
-        confirmLabel={importMedicines.isPending ? "Importing…" : "Import medicines"}
-        cancelLabel="Choose another file"
-        onCancel={() => setPendingImportFile(null)}
-        onConfirm={() => void confirmImportCsv()}
-        testId="medicine-csv-import"
-        confirmDisabled={importMedicines.isPending}
-      />}
+      <Dialog open={medicineEditOpen} onOpenChange={(open) => { if (!open) returnFromMedicineEditor(); }}>
+        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto rounded-none border-border bg-white p-6 sm:rounded-none">
+          <DialogHeader>
+            <DialogTitle>Edit medicine details</DialogTitle>
+            <DialogDescription>Update the medicine master record.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={saveMedicine} className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Medicine name"><input className="input-control" required value={medicineDraft.name} onChange={(event) => setMedicineDraft((current) => ({ ...current, name: event.target.value }))} /></Field>
+              <Field label="Category"><Select value={knownMedicineCategories.includes(medicineDraft.category) ? medicineDraft.category : "__custom__"} onChange={(value) => setMedicineDraft((current) => ({ ...current, category: value === "__custom__" ? "" : value as MedicineInput["category"] }))}>{knownMedicineCategories.map((value) => <option key={value} value={value}>{value.toUpperCase()}</option>)}<option value="__custom__">Add new type…</option></Select></Field>
+              <Field label="Generic name"><input className="input-control" value={medicineDraft.genericName ?? ""} onChange={(event) => setMedicineDraft((current) => ({ ...current, genericName: event.target.value }))} /></Field>
+              <Field label="Manufacturer"><input className="input-control" value={medicineDraft.manufacturer ?? ""} onChange={(event) => setMedicineDraft((current) => ({ ...current, manufacturer: event.target.value }))} /></Field>
+              <Field label="Unit"><input className="input-control" required value={medicineDraft.unit} onChange={(event) => setMedicineDraft((current) => ({ ...current, unit: event.target.value }))} /></Field>
+              <Field label="Pack size"><input className="input-control" type="number" min="1" step="1" required value={medicineDraft.packSize} onChange={(event) => setMedicineDraft((current) => ({ ...current, packSize: Number(event.target.value) }))} /></Field>
+              <Field label="HSN"><input className="input-control" value={medicineDraft.hsn ?? ""} onChange={(event) => setMedicineDraft((current) => ({ ...current, hsn: event.target.value }))} /></Field>
+              <Field label="GST (%)"><input className="input-control" type="number" min="0" step="0.01" value={medicineDraft.gstPercent} onChange={(event) => setMedicineDraft((current) => ({ ...current, gstPercent: Number(event.target.value) }))} /></Field>
+              <Field label="Schedule"><Select value={medicineDraft.schedule ?? "none"} onChange={(value) => setMedicineDraft((current) => ({ ...current, schedule: value as MedicineInput["schedule"] }))}><option value="none">None</option><option value="H">H</option><option value="H1">H1</option></Select></Field>
+              <Field label="Rack"><input className="input-control" value={medicineDraft.rack ?? ""} onChange={(event) => setMedicineDraft((current) => ({ ...current, rack: event.target.value }))} /></Field>
+              <Field label="Reorder level"><input className="input-control" type="number" min="0" step="1" value={medicineDraft.reorderLevel} onChange={(event) => setMedicineDraft((current) => ({ ...current, reorderLevel: Number(event.target.value) }))} /></Field>
+              <label className="flex items-center gap-2 self-end pb-2 text-sm font-medium"><input type="checkbox" checked={medicineDraft.active} onChange={(event) => setMedicineDraft((current) => ({ ...current, active: event.target.checked }))} />Active medicine</label>
+              {!knownMedicineCategories.includes(medicineDraft.category) && <Field label="New medicine type"><input className="input-control uppercase" required maxLength={80} placeholder="Enter category" value={medicineDraft.category} onChange={(event) => setMedicineDraft((current) => ({ ...current, category: event.target.value.toUpperCase() as MedicineInput["category"] }))} /></Field>}
+            </div>
+            {formError && <ErrorNotice error={formError} fallback="Medicine could not be saved." />}
+            <DialogFooter className="gap-2">
+              <Button type="button" onClick={returnFromMedicineEditor}>Cancel</Button>
+              <Button type="submit" variant="primary" disabled={updateMedicine.isPending}>{updateMedicine.isPending ? "Saving…" : "Save medicine"}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>,
   );
 }
