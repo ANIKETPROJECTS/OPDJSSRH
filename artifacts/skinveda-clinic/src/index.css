@@ -1950,13 +1950,146 @@ select.input-control {
   font-size: 14px;
   font-weight: 600;
 }
-.pharmacy-module .panel:has(.data-table) {
+.pharmacy-module .pharmacy-list-panel {
   border: 0;
   background: #fff;
   padding: 0;
   box-shadow: none;
 }
-.pharmacy-module .panel:has(.data-table) > div:first-child { margin-bottom: 14px; }
+.pharmacy-module .pharmacy-list-panel > div:first-child { margin-bottom: 14px; }
+.pharmacy-module .pharmacy-detail-panel { padding: 24px; }
+.pharmacy-detail-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  min-width: 0;
+  border-bottom: 1px solid var(--pharmacy-line);
+  padding-bottom: 18px;
+  margin-bottom: 20px;
+}
+.pharmacy-detail-eyebrow {
+  margin: 0 0 4px;
+  color: #64736b;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .09em;
+  line-height: 1.4;
+}
+.pharmacy-detail-header h1 {
+  margin: 0;
+  color: var(--pharmacy-ink);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -.025em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.pharmacy-detail-subtitle {
+  margin: 5px 0 0;
+  color: var(--pharmacy-muted);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.pharmacy-detail-status {
+  display: inline-block;
+  margin-left: 10px;
+  border: 1px solid #d8c7a2;
+  background: #fbf6ea;
+  padding: 2px 7px;
+  color: #6e5121;
+  font-size: 12px;
+  font-weight: 600;
+  vertical-align: 1px;
+}
+.pharmacy-detail-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.pharmacy-detail-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 22px;
+  border-bottom: 1px solid var(--pharmacy-line);
+  padding-bottom: 20px;
+}
+.pharmacy-detail-summary > div {
+  min-width: 0;
+  border-left: 2px solid #dce8e0;
+  padding: 3px 12px;
+}
+.pharmacy-detail-summary dt,
+.pharmacy-detail-fields dt {
+  color: var(--pharmacy-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.pharmacy-detail-summary dd {
+  margin: 4px 0 0;
+  color: var(--pharmacy-ink);
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.pharmacy-detail-section { margin-top: 0; }
+.pharmacy-detail-section > div:first-child {
+  margin-bottom: 12px;
+}
+.pharmacy-detail-section h2,
+.pharmacy-detail-section-heading h2 {
+  margin: 0;
+  color: var(--pharmacy-ink);
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.pharmacy-detail-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 12px;
+}
+.pharmacy-detail-section-heading > span {
+  display: inline-flex;
+  min-width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--pharmacy-line);
+  color: var(--pharmacy-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.pharmacy-detail-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 24px;
+  margin: 0;
+  border-bottom: 1px solid var(--pharmacy-line);
+  padding-bottom: 12px;
+}
+.pharmacy-detail-fields > div {
+  min-width: 0;
+  border-bottom: 1px solid #edf0ee;
+  padding: 11px 0;
+}
+.pharmacy-detail-fields dd {
+  margin: 4px 0 0;
+  color: var(--pharmacy-ink);
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.pharmacy-detail-table { margin-top: 4px; }
+.pharmacy-detail-panel .data-table { min-width: 740px; }
 .pharmacy-module nav[aria-label="Pharmacy sections"] {
   min-width: 0;
   flex-wrap: nowrap;
@@ -2026,7 +2159,7 @@ select.input-control {
 @media (max-width: 767px) {
   .pharmacy-page-frame { padding: 18px 14px 92px; }
   .pharmacy-module .panel { padding: 16px; }
-  .pharmacy-module .panel:has(.data-table) { padding: 0; }
+  .pharmacy-module .pharmacy-list-panel { padding: 0; }
   .pharmacy-module .panel > div:first-child { align-items: flex-start; }
   .pharmacy-module .panel > div:first-child h2 { font-size: 19px; }
   .pharmacy-module .button-primary,
@@ -2048,6 +2181,12 @@ select.input-control {
   .pharmacy-module .panel [class*="grid-cols-6"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .pharmacy-module .pharmacy-detail-panel { padding: 16px; }
+  .pharmacy-detail-header { flex-direction: column; gap: 14px; }
+  .pharmacy-detail-header h1 { font-size: 21px; }
+  .pharmacy-detail-actions { width: 100%; justify-content: flex-start; }
+  .pharmacy-detail-summary { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .pharmacy-detail-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
 }
 
 @media (min-width: 768px) and (max-width: 1199px) {
