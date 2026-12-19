@@ -12,7 +12,6 @@ import {
   useListMedicines,
   useListPurchases,
   useListSuppliers,
-  useReturnPurchase,
   useUpdateMedicine,
   useUpdateSupplier,
   type MedicineInput,
@@ -21,7 +20,7 @@ import {
 } from "@workspace/api-client-react";
 import {
   CreditCard, Eye, FileText, FileUp, History, Minus, PackagePlus, Pencil,
-  Plus, RotateCcw, Truck,
+  Plus, Truck,
 } from "lucide-react";
 import { ConfirmationDialog } from "../components/confirmation-dialog";
 import { Pagination, paginate } from "../components/pagination";
@@ -52,7 +51,7 @@ import {
 } from "../components/clinic-ui";
 
 type Tab = "inventory" | "medicines" | "suppliers" | "purchases" | "expired";
-type PharmacyScreen = "list" | "medicine" | "supplier" | "supplier-detail" | "purchase" | "action" | "invoice-import" | "invoice-detail" | "inventory-detail" | "inventory-ledger";
+type PharmacyScreen = "list" | "medicine" | "supplier" | "supplier-detail" | "purchase" | "invoice-import" | "invoice-detail" | "inventory-detail" | "inventory-ledger";
 type MedicineReturnTarget = { tab: Tab; screen: PharmacyScreen };
 type PurchaseLineDraft = {
   medicineId: string;
@@ -139,12 +138,10 @@ export function PharmacyPage() {
   const [screen, setScreen] = useState<PharmacyScreen>("list");
   const [viewPurchase, setViewPurchase] = useState<ApiRow | null>(null);
   const [action, setAction] = useState<{
-    type: "add" | "remove" | "payment" | "return";
+    type: "add" | "remove" | "payment";
     id: string;
-    purchaseId?: string;
     label: string;
     limit?: number;
-    returnDetails?: { medicineName: string; batchNo: string; invoiceNo: string };
   } | null>(null);
   const [actionAmount, setActionAmount] = useState("");
   const [actionReason, setActionReason] = useState("");
@@ -198,7 +195,6 @@ export function PharmacyPage() {
   const updateSupplier = useUpdateSupplier();
   const createPurchase = useCreatePurchase();
   const addPurchasePayment = useAddPurchasePayment();
-  const returnPurchase = useReturnPurchase();
   const adjustStock = useAdjustStock();
   const medicineRows = rows(medicinesQuery.data);
   const knownMedicineCategories = [...new Set([...medicineCategories, ...medicineRows.map((medicine) => text(medicine.category)).filter(Boolean)])];
@@ -696,44 +692,16 @@ export function PharmacyPage() {
     setAction({ type: "payment", id: text(purchase._id), label: `Payment for ${text(purchase.invoiceNo)}`, limit: due });
     setActionAmount(""); setActionReason(""); setActionMode("UPI"); setActionPaymentDate(todayString()); setFormError("");
   }
-  function returnPurchaseLine(purchase: ApiRow, targetLine?: ApiRow) {
-    const line = targetLine ?? (Array.isArray(purchase.items) ? record(purchase.items[0]) : {});
-    const medicineId = text(line.medicineId);
-    const medicineName = text(line.medicineName, text(medicineRows.find((medicine) => text(medicine._id) === medicineId)?.name, "Medicine"));
-    const batchNo = text(line.batchNo);
-    const invoiceNo = text(purchase.invoiceNo, "—");
-    const batch = rows({ items: stockRows.flatMap((entry) => Array.isArray(entry.batches) ? entry.batches as ApiRow[] : []) })
-      .find((entry) => text(entry.medicineId) === medicineId && text(entry.batchNo) === batchNo);
-    if (!batch) return setFormError("The purchase batch was not found in current stock.");
-    if (number(batch.quantity) <= 0) return setFormError("There is no remaining stock in this batch to return.");
-    setSupplierReturnId(tab === "suppliers" && screen === "supplier-detail" ? selectedSupplierId : "");
-    setAction({
-      type: "return",
-      id: text(batch._id),
-      purchaseId: text(purchase._id),
-      label: "Supplier return",
-      limit: number(batch.quantity),
-      returnDetails: { medicineName, batchNo, invoiceNo },
-    });
-    setActionAmount(""); setActionReason(""); setFormError(""); setScreen("action");
-  }
   function submitAction(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!action) return;
-    const amount = action.type === "payment" ? (action.limit ?? 0) / 100 : Number(actionAmount);
+    if (!action || action.type !== "payment") return;
+    const amount = (action.limit ?? 0) / 100;
     setFormError("");
-    if (!Number.isFinite(amount) || amount <= 0 || (action.type !== "payment" && !Number.isInteger(amount))) return setFormError("Enter a valid positive amount.");
-    if (action.type !== "payment" && !actionReason.trim()) return setFormError("Enter a reason.");
-    if (action.type === "payment" && !/^\d{4}-\d{2}-\d{2}$/.test(actionPaymentDate)) return setFormError("Choose a valid payment date.");
+    if (!Number.isFinite(amount) || amount <= 0) return setFormError("Enter a valid positive amount.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(actionPaymentDate)) return setFormError("Choose a valid payment date.");
     const done = (message: string) => { setSuccess(message); returnToSupplierOrList(); setAction(null); refresh(); };
     const failed = (error: unknown) => setFormError(errorMessage(error, "The action could not be completed."));
-    if (action.type === "payment") {
-      addPurchasePayment.mutate({ id: action.id, data: { payments: [{ mode: actionMode, amountPaise: action.limit ?? 0, paidAt: actionPaymentDate }] } }, { onSuccess: () => done("Purchase marked paid and payment recorded."), onError: failed });
-    } else if (action.type === "return") {
-      returnPurchase.mutate({ id: action.purchaseId ?? "", data: { items: [{ batchId: action.id, quantity: amount }], reason: actionReason.trim() } }, { onSuccess: () => done("Purchase return recorded and stock reduced."), onError: failed });
-    } else {
-      adjustStock.mutate({ data: { batchId: action.id, quantityChange: action.type === "add" ? amount : -amount, reason: actionReason.trim() } }, { onSuccess: () => done("Stock adjustment saved to the movement ledger."), onError: failed });
-    }
+    addPurchasePayment.mutate({ id: action.id, data: { payments: [{ mode: actionMode, amountPaise: action.limit ?? 0, paidAt: actionPaymentDate }] } }, { onSuccess: () => done("Purchase marked paid and payment recorded."), onError: failed });
   }
 
   const tabs: Array<{ id: Tab; label: string }> = [
@@ -807,36 +775,6 @@ export function PharmacyPage() {
             })}</div>
           </section>
         </div>
-      </Panel>}
-      {screen === "action" && action && action.type !== "payment" && <Panel className="pharmacy-detail-panel">
-        <header className="pharmacy-detail-header">
-          <div className="min-w-0">
-            <p className="pharmacy-detail-eyebrow">{action.type === "return" ? "PURCHASE RETURN" : "INVENTORY ADJUSTMENT"}</p>
-            <h1>{action.type === "return" ? "Return to supplier" : "Adjust stock"}</h1>
-            <p className="pharmacy-detail-subtitle">
-              {action.type === "return" && action.returnDetails
-                ? `${action.returnDetails.medicineName} · Batch ${action.returnDetails.batchNo} · Invoice ${action.returnDetails.invoiceNo}`
-                : action.label}
-            </p>
-          </div>
-          <div className="pharmacy-detail-actions">
-            <BackButton fallback="/pharmacy" label={supplierReturnId ? "Back to supplier" : "Back"} onClick={() => { returnToSupplierOrList(); setAction(null); setFormError(""); }} />
-          </div>
-        </header>
-        <form onSubmit={submitAction} className="max-w-2xl space-y-4">
-          {action.type === "return" && <p className="pharmacy-return-guidance">
-            This return is linked to the purchase invoice and will reduce the batch stock. Return value is calculated proportionally from the discounted invoice total, including free units. Any supplier credit stays on the original purchase and is not automatically applied to another invoice.
-          </p>}
-          <Field label={action.type === "return" ? "Return quantity" : "Quantity"}>
-            <input className="input-control" type="number" min="1" max={action.limit} step="1" required value={actionAmount} onChange={(event) => setActionAmount(event.target.value)} />
-          </Field>
-          <Field label={action.type === "return" ? "Reason for return" : "Reason"}>
-            <textarea className="input-control min-h-[80px] py-3" required value={actionReason} onChange={(event) => setActionReason(event.target.value)} />
-          </Field>
-          <Button type="submit" variant="primary" disabled={adjustStock.isPending || returnPurchase.isPending}>
-            {action.type === "return" ? "Record supplier return" : "Save stock adjustment"}
-          </Button>
-        </form>
       </Panel>}
       {action?.type === "payment" && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !addPurchasePayment.isPending) { setAction(null); setFormError(""); } }}>
         <section role="dialog" aria-modal="true" aria-labelledby="purchase-payment-title" className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
@@ -1128,7 +1066,6 @@ export function PharmacyPage() {
                       <Button type="button" className="pharmacy-icon-action" aria-label={`View invoice ${text(purchase.invoiceNo)}`} title="View invoice" onClick={() => openPurchaseDetails(purchase)}><Eye size={18} aria-hidden="true" /></Button>
                       {Boolean(purchase.invoiceExtractionId) && <Button type="button" className="pharmacy-icon-action" aria-label={`Open uploaded invoice ${text(purchase.invoiceNo)}`} title="Open uploaded invoice" onClick={() => void openInvoiceFile(text(purchase.invoiceExtractionId))}><FileText size={18} aria-hidden="true" /></Button>}
                       {due > 0 && <Button type="button" className="pharmacy-icon-action" aria-label={`Record payment for ${text(purchase.invoiceNo)}`} title="Record payment" onClick={() => payPurchase(purchase)}><CreditCard size={18} aria-hidden="true" /></Button>}
-                      {lines.filter((line) => Boolean(line.batchNo)).map((line, index) => <Button key={`${text(line.batchNo)}-${index}`} type="button" className="pharmacy-icon-action" aria-label={`Return ${text(line.medicineName, `item ${index + 1}`)} to supplier`} title="Return to supplier" onClick={() => returnPurchaseLine(purchase, line)}><RotateCcw size={18} aria-hidden="true" /></Button>)}
                     </div></td>
                   </tr>;
                 })}</tbody></table></div>
@@ -1210,7 +1147,6 @@ export function PharmacyPage() {
             </tr></thead><tbody>{purchasePageData.items.map((purchase) => {
               const supplier = record(purchase.supplierId);
               const due = number(purchase.duePaise);
-              const lines = Array.isArray(purchase.items) ? purchase.items as ApiRow[] : [];
               return <tr key={text(purchase._id)}>
                 <td className="whitespace-nowrap">{displayDate(purchase.date)}</td>
                 <td className="font-medium">{text(purchase.invoiceNo)}</td>
@@ -1221,11 +1157,6 @@ export function PharmacyPage() {
                   <Button type="button" className="pharmacy-icon-action" aria-label={`View invoice ${text(purchase.invoiceNo)}`} title="View invoice" onClick={() => {setViewPurchase(purchase); setScreen("invoice-detail");}}><Eye size={18} aria-hidden="true" /></Button>
                   {Boolean(purchase.invoiceExtractionId) && <Button type="button" className="pharmacy-icon-action" aria-label={`Open uploaded invoice ${text(purchase.invoiceNo)}`} title="Open uploaded invoice" onClick={() => void openInvoiceFile(text(purchase.invoiceExtractionId))}><FileText size={18} aria-hidden="true" /></Button>}
                   {due > 0 && <Button type="button" className="pharmacy-icon-action" aria-label={`Pay ${text(purchase.invoiceNo)}`} title="Record payment" onClick={() => payPurchase(purchase)}><CreditCard size={18} aria-hidden="true" /></Button>}
-                  {lines.filter((line) => Boolean(line.batchNo)).map((line, index) => {
-                    const medicine = medicineRows.find((item) => text(item._id) === text(line.medicineId));
-                    const name = text(line.medicineName, text(medicine?.name, `item ${index + 1}`));
-                    return <Button key={`${text(line.batchNo)}-${index}`} type="button" className="pharmacy-icon-action" title="Return to supplier" aria-label={`Return ${name} to supplier`} onClick={() => returnPurchaseLine(purchase, line)}><RotateCcw size={18} aria-hidden="true" /></Button>;
-                  })}
                 </div></td>
               </tr>;
             })}</tbody></table></div>
