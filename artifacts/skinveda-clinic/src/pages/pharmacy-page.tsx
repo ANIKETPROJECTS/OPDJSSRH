@@ -21,12 +21,15 @@ import {
   type PurchaseInput,
   type SupplierInput,
 } from "@workspace/api-client-react";
-import { FileUp, PackagePlus, Plus, Truck } from "lucide-react";
+import {
+  CreditCard, Eye, FileText, FileUp, History, Minus, PackagePlus, Pencil,
+  Plus, RotateCcw, Truck,
+} from "lucide-react";
 import { ConfirmationDialog } from "../components/confirmation-dialog";
 import { Pagination, paginate } from "../components/pagination";
 import { InvoiceImport, type InvoiceData } from "../components/invoice-import";
 import { BackButton } from "../components/back-button";
-import { currentAppRouteWithQuery, replaceCurrentQueryState } from "../lib/navigation";
+import { replaceCurrentQueryState } from "../lib/navigation";
 import {
   type ApiRow,
   Button,
@@ -747,7 +750,7 @@ export function PharmacyPage() {
       {formError && <div className="mb-4"><ErrorNotice error={formError} fallback="The request could not be completed." /></div>}
       {success && <div className="mb-4"><Notice type="success">{success}</Notice></div>}
       {tab === "purchases" && screen === "invoice-import" && <InvoiceImport onClose={() => setScreen("list")} onExtracted={loadExtractedInvoice} />}
-      {tab === "purchases" && screen === "invoice-detail" && viewPurchase && <Panel title={`Invoice ${text(viewPurchase.invoiceNo)}`} detail="Saved invoice details as reviewed at the time of purchase." action={<BackButton fallback="/pharmacy" label={supplierReturnId ? "Back to supplier" : "Back to purchases"} onClick={returnToSupplierOrList} />}>
+      {tab === "purchases" && screen === "invoice-detail" && viewPurchase && <Panel action={<BackButton fallback="/pharmacy" label={supplierReturnId ? "Back to supplier" : "Back to purchases"} onClick={returnToSupplierOrList} />}>
         <div className="space-y-5">
           <section className="rounded-lg border border-border p-4">
             <h3 className="mb-3 font-semibold">Invoice dates and totals</h3>
@@ -798,7 +801,7 @@ export function PharmacyPage() {
           </section>
         </div>
       </Panel>}
-      {screen === "action" && action && action.type !== "payment" && <Panel title={action.label} detail={action.type === "return" ? `Current stock: ${action.limit ?? 0} units. A return reduces stock and adjusts the supplier balance.` : "Adjust this batch and record the reason in its stock history."} action={<BackButton fallback="/pharmacy" label={supplierReturnId ? "Back to supplier" : "Back"} onClick={() => { returnToSupplierOrList(); setAction(null); setFormError(""); }} />}><form onSubmit={submitAction} className="max-w-2xl space-y-4">{action.type === "return" && <p className="text-sm text-muted-foreground">Return value is allocated proportionally from the discounted purchase total, including free units. Any supplier credit is shown on the original purchase and is not automatically applied elsewhere.</p>}<Field label="Quantity"><input className="input-control" type="number" min="1" step="1" required value={actionAmount} onChange={(event) => setActionAmount(event.target.value)} /></Field><Field label="Reason"><textarea className="input-control min-h-[80px] py-3" required value={actionReason} onChange={(event) => setActionReason(event.target.value)} /></Field><Button type="submit" variant="primary" disabled={adjustStock.isPending || returnPurchase.isPending}>Confirm {action.label.toLowerCase()}</Button></form></Panel>}
+      {screen === "action" && action && action.type !== "payment" && <Panel action={<BackButton fallback="/pharmacy" label={supplierReturnId ? "Back to supplier" : "Back"} onClick={() => { returnToSupplierOrList(); setAction(null); setFormError(""); }} />}><form onSubmit={submitAction} className="max-w-2xl space-y-4">{action.type === "return" && <p className="text-sm text-muted-foreground">Return value is allocated proportionally from the discounted purchase total, including free units. Any supplier credit is shown on the original purchase and is not automatically applied elsewhere.</p>}<Field label="Quantity"><input className="input-control" type="number" min="1" step="1" required value={actionAmount} onChange={(event) => setActionAmount(event.target.value)} /></Field><Field label="Reason"><textarea className="input-control min-h-[80px] py-3" required value={actionReason} onChange={(event) => setActionReason(event.target.value)} /></Field><Button type="submit" variant="primary" disabled={adjustStock.isPending || returnPurchase.isPending}>Confirm {action.label.toLowerCase()}</Button></form></Panel>}
       {action?.type === "payment" && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !addPurchasePayment.isPending) { setAction(null); setFormError(""); } }}>
         <section role="dialog" aria-modal="true" aria-labelledby="purchase-payment-title" className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
           <div className="mb-5"><h2 id="purchase-payment-title" className="text-xl font-semibold">Mark purchase as paid</h2><p className="mt-1 text-sm text-muted-foreground">Invoice {action.label.replace(/^Payment for /, "")} · Outstanding {money(action.limit ?? 0)}</p></div>
@@ -862,7 +865,7 @@ export function PharmacyPage() {
         </Field>}
       </div>}
       {tab === "inventory" && screen === "list" && (
-        <Panel title="Current inventory" detail="Open a medicine to view its batches, add or remove stock, and review expiry dates.">
+        <Panel>
           {stockQuery.isLoading ? <LoadingBlock /> : stockQuery.isError ? <ErrorNotice error={stockQuery.error} fallback="Inventory could not be loaded." /> : filteredStock.length === 0 ? <EmptyState title="No matching inventory" detail="Change the filters or record a supplier purchase." /> : <>
             <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine</th><th>Category</th><th>Available</th><th>MRP</th><th>Actions</th></tr></thead><tbody>
             {stockPageData.items.map((entry) => {
@@ -875,7 +878,7 @@ export function PharmacyPage() {
                 <td>{text(medicine.category) || "—"}</td>
                 <td className={number(entry.quantity) <= number(medicine.reorderLevel) ? "font-semibold text-destructive" : "font-medium"}>{number(entry.quantity)} {text(medicine.unit)}</td>
                 <td className="whitespace-nowrap">{currentBatch ? money(number(currentBatch.mrpPaise)) : "—"}</td>
-                <td><Button type="button" data-testid={`button-edit-inventory-medicine-${medicineId}`} aria-label={`Edit stock for ${text(medicine.name)}`} onClick={() => openInventoryMedicine(medicineId, inventoryFilter === "expired" ? "expired" : "current")}>Edit</Button></td>
+                <td><Button type="button" className="pharmacy-icon-action" data-testid={`button-edit-inventory-medicine-${medicineId}`} aria-label={`Edit stock for ${text(medicine.name)}`} title={`Edit stock for ${text(medicine.name)}`} onClick={() => openInventoryMedicine(medicineId, inventoryFilter === "expired" ? "expired" : "current")}><Pencil size={18} aria-hidden="true" /></Button></td>
               </tr>;
             })}
           </tbody></table></div>
@@ -885,11 +888,10 @@ export function PharmacyPage() {
       )}
       {tab === "inventory" && screen === "inventory-detail" && (
         <Panel
-          title={text(selectedInventoryMedicine.name, "Medicine details")}
           action={<div className="flex flex-wrap gap-2">
-            <Button type="button" onClick={openInventoryLedger}>Stock ledger</Button>
-            <Button type="button" onClick={() => editMedicine(selectedInventoryMedicine)}>Edit medicine</Button>
-            <Button type="button" variant="primary" onClick={() => addBatch(selectedInventoryMedicineId)}>New batch</Button>
+            <Button type="button" className="pharmacy-icon-action" aria-label="Stock ledger" title="Stock ledger" onClick={openInventoryLedger}><History size={18} aria-hidden="true" /></Button>
+            <Button type="button" className="pharmacy-icon-action" aria-label="Edit medicine" title="Edit medicine" onClick={() => editMedicine(selectedInventoryMedicine)}><Pencil size={18} aria-hidden="true" /></Button>
+            <Button type="button" className="pharmacy-icon-action" variant="primary" aria-label="New batch" title="New batch" onClick={() => addBatch(selectedInventoryMedicineId)}><PackagePlus size={18} aria-hidden="true" /></Button>
             <BackButton fallback="/pharmacy" label="Back to inventory" onClick={() => { setScreen("list"); setAction(null); setSelectedLedgerId(""); setFormError(""); }} />
           </div>}
         >
@@ -914,8 +916,8 @@ export function PharmacyPage() {
                     <td className={number(batch.quantity) <= number(selectedInventoryMedicine.reorderLevel) ? "font-semibold text-destructive" : "font-medium"}>{number(batch.quantity)} {text(selectedInventoryMedicine.unit)}</td>
                     <td className="whitespace-nowrap">{money(number(batch.mrpPaise))}</td>
                     <td><div className="flex flex-wrap gap-1.5">
-                      <Button type="button" className="!min-h-9 !px-3 text-xs" onClick={() => openInventoryAdjustment(batch, "add")}>Add stock</Button>
-                      <Button type="button" className="!min-h-9 !px-3 text-xs" onClick={() => openInventoryAdjustment(batch, "remove")}>Remove stock</Button>
+                      <Button type="button" className="pharmacy-icon-action" aria-label={`Add stock to batch ${text(batch.batchNo)}`} title="Add stock" onClick={() => openInventoryAdjustment(batch, "add")}><Plus size={18} aria-hidden="true" /></Button>
+                      <Button type="button" className="pharmacy-icon-action" aria-label={`Remove stock from batch ${text(batch.batchNo)}`} title="Remove stock" onClick={() => openInventoryAdjustment(batch, "remove")}><Minus size={18} aria-hidden="true" /></Button>
                     </div></td>
                   </tr>;
                 })}
@@ -939,8 +941,6 @@ export function PharmacyPage() {
       )}
       {tab === "inventory" && screen === "inventory-ledger" && (
         <Panel
-          title={`Stock movement history · ${text(selectedInventoryMedicine.name, "Medicine")}`}
-          detail="Purchases, returns, stock additions/removals, patient billing and expiry events."
           action={<BackButton fallback="/pharmacy" label="Back to batches" onClick={() => setScreen("inventory-detail")} />}
         >
           {ledgerQuery.isLoading ? <LoadingBlock /> : ledgerQuery.isError ? <ErrorNotice error={ledgerQuery.error} fallback="Stock history could not be loaded." /> : ledgerRows.length === 0 ? <EmptyState title="No stock movements" detail="Purchases and stock changes will appear here." /> : <>
@@ -974,7 +974,7 @@ export function PharmacyPage() {
       )}
       {tab === "medicines" && (
         <div>
-          {screen === "medicine" && <Panel title={editingMedicineId ? "Edit medicine" : "Add medicine"} detail="Enter the medicine name and category." action={<BackButton fallback="/pharmacy" label={medicineBackLabel} onClick={returnFromMedicineEditor} />}>
+          {screen === "medicine" && <Panel action={<BackButton fallback="/pharmacy" label={medicineBackLabel} onClick={returnFromMedicineEditor} />}>
             <form onSubmit={saveMedicine} className="space-y-3">
               <Field label="Medicine name"><input className="input-control" required value={medicineDraft.name} onChange={(event) => setMedicineDraft((current) => ({ ...current, name: event.target.value }))} /></Field>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -985,9 +985,9 @@ export function PharmacyPage() {
             </form>
             <div className="mt-5 border-t border-border pt-4"><label className="button-secondary cursor-pointer"><FileUp size={15} />Import medicine CSV<input className="sr-only" type="file" accept=".csv,text/csv" onChange={(event) => { void importCsv(event.target.files?.[0]); event.currentTarget.value = ""; }} /></label><p className="mt-2 text-[10px] leading-4 text-muted-foreground">Required headers: name, category, unit, pack size. Optional columns: generic name, manufacturer, GST, HSN, schedule, rack, reorder level.</p></div>
           </Panel>}
-          {screen === "list" && <Panel title="Medicine catalog" detail="Medicines in this catalog are available throughout prescriptions, purchasing and billing.">
+          {screen === "list" && <Panel>
             {medicinesQuery.isLoading ? <LoadingBlock /> : medicinesQuery.isError ? <ErrorNotice error={medicinesQuery.error} fallback="Medicines could not be loaded." /> : filteredMedicines.length === 0 ? <EmptyState title="No matching medicines" detail="Change the search or add a medicine." /> : <>
-              <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine name</th><th>Category</th><th>Actions</th></tr></thead><tbody>{medicinePageData.items.map((medicine) => <tr key={text(medicine._id)}><td><strong>{text(medicine.name)}</strong> <DemoTag value={medicine.isDemo} /></td><td>{text(medicine.category)}</td><td><Button type="button" onClick={() => editMedicine(medicine)}>Edit</Button></td></tr>)}</tbody></table></div>
+              <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine name</th><th>Category</th><th>Actions</th></tr></thead><tbody>{medicinePageData.items.map((medicine) => <tr key={text(medicine._id)}><td><strong>{text(medicine.name)}</strong> <DemoTag value={medicine.isDemo} /></td><td>{text(medicine.category)}</td><td><Button type="button" className="pharmacy-icon-action" aria-label={`Edit ${text(medicine.name)}`} title="Edit medicine" onClick={() => editMedicine(medicine)}><Pencil size={18} aria-hidden="true" /></Button></td></tr>)}</tbody></table></div>
               <Pagination total={filteredMedicines.length} page={medicinePageData.page} onPageChange={setListPage} id="pharmacy-medicines" label="Medicine catalog" />
             </>}
           </Panel>}
@@ -995,7 +995,7 @@ export function PharmacyPage() {
       )}
       {tab === "suppliers" && (
         <div>
-          {screen === "supplier" && <Panel title={editingSupplierId ? "Edit supplier" : "Add supplier"} detail="Manage supplier contact and business details." action={<BackButton fallback="/pharmacy" label={returnToPurchaseSupplier ? "Back to purchase" : supplierReturnId ? "Back to supplier details" : "Back to suppliers"} onClick={() => { if (returnToPurchaseSupplier) { setReturnToPurchaseSupplier(false); setTab("purchases"); setScreen("purchase"); } else returnToSupplierOrList(); }} />}>
+          {screen === "supplier" && <Panel action={<BackButton fallback="/pharmacy" label={returnToPurchaseSupplier ? "Back to purchase" : supplierReturnId ? "Back to supplier details" : "Back to suppliers"} onClick={() => { if (returnToPurchaseSupplier) { setReturnToPurchaseSupplier(false); setTab("purchases"); setScreen("purchase"); } else returnToSupplierOrList(); }} />}>
             <form onSubmit={saveSupplier} className="space-y-3">
               <Field label="Supplier name"><input className="input-control" required value={supplierDraft.name} onChange={(event) => setSupplierDraft((current) => ({ ...current, name: event.target.value }))} /></Field>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -1025,19 +1025,18 @@ export function PharmacyPage() {
               <div className="flex gap-2"><Button type="submit" variant="primary" disabled={createSupplier.isPending || updateSupplier.isPending}><Truck size={15} />{editingSupplierId ? "Save supplier" : "Add supplier"}</Button>{editingSupplierId && <Button type="button" onClick={() => { setEditingSupplierId(""); setSupplierDraft(emptySupplier()); returnToSupplierOrList(); }}>Cancel</Button>}</div>
             </form>
           </Panel>}
-          {screen === "list" && <Panel title="Supplier directory">
+          {screen === "list" && <Panel>
             {suppliersQuery.isLoading ? <LoadingBlock /> : suppliersQuery.isError ? <ErrorNotice error={suppliersQuery.error} fallback="Suppliers could not be loaded." /> : filteredSuppliers.length === 0 ? <EmptyState title="No matching suppliers" detail="Change the search or add a supplier." /> : <>
               <div className="table-scroll"><table className="data-table"><thead><tr><th>Supplier</th><th>Contact</th><th>Phone</th><th>Actions</th></tr></thead><tbody>{supplierPageData.items.map((supplier) => {
               const contacts = Array.isArray(supplier.contactPersons) && supplier.contactPersons.length ? supplier.contactPersons.map((value) => text(value)).filter(Boolean) : [text(supplier.contactPerson)].filter(Boolean);
               const phones = Array.isArray(supplier.phoneNumbers) && supplier.phoneNumbers.length ? supplier.phoneNumbers.map((value) => text(value)).filter(Boolean) : [text(supplier.phone)].filter(Boolean);
-              return <tr key={text(supplier._id)} data-testid={`row-supplier-${text(supplier._id)}`}><td><button type="button" data-testid={`button-open-supplier-${text(supplier._id)}`} aria-label={`Open details for ${text(supplier.name)}`} className="font-semibold underline-offset-2 hover:text-primary hover:underline" onClick={() => openSupplierDetails(supplier)}>{text(supplier.name)}</button> <DemoTag value={supplier.isDemo} /></td><td>{contacts[0] || "—"}</td><td>{phones[0] || "—"}</td><td><Button type="button" onClick={() => editSupplier(supplier)}>Edit</Button></td></tr>;
+              return <tr key={text(supplier._id)} data-testid={`row-supplier-${text(supplier._id)}`}><td><button type="button" data-testid={`button-open-supplier-${text(supplier._id)}`} aria-label={`Open details for ${text(supplier.name)}`} className="font-semibold underline-offset-2 hover:text-primary hover:underline" onClick={() => openSupplierDetails(supplier)}>{text(supplier.name)}</button> <DemoTag value={supplier.isDemo} /></td><td>{contacts[0] || "—"}</td><td>{phones[0] || "—"}</td><td><Button type="button" className="pharmacy-icon-action" aria-label={`Edit ${text(supplier.name)}`} title="Edit supplier" onClick={() => editSupplier(supplier)}><Pencil size={18} aria-hidden="true" /></Button></td></tr>;
             })}</tbody></table></div>
               <Pagination total={filteredSuppliers.length} page={supplierPageData.page} onPageChange={setListPage} id="pharmacy-suppliers" label="Suppliers" />
             </>}
           </Panel>}
           {screen === "supplier-detail" && <Panel
-            title={text(selectedSupplier.name, "Supplier details")}
-            action={<div className="flex flex-wrap gap-2"><Button type="button" onClick={() => editSupplier(selectedSupplier)}>Edit supplier</Button><BackButton fallback="/pharmacy" label="Back to suppliers" onClick={() => { setScreen("list"); setSupplierReturnId(""); }} /></div>}
+            action={<div className="flex flex-wrap gap-2"><Button type="button" className="pharmacy-icon-action" aria-label="Edit supplier" title="Edit supplier" onClick={() => editSupplier(selectedSupplier)}><Pencil size={18} aria-hidden="true" /></Button><BackButton fallback="/pharmacy" label="Back to suppliers" onClick={() => { setScreen("list"); setSupplierReturnId(""); }} /></div>}
           >
             {suppliersQuery.isLoading ? <LoadingBlock /> : !selectedSupplier._id ? <EmptyState title="Supplier not found" detail="Return to the supplier directory and select a supplier again." /> : <>
               <dl className="grid gap-4 border-b border-border pb-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -1061,10 +1060,10 @@ export function PharmacyPage() {
                     <td><StatusPill value={text(purchase.status)} /></td>
                     <td className="whitespace-nowrap">{money(number(purchase.totalPaise))}</td>
                     <td><div className="flex flex-wrap gap-1.5">
-                      <Button type="button" className="!min-h-9 !px-3 text-xs" onClick={() => openPurchaseDetails(purchase)}>View</Button>
-                      {Boolean(purchase.invoiceExtractionId) && <button type="button" className="inline-flex min-h-9 items-center rounded-md px-2 text-xs font-semibold text-primary underline underline-offset-2 hover:bg-muted" onClick={() => void openInvoiceFile(text(purchase.invoiceExtractionId))}>Invoice</button>}
-                      {due > 0 && <Button type="button" className="!min-h-9 !px-3 text-xs" onClick={() => payPurchase(purchase)}>Record payment</Button>}
-                      {lines.filter((line) => Boolean(line.batchNo)).map((line, index) => <Button key={`${text(line.batchNo)}-${index}`} type="button" className="!min-h-9 !px-3 text-xs" onClick={() => returnPurchaseLine(purchase, line)}>Return</Button>)}
+                      <Button type="button" className="pharmacy-icon-action" aria-label={`View invoice ${text(purchase.invoiceNo)}`} title="View invoice" onClick={() => openPurchaseDetails(purchase)}><Eye size={18} aria-hidden="true" /></Button>
+                      {Boolean(purchase.invoiceExtractionId) && <Button type="button" className="pharmacy-icon-action" aria-label={`Open uploaded invoice ${text(purchase.invoiceNo)}`} title="Open uploaded invoice" onClick={() => void openInvoiceFile(text(purchase.invoiceExtractionId))}><FileText size={18} aria-hidden="true" /></Button>}
+                      {due > 0 && <Button type="button" className="pharmacy-icon-action" aria-label={`Record payment for ${text(purchase.invoiceNo)}`} title="Record payment" onClick={() => payPurchase(purchase)}><CreditCard size={18} aria-hidden="true" /></Button>}
+                      {lines.filter((line) => Boolean(line.batchNo)).map((line, index) => <Button key={`${text(line.batchNo)}-${index}`} type="button" className="pharmacy-icon-action" aria-label={`Return ${text(line.medicineName, `item ${index + 1}`)}`} title={`Return batch ${text(line.batchNo)}`} onClick={() => returnPurchaseLine(purchase, line)}><RotateCcw size={18} aria-hidden="true" /></Button>)}
                     </div></td>
                   </tr>;
                 })}</tbody></table></div>
@@ -1077,7 +1076,7 @@ export function PharmacyPage() {
       )}
       {tab === "purchases" && (
         <div className="space-y-5">
-          {screen === "purchase" && <Panel title="Record supplier purchase" detail="Saving a purchase creates or updates batches, records stock movement and calculates GST." action={<BackButton fallback="/pharmacy" label="Back to purchases" onClick={() => setScreen("list")} />}>
+          {screen === "purchase" && <Panel action={<BackButton fallback="/pharmacy" label="Back to purchases" onClick={() => setScreen("list")} />}>
             <form onSubmit={savePurchase} className="space-y-4">
               {extractionId && <div className="rounded-lg border border-primary/30 bg-primary/5 p-4 text-sm"><strong>Invoice details are ready to review.</strong> Matching suppliers and medicines were selected automatically. New entries are created when you save the purchase. Check all amounts against the invoice. <button type="button" className="font-semibold text-primary underline" onClick={() => void openInvoiceFile(extractionId)}>View uploaded invoice</button>{extractionWarnings.length > 0 && <ul className="mt-2 list-disc pl-5">{extractionWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}</div>}
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -1139,7 +1138,7 @@ export function PharmacyPage() {
               <Button type="submit" variant="primary" disabled={createPurchase.isPending}><PackagePlus size={15} />Save purchase and update stock</Button>
             </form>
           </Panel>}
-          {screen === "list" && <Panel title="Purchase register">
+          {screen === "list" && <Panel>
             {purchasesQuery.isLoading ? <LoadingBlock /> : purchasesQuery.isError ? <ErrorNotice error={purchasesQuery.error} fallback="Purchases could not be loaded." /> : filteredPurchases.length === 0 ? <EmptyState title="No matching purchases" detail="Change the search or record a supplier invoice." /> : <>
               <div className="table-scroll"><table className="data-table min-w-[850px]"><thead><tr>
               <th>Invoice date</th><th>Invoice number</th><th>Supplier name</th><th>Status</th><th>Balance</th><th>Actions</th>
@@ -1154,13 +1153,13 @@ export function PharmacyPage() {
                 <td><StatusPill value={text(purchase.status)} /></td>
                 <td><strong>{money(due)}</strong>{number(purchase.creditPaise) > 0 && <div className="mt-1 text-xs text-muted-foreground">Credit {money(number(purchase.creditPaise))}</div>}</td>
                 <td><div className="flex flex-wrap items-center gap-1.5">
-                  <Button type="button" className="!min-h-9 !px-3 text-xs" onClick={() => {setViewPurchase(purchase); setScreen("invoice-detail");}}>Details</Button>
-                  {Boolean(purchase.invoiceExtractionId) && <button type="button" className="inline-flex min-h-9 items-center rounded-md px-2 text-xs font-semibold text-primary underline underline-offset-2 hover:bg-muted" onClick={() => void openInvoiceFile(text(purchase.invoiceExtractionId))}>Invoice</button>}
-                  {due > 0 && <Button type="button" className="!min-h-9 !px-3 text-xs" onClick={() => payPurchase(purchase)}>Pay</Button>}
+                  <Button type="button" className="pharmacy-icon-action" aria-label={`View invoice ${text(purchase.invoiceNo)}`} title="View invoice" onClick={() => {setViewPurchase(purchase); setScreen("invoice-detail");}}><Eye size={18} aria-hidden="true" /></Button>
+                  {Boolean(purchase.invoiceExtractionId) && <Button type="button" className="pharmacy-icon-action" aria-label={`Open uploaded invoice ${text(purchase.invoiceNo)}`} title="Open uploaded invoice" onClick={() => void openInvoiceFile(text(purchase.invoiceExtractionId))}><FileText size={18} aria-hidden="true" /></Button>}
+                  {due > 0 && <Button type="button" className="pharmacy-icon-action" aria-label={`Pay ${text(purchase.invoiceNo)}`} title="Record payment" onClick={() => payPurchase(purchase)}><CreditCard size={18} aria-hidden="true" /></Button>}
                   {lines.filter((line) => Boolean(line.batchNo)).map((line, index) => {
                     const medicine = medicineRows.find((item) => text(item._id) === text(line.medicineId));
                     const name = text(line.medicineName, text(medicine?.name, `item ${index + 1}`));
-                    return <Button key={`${text(line.batchNo)}-${index}`} type="button" className="!min-h-9 !px-3 text-xs" title={`Return ${name}, batch ${text(line.batchNo)}`} aria-label={`Return ${name}`} onClick={() => returnPurchaseLine(purchase, line)}>Return</Button>;
+                    return <Button key={`${text(line.batchNo)}-${index}`} type="button" className="pharmacy-icon-action" title={`Return ${name}, batch ${text(line.batchNo)}`} aria-label={`Return ${name}`} onClick={() => returnPurchaseLine(purchase, line)}><RotateCcw size={18} aria-hidden="true" /></Button>;
                   })}
                 </div></td>
               </tr>;
@@ -1171,7 +1170,7 @@ export function PharmacyPage() {
         </div>
       )}
       {tab === "alerts" && screen === "list" && (
-        <Panel title="Stock and expiry alerts" detail="Review low stock, out-of-stock medicines and batches nearing expiry.">
+        <Panel>
           {alertsQuery.isLoading ? <LoadingBlock /> : alertsQuery.isError ? <ErrorNotice error={alertsQuery.error} fallback="Stock alerts could not be loaded." /> : filteredAlerts.length === 0 ? <EmptyState title="No matching alerts" detail="Change the search or alert type filter." /> : <>
             <div className="table-scroll"><table className="data-table"><thead><tr><th>Alert</th><th>Medicine</th><th>Batch</th><th>Expiry / quantity</th><th></th></tr></thead><tbody>{alertPageData.items.map((alert, index) => {
             const batch = record(alert.batch);
@@ -1179,14 +1178,14 @@ export function PharmacyPage() {
             const alertType = text(alert.type);
             const label = alertType.replaceAll("_", " ");
             const medicineId = text(medicine._id, text(record(batch.medicineId)._id));
-            return <tr key={`${alertType}-${text(batch._id, text(medicine._id))}-${index}`}><td><StatusPill value={label} /></td><td>{text(alert.medicineName, text(medicine.name))} <DemoTag value={medicine.isDemo || batch.isDemo} /></td><td>{text(batch.batchNo) || "—"}</td><td>{Boolean(batch.expiry) ? displayDate(batch.expiry) : `${number(alert.quantity)} units`}</td><td>{Boolean(medicineId) && <Button type="button" onClick={() => openInventoryMedicine(medicineId)}>Manage batches</Button>}</td></tr>;
+            return <tr key={`${alertType}-${text(batch._id, text(medicine._id))}-${index}`}><td><StatusPill value={label} /></td><td>{text(alert.medicineName, text(medicine.name))} <DemoTag value={medicine.isDemo || batch.isDemo} /></td><td>{text(batch.batchNo) || "—"}</td><td>{Boolean(batch.expiry) ? displayDate(batch.expiry) : `${number(alert.quantity)} units`}</td><td>{Boolean(medicineId) && <Button type="button" className="pharmacy-icon-action" aria-label={`Manage batches for ${text(medicine.name)}`} title="Manage batches" onClick={() => openInventoryMedicine(medicineId)}><PackagePlus size={18} aria-hidden="true" /></Button>}</td></tr>;
           })}</tbody></table></div>
             <Pagination total={filteredAlerts.length} page={alertPageData.page} onPageChange={setListPage} id="pharmacy-alerts" label="Stock alerts" />
           </>}
         </Panel>
       )}
       {tab === "expired" && screen === "list" && (
-        <Panel title="Expired batches" detail="All batches past their expiry date, grouped by medicine and batch.">
+        <Panel>
           {stockQuery.isLoading ? <LoadingBlock /> : stockQuery.isError ? <ErrorNotice error={stockQuery.error} fallback="Expired batches could not be loaded." /> : expiredBatchRows.length === 0 ? <EmptyState title="No expired batches" detail="Expired batches will appear here when their expiry date passes." /> : <>
             <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine</th><th>Batch</th><th>Expiry date</th><th>Available</th><th>MRP</th><th>Action</th></tr></thead><tbody>{expiredBatchPageData.items.map(({ medicine, batch, batches, medicineId }) => <tr key={text(batch._id)} data-testid={`row-expired-batch-${text(batch._id)}`}>
           <td className="font-medium">{text(medicine.name)}</td>
@@ -1194,7 +1193,7 @@ export function PharmacyPage() {
             <td className="whitespace-nowrap"><span className="text-destructive">{displayDate(batch.expiry)} · Expired</span></td>
             <td>{number(batch.quantity)} {text(medicine.unit)}</td>
             <td className="whitespace-nowrap">{money(number(batch.mrpPaise))}</td>
-            <td><Button type="button" data-testid={`button-view-expired-medicine-${text(medicine._id)}-${text(batch._id)}`} onClick={() => openInventoryMedicine(medicineId, "expired")}>View medicine</Button></td>
+            <td><Button type="button" className="pharmacy-icon-action" data-testid={`button-view-expired-medicine-${text(medicine._id)}-${text(batch._id)}`} aria-label={`View ${text(medicine.name)}`} title="View medicine" onClick={() => openInventoryMedicine(medicineId, "expired")}><Eye size={18} aria-hidden="true" /></Button></td>
           </tr>)}</tbody></table></div>
             <Pagination total={expiredBatchRows.length} page={expiredBatchPageData.page} onPageChange={setListPage} id="pharmacy-expired-batches" label="Expired batches" />
           </>}

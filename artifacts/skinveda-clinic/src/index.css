@@ -1935,6 +1935,15 @@ select.input-control {
 }
 .pharmacy-filter-control { width: min(210px, 100%); }
 .pharmacy-list-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pharmacy-module .pharmacy-icon-action {
+  display: inline-flex;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
 .pharmacy-module .pharmacy-list-toolbar label > span {
   margin-bottom: 6px;
   color: #111827;
