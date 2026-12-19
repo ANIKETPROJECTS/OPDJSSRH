@@ -115,8 +115,23 @@ function isExpiredBatch(batch: ApiRow): boolean {
   return Boolean(expiry) && expiry < todayString();
 }
 
+function supplierContacts(supplier: ApiRow): string[] {
+  const values = Array.isArray(supplier.contactPersons) && supplier.contactPersons.length
+    ? supplier.contactPersons
+    : [supplier.contactPerson];
+  return values.map((value) => text(value)).filter(Boolean);
+}
+
+function supplierPhones(supplier: ApiRow): string[] {
+  const values = Array.isArray(supplier.phoneNumbers) && supplier.phoneNumbers.length
+    ? supplier.phoneNumbers
+    : [supplier.phone];
+  return values.map((value) => text(value)).filter(Boolean);
+}
+
 export function PharmacyPage() {
   const queryClient = useQueryClient();
+  const medicineDialogRef = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<Tab>(() => {
     const value = new URLSearchParams(window.location.search).get("tab");
     return ["inventory", "medicines", "suppliers", "purchases", "expired"].includes(value ?? "") ? value as Tab : "inventory";
@@ -191,6 +206,8 @@ export function PharmacyPage() {
   const stockRows = rows(stockQuery.data);
   const purchaseRows = rows(purchasesQuery.data);
   const selectedSupplier = supplierRows.find((supplier) => text(supplier._id) === selectedSupplierId) ?? {};
+  const selectedSupplierContacts = supplierContacts(selectedSupplier);
+  const selectedSupplierPhones = supplierPhones(selectedSupplier);
   const selectedSupplierPurchases = purchaseRows
     .filter((purchase) => text(record(purchase.supplierId)._id) === selectedSupplierId)
     .sort((a, b) => text(b.date).localeCompare(text(a.date)));
@@ -607,6 +624,18 @@ export function PharmacyPage() {
       setScreen("list");
     }
   }
+  function cancelSupplierForm() {
+    setEditingSupplierId("");
+    setSupplierDraft(emptySupplier());
+    setFormError("");
+    if (returnToPurchaseSupplier) {
+      setReturnToPurchaseSupplier(false);
+      setTab("purchases");
+      setScreen("purchase");
+    } else {
+      returnToSupplierOrList();
+    }
+  }
   function openPurchaseDetails(purchase: ApiRow) {
     setViewPurchase(purchase);
     setSupplierReturnId(tab === "suppliers" && screen === "supplier-detail" ? selectedSupplierId : "");
@@ -1018,12 +1047,14 @@ export function PharmacyPage() {
       )}
       {tab === "suppliers" && (
         <div>
-          {screen === "supplier" && <Panel action={<BackButton fallback="/pharmacy" label={returnToPurchaseSupplier ? "Back to purchase" : supplierReturnId ? "Back to supplier details" : "Back to suppliers"} onClick={() => { if (returnToPurchaseSupplier) { setReturnToPurchaseSupplier(false); setTab("purchases"); setScreen("purchase"); } else returnToSupplierOrList(); }} />}>
-            <form onSubmit={saveSupplier} className="space-y-3">
+          {screen === "supplier" && <section className="pharmacy-supplier-form">
+            <form onSubmit={saveSupplier} className="space-y-4">
               <Field label="Supplier name"><input className="input-control" required value={supplierDraft.name} onChange={(event) => setSupplierDraft((current) => ({ ...current, name: event.target.value }))} /></Field>
+              <section className="space-y-3">
+                <h2 className="text-base font-semibold">Contact details</h2>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <label className="text-sm font-medium">Contact persons</label>
+                  <label className="text-sm font-medium">Contact person</label>
                   {(supplierDraft.contactPersons ?? [""]).map((person, index) => <div className="flex gap-2" key={`contact-${index}`}>
                     <input className="input-control" aria-label={`Contact person ${index + 1}`} value={person} onChange={(event) => updateSupplierContact("contactPersons", index, event.target.value)} />
                     {(supplierDraft.contactPersons?.length ?? 0) > 1 && <Button type="button" aria-label={`Remove contact person ${index + 1}`} onClick={() => setSupplierDraft((current) => ({ ...current, contactPersons: current.contactPersons?.filter((_, row) => row !== index) ?? [] }))}>Remove</Button>}
@@ -1031,34 +1062,35 @@ export function PharmacyPage() {
                   <Button type="button" onClick={() => setSupplierDraft((current) => ({ ...current, contactPersons: [...(current.contactPersons ?? []), ""] }))}><Plus size={14} />Add contact person</Button>
                 </div>
                 <div className="space-y-2">
-                  <label className="text-sm font-medium">Contact numbers</label>
+                  <label className="text-sm font-medium">Phone number</label>
                   {(supplierDraft.phoneNumbers ?? [""]).map((phone, index) => <div className="flex gap-2" key={`phone-${index}`}>
                     <input className="input-control" type="tel" aria-label={`Contact number ${index + 1}`} value={phone} onChange={(event) => updateSupplierContact("phoneNumbers", index, event.target.value)} />
-                    {(supplierDraft.phoneNumbers?.length ?? 0) > 1 && <Button type="button" aria-label={`Remove contact number ${index + 1}`} onClick={() => setSupplierDraft((current) => ({ ...current, phoneNumbers: current.phoneNumbers?.filter((_, row) => row !== index) ?? [] }))}>Remove</Button>}
+                    {(supplierDraft.phoneNumbers?.length ?? 0) > 1 && <Button type="button" aria-label={`Remove phone number ${index + 1}`} onClick={() => setSupplierDraft((current) => ({ ...current, phoneNumbers: current.phoneNumbers?.filter((_, row) => row !== index) ?? [] }))}>Remove</Button>}
                   </div>)}
-                  <Button type="button" onClick={() => setSupplierDraft((current) => ({ ...current, phoneNumbers: [...(current.phoneNumbers ?? []), ""] }))}><Plus size={14} />Add contact number</Button>
+                  <Button type="button" onClick={() => setSupplierDraft((current) => ({ ...current, phoneNumbers: [...(current.phoneNumbers ?? []), ""] }))}><Plus size={14} />Add phone number</Button>
                 </div>
               </div>
+              </section>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="GSTIN"><input className="input-control" value={supplierDraft.gstin} onChange={(event) => setSupplierDraft((current) => ({ ...current, gstin: event.target.value.toUpperCase() }))} /></Field>
                 <Field label="FSSAI licence"><input className="input-control" value={supplierDraft.fssaiLicence ?? ""} onChange={(event) => setSupplierDraft((current) => ({ ...current, fssaiLicence: event.target.value }))} /></Field>
                 <Field label="Email"><input className="input-control" type="email" value={supplierDraft.email ?? ""} onChange={(event) => setSupplierDraft((current) => ({ ...current, email: event.target.value }))} /></Field>
               </div>
               <Field label="Address"><textarea className="input-control min-h-[72px] resize-y py-3" value={supplierDraft.address} onChange={(event) => setSupplierDraft((current) => ({ ...current, address: event.target.value }))} /></Field>
-              <div className="flex gap-2"><Button type="submit" variant="primary" disabled={createSupplier.isPending || updateSupplier.isPending}><Truck size={15} />{editingSupplierId ? "Save supplier" : "Add supplier"}</Button>{editingSupplierId && <Button type="button" onClick={() => { setEditingSupplierId(""); setSupplierDraft(emptySupplier()); returnToSupplierOrList(); }}>Cancel</Button>}</div>
+              <div className="flex gap-2"><Button type="submit" variant="primary" disabled={createSupplier.isPending || updateSupplier.isPending}><Truck size={15} />{editingSupplierId ? "Save supplier" : "Add supplier"}</Button><Button type="button" onClick={cancelSupplierForm}>Cancel</Button></div>
             </form>
-          </Panel>}
+          </section>}
           {screen === "list" && <Panel className="pharmacy-list-panel">
             {suppliersQuery.isLoading ? <LoadingBlock /> : suppliersQuery.isError ? <ErrorNotice error={suppliersQuery.error} fallback="Suppliers could not be loaded." /> : filteredSuppliers.length === 0 ? <EmptyState title="No matching suppliers" detail="Change the search or add a supplier." /> : <>
-              <div className="table-scroll"><table className="data-table"><thead><tr><th>Supplier</th><th>Contact</th><th>Phone</th><th>Actions</th></tr></thead><tbody>{supplierPageData.items.map((supplier) => {
-              const contacts = Array.isArray(supplier.contactPersons) && supplier.contactPersons.length ? supplier.contactPersons.map((value) => text(value)).filter(Boolean) : [text(supplier.contactPerson)].filter(Boolean);
-              const phones = Array.isArray(supplier.phoneNumbers) && supplier.phoneNumbers.length ? supplier.phoneNumbers.map((value) => text(value)).filter(Boolean) : [text(supplier.phone)].filter(Boolean);
-              return <tr key={text(supplier._id)} data-testid={`row-supplier-${text(supplier._id)}`}><td><button type="button" data-testid={`button-open-supplier-${text(supplier._id)}`} aria-label={`Open details for ${text(supplier.name)}`} className="font-semibold underline-offset-2 hover:text-primary hover:underline" onClick={() => openSupplierDetails(supplier)}>{text(supplier.name)}</button> <DemoTag value={supplier.isDemo} /></td><td>{contacts[0] || "—"}</td><td>{phones[0] || "—"}</td><td><Button type="button" className="pharmacy-icon-action" aria-label={`Edit ${text(supplier.name)}`} title="Edit supplier" onClick={() => editSupplier(supplier)}><Pencil size={18} aria-hidden="true" /></Button></td></tr>;
+              <div className="table-scroll"><table className="data-table"><thead><tr><th>Supplier</th><th>Contact</th><th>Actions</th></tr></thead><tbody>{supplierPageData.items.map((supplier) => {
+              const contacts = supplierContacts(supplier);
+              const phones = supplierPhones(supplier);
+              return <tr key={text(supplier._id)} data-testid={`row-supplier-${text(supplier._id)}`}><td><strong>{text(supplier.name)}</strong> <DemoTag value={supplier.isDemo} /></td><td><div className="pharmacy-supplier-contact">{contacts.length > 0 && <span>{contacts.join(", ")}</span>}{phones.length > 0 && <span className="pharmacy-supplier-phone">{phones.join(", ")}</span>}{contacts.length === 0 && phones.length === 0 && "—"}</div></td><td><div className="flex gap-1.5"><Button type="button" className="pharmacy-icon-action" aria-label={`View details for ${text(supplier.name)}`} title="View supplier" onClick={() => openSupplierDetails(supplier)}><Eye size={18} aria-hidden="true" /></Button><Button type="button" className="pharmacy-icon-action" aria-label={`Edit ${text(supplier.name)}`} title="Edit supplier" onClick={() => editSupplier(supplier)}><Pencil size={18} aria-hidden="true" /></Button></div></td></tr>;
             })}</tbody></table></div>
               <Pagination total={filteredSuppliers.length} page={supplierPageData.page} onPageChange={setListPage} id="pharmacy-suppliers" label="Suppliers" />
             </>}
           </Panel>}
-          {screen === "supplier-detail" && <Panel className="pharmacy-detail-panel">
+          {screen === "supplier-detail" && <Panel className="pharmacy-detail-panel pharmacy-supplier-detail-panel">
             {suppliersQuery.isLoading ? <LoadingBlock /> : !selectedSupplier._id ? <EmptyState title="Supplier not found" detail="Return to the supplier directory and select a supplier again." /> : <>
               <header className="pharmacy-detail-header">
                 <div className="min-w-0">
@@ -1068,12 +1100,10 @@ export function PharmacyPage() {
                 </div>
                 <div className="pharmacy-detail-actions">
                   <Button type="button" className="pharmacy-icon-action" aria-label="Edit supplier" title="Edit supplier" onClick={() => editSupplier(selectedSupplier)}><Pencil size={18} aria-hidden="true" /></Button>
-                  <BackButton fallback="/pharmacy" label="Back to suppliers" onClick={() => { setScreen("list"); setSupplierReturnId(""); }} />
                 </div>
               </header>
               <dl className="pharmacy-detail-fields">
-                <div><dt>Contact persons</dt><dd>{(Array.isArray(selectedSupplier.contactPersons) ? selectedSupplier.contactPersons : [selectedSupplier.contactPerson]).map((value) => text(value)).filter(Boolean).join(", ") || "—"}</dd></div>
-                <div><dt>Phone numbers</dt><dd>{(Array.isArray(selectedSupplier.phoneNumbers) ? selectedSupplier.phoneNumbers : [selectedSupplier.phone]).map((value) => text(value)).filter(Boolean).join(", ") || "—"}</dd></div>
+                <div><dt>Contact details</dt><dd className="pharmacy-supplier-contact">{selectedSupplierContacts.length > 0 && <span>{selectedSupplierContacts.join(", ")}</span>}{selectedSupplierPhones.length > 0 && <span className="pharmacy-supplier-phone">{selectedSupplierPhones.join(", ")}</span>}{selectedSupplierContacts.length === 0 && selectedSupplierPhones.length === 0 && "—"}</dd></div>
                 <div><dt>Email</dt><dd>{text(selectedSupplier.email) || "—"}</dd></div>
                 <div><dt>GSTIN</dt><dd>{text(selectedSupplier.gstin) || "—"}</dd></div>
                 <div><dt>FSSAI licence</dt><dd>{text(selectedSupplier.fssaiLicence) || "—"}</dd></div>
@@ -1240,7 +1270,15 @@ export function PharmacyPage() {
         </Panel>
       )}
       <Dialog open={medicineEditOpen} onOpenChange={(open) => { if (!open) returnFromMedicineEditor(); }}>
-        <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto rounded-none border-border bg-white p-6 sm:rounded-none">
+        <DialogContent
+          className="max-h-[90vh] max-w-xl overflow-y-auto rounded-none border-border bg-white p-6 sm:rounded-none"
+          ref={medicineDialogRef}
+          tabIndex={-1}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            medicineDialogRef.current?.focus();
+          }}
+        >
           <DialogHeader>
             <DialogTitle>Edit medicine details</DialogTitle>
             <DialogDescription>Update the medicine master record.</DialogDescription>

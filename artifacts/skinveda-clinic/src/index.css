@@ -1968,6 +1968,25 @@ select.input-control {
 }
 .pharmacy-module .pharmacy-list-panel > div:first-child { margin-bottom: 14px; }
 .pharmacy-module .pharmacy-detail-panel { padding: 24px; }
+.pharmacy-module .pharmacy-supplier-form,
+.pharmacy-module .pharmacy-supplier-detail-panel {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
+}
+.pharmacy-module .pharmacy-supplier-form .input-control:not(textarea) {
+  min-height: 52px;
+  padding: 2px 14px 0;
+  line-height: normal;
+}
+.pharmacy-supplier-contact {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.pharmacy-supplier-phone { color: var(--pharmacy-muted); }
 .pharmacy-detail-header {
   display: flex;
   align-items: flex-start;
