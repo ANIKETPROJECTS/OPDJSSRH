@@ -1272,7 +1272,7 @@ export function PharmacyPage() {
       {tab === "expired" && screen === "list" && (
         <Panel className="pharmacy-list-panel">
           {stockQuery.isLoading ? <LoadingBlock /> : stockQuery.isError ? <ErrorNotice error={stockQuery.error} fallback="Expired batches could not be loaded." /> : expiredBatchRows.length === 0 ? <EmptyState title="No expired batches" detail="Expired batches will appear here when their expiry date passes." /> : <>
-            <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine</th><th>Category</th><th>Batch</th><th>Expiry date</th><th>Qty expired</th><th>Actions</th></tr></thead><tbody>{expiredBatchPageData.items.map(({ medicine, batch, batches, medicineId }) => {
+            <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine</th><th>Category</th><th>Batch</th><th>Expiry date</th><th className="text-center">Qty expired</th><th>Actions</th></tr></thead><tbody>{expiredBatchPageData.items.map(({ medicine, batch, batches, medicineId }) => {
               const purchase = purchaseRows.find((candidate) =>
                 rows({ items: candidate.items }).some((line) =>
                   text(line.medicineId) === medicineId && text(line.batchNo) === text(batch.batchNo),
@@ -1284,7 +1284,7 @@ export function PharmacyPage() {
                 <td>{text(medicine.category) || "—"}</td>
                 <td>{batchLabel}</td>
                 <td className="whitespace-nowrap">{displayDate(batch.expiry)}</td>
-                <td>{number(batch.quantity)}</td>
+                <td className="text-center">{number(batch.quantity)}</td>
                 <td>
                   <Button
                     type="button"
