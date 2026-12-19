@@ -82,7 +82,7 @@ export function PrescriptionDocument({
         {Boolean(prescription.complaints) && <div className="rx-detail"><span>Chief complaints</span><p>{text(prescription.complaints)}</p></div>}
         {Boolean(prescription.findings) && <div className="rx-detail"><span>Examination findings</span><p>{text(prescription.findings)}</p></div>}
         {Boolean(prescription.diagnosis) && <div className="rx-detail"><span>Diagnosis</span><p>{text(prescription.diagnosis)}</p></div>}
-        {services.length > 0 && <div className="rx-detail"><span>Consultation and PROCEDURES</span><p>{services.map((service) => text(service.name)).join(" · ")}</p></div>}
+        {services.length > 0 && <div className="rx-detail"><span>Consultation and PROCEDURES</span><p>{services.map((service) => text(service.name).toUpperCase()).join(" · ")}</p></div>}
       </div>
     </section>}
 
