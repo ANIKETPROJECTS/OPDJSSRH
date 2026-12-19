@@ -1272,14 +1272,34 @@ export function PharmacyPage() {
       {tab === "expired" && screen === "list" && (
         <Panel className="pharmacy-list-panel">
           {stockQuery.isLoading ? <LoadingBlock /> : stockQuery.isError ? <ErrorNotice error={stockQuery.error} fallback="Expired batches could not be loaded." /> : expiredBatchRows.length === 0 ? <EmptyState title="No expired batches" detail="Expired batches will appear here when their expiry date passes." /> : <>
-            <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine</th><th>Batch</th><th>Expiry date</th><th>Available</th><th>MRP</th><th>Action</th></tr></thead><tbody>{expiredBatchPageData.items.map(({ medicine, batch, batches, medicineId }) => <tr key={text(batch._id)} data-testid={`row-expired-batch-${text(batch._id)}`}>
-          <td className="font-medium">{text(medicine.name)}</td>
-            <td>{displayInventoryBatchNumber(batch, medicine, batches)}</td>
-            <td className="whitespace-nowrap"><span className="text-destructive">{displayDate(batch.expiry)} · Expired</span></td>
-            <td>{number(batch.quantity)} {text(medicine.unit)}</td>
-            <td className="whitespace-nowrap">{money(number(batch.mrpPaise))}</td>
-            <td><Button type="button" className="pharmacy-icon-action" data-testid={`button-view-expired-medicine-${text(medicine._id)}-${text(batch._id)}`} aria-label={`View ${text(medicine.name)}`} title="View medicine" onClick={() => openInventoryMedicine(medicineId, "expired")}><Eye size={18} aria-hidden="true" /></Button></td>
-          </tr>)}</tbody></table></div>
+            <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine</th><th>Category</th><th>Batch</th><th>Expiry date</th><th>Qty expired</th><th>Actions</th></tr></thead><tbody>{expiredBatchPageData.items.map(({ medicine, batch, batches, medicineId }) => {
+              const purchase = purchaseRows.find((candidate) =>
+                rows({ items: candidate.items }).some((line) =>
+                  text(line.medicineId) === medicineId && text(line.batchNo) === text(batch.batchNo),
+                ),
+              );
+              const batchLabel = displayInventoryBatchNumber(batch, medicine, batches);
+              return <tr key={text(batch._id)} data-testid={`row-expired-batch-${text(batch._id)}`}>
+                <td className="font-medium">{text(medicine.name)}</td>
+                <td>{text(medicine.category) || "—"}</td>
+                <td>{batchLabel}</td>
+                <td className="whitespace-nowrap">{displayDate(batch.expiry)}</td>
+                <td>{number(batch.quantity)} {text(medicine.unit)}</td>
+                <td>
+                  <Button
+                    type="button"
+                    className="pharmacy-icon-action"
+                    data-testid={`button-view-expired-purchase-${text(batch._id)}`}
+                    aria-label={purchase ? `View purchase details for ${text(medicine.name)}, batch ${batchLabel}` : `No purchase details found for ${text(medicine.name)}, batch ${batchLabel}`}
+                    title={purchase ? "View purchase details" : "No purchase record found"}
+                    disabled={!purchase}
+                    onClick={() => purchase && openPurchaseDetails(purchase)}
+                  >
+                    <Eye size={18} aria-hidden="true" />
+                  </Button>
+                </td>
+              </tr>;
+            })}</tbody></table></div>
             <Pagination total={expiredBatchRows.length} page={expiredBatchPageData.page} onPageChange={setListPage} id="pharmacy-expired-batches" label="Expired batches" />
           </>}
         </Panel>
