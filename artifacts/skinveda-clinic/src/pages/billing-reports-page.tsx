@@ -495,7 +495,7 @@ export function BillingPage() {
     const grouped = [...groups.entries()];
     const page = paginate(grouped, invoicePage);
     const categories = ["Consultation", "Procedure", "Medicines"] as const;
-    return <><div className="table-scroll"><table className="data-table billing-register-table"><thead><tr><th>Date</th><th>Patient ID</th><th>Patient</th>{categories.map((category) => <th key={category}>{category}</th>)}<th>Total</th><th>Payment status</th></tr></thead><tbody>
+    return <><div className="table-scroll billing-register-scroll"><table className="data-table billing-register-table"><thead><tr><th>Date</th><th>Patient ID</th><th>Patient</th>{categories.map((category) => <th key={category}>{category}</th>)}<th>Total</th><th>Payment status</th></tr></thead><tbody>
       {page.items.map(([key, bills]) => {
         const first = bills[0]!;
         const patient = record(first.patientId);

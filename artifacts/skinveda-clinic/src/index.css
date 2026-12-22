@@ -995,7 +995,17 @@ select.input-control {
 .billing-preview-heading h2 { font-size: 20px; font-weight: 700; }
 .billing-page .billing-preview-paper .data-table { min-width: 560px; }
 .billing-page .billing-preview-paper .data-table td:last-child { min-width: 0; }
-.billing-page .billing-register-table { min-width: 1200px; }
+.billing-page .billing-register-scroll { border: 0; }
+.billing-page .billing-register-table {
+  min-width: 1200px;
+  table-layout: fixed;
+  border: 0;
+}
+.billing-page .billing-register-table th,
+.billing-page .billing-register-table td { text-align: left; }
+.billing-page .billing-register-table th:nth-child(7),
+.billing-page .billing-register-table td:nth-child(7) { text-align: right; }
+.billing-page .billing-register-table tbody tr:hover { background: transparent; }
 .billing-page .billing-register-table th:nth-child(1) { width: 9%; }
 .billing-page .billing-register-table th:nth-child(2) { width: 10%; }
 .billing-page .billing-register-table th:nth-child(3) { width: 13%; }
@@ -1004,11 +1014,10 @@ select.input-control {
 .billing-page .billing-register-table th:nth-child(6) { width: 16%; }
 .billing-page .billing-register-table th:nth-child(7) { width: 10%; text-align: right; }
 .billing-page .billing-register-table th:nth-child(8) { width: 10%; }
-.billing-page .billing-register-table td:nth-child(7) { min-width: 100px; text-align: right; }
-.billing-page .billing-register-table td:last-child { min-width: 100px; }
+.billing-page .table-scroll .billing-register-table td:last-child { min-width: 100px; }
 .billing-page .billing-register-table td.billing-category-cell { min-width: 0; }
 .billing-category-entry { display: flex; min-width: 0; align-items: center; justify-content: flex-start; }
-.billing-category-entry + .billing-category-entry { margin-top: 8px; border-top: 1px solid #e8ece9; padding-top: 8px; }
+.billing-category-entry + .billing-category-entry { margin-top: 8px; }
 .billing-category-entry > div { display: flex; min-width: 0; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
 .billing-category-status { color: #4b5563; font-size: 13px; }
 .billing-invoice-link { color: #2f7669; font-size: 13px; font-weight: 700; text-align: left; cursor: pointer; }
