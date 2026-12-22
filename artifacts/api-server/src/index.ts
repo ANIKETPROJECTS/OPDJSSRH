@@ -4,7 +4,7 @@ import { connectDatabase, initializeAdmin } from "./lib/database";
 import { getJwtSecret } from "./lib/auth";
 import { backfillPrescriptionNumbers } from "./lib/prescription-numbering";
 import { migratePicturedInvoiceForDevelopment } from "./lib/split-bill";
-import { migrateDevelopmentInvoiceNumbers } from "./lib/invoice-numbering";
+import { migrateExistingInvoiceNumbers } from "./lib/invoice-numbering";
 
 const rawPort = process.env["PORT"];
 
@@ -42,10 +42,10 @@ async function start(): Promise<void> {
   } catch (error) {
     logger.warn({ errorName: error instanceof Error ? error.name : "UnknownError" }, "The pictured invoice could not be split; it was left unchanged");
   }
-  startupStep = "numbering existing development invoices by category";
-  const invoiceNumberMigration = await migrateDevelopmentInvoiceNumbers();
+  startupStep = "numbering existing invoices by category";
+  const invoiceNumberMigration = await migrateExistingInvoiceNumbers();
   if (invoiceNumberMigration.status === "applied") {
-    logger.info({ count: invoiceNumberMigration.count }, "Applied category-specific invoice numbers to development bills");
+    logger.info({ count: invoiceNumberMigration.count }, "Applied category-specific invoice numbers to existing bills");
   }
   startupStep = "starting the API listener";
   app.listen(port, (err) => {

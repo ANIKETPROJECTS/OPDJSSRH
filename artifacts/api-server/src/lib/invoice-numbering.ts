@@ -30,8 +30,10 @@ function categoryForBill(bill: BillRecord, serviceCategories: Map<string, string
   return lineCategories.size === 1 ? [...lineCategories][0] as NumberedInvoiceCategory : "mixed";
 }
 
-export async function migrateDevelopmentInvoiceNumbers(): Promise<{ status: "not-development" | "already-applied" | "applied"; count: number }> {
-  if (process.env.NODE_ENV !== "development") return { status: "not-development", count: 0 };
+export async function migrateExistingInvoiceNumbers(): Promise<{ status: "not-supported-environment" | "already-applied" | "applied"; count: number }> {
+  if (process.env.NODE_ENV !== "development" && process.env.NODE_ENV !== "production") {
+    return { status: "not-supported-environment", count: 0 };
+  }
 
   const session = await mongoose.startSession();
   let result: { status: "already-applied" | "applied"; count: number } = { status: "already-applied", count: 0 };
