@@ -60,7 +60,8 @@ const PatientsPage = lazy(() => loadClinicalPages().then(({ PatientsPage }) => (
 const PrescriptionsPage = lazy(() => loadClinicalPages().then(({ PrescriptionsPage }) => ({ default: PrescriptionsPage })));
 const PharmacyPage = lazy(() => loadPharmacyPage().then(({ PharmacyPage }) => ({ default: PharmacyPage })));
 const BillingPage = lazy(() => loadBillingPages().then(({ BillingPage }) => ({ default: BillingPage })));
-const ReportsPage = lazy(() => loadBillingPages().then(({ ReportsPage }) => ({ default: ReportsPage })));
+const loadReportsPage = () => import('@/pages/reports-analytics-page');
+const ReportsPage = lazy(() => loadReportsPage().then(({ ReportsAnalyticsPage }) => ({ default: ReportsAnalyticsPage })));
 const HandwrittenPrescriptionsPage = lazy(() => loadHandwrittenPrescriptionsPage().then(({ HandwrittenPrescriptionsPage }) => ({ default: HandwrittenPrescriptionsPage })));
 const PrescriptionReviewPage = lazy(() => loadPrescriptionReviewPage().then(({ PrescriptionReviewPage }) => ({ default: PrescriptionReviewPage })));
 
@@ -72,7 +73,9 @@ function preloadRoute(href: string) {
       ? loadClinicalPages
       : path === "/pharmacy"
         ? loadPharmacyPage
-        : path === "/billing" || path === "/reports"
+        : path === "/reports"
+          ? loadReportsPage
+        : path === "/billing"
           ? loadBillingPages
           : path === "/handwritten-prescriptions"
             ? loadHandwrittenPrescriptionsPage
