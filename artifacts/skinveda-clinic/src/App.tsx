@@ -29,7 +29,7 @@ import deskNavIcon from '@assets/dashboard_1796999572589.png';
 import patientsNavIcon from '@assets/user_(4)_1796999633419.png';
 import appointmentsNavIcon from '@assets/appointment_1796999893237.png';
 import prescriptionsNavIcon from '@assets/prescription_1796999977906.png';
-import handwrittenNavIcon from '@assets/tablet_1797962475070.png';
+import handwrittenNavIcon from '@assets/sign_1797962790983.png';
 import pharmacyNavIcon from '@assets/drugs_1797000128901.png';
 import billingNavIcon from '@assets/invoice_1797000148213.png';
 import reportsNavIcon from '@assets/analytics_1797962414967.png';
