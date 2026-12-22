@@ -2,7 +2,7 @@ type PrescriptionArea = "prescriptions" | "handwritten";
 
 const tabs: { id: PrescriptionArea; label: string }[] = [
   { id: "prescriptions", label: "Prescriptions" },
-  { id: "handwritten", label: "Handwritten Rx" },
+  { id: "handwritten", label: "Digital" },
 ];
 
 export function PrescriptionAreaTabs({ active, onChange }: { active: PrescriptionArea; onChange: (value: PrescriptionArea) => void }) {

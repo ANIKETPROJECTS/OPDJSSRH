@@ -279,7 +279,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
     { href: '/appointments', label: 'Appointments', icon: appointmentsNavIcon },
     { href: '/prescriptions', label: 'Prescriptions', icon: prescriptionsNavIcon },
     { href: '/prescription-review', label: 'Prescription review', icon: prescriptionsNavIcon },
-    { href: '/handwritten-prescriptions', label: 'Handwritten Rx', icon: handwrittenNavIcon },
+    { href: '/handwritten-prescriptions', label: 'Digital', icon: handwrittenNavIcon },
     { href: '/pharmacy', label: 'Pharmacy', icon: pharmacyNavIcon },
     { href: '/billing', label: 'Billing', icon: billingNavIcon },
     { href: '/reports', label: 'Reports', icon: reportsNavIcon },

@@ -111,6 +111,6 @@ export function returnButtonLabel(route: string | null, fallbackLabel = "Back"):
   if (pathname === "/pharmacy") return "Back to Pharmacy";
   if (pathname === "/billing") return "Back to Billing";
   if (pathname === "/reports") return "Back to Reports";
-  if (pathname === "/handwritten-prescriptions") return "Back to Handwritten Rx";
+  if (pathname === "/handwritten-prescriptions") return "Back to Digital";
   return fallbackLabel;
 }

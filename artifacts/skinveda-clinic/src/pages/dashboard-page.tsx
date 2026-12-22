@@ -106,7 +106,7 @@ export function DashboardPage({ isReceptionist = false }: { isReceptionist?: boo
           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
             <QuickAction href="/patients/new" icon={<Users size={17} />} label="Register patient" detail="Add a patient record" />
             {!isReceptionist && <QuickAction href="/prescriptions" icon={<ClipboardPlus size={17} />} label="Prescriptions" detail="Create or review prescriptions" />}
-            {!isReceptionist && <QuickAction href="/handwritten-prescriptions" icon={<PenLine size={17} />} label="Handwritten Rx" detail="Open the writing workspace" />}
+            {!isReceptionist && <QuickAction href="/handwritten-prescriptions" icon={<PenLine size={17} />} label="Digital" detail="Open the digital prescription workspace" />}
             <QuickAction href="/billing" icon={<ReceiptText size={17} />} label="Billing" detail="Manage invoices and payments" />
             {!isReceptionist && <QuickAction href="/reports" icon={<FileText size={17} />} label="Reports" detail="Review clinic activity" />}
           </div>

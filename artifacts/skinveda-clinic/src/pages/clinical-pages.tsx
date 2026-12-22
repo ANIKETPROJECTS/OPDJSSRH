@@ -1312,7 +1312,7 @@ export function PrescriptionsPage() {
 
   return pageFrame(
     <div className="prescription-page prescription-module">
-      {!formOpen && <PageTitle title={prescriptionListType === "handwritten" ? "Handwritten Rx" : "Prescriptions"} />}
+      {!formOpen && <PageTitle title={prescriptionListType === "handwritten" ? "Digital" : "Prescriptions"} />}
       {!formOpen && <PrescriptionAreaTabs active={prescriptionListType} onChange={setPrescriptionListType} />}
       {saved && !formOpen && <div className="mb-4"><Notice type="success">{saved}</Notice></div>}
       {error && !formOpen && <div className="mb-4"><ErrorNotice error={error} fallback="Prescription details could not be loaded." /></div>}
@@ -1404,7 +1404,7 @@ export function PrescriptionsPage() {
             <div className="prescription-section-heading">
               <div><h2 id="prescription-notes-title">Clinical notes</h2><p>Record the patient’s concerns, examination findings, diagnosis and advice.</p></div>
             </div>
-            {handwritingPages.some((page) => page.length > 0) && <p className="prescription-inline-note">This prescription includes handwriting. <Link className="font-semibold text-primary underline" href={routeWithSource(`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(editingId)}`, getCurrentAppRoute())}>Open in Handwritten Rx</Link></p>}
+            {handwritingPages.some((page) => page.length > 0) && <p className="prescription-inline-note">This prescription includes handwriting. <Link className="font-semibold text-primary underline" href={routeWithSource(`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(editingId)}`, getCurrentAppRoute())}>Open in Digital</Link></p>}
             <div className="prescription-clinical-grid">
               <Field label="Complaints"><PrescriptionBulletTextarea rows={4} className="input-control prescription-clinical-textarea" value={complaints} onChange={setComplaints} data-testid="textarea-prescription-complaints" /></Field>
               <Field label="Findings"><PrescriptionBulletTextarea rows={4} className="input-control prescription-clinical-textarea" value={findings} onChange={setFindings} data-testid="textarea-prescription-findings" /></Field>
