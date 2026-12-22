@@ -568,7 +568,7 @@ export function BillingPage() {
   }
 
   return pageFrame(
-    <>
+    <div className="billing-page">
       {screen === "list" && hasSafeReturnRoute() && <div className="mb-3 flex justify-end"><BackButton fallback="/billing" /></div>}
       {error && <div className="mb-4"><ErrorNotice error={error} fallback="Billing action could not be completed." /></div>}
       {success && <div className="mb-4"><Notice type="success">{success}</Notice></div>}
@@ -651,17 +651,17 @@ export function BillingPage() {
         </div>
          {Array.isArray(selectedBill.payments) && selectedBill.payments.length > 0 && <div className="mt-5 border-t pt-4"><h3 className="mb-2 text-sm font-semibold">Payment history</h3><div className="space-y-2">{(selectedBill.payments as ApiRow[]).map((payment, index) => <div key={index} className="flex flex-wrap justify-between gap-2 border-b py-2 text-sm"><span>{displayDate(text(payment.paidAt).slice(0, 10))} · {text(payment.mode)}</span><strong>{money(number(payment.amountPaise))}</strong></div>)}</div></div>}
       </Panel>}
-      {screen === "list" && <Panel title={invoiceTab === "register" ? "Invoice register" : invoiceTab === "payments" ? "Payment history" : "Patient invoices"} detail={invoiceTab === "register" ? "A flat register of invoices across the clinic, filtered by category." : invoiceTab === "payments" ? "Payments are grouped by the date they were recorded, not the invoice date." : "All patients are listed below. Expand a patient to view all invoice categories together."}>
-        <div className="mb-5 flex flex-wrap gap-2 border-b border-border" role="tablist" aria-label="Invoice views">
+      {screen === "list" && <Panel title={invoiceTab === "register" ? "Invoice register" : invoiceTab === "payments" ? "Payment history" : "Patient invoices"} detail={invoiceTab === "register" ? undefined : invoiceTab === "payments" ? "Payments are grouped by the date they were recorded, not the invoice date." : "Expand a patient to view their invoice history."}>
+        <div className="billing-tabs mb-5 flex flex-wrap gap-2 border-b border-border" role="tablist" aria-label="Invoice views">
           <button type="button" role="tab" aria-selected={invoiceTab === "register"} data-testid="tab-all-invoices" onClick={() => selectInvoiceTab("register")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "register" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Invoices</button>
           <button type="button" role="tab" aria-selected={invoiceTab === "patients"} data-testid="tab-patient-invoices" onClick={() => selectInvoiceTab("patients")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "patients" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Patient invoices</button>
           <button type="button" role="tab" aria-selected={invoiceTab === "payments"} data-testid="tab-payment-history" onClick={() => selectInvoiceTab("payments")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "payments" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Payment history</button>
         </div>
-        {invoiceTab === "register" && <div className="mb-4 flex flex-wrap gap-2 border-b border-border" role="tablist" aria-label="Invoice categories">
+        {invoiceTab === "register" && <div className="billing-category-tabs mb-4 flex flex-wrap gap-2 border-b border-border" role="tablist" aria-label="Invoice categories">
           {([
             ["consultation", "Consultation"],
             ["procedure", "Procedure"],
-            ["pharmacy", "Pharmacy"],
+            ["pharmacy", "Medicines"],
           ] as const).map(([category, label]) => <button key={category} type="button" role="tab" aria-selected={invoiceCategoryTab === category} data-testid={`tab-invoice-category-${category}`} onClick={() => setInvoiceCategoryTab(category)} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceCategoryTab === category ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>{label}</button>)}
         </div>}
         <div className={`mb-4 grid gap-3 ${invoiceTab === "register" ? "md:grid-cols-2 lg:grid-cols-4" : "md:grid-cols-2 lg:grid-cols-3"}`}>
@@ -734,7 +734,7 @@ export function BillingPage() {
         <div className="rx-signature invoice-signature"><div className="rx-signature-line" /><strong>{text(printDoctor.name, "Authorized signatory")}</strong><span>Clinic authorized signature</span></div>
         <footer className="invoice-document-footer">{text(printClinic.name, "SkinVeda Skin, Hair and Laser Clinic")} · Patient copy</footer>
       </div></PrintPortal>}
-    </>,
+    </div>,
   );
 }
 
