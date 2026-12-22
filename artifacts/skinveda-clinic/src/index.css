@@ -578,36 +578,6 @@ select.input-control {
 }
 .settings-page .service-category-select { width: 100%; }
 .settings-page .date-chip { border: 1px solid #dce4df; }
-.settings-page .service-active-toggle {
-  display: inline-flex;
-  width: 36px;
-  height: 20px;
-  align-items: center;
-  margin-top: 6px;
-  border: 1px solid #aab4ae;
-  background: #f2f4f3;
-  padding: 2px;
-  transition: background-color .16s ease, border-color .16s ease;
-}
-.settings-page .service-active-toggle::before {
-  width: 14px;
-  height: 14px;
-  background: #79847e;
-  content: "";
-  transition: transform .16s ease, background-color .16s ease;
-}
-.settings-page .service-active-toggle.is-active {
-  border-color: hsl(var(--primary));
-  background: #e8f1eb;
-}
-.settings-page .service-active-toggle.is-active::before {
-  transform: translateX(16px);
-  background: hsl(var(--primary));
-}
-.settings-page .service-active-toggle:focus-visible {
-  outline: 3px solid hsl(var(--primary) / .25);
-  outline-offset: 2px;
-}
 .clinic-sidebar-logout-error {
   margin: 7px 2px 0;
   color: #9e3932;

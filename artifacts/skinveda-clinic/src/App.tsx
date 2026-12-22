@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form';
 import {
   Activity, ArrowRight, BarChart3, CalendarDays, Check, FileText, KeyRound,
   Eye, EyeOff, PenLine, Plus, Settings2,
-  Stethoscope, Trash2, Users, ClipboardPlus, Package2, ReceiptText, X,
+  Stethoscope, Trash2, Users, ClipboardPlus, Package2, ReceiptText,
 } from 'lucide-react';
 import { Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import {
@@ -82,17 +82,11 @@ function preloadRoute(href: string) {
   if (loader) void loader().catch(() => undefined);
 }
 
-const weekDays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 function errorText(error: unknown, fallback: string) {
   if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') {
     return error.message;
   }
   return fallback;
-}
-
-function formatClinicDate(date: string) {
-  const [year, month, day] = date.split('-');
-  return `${day}/${month}/${year}`;
 }
 
 function App() {
@@ -394,7 +388,6 @@ function SettingsPage({ session }: { session: AdminSession }) {
   const update = useUpdateClinicSettings();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<ClinicSettings | null>(null);
-  const [holidayDraft, setHolidayDraft] = useState('');
   const [serviceDraft, setServiceDraft] = useState<{ name: string; fee: string; category: 'consultation' | 'procedure' }>({ name: '', fee: '', category: 'consultation' });
   const [formError, setFormError] = useState('');
   const [saved, setSaved] = useState(false);
@@ -402,14 +395,18 @@ function SettingsPage({ session }: { session: AdminSession }) {
   const [assetError, setAssetError] = useState('');
   const [assetBusy, setAssetBusy] = useState<'signature' | 'stamp' | null>(null);
   useEffect(() => {
-    if (settingsQuery.data && draft === null) setDraft(structuredClone(settingsQuery.data));
+    if (settingsQuery.data && draft === null) {
+      const settings = structuredClone(settingsQuery.data);
+      settings.printPreferences.prescriptionPaper = settings.printPreferences.prescriptionPaper === 'A5' ? 'A5' : 'A4';
+      setDraft(settings);
+    }
   }, [settingsQuery.data, draft]);
 
   const updateGroup = <K extends keyof ClinicSettings>(key: K, value: ClinicSettings[K]) => {
     setDraft((current) => current ? { ...current, [key]: value } : current);
     setSaved(false);
   };
-  function changeField(group: 'clinic' | 'doctor' | 'hours', key: string, value: string) {
+  function changeField(group: 'clinic' | 'doctor', key: string, value: string) {
     if (!draft) return;
     setDraft({ ...draft, [group]: { ...draft[group], [key]: value } } as ClinicSettings);
     setSaved(false);
@@ -420,18 +417,6 @@ function SettingsPage({ session }: { session: AdminSession }) {
     setFormError('');
     if (!draft.clinic.name.trim()) {
       setFormError('Add a clinic name before saving.');
-      return;
-    }
-    if ((draft.hours.open && !draft.hours.close) || (!draft.hours.open && draft.hours.close)) {
-      setFormError('Enter both opening and closing times, or leave both blank.');
-      return;
-    }
-    if (draft.hours.open && draft.hours.close && draft.hours.open >= draft.hours.close) {
-      setFormError('Closing time must be later than opening time.');
-      return;
-    }
-    if (!Number.isFinite(draft.slotMinutes) || draft.slotMinutes < 5 || draft.slotMinutes > 240) {
-      setFormError('Slot length must be between 5 and 240 minutes.');
       return;
     }
     if (draft.services.some((service) => !service.name.trim() || !Number.isFinite(service.feePaise) || service.feePaise < 0)) {
@@ -507,12 +492,6 @@ function SettingsPage({ session }: { session: AdminSession }) {
     }
   }
 
-  function addHoliday() {
-    if (!draft || !holidayDraft) return;
-    if (draft.holidays.includes(holidayDraft)) return;
-    updateGroup('holidays', [...draft.holidays, holidayDraft].sort());
-    setHolidayDraft('');
-  }
   function addService() {
     setServiceError('');
     const name = serviceDraft.name.trim();
@@ -558,29 +537,6 @@ function SettingsPage({ session }: { session: AdminSession }) {
           </div>
         </section>
         <section className="panel p-5 md:p-7">
-          <div className="grid gap-5 md:grid-cols-[1fr_1fr_1.2fr]">
-            <Field label="Opens at" htmlFor="hours-open"><input id="hours-open" data-testid="input-hours-open" className="input-control" type="time" value={draft.hours.open} onChange={(e) => changeField('hours', 'open', e.target.value)} /></Field>
-            <Field label="Closes at" htmlFor="hours-close"><input id="hours-close" data-testid="input-hours-close" className="input-control" type="time" value={draft.hours.close} onChange={(e) => changeField('hours', 'close', e.target.value)} /></Field>
-            <Field label="Appointment slot length" htmlFor="slot-minutes"><div className="relative"><input id="slot-minutes" data-testid="input-slot-minutes" className="input-control pr-16" type="number" min="5" max="240" step="5" value={draft.slotMinutes} onChange={(e) => updateGroup('slotMinutes', Number(e.target.value))} /><span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">minutes</span></div></Field>
-          </div>
-          <div className="mt-6">
-            <p className="mb-3 text-xs font-semibold">Weekly off</p>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Weekly off days">{weekDays.map((day, index) => {
-              const active = draft.weeklyOff.includes(index);
-              return <button type="button" key={day} data-testid={`toggle-weekly-off-${index}`} aria-pressed={active} onClick={() => updateGroup('weeklyOff', active ? draft.weeklyOff.filter((value) => value !== index) : [...draft.weeklyOff, index].sort())} className={`day-toggle ${active ? 'day-toggle-active' : ''}`}>{active && <Check size={13} />}{day.slice(0, 3)}</button>;
-            })}</div>
-            <p className="mt-2 text-[11px] text-muted-foreground">Select every day the clinic is regularly closed.</p>
-          </div>
-          <div className="mt-6 border-t border-border pt-5">
-            <div className="mb-3"><p className="text-xs font-semibold">Holidays</p><p className="mt-1 text-[11px] text-muted-foreground">Add specific dates when the clinic will be closed.</p></div>
-            <div className="flex flex-wrap gap-2">
-              <input aria-label="Holiday date" data-testid="input-holiday-date" type="date" className="input-control max-w-[220px]" value={holidayDraft} onChange={(e) => setHolidayDraft(e.target.value)} />
-              <button type="button" data-testid="button-add-holiday" onClick={addHoliday} disabled={!holidayDraft} className="button-secondary"><Plus size={15} /> Add date</button>
-            </div>
-            {draft.holidays.length ? <div className="mt-3 flex flex-wrap gap-2">{draft.holidays.map((date) => <span key={date} className="date-chip">{formatClinicDate(date)}<button type="button" data-testid={`button-remove-holiday-${date}`} aria-label={`Remove holiday ${date}`} onClick={() => updateGroup('holidays', draft.holidays.filter((item) => item !== date))}><X size={13} /></button></span>)}</div> : <div className="mt-3 rounded-lg bg-[#fbfaf7] px-4 py-3 text-xs text-muted-foreground">No holiday dates have been added.</div>}
-          </div>
-        </section>
-        <section className="panel p-5 md:p-7">
           <PanelHeading title="Consultation & procedure fees" description="Manage the services and prices available when billing a prescription." />
           <div className="mt-5 overflow-hidden rounded-xl border border-border">
             <div className="hidden grid-cols-[minmax(0,1fr)_140px_110px_40px] gap-2 bg-[#f8f7f3] px-4 py-2.5 text-[10px] font-bold uppercase tracking-[.1em] text-muted-foreground md:grid"><span>Service</span><span>Type</span><span>Fee (₹)</span><span /></div>
@@ -593,7 +549,7 @@ function SettingsPage({ session }: { session: AdminSession }) {
             <button type="button" data-testid="button-add-service" onClick={addService} className="button-secondary justify-center"><Plus size={15} /><span className="md:hidden">Add service</span></button>
           </div>
           {serviceError && <p role="alert" className="mt-2 text-xs text-destructive">{serviceError}</p>}
-          <p className="mt-2 text-[11px] text-muted-foreground">Fees are entered in rupees and saved as paise. Services start active; switch them off without deleting.</p>
+          <p className="mt-2 text-[11px] text-muted-foreground">Fees are entered in rupees and saved as paise.</p>
         </section>
         <section className="panel p-5 md:p-7">
           <div className="flex flex-wrap gap-3">
@@ -693,7 +649,7 @@ function AccountPanel({ session }: { session: AdminSession }) {
 
 function ServiceRow({ service, onChange, onRemove }: { service: ClinicService; onChange: (service: ClinicService) => void; onRemove: () => void }) {
   return <div className="grid gap-2 border-t border-border px-4 py-2.5 md:grid-cols-[minmax(0,1fr)_140px_110px_40px] md:items-center">
-    <div className="min-w-0"><input aria-label="Service name" className="input-control" value={service.name} onChange={(e) => onChange({ ...service, name: e.target.value })} /><button type="button" role="switch" aria-checked={service.active} aria-label={`${service.active ? 'Deactivate' : 'Activate'} ${service.name}`} title={`${service.active ? 'Deactivate' : 'Activate'} ${service.name}`} data-testid={`button-service-toggle-${service.id}`} onClick={() => onChange({ ...service, active: !service.active })} className={`service-active-toggle ${service.active ? 'is-active' : ''}`}><span className="sr-only">{service.active ? 'Active' : 'Inactive'}</span></button></div>
+    <div className="min-w-0"><input aria-label="Service name" className="input-control" value={service.name} onChange={(e) => onChange({ ...service, name: e.target.value })} /></div>
     <Select aria-label={`Type for ${service.name}`} className="service-category-select" value={service.category || 'other'} onChange={(value) => onChange({ ...service, category: value as 'consultation' | 'procedure' | 'other' })}><option value="other">Other</option><option value="consultation">Consultation</option><option value="procedure">Procedure</option></Select>
     <input aria-label={`Fee in rupees for ${service.name}`} className="input-control" type="number" min="0" step="0.01" value={service.feePaise / 100} onChange={(e) => onChange({ ...service, feePaise: Math.round(Number(e.target.value) * 100) })} />
     <button type="button" data-testid={`button-remove-service-${service.id}`} onClick={onRemove} aria-label={`Remove ${service.name}`} className="icon-button text-muted-foreground hover:text-destructive"><Trash2 size={15} /></button>
