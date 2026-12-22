@@ -336,7 +336,7 @@ export function PrescriptionReviewPage() {
   const loadingDetail = Boolean(selectedId && detailQuery.isLoading);
 
   return (
-    <div className="w-full px-4 pb-12 pt-5 sm:px-6 md:px-8">
+    <div className="receptionist-review-page w-full px-4 pb-12 pt-5 sm:px-6 md:px-8">
       <PageTitle
         title={selectedId ? "Prescription details" : "Prescription review"}
         detail={selectedId ? "Review this patient’s saved prescription and complete the reception handoff." : "Choose today’s or a previous prescription to continue the handoff."}

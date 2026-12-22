@@ -2598,3 +2598,46 @@ select.input-control {
     overflow-wrap: anywhere;
   }
 }
+
+.receptionist-review-page,
+.reception-account-page {
+  font-family: 'Poppins', sans-serif;
+}
+.receptionist-review-page [class*="rounded"],
+.reception-account-page [class*="rounded"] {
+  border-radius: 0 !important;
+}
+.receptionist-review-page [class*="shadow-"] {
+  box-shadow: none !important;
+}
+.receptionist-review-page [class~="text-xs"],
+.receptionist-review-page [class~="text-[9px]"],
+.receptionist-review-page [class~="text-[10px]"] {
+  font-size: 13px !important;
+  line-height: 1.45;
+}
+.receptionist-review-page [class~="text-[11px]"] {
+  font-size: 13px !important;
+}
+.receptionist-review-page .input-control,
+.receptionist-review-page .clinic-select-trigger {
+  min-height: 46px !important;
+  font-size: 15px !important;
+}
+.receptionist-review-page .button-primary,
+.receptionist-review-page .button-secondary,
+.reception-account-page .button-primary,
+.reception-account-page .button-secondary {
+  min-height: 44px;
+}
+.reception-account-page .panel {
+  border-radius: 0 !important;
+}
+@media (min-width: 640px) and (max-width: 1023px) {
+  .receptionist-review-page [data-testid="panel-prescription-queue"] > .mb-5.grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .receptionist-review-page [data-testid="panel-prescription-queue"] > .mb-5.grid > label:last-child {
+    grid-column: 1 / -1;
+  }
+}

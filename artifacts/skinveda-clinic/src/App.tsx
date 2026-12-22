@@ -274,7 +274,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
   const [prescriptionFormOpen, setPrescriptionFormOpen] = useState(false);
   const currentRoute = getCurrentAppRoute();
   const allLinks = [
-    { href: '/', label: session.role === 'receptionist' ? 'Receptionist desk' : 'Desk', icon: deskNavIcon },
+    { href: '/', label: 'Desk', icon: deskNavIcon },
     { href: '/patients', label: 'Patients', icon: patientsNavIcon },
     { href: '/appointments', label: 'Appointments', icon: appointmentsNavIcon },
     { href: '/prescriptions', label: 'Prescriptions', icon: prescriptionsNavIcon },
@@ -618,8 +618,8 @@ function SettingsPage({ session }: { session: AdminSession }) {
 }
 
 function AccountSettingsPage({ session }: { session: AdminSession }) {
-  return <div className="settings-page mx-auto w-full max-w-[920px] px-5 pb-14 pt-8 md:px-9">
-    <div className="mb-7"><p className="mb-2 text-xs font-bold uppercase tracking-[.16em] text-primary">Signed-in account</p><h1 className="font-display text-3xl font-bold tracking-[-.04em] md:text-[38px]">Settings</h1><p className="mt-2 text-sm text-muted-foreground">View your account and sign out securely.</p></div>
+  return <div className="reception-account-page settings-page mx-auto w-full max-w-[920px] px-4 pb-14 pt-5 sm:px-6 sm:pt-8 md:px-9">
+    <div className="mb-7"><p className="mb-2 text-sm font-bold uppercase tracking-[.16em] text-primary">Signed-in account</p><h1 className="font-display text-3xl font-bold tracking-[-.04em] md:text-[38px]">Settings</h1><p className="mt-2 text-base text-muted-foreground">View your account and sign out securely.</p></div>
     <AccountPanel session={session} />
   </div>;
 }
@@ -639,16 +639,16 @@ function AccountPanel({ session }: { session: AdminSession }) {
   }
   return <section className="panel mb-5 p-5 md:p-7">
     <div className="flex flex-wrap items-start justify-between gap-4">
-      <div><h2 className="font-display text-lg font-bold">Profile and account</h2><p className="mt-1 text-xs text-muted-foreground">Signed-in account details</p></div>
+      <div><h2 className="font-display text-xl font-bold">Profile and account</h2><p className="mt-1 text-sm text-muted-foreground">Signed-in account details</p></div>
       <button type="button" data-testid="button-logout" aria-label="Sign out" onClick={signOut} disabled={logout.isPending} className="button-secondary">
         <img className="h-5 w-5 object-contain" src={powerOffIcon} alt="" aria-hidden="true" />
         {logout.isPending ? 'Signing out…' : 'Sign out'}
       </button>
     </div>
     <div className="clinic-settings-account-grid mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      <div><p className="text-xs font-semibold text-muted-foreground">Name</p><p className="mt-1 text-sm font-medium" data-testid="text-profile-name">{session.displayName}</p></div>
-      <div><p className="text-xs font-semibold text-muted-foreground">Username or email</p><p className="mt-1 break-all text-sm font-medium" data-testid="text-admin-email">{session.identifier}</p></div>
-      <div><p className="text-xs font-semibold text-muted-foreground">Role</p><p className="mt-1 text-sm font-medium">{session.role === 'admin' ? 'Administrator' : 'Receptionist'}</p></div>
+      <div><p className="text-sm font-semibold text-muted-foreground">Name</p><p className="mt-1 text-base font-medium" data-testid="text-profile-name">{session.displayName}</p></div>
+      <div><p className="text-sm font-semibold text-muted-foreground">Username or email</p><p className="mt-1 break-all text-base font-medium" data-testid="text-admin-email">{session.identifier}</p></div>
+      <div><p className="text-sm font-semibold text-muted-foreground">Role</p><p className="mt-1 text-base font-medium">{session.role === 'admin' ? 'Administrator' : 'Receptionist'}</p></div>
     </div>
     {logout.isError && <p className="mt-4 text-sm text-destructive" role="alert">Could not sign out. Please retry.</p>}
   </section>;
