@@ -35,7 +35,7 @@ const settingsSchema = new Schema(
     holidays: { type: [String], required: true, default: [] },
     services: { type: [serviceSchema], required: true, default: [] },
     printPreferences: {
-      prescriptionPaper: { type: String, enum: ["A4", "A5"], required: true, default: "A4" },
+      prescriptionPaper: { type: String, enum: ["A4"], required: true, default: "A4" },
     },
     letterheadAssets: {
       doctorSignatureFileId: { type: Schema.Types.ObjectId, default: null },

@@ -213,7 +213,7 @@ export const GetClinicSettingsResponse = zod.object({
   "active": zod.boolean()
 })),
   "printPreferences": zod.object({
-  "prescriptionPaper": zod.enum(['A4', 'A5']),
+  "prescriptionPaper": zod.enum(['A4']),
   "signatureImageDataUrl": zod.string().max(getClinicSettingsResponsePrintPreferencesSignatureImageDataUrlMax).regex(getClinicSettingsResponsePrintPreferencesSignatureImageDataUrlRegExp).optional(),
   "stampImageDataUrl": zod.string().max(getClinicSettingsResponsePrintPreferencesStampImageDataUrlMax).regex(getClinicSettingsResponsePrintPreferencesStampImageDataUrlRegExp).optional()
 })
@@ -269,7 +269,7 @@ export const UpdateClinicSettingsBody = zod.object({
   "active": zod.boolean()
 })),
   "printPreferences": zod.object({
-  "prescriptionPaper": zod.enum(['A4', 'A5']),
+  "prescriptionPaper": zod.enum(['A4']),
   "signatureImageDataUrl": zod.string().max(updateClinicSettingsBodyPrintPreferencesSignatureImageDataUrlMax).regex(updateClinicSettingsBodyPrintPreferencesSignatureImageDataUrlRegExp).optional(),
   "stampImageDataUrl": zod.string().max(updateClinicSettingsBodyPrintPreferencesStampImageDataUrlMax).regex(updateClinicSettingsBodyPrintPreferencesStampImageDataUrlRegExp).optional()
 })
@@ -321,7 +321,7 @@ export const UpdateClinicSettingsResponse = zod.object({
   "active": zod.boolean()
 })),
   "printPreferences": zod.object({
-  "prescriptionPaper": zod.enum(['A4', 'A5']),
+  "prescriptionPaper": zod.enum(['A4']),
   "signatureImageDataUrl": zod.string().max(updateClinicSettingsResponsePrintPreferencesSignatureImageDataUrlMax).regex(updateClinicSettingsResponsePrintPreferencesSignatureImageDataUrlRegExp).optional(),
   "stampImageDataUrl": zod.string().max(updateClinicSettingsResponsePrintPreferencesStampImageDataUrlMax).regex(updateClinicSettingsResponsePrintPreferencesStampImageDataUrlRegExp).optional()
 })

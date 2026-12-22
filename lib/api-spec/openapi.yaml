@@ -1622,7 +1622,7 @@ components:
       properties:
         prescriptionPaper:
           type: string
-          enum: [A4, A5]
+          enum: [A4]
         signatureImageDataUrl:
           type: string
           maxLength: 350000

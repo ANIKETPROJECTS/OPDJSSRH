@@ -290,6 +290,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
   const isPatientSubroute = location.startsWith('/patients/');
   const showHeaderBack = Boolean(activeLink && (
     isPatientSubroute
+    || location === '/settings'
     || (location === '/patients' && hasSafeReturnRoute())
     || (location === '/appointments' && hasSafeReturnRoute())
     || (location === '/prescriptions' && hasSafeReturnRoute())
@@ -345,9 +346,9 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
         </nav>
       </aside>
       <main className="clinic-main min-w-0 flex-1 bg-white">
-        <header className="sticky top-0 z-10 flex h-[60px] items-center justify-between border-b border-border bg-white px-6 md:px-10">
+        <header className={`sticky top-0 z-10 flex h-[60px] items-center justify-between border-b border-border bg-white px-6 md:px-10${location === '/settings' ? ' clinic-settings-topbar' : ''}`}>
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            {showHeaderBack && activeLink && <BackButton fallback={activeLink.href} />}
+            {showHeaderBack && activeLink && <BackButton fallback={location === '/settings' ? '/' : activeLink.href} />}
             <div className="clinic-header-breadcrumb flex min-w-0 items-center gap-2 text-sm text-muted-foreground"><span>SkinVeda</span><span className="text-border">/</span><span className="truncate font-medium text-foreground">{activeLink?.label || 'Workspace'}</span></div>
           </div>
           {location === '/patients' && <Link href="/patients/new" className="button-primary"><Users size={16} />Register patient</Link>}
@@ -397,7 +398,7 @@ function SettingsPage({ session }: { session: AdminSession }) {
   useEffect(() => {
     if (settingsQuery.data && draft === null) {
       const settings = structuredClone(settingsQuery.data);
-      settings.printPreferences.prescriptionPaper = settings.printPreferences.prescriptionPaper === 'A5' ? 'A5' : 'A4';
+      settings.printPreferences.prescriptionPaper = 'A4';
       setDraft(settings);
     }
   }, [settingsQuery.data, draft]);
@@ -509,12 +510,9 @@ function SettingsPage({ session }: { session: AdminSession }) {
   }
 
   return (
-    <div className="settings-page w-full px-6 pb-14 pt-6 md:px-10">
-      <div className="mb-7 flex flex-wrap items-end justify-between gap-4 rise-in">
+    <div className="settings-page clinic-settings-page w-full px-4 pb-14 pt-5 sm:px-6 lg:px-10">
+      <div className="mb-7 rise-in">
         <div><p className="mb-2 text-xs font-bold uppercase tracking-[.16em] text-primary">Workspace configuration</p><h1 className="font-display text-3xl font-bold tracking-[-.04em] md:text-[38px]">Clinic settings</h1><p className="mt-2 text-sm text-muted-foreground">Set your clinic up once. Changes are saved to your admin workspace.</p></div>
-        <div className="flex flex-wrap items-center gap-2">
-          <BackButton fallback="/" label="Back" />
-        </div>
       </div>
       <AccountPanel session={session} />
       <form onSubmit={saveSettings} className="space-y-5">
@@ -530,7 +528,7 @@ function SettingsPage({ session }: { session: AdminSession }) {
         </section>
         <section className="panel p-5 md:p-7">
           <PanelHeading title="Primary doctor" description="Professional details for your clinic’s principal doctor." />
-          <div className="mt-6 grid gap-x-5 gap-y-4 md:grid-cols-3">
+          <div className="mt-6 grid gap-x-5 gap-y-4 md:grid-cols-2 lg:grid-cols-3">
             <Field label="Doctor name" htmlFor="doctor-name"><input id="doctor-name" data-testid="input-doctor-name" className="input-control" value={draft.doctor.name} onChange={(e) => changeField('doctor', 'name', e.target.value)} placeholder="Full name" /></Field>
             <Field label="Qualification" htmlFor="doctor-qualification"><input id="doctor-qualification" data-testid="input-doctor-qualification" className="input-control" value={draft.doctor.qualification} onChange={(e) => changeField('doctor', 'qualification', e.target.value)} placeholder="e.g. MBBS, MD" /></Field>
             <Field label="Registration number" htmlFor="doctor-registration"><input id="doctor-registration" data-testid="input-doctor-registration" className="input-control" value={draft.doctor.registrationNumber} onChange={(e) => changeField('doctor', 'registrationNumber', e.target.value)} placeholder="Medical council registration" /></Field>
@@ -553,7 +551,11 @@ function SettingsPage({ session }: { session: AdminSession }) {
         </section>
         <section className="panel p-5 md:p-7">
           <div className="flex flex-wrap gap-3">
-            {(['A4', 'A5'] as const).map((paper) => <button type="button" key={paper} data-testid={`button-paper-${paper.toLowerCase()}`} onClick={() => updateGroup('printPreferences', { ...draft.printPreferences, prescriptionPaper: paper })} aria-pressed={draft.printPreferences.prescriptionPaper === paper} className={`paper-option ${draft.printPreferences.prescriptionPaper === paper ? 'paper-option-active' : ''}`}><span className="flex h-8 w-7 items-center justify-center rounded border border-current/20 text-[9px] font-bold">{paper}</span><span><b className="block text-xs">{paper} paper</b><small className="mt-0.5 block text-[10px] text-muted-foreground">{paper === 'A4' ? 'Standard full-size' : 'Compact paper'}</small></span>{draft.printPreferences.prescriptionPaper === paper && <Check size={15} className="ml-2 text-primary" />}</button>)}
+            <div className="paper-option paper-option-active" role="status" aria-label="A4 paper is selected">
+              <span className="flex h-8 w-7 items-center justify-center border border-current/20 text-[9px] font-bold">A4</span>
+              <span><b className="block text-xs">A4 paper</b><small className="mt-0.5 block text-[10px] text-muted-foreground">Standard full-size</small></span>
+              <Check size={15} className="ml-2 text-primary" />
+            </div>
           </div>
           <div className="mt-6 border-t border-border pt-5">
             <div className="mb-4">
@@ -638,7 +640,7 @@ function AccountPanel({ session }: { session: AdminSession }) {
         {logout.isPending ? 'Signing out…' : 'Sign out'}
       </button>
     </div>
-    <div className="mt-5 grid gap-4 sm:grid-cols-3">
+    <div className="clinic-settings-account-grid mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       <div><p className="text-xs font-semibold text-muted-foreground">Name</p><p className="mt-1 text-sm font-medium" data-testid="text-profile-name">{session.displayName}</p></div>
       <div><p className="text-xs font-semibold text-muted-foreground">Username or email</p><p className="mt-1 break-all text-sm font-medium" data-testid="text-admin-email">{session.identifier}</p></div>
       <div><p className="text-xs font-semibold text-muted-foreground">Role</p><p className="mt-1 text-sm font-medium">{session.role === 'admin' ? 'Administrator' : 'Receptionist'}</p></div>
@@ -677,7 +679,7 @@ function PasswordPanel() {
   return <section className="panel mt-5 p-5 md:p-7">
     <PanelHeading title="Change password" description="Keep your administrator account secure. Use at least 12 characters." />
     <form onSubmit={submit} className="mt-6">
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         <Field label="Current password" htmlFor="current-password"><input id="current-password" data-testid="input-current-password" className="input-control" type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required /></Field>
         <Field label="New password" htmlFor="new-password"><input id="new-password" data-testid="input-new-password" className="input-control" type="password" autoComplete="new-password" minLength={12} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required /></Field>
         <Field label="Confirm new password" htmlFor="confirm-password"><input id="confirm-password" data-testid="input-confirm-password" className="input-control" type="password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required /></Field>

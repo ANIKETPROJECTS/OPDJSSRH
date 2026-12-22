@@ -80,6 +80,7 @@ async function settingsResponseData(settings: Record<string, unknown>, req: Requ
     ...response,
     printPreferences: {
       ...(response.printPreferences as Record<string, unknown>),
+      prescriptionPaper: "A4",
       signatureImageDataUrl,
       stampImageDataUrl,
     },

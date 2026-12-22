@@ -521,7 +521,6 @@ export type PrintPreferencesPrescriptionPaper = typeof PrintPreferencesPrescript
 
 export const PrintPreferencesPrescriptionPaper = {
   A4: 'A4',
-  A5: 'A5',
 } as const;
 
 export interface PrintPreferences {
