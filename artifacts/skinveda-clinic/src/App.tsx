@@ -283,7 +283,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
     { href: '/pharmacy', label: 'Pharmacy', icon: pharmacyNavIcon },
     { href: '/billing', label: 'Billing', icon: billingNavIcon },
     { href: '/reports', label: 'Reports', icon: reportsNavIcon },
-    { href: '/settings', label: session.role === 'admin' ? 'Clinic settings' : 'Settings', icon: settingsNavIcon },
+    { href: '/settings', label: 'Settings', icon: settingsNavIcon },
   ];
   const receptionistBlocked = ['/prescriptions', '/handwritten-prescriptions', '/reports'];
   const links = session.role === 'admin'
