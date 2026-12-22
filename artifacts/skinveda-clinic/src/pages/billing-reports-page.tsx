@@ -8,7 +8,6 @@ import {
   useGetClinicSettings,
   useGetReport,
   useGetStock,
-  getListBillsQueryKey,
   useListBills,
   useListMedicines,
   useListPatients,
@@ -17,7 +16,7 @@ import {
   type BillInput,
   type GetReportParams,
 } from "@workspace/api-client-react";
-import { ChevronDown, CreditCard, Download, Plus, Printer, ReceiptText, RotateCcw } from "lucide-react";
+import { CreditCard, Download, Plus, Printer, ReceiptText, RotateCcw } from "lucide-react";
 import skinVedaLogo from "@assets/image_1796997899164.png";
 import { ConfirmationDialog } from "../components/confirmation-dialog";
 import { Pagination, paginate } from "../components/pagination";
@@ -187,15 +186,13 @@ export function BillingPage() {
   const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("search") ?? "");
   const [statusFilter, setStatusFilter] = useState(() => new URLSearchParams(window.location.search).get("status") ?? "all");
   const [paymentDate, setPaymentDate] = useState(paymentDateFromUrl);
-  const [invoiceTab, setInvoiceTab] = useState<"register" | "patients" | "payments">(() => {
+  const [invoiceTab, setInvoiceTab] = useState<"register" | "payments">(() => {
     const value = new URLSearchParams(window.location.search).get("tab");
-    return value === "patients" || value === "payments" ? value : paymentDateFromUrl() ? "payments" : "register";
+    if (value === "payments") return "payments";
+    if (value === "patients") return "register";
+    return paymentDateFromUrl() ? "payments" : "register";
   });
   const [invoicePage, setInvoicePage] = useState(() => Math.max(1, Number(new URLSearchParams(window.location.search).get("page")) || 1));
-  const [patientGroupPage, setPatientGroupPage] = useState(() => Math.max(1, Number(new URLSearchParams(window.location.search).get("patientPage")) || 1));
-  const [patientInvoicePage, setPatientInvoicePage] = useState(() => Math.max(1, Number(new URLSearchParams(window.location.search).get("patientInvoicePage")) || 1));
-  const [patientInvoiceScope, setPatientInvoiceScope] = useState<"latest" | "all">(() => new URLSearchParams(window.location.search).get("scope") === "latest" ? "latest" : "all");
-  const [expandedPatientIds, setExpandedPatientIds] = useState<Set<string>>(() => new Set());
   const [prescriptionId, setPrescriptionId] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -206,16 +203,15 @@ export function BillingPage() {
     const to = params.get("dateTo") ?? "";
     return { from: isDateOnly(from) ? from : fallback.from, to: isDateOnly(to) ? to : fallback.to };
   });
-  const invoiceFilterKey = useRef(`${billRange.from}|${billRange.to}|${invoiceTab}|${patientInvoiceScope}|${paymentDate}|${search}|${statusFilter}`);
+  const invoiceFilterKey = useRef(`${billRange.from}|${billRange.to}|${invoiceTab}|${paymentDate}|${search}|${statusFilter}`);
   const patientsQuery = useListPatients({});
   const prescriptionsQuery = useListPrescriptions({});
   const medicinesQuery = useListMedicines({});
   const stockQuery = useGetStock();
   const settingsQuery = useGetClinicSettings();
   const billsQuery = useListBills(invoiceTab === "payments" ? { paymentDate: paymentDate || todayString() } : billRange, {
-    query: { enabled: invoiceTab !== "patients", refetchInterval: 30_000, refetchOnWindowFocus: true },
+    query: { refetchInterval: 30_000, refetchOnWindowFocus: true },
   });
-  const allPatientBillsQuery = useListBills({}, { query: { enabled: invoiceTab === "patients", queryKey: getListBillsQueryKey({}), refetchInterval: 30_000, refetchOnWindowFocus: true } });
   const createBill = useCreateBill();
   const createPrescriptionInvoices = useCreatePrescriptionInvoices();
   const addPayment = useAddBillPayment();
@@ -232,34 +228,13 @@ export function BillingPage() {
     if (invoiceTab !== "payments" && statusFilter === "all" && Array.isArray(bill.replacedByInvoiceNos) && bill.replacedByInvoiceNos.length > 0) return false;
     const patient = record(bill.patientId);
     const query = search.trim().toLowerCase();
-      const searchable = invoiceTab === "patients" ? [bill.invoiceNo, bill.previousInvoiceNo] : [bill.invoiceNo, bill.previousInvoiceNo, patient.name, patient.patientId, patient.phone, bill.walkInName];
+    const searchable = [bill.invoiceNo, bill.previousInvoiceNo, patient.name, patient.patientId, patient.phone, bill.walkInName];
     return (!query || searchable.some((value) => text(value).toLowerCase().includes(query))) && (statusFilter === "all" || text(bill.status) === statusFilter);
   });
   const filteredBills = sortInvoiceRows(filterBills(rows(billsQuery.data)));
-  const allFilteredPatientBills = sortInvoiceRows(filterBills(rows(allPatientBillsQuery.data)));
-  const patientGroups = new Map<string, { name: string; patientId: string; isDemo: unknown; bills: ApiRow[] }>();
-  for (const bill of allFilteredPatientBills) {
-    const patient = record(bill.patientId);
-    const name = text(patient.name, text(bill.walkInName, "Walk-in"));
-    const patientId = text(patient.patientId);
-    const key = text(patient._id, `walk-in:${name}`);
-    const group = patientGroups.get(key) ?? { name, patientId, isDemo: bill.isDemo || patient.isDemo, bills: [] };
-    group.bills.push(bill);
-    patientGroups.set(key, group);
-  }
-  const patientInvoiceGroups = [...patientGroups.entries()].map(([id, group]) => {
-    const sortedBills = sortInvoiceRows(group.bills);
-    const latestDate = text(sortedBills[0]?.date);
-    const bills = patientInvoiceScope === "latest" && latestDate
-      ? sortedBills.filter((bill) => text(bill.date) === latestDate)
-      : sortedBills;
-    return { id, ...group, bills, latestDate };
-  }).filter((group) => group.bills.length > 0)
-    .sort((left, right) => right.latestDate.localeCompare(left.latestDate) || left.name.localeCompare(right.name));
-  const patientGroupPageData = paginate(patientInvoiceGroups, patientGroupPage);
   const displayedBills = filteredBills;
-  const displayedBillsLoading = invoiceTab === "patients" ? allPatientBillsQuery.isLoading : billsQuery.isLoading;
-  const displayedBillsError = invoiceTab === "patients" ? allPatientBillsQuery.isError : billsQuery.isError;
+  const displayedBillsLoading = billsQuery.isLoading;
+  const displayedBillsError = billsQuery.isError;
   const selectedPaymentDate = paymentDate || todayString();
   const paymentTransactions = filteredBills.flatMap((bill) => {
     const billPayments = Array.isArray(bill.payments) ? bill.payments as ApiRow[] : [];
@@ -270,13 +245,11 @@ export function BillingPage() {
   const paymentPageData = paginate(paymentTransactions, invoicePage);
   const displayedPaymentTotal = paymentTransactions.reduce((sum, entry) => sum + number(entry.payment.amountPaise), 0);
   useEffect(() => {
-    const key = `${billRange.from}|${billRange.to}|${invoiceTab}|${patientInvoiceScope}|${paymentDate}|${search}|${statusFilter}`;
+    const key = `${billRange.from}|${billRange.to}|${invoiceTab}|${paymentDate}|${search}|${statusFilter}`;
     if (invoiceFilterKey.current === key) return;
     invoiceFilterKey.current = key;
     setInvoicePage(1);
-    setPatientGroupPage(1);
-    setPatientInvoicePage(1);
-  }, [billRange.from, billRange.to, invoiceTab, patientInvoiceScope, paymentDate, search, statusFilter]);
+  }, [billRange.from, billRange.to, invoiceTab, paymentDate, search, statusFilter]);
   useEffect(() => {
     replaceCurrentQueryState({
       tab: invoiceTab,
@@ -286,17 +259,17 @@ export function BillingPage() {
       dateFrom: billRange.from,
       dateTo: billRange.to,
       page: invoicePage,
-      patientPage: patientGroupPage,
-      patientInvoicePage,
-      scope: patientInvoiceScope,
+      patientPage: null,
+      patientInvoicePage: null,
+      scope: null,
     });
-  }, [billRange.from, billRange.to, invoicePage, invoiceTab, patientGroupPage, patientInvoicePage, patientInvoiceScope, paymentDate, search, statusFilter]);
+  }, [billRange.from, billRange.to, invoicePage, invoiceTab, paymentDate, search, statusFilter]);
   useEffect(() => {
     const open = () => { setScreen("create"); setPatientId(""); setWalkInName(""); setPrescriptionId(""); setLines([emptyLine()]); setPayments([blankPayment()]); setBillDiscount(""); setError(""); setSuccess(""); };
     window.addEventListener("skinveda:new-invoice", open);
     return () => window.removeEventListener("skinveda:new-invoice", open);
   }, []);
-  function selectInvoiceTab(tab: "register" | "patients" | "payments") {
+  function selectInvoiceTab(tab: "register" | "payments") {
     setInvoiceTab(tab);
     const url = new URL(window.location.href);
     if (tab === "payments") {
@@ -519,22 +492,7 @@ export function BillingPage() {
           <td><StatusPill value={registerPaymentStatus(bills)} /></td>
         </tr>;
       })}
-    </tbody></table></div><Pagination total={grouped.length} page={page.page} onPageChange={setInvoicePage} id="billing-register" label="Visits" /></>;
-  }
-
-  function renderInvoiceTable(invoiceRows: ApiRow[], showPatientColumn: boolean, id: string, page: number, onPageChange: (page: number) => void) {
-    const pageData = paginate(invoiceRows, page);
-    return <><div className="table-scroll"><table className="data-table"><thead><tr><th>Invoice / date</th><th>Category</th>{showPatientColumn && <><th>Patient ID</th><th>Patient</th></>}<th>Total</th><th>Payment status</th></tr></thead><tbody>{pageData.items.map((bill) => {
-      const patient = record(bill.patientId);
-      const hasMedicineLines = Array.isArray(bill.lines) && (bill.lines as ApiRow[]).some((line) => line.type === "medicine");
-      return <tr key={text(bill._id)}>
-        <td><button type="button" className="billing-invoice-link" aria-label={`Open invoice ${text(bill.invoiceNo)}`} title="Open invoice" data-testid={`view-invoice-${text(bill._id)}`} onClick={() => { setSelectedBill(bill); setScreen("view"); }}>{text(bill.invoiceNo)}</button><div className="text-sm text-muted-foreground">{displayDate(bill.date)}</div></td>
-        <td><span className="inline-flex rounded-full bg-[#edf4ef] px-2 py-1 text-[11px] font-semibold text-[#3d6251]" data-testid={`text-invoice-category-${text(bill._id)}`}>{Array.isArray(bill.replacedByInvoiceNos) && bill.replacedByInvoiceNos.length > 0 ? "Replaced" : invoiceCategoryLabel(bill, allServiceRows)}</span></td>
-        {showPatientColumn && <><td>{text(patient.patientId, "—")}</td><td>{text(patient.name, text(bill.walkInName, "Walk-in"))} <DemoTag value={bill.isDemo || patient.isDemo} /></td></>}
-        <td>{money(number(bill.totalPaise))}</td>
-        <td><div className="flex flex-col items-start gap-1"><StatusPill value={text(bill.status)} />{hasMedicineLines && <span className="text-[11px] text-muted-foreground" data-testid={`status-admin-medicines-provided-${text(bill._id)}`}>Medicines {bill.medicinesProvided ? "provided" : "pending"}</span>}</div></td>
-      </tr>;
-    })}</tbody></table></div><Pagination total={invoiceRows.length} page={pageData.page} onPageChange={onPageChange} id={id} label="Invoices" /></>;
+    </tbody></table></div><Pagination total={grouped.length} page={page.page} onPageChange={setInvoicePage} id="billing-register" label="Visits" alwaysShow /></>;
   }
 
   function renderPaymentHistory() {
@@ -544,11 +502,11 @@ export function BillingPage() {
       return <EmptyState title="No payments on this date" detail="Choose another payment date or change the search and invoice status filters." />;
     }
     return <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#f3f7f4] px-4 py-3">
+      <div className="billing-summary-strip mb-4 flex flex-wrap items-center justify-between gap-3">
         <div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Collected on {displayDate(selectedPaymentDate)}</p><p className="mt-1 text-xs text-muted-foreground">{paymentTransactions.length} payment {paymentTransactions.length === 1 ? "entry" : "entries"}</p></div>
         <strong className="text-xl text-primary">{money(displayedPaymentTotal)}</strong>
       </div>
-      <div className="table-scroll"><table className="data-table">
+      <div className="table-scroll billing-flat-scroll"><table className="data-table billing-payment-table">
         <thead><tr><th>Payment date / time</th><th>Invoice</th><th>Patient</th><th>Category</th><th>Amount paid</th><th>Method</th></tr></thead>
         <tbody>{paymentPageData.items.map(({ bill, payment, index }) => {
           const patient = record(bill.patientId);
@@ -562,7 +520,7 @@ export function BillingPage() {
           </tr>;
         })}</tbody>
       </table></div>
-      <Pagination total={paymentTransactions.length} page={paymentPageData.page} onPageChange={setInvoicePage} id="billing-payments" label="Payments" />
+      <Pagination total={paymentTransactions.length} page={paymentPageData.page} onPageChange={setInvoicePage} id="billing-payments" label="Payments" alwaysShow />
     </>;
   }
 
@@ -652,36 +610,22 @@ export function BillingPage() {
         </div>
          {Array.isArray(selectedBill.payments) && selectedBill.payments.length > 0 && <div className="mt-5 border-t pt-4"><h3 className="mb-2 text-sm font-semibold">Payment history</h3><div className="space-y-2">{(selectedBill.payments as ApiRow[]).map((payment, index) => <div key={index} className="flex flex-wrap justify-between gap-2 border-b py-2 text-sm"><span>{displayDate(text(payment.paidAt).slice(0, 10))} · {text(payment.mode)}</span><strong>{money(number(payment.amountPaise))}</strong></div>)}</div></div>}
         </article></div></section></div>}
-      {(screen === "list" || screen === "view") && <Panel title={invoiceTab === "register" ? "Invoice register" : invoiceTab === "payments" ? "Payment history" : "Patient invoices"} detail={invoiceTab === "register" ? undefined : invoiceTab === "payments" ? "Payments are grouped by the date they were recorded, not the invoice date." : "Expand a patient to view their invoice history."}>
+      {(screen === "list" || screen === "view") && <Panel title={invoiceTab === "register" ? "Invoice register" : "Payment history"} detail={invoiceTab === "payments" ? "Payments are grouped by the date they were recorded, not the invoice date." : undefined}>
         <div className="billing-tabs mb-5 flex flex-wrap gap-2 border-b border-border" role="tablist" aria-label="Invoice views">
           <button type="button" role="tab" aria-selected={invoiceTab === "register"} data-testid="tab-all-invoices" onClick={() => selectInvoiceTab("register")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "register" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Invoices</button>
-          <button type="button" role="tab" aria-selected={invoiceTab === "patients"} data-testid="tab-patient-invoices" onClick={() => selectInvoiceTab("patients")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "patients" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Patient invoices</button>
           <button type="button" role="tab" aria-selected={invoiceTab === "payments"} data-testid="tab-payment-history" onClick={() => selectInvoiceTab("payments")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "payments" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Payment history</button>
         </div>
         <div className={`mb-4 grid gap-3 ${invoiceTab === "register" ? "md:grid-cols-2 lg:grid-cols-4" : "md:grid-cols-2 lg:grid-cols-3"}`}>
-          <Field label={invoiceTab === "patients" ? "Search invoice" : "Search"}><input className="input-control" placeholder={invoiceTab === "patients" ? "Invoice number" : "Invoice, patient or phone"} value={search} onChange={(event) => setSearch(event.target.value)} /></Field>
-          {invoiceTab === "patients" && <Field label="Invoice history"><Select value={patientInvoiceScope} onChange={(value) => setPatientInvoiceScope(value as typeof patientInvoiceScope)}><option value="all">All invoices</option><option value="latest">Latest date</option></Select></Field>}
-          <Field label={invoiceTab === "payments" ? "Invoice status" : "Status"}><Select value={statusFilter} onChange={setStatusFilter}><option value="all">All statuses</option><option>Paid</option><option>Partial</option><option>Due</option>{invoiceTab !== "payments" && <option>Cancelled</option>}<option>Returned</option></Select></Field>
+          <Field label="Search"><input className="input-control" placeholder="Invoice, patient or phone" value={search} onChange={(event) => setSearch(event.target.value)} /></Field>
+          <Field label="Status"><Select value={statusFilter} onChange={setStatusFilter}><option value="all">All statuses</option><option>Paid</option><option>Partial</option><option>Due</option>{invoiceTab === "register" && <option>Cancelled</option>}<option>Returned</option></Select></Field>
           {invoiceTab === "register" && <><Field label="From"><input className="input-control" type="date" value={billRange.from} onChange={(event) => setBillRange((current) => ({ ...current, from: event.target.value }))} /></Field><Field label="To"><input className="input-control" type="date" value={billRange.to} onChange={(event) => setBillRange((current) => ({ ...current, to: event.target.value }))} /></Field></>}
           {invoiceTab === "payments" && <Field label="Payment date"><input className="input-control" type="date" value={selectedPaymentDate} onChange={(event) => selectPaymentDate(event.target.value)} /></Field>}
         </div>
-        {invoiceTab === "payments" ? renderPaymentHistory() : invoiceTab === "register"
-          ? displayedBillsLoading ? <LoadingBlock /> : displayedBillsError ? <ErrorNotice error={billsQuery.error} fallback="Bills could not be loaded." /> : displayedBills.length === 0 ? <EmptyState title="No matching invoices" detail="Change the filters or create an invoice." /> : renderRegister(displayedBills)
-          : displayedBillsLoading ? <LoadingBlock /> : displayedBillsError ? <ErrorNotice error={allPatientBillsQuery.error} fallback="Patient invoices could not be loaded." /> : patientInvoiceGroups.length === 0 ? <EmptyState title="No matching patient invoices" detail="Change the invoice history, status, or invoice-number filters." /> : <><div className="space-y-3">{patientGroupPageData.items.map((group) => {
-            const expanded = expandedPatientIds.has(group.id);
-            return <section key={group.id} className="overflow-hidden rounded-lg border border-border">
-              <button type="button" aria-expanded={expanded} data-testid={`toggle-patient-invoices-${group.id}`} onClick={() => { setPatientInvoicePage(1); setExpandedPatientIds((current) => {
-                const next = new Set(current);
-                if (next.has(group.id)) next.delete(group.id);
-                else next.add(group.id);
-                return next;
-              }); }} className="flex w-full items-center justify-between gap-4 bg-muted/30 px-4 py-3 text-left hover:bg-muted/50">
-                <span className="flex items-center gap-3"><ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${expanded ? "" : "-rotate-90"}`} /><span><strong className="block">{group.name} {group.patientId && <span className="font-normal text-muted-foreground">· {group.patientId}</span>} <DemoTag value={group.isDemo} /></strong><span className="text-xs text-muted-foreground">{group.bills.length} invoice{group.bills.length === 1 ? "" : "s"} · {patientInvoiceScope === "all" ? "All history" : "Latest date"}</span></span></span>
-                <span className="text-sm font-medium text-primary">{expanded ? "Hide invoices" : "Show invoices"}</span>
-              </button>
-              {expanded && renderInvoiceTable(group.bills, false, `patient-${group.id}`, patientInvoicePage, setPatientInvoicePage)}
-            </section>;
-          })}</div><Pagination total={patientInvoiceGroups.length} page={patientGroupPageData.page} onPageChange={setPatientGroupPage} id="billing-patients" label="Patients with invoices" /></>}
+        {invoiceTab === "payments" ? renderPaymentHistory()
+          : displayedBillsLoading ? <LoadingBlock />
+            : displayedBillsError ? <ErrorNotice error={billsQuery.error} fallback="Bills could not be loaded." />
+              : displayedBills.length === 0 ? <EmptyState title="No matching invoices" detail="Change the filters or create an invoice." />
+                : renderRegister(displayedBills)}
       </Panel>}
       {selectedBill && <PrintPortal paperSize={text(record(settings.printPreferences).prescriptionPaper, "A4")}><div className="print-only invoice-paper rx-prescription rx-branded-invoice">
         <header className="rx-letterhead">

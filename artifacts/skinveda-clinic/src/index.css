@@ -996,6 +996,7 @@ select.input-control {
 .billing-page .billing-preview-paper .data-table { min-width: 560px; }
 .billing-page .billing-preview-paper .data-table td:last-child { min-width: 0; }
 .billing-page .billing-register-scroll { border: 0; }
+.billing-page .billing-flat-scroll { border: 0; }
 .billing-page .billing-register-table {
   min-width: 1200px;
   table-layout: fixed;
@@ -1022,6 +1023,28 @@ select.input-control {
 .billing-category-status { color: #4b5563; font-size: 13px; }
 .billing-invoice-link { color: #2f7669; font-size: 13px; font-weight: 700; text-align: left; cursor: pointer; }
 .billing-invoice-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.billing-page .billing-summary-strip {
+  border-bottom: 1px solid #e1e6e2;
+  background: transparent;
+  border-radius: 0;
+  padding: 12px 0;
+}
+.billing-page .billing-payment-table {
+  min-width: 1000px;
+  table-layout: fixed;
+}
+.billing-page .billing-payment-table th:nth-child(1),
+.billing-page .billing-payment-table td:nth-child(1) { width: 25%; }
+.billing-page .billing-payment-table th:nth-child(2),
+.billing-page .billing-payment-table td:nth-child(2) { width: 18%; }
+.billing-page .billing-payment-table th:nth-child(3),
+.billing-page .billing-payment-table td:nth-child(3) { width: 17%; }
+.billing-page .billing-payment-table th:nth-child(4),
+.billing-page .billing-payment-table td:nth-child(4) { width: 15%; }
+.billing-page .billing-payment-table th:nth-child(5),
+.billing-page .billing-payment-table td:nth-child(5) { width: 15%; text-align: right; }
+.billing-page .billing-payment-table th:nth-child(6),
+.billing-page .billing-payment-table td:nth-child(6) { width: 10%; }
 @media (max-width: 767px) {
   .billing-page .billing-register-table { min-width: 1120px; }
   .billing-page .billing-register-table td.billing-category-cell { padding-inline: 9px; }

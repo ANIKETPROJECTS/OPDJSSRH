@@ -18,6 +18,7 @@ export function Pagination({
   id,
   label,
   pageSize = PAGE_SIZE,
+  alwaysShow = false,
 }: {
   total: number;
   page: number;
@@ -25,9 +26,10 @@ export function Pagination({
   id: string;
   label: string;
   pageSize?: number;
+  alwaysShow?: boolean;
 }) {
-  if (total <= pageSize) return null;
-  const pageCount = Math.ceil(total / pageSize);
+  if (total <= pageSize && !alwaysShow) return null;
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const currentPage = Math.min(Math.max(1, page), pageCount);
   const firstItem = (currentPage - 1) * pageSize + 1;
   const lastItem = Math.min(currentPage * pageSize, total);
