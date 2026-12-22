@@ -2,7 +2,7 @@ import mongoose, { type ClientSession } from "mongoose";
 import { BillModel, ReturnModel } from "../modules/billing/models";
 import { StockMovementModel } from "../modules/pharmacy/models";
 import { ClinicSettingsModel } from "../modules/settings/models";
-import { clinicDate, nextSequence, serialize } from "./clinic-utils";
+import { formatInvoiceNumber, invoiceCategoryCode, nextSequence, serialize } from "./clinic-utils";
 import type { InvoiceCategory } from "./bill-creation";
 
 type SplitLine = {
@@ -74,9 +74,8 @@ export async function splitUnpaidBillInSession(billId: string, session: ClientSe
   const invoiceNos: string[] = [];
   let medicineBillId: mongoose.Types.ObjectId | null = null;
   for (const { category, lines, totalPaise } of categoryTotals) {
-    const today = clinicDate();
-    const sequence = await nextSequence(`invoice:daily:${today}`, session);
-    const invoiceNo = `SV${today.slice(2).replaceAll("-", "")}${String(sequence).padStart(2, "0")}`;
+    const sequence = await nextSequence(`invoice:daily:${bill.date}:${invoiceCategoryCode(category)}`, session);
+    const invoiceNo = formatInvoiceNumber(category, bill.date, sequence);
     const discountPaise = lines.reduce((sum, line) => sum + Number(line.discountPaise), 0);
     const gstPaise = lines.reduce((sum, line) => sum + Number(line.gstPaise), 0);
     const [newBill] = await BillModel.create([{

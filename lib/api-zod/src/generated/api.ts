@@ -1468,24 +1468,6 @@ export const ReturnBillResponse = zod.record(zod.string(), zod.unknown())
 
 
 /**
- * @summary Cancel a bill and restore stock
- */
-export const CancelBillParams = zod.object({
-  "id": zod.coerce.string()
-})
-
-export const cancelBillBodyReasonMin = 1;
-
-
-
-export const CancelBillBody = zod.object({
-  "reason": zod.string().min(cancelBillBodyReasonMin)
-})
-
-export const CancelBillResponse = zod.record(zod.string(), zod.unknown())
-
-
-/**
  * @summary Read today's clinic summary
  */
 export const GetDashboardResponse = zod.record(zod.string(), zod.unknown())

@@ -22,6 +22,7 @@ const billLineSchema = new Schema(
 const billSchema = new Schema(
   {
     invoiceNo: { type: String, required: true, unique: true },
+    previousInvoiceNo: { type: String, default: "" },
     invoiceCategory: { type: String, enum: ["consultation", "procedure", "medicine", "other", "mixed"], default: "mixed" },
     financialYear: { type: String, required: true, index: true },
     patientId: { type: Schema.Types.ObjectId, ref: "Patient", default: null, index: true },

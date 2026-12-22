@@ -3,8 +3,8 @@ name: Issued invoice protection
 description: Invoice retention and numbering rules for SkinVeda.
 ---
 
-Issued invoices must not be cancelled or deleted. Number new invoices with an SV prefix, the issue date in YYMMDD format, and a daily sequence. Keep existing invoice numbers unchanged.
+Issued invoices must not be cancelled or deleted. Number invoices with an SV category prefix, issue date in YYMMDD format, and a daily sequence. Renumber existing invoices only with explicit approval, and retain the prior number for lookup.
 
-**Why:** The user asked that invoices cannot be deleted after creation and requested date-based invoice numbers.
+**Why:** The user asked that invoices cannot be cancelled or deleted, chose category-prefixed invoice numbers, and explicitly approved renumbering existing development invoices.
 
-**How to apply:** Preserve invoice records when changing patient management or billing flows. Do not offer cancellation controls. Keep numbering unique under concurrent creation.
+**How to apply:** Preserve invoice records and financial details. Do not offer cancellation controls. Keep numbering unique under concurrent creation, and preserve old numbers when an approved renumbering occurs.

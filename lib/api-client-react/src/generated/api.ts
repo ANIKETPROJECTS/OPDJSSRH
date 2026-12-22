@@ -58,7 +58,6 @@ import type {
   PurchaseInvoiceCommitInput,
   PurchaseInvoiceExtraction,
   PurchaseInvoiceUploadInput,
-  ReasonInput,
   ReceptionistAccount,
   ReceptionistAccountUpdate,
   RecordResponse,
@@ -5298,79 +5297,6 @@ export const useReturnBill = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getReturnBillMutationOptions(options), queryClient);
-    }
-
-export const getCancelBillUrl = (id: string,) => {
-
-
-
-
-  return `/api/bills/${id}/cancel`
-}
-
-/**
- * @summary Cancel a bill and restore stock
- */
-export const cancelBill = async (id: string,
-    reasonInput: ReasonInput, options?: Parameters<typeof customFetch>[1]): Promise<RecordResponse> => {
-
-  return customFetch<RecordResponse>(getCancelBillUrl(id),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(reasonInput)
-  }
-);}
-
-
-
-
-
-export const getCancelBillMutationKey = () => ['cancelBill'] as const;
-
-export const getCancelBillMutationOptions = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelBill>>, TError,CancelBillMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof cancelBill>>, TError,CancelBillMutationVariables, TContext> => {
-
-const mutationKey = getCancelBillMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelBill>>, CancelBillMutationVariables> = (props) => {
-          const {id,data} = props ?? {};
-
-          return  cancelBill(id,data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type CancelBillMutationResult = NonNullable<Awaited<ReturnType<typeof cancelBill>>>
-    export type CancelBillMutationBody = BodyType<ReasonInput>
-    export type CancelBillMutationError = ErrorType<unknown>
-    export type CancelBillMutationVariables = {id: string;data: BodyType<ReasonInput>}
-
-    /** @summary Cancel a bill and restore stock */
-export const useCancelBill = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelBill>>, TError,CancelBillMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof cancelBill>>,
-        TError,
-        CancelBillMutationVariables,
-        TContext
-      > => {
-      return useMutation(getCancelBillMutationOptions(options), queryClient);
     }
 
 export const getGetDashboardUrl = () => {

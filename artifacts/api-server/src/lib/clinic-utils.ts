@@ -36,6 +36,28 @@ export async function nextSequence(key: string, session?: ClientSession): Promis
   return counter.sequence;
 }
 
+export type NumberedInvoiceCategory = "consultation" | "procedure" | "medicine" | "mixed";
+
+export function invoiceCategoryCode(category: NumberedInvoiceCategory): string {
+  return category === "consultation" ? "C"
+    : category === "procedure" ? "P"
+      : category === "medicine" ? "M" : "X";
+}
+
+export function formatInvoiceNumber(category: NumberedInvoiceCategory, date: string, sequence: number): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isInteger(sequence) || sequence < 1) {
+    throw new Error("A valid invoice date and sequence are required.");
+  }
+  const compactDate = date.slice(2).replaceAll("-", "");
+  return `SV-${invoiceCategoryCode(category)}-${compactDate}-${String(sequence).padStart(2, "0")}`;
+}
+
+export async function nextInvoiceNumber(category: NumberedInvoiceCategory, date: string, session?: ClientSession): Promise<string> {
+  const code = invoiceCategoryCode(category);
+  const sequence = await nextSequence(`invoice:daily:${date}:${code}`, session);
+  return formatInvoiceNumber(category, date, sequence);
+}
+
 export async function nextPrescriptionNumber(date = clinicDate()): Promise<string> {
   const year = financialYear(date);
   const sequence = await nextSequence(`prescription:${year}`);

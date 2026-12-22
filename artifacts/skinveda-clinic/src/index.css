@@ -995,6 +995,24 @@ select.input-control {
 .billing-preview-heading h2 { font-size: 20px; font-weight: 700; }
 .billing-page .billing-preview-paper .data-table { min-width: 560px; }
 .billing-page .billing-preview-paper .data-table td:last-child { min-width: 0; }
+.billing-page .billing-register-table { min-width: 1160px; }
+.billing-page .billing-register-table th:nth-child(1) { width: 10%; }
+.billing-page .billing-register-table th:nth-child(2) { width: 12%; }
+.billing-page .billing-register-table th:nth-child(3) { width: 16%; }
+.billing-page .billing-register-table th:nth-child(4),
+.billing-page .billing-register-table th:nth-child(5),
+.billing-page .billing-register-table th:nth-child(6) { width: 19%; }
+.billing-page .billing-register-table th:nth-child(7) { width: 12%; text-align: right; }
+.billing-page .billing-register-table td:last-child { min-width: 110px; text-align: right; }
+.billing-page .billing-register-table td.billing-category-cell { min-width: 0; }
+.billing-category-entry { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; }
+.billing-category-entry + .billing-category-entry { margin-top: 8px; border-top: 1px solid #e8ece9; padding-top: 8px; }
+.billing-category-entry > div { display: flex; min-width: 0; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
+.billing-category-status { color: #4b5563; font-size: 13px; }
+@media (max-width: 767px) {
+  .billing-page .billing-register-table { min-width: 1050px; }
+  .billing-page .billing-register-table td.billing-category-cell { padding-inline: 9px; }
+}
 @media (max-width: 767px) {
   .billing-page .panel > div:first-child h2 { font-size: 20px; }
   .billing-page .panel > div:first-child { gap: 10px; }

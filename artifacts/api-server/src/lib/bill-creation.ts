@@ -2,7 +2,7 @@ import mongoose, { type ClientSession } from "mongoose";
 import { BillModel } from "../modules/billing/models";
 import { BatchModel, MedicineModel, StockMovementModel } from "../modules/pharmacy/models";
 import { ClinicSettingsModel } from "../modules/settings/models";
-import { calculateTaxable, clinicDate, financialYear, nextSequence, serialize } from "./clinic-utils";
+import { calculateTaxable, clinicDate, financialYear, nextInvoiceNumber, serialize } from "./clinic-utils";
 import { billInput } from "./clinical-validation";
 
 export type InvoiceCategory = "consultation" | "procedure" | "medicine" | "mixed";
@@ -172,12 +172,12 @@ export async function createBillInSession(
   const paidPaise = draft.payments.reduce((sum, payment) => sum + payment.amountPaise, 0);
   if (paidPaise > totalPaise) throw Object.assign(new Error("Payments cannot exceed the bill total."), { statusCode: 400 });
   const year = financialYear(today);
-  const invoiceSequence = await nextSequence(`invoice:daily:${today}`, session);
-  const invoiceNo = `SV${today.slice(2).replaceAll("-", "")}${String(invoiceSequence).padStart(2, "0")}`;
+  const category = invoiceCategory ?? categoryForDraft(draft, settings.services as Array<{ id: string; category?: string }>);
+  const invoiceNo = await nextInvoiceNumber(category, today, session);
   const [bill] = await BillModel.create(
     [{
       invoiceNo,
-      invoiceCategory: invoiceCategory ?? categoryForDraft(draft, settings.services as Array<{ id: string; category?: string }>),
+      invoiceCategory: category,
       financialYear: year,
       patientId: draft.patientId ?? null,
       walkInName: draft.patientId ? "" : draft.walkInName,
