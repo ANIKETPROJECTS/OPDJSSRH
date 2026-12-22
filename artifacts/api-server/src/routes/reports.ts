@@ -12,6 +12,7 @@ import { BatchModel, MedicineModel, PurchaseModel, StockMovementModel, SupplierM
 import { ClinicSettingsModel } from "../modules/settings/models";
 import { addDays, clinicDate, serialize } from "../lib/clinic-utils";
 import { requireAdmin } from "../lib/auth";
+import { isDateOnly } from "../lib/report-date";
 
 const router: IRouter = Router();
 
@@ -64,8 +65,7 @@ router.get("/reports", requireAdmin, async (req, res): Promise<void> => {
   const type = typeof req.query.type === "string" ? req.query.type : "";
   const from = typeof req.query.from === "string" ? req.query.from : "";
   const to = typeof req.query.to === "string" ? req.query.to : "";
-  const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-  if (!datePattern.test(from) || !datePattern.test(to) || from > to) {
+  if (!isDateOnly(from) || !isDateOnly(to) || from > to) {
     res.status(400).json({ error: "Choose a valid date range." });
     return;
   }
