@@ -172,8 +172,8 @@ export async function createBillInSession(
   const paidPaise = draft.payments.reduce((sum, payment) => sum + payment.amountPaise, 0);
   if (paidPaise > totalPaise) throw Object.assign(new Error("Payments cannot exceed the bill total."), { statusCode: 400 });
   const year = financialYear(today);
-  const invoiceSequence = await nextSequence(`invoice:${year}`, session);
-  const invoiceNo = `SV/${year}/${String(invoiceSequence).padStart(4, "0")}`;
+  const invoiceSequence = await nextSequence(`invoice:daily:${today}`, session);
+  const invoiceNo = `SV${today.slice(2).replaceAll("-", "")}${String(invoiceSequence).padStart(2, "0")}`;
   const [bill] = await BillModel.create(
     [{
       invoiceNo,

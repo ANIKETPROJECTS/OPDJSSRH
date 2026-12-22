@@ -1,5 +1,6 @@
 - [Node CLI bundling](node-cli-bundling.md) — Mongoose scripts should keep Node dependencies external and use CommonJS output to avoid ESM dynamic-require failures.
 - [Clinic billing categories](clinic-billing-categories.md) — Keep Consultation, Procedure, and Medicines as separate invoices with independent payments; map “Other” services to Procedure.
+- [Issued invoice protection](issued-invoice-protection.md) — Issued invoices cannot be cancelled or deleted; new invoice numbers use the issue date and a daily sequence.
 - [Clinic service tax policy](clinic-service-tax-policy.md) — Configured clinic services have no GST on new bills; retain medicine GST and historical bill values.
 - [Admin medicine price basis](prescription-medicine-price-basis.md) — Admin and prescription invoices use selected batch MRP, tax-inclusive; never rewrite paid bills silently.
 - [Reception prescription read-only display](reception-prescription-readonly.md) — Billed prescriptions stay locked, but reception should see populated structured fields in a read-only form.

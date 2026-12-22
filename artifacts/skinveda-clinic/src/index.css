@@ -984,6 +984,17 @@ select.input-control {
 .billing-page .rounded-xl.border-dashed {
   border-radius: 0 !important;
 }
+.billing-preview-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgb(0 0 0 / .45); padding: 16px; }
+.billing-page .billing-preview-dialog { display: flex; width: min(1120px, 100%); height: calc(100dvh - 32px); max-height: calc(100dvh - 32px); flex-direction: column; overflow: hidden; background: #f0f3f1; padding: 0; }
+.billing-preview-canvas { flex: 1; overflow: auto; padding: 24px; }
+.billing-preview-paper { width: min(210mm, 100%); min-height: 250mm; margin: 0 auto; background: white; padding: clamp(20px, 5vw, 48px); box-shadow: 0 2px 12px rgb(0 0 0 / .12); }
+.billing-preview-letterhead { display: flex; align-items: center; gap: 22px; border-bottom: 1px solid #35685c; padding-bottom: 20px; }
+.billing-preview-letterhead img { width: 125px; height: auto; object-fit: contain; }
+.billing-preview-letterhead p, .billing-preview-heading p { margin: 3px 0; font-size: 13px; }
+.billing-preview-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin: 24px 0; }
+.billing-preview-heading h2 { font-size: 20px; font-weight: 700; }
+.billing-page .billing-preview-paper .data-table { min-width: 560px; }
+.billing-page .billing-preview-paper .data-table td:last-child { min-width: 0; }
 @media (max-width: 767px) {
   .billing-page .panel > div:first-child h2 { font-size: 20px; }
   .billing-page .panel > div:first-child { gap: 10px; }

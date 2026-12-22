@@ -1048,6 +1048,10 @@ router.post("/bills/:id/return", async (req, res): Promise<void> => {
   res.status(201).json(result);
 });
 
+router.post("/bills/:id/cancel", (_req, res): void => {
+  res.status(403).json({ error: "Issued invoices cannot be cancelled." });
+});
+
 router.post("/bills/:id/cancel", async (req, res): Promise<void> => {
   const parsed = reasonInput.safeParse(req.body);
   if (!validId(req.params.id) || !parsed.success) {

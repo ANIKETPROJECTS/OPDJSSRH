@@ -269,11 +269,16 @@ router.delete("/patients/:id", async (req, res): Promise<void> => {
   const session = await mongoose.startSession();
   try {
     let found = false;
+    let hasInvoices = false;
     await session.withTransaction(async () => {
       const patient = await PatientModel.findById(req.params.id).session(session);
       if (!patient) return;
       found = true;
       const bills = await BillModel.find({ patientId: patient._id }).select("_id").session(session).lean();
+      if (bills.length > 0) {
+        hasInvoices = true;
+        return;
+      }
       const billIds = bills.map((bill) => bill._id);
       await ReturnModel.deleteMany({ type: "sale", referenceId: { $in: billIds } }, { session });
       // Keep inventory movements for stock reconciliation without retaining a link to deleted bills.
@@ -283,6 +288,10 @@ router.delete("/patients/:id", async (req, res): Promise<void> => {
       await AppointmentModel.deleteMany({ patientId: patient._id }, { session });
       await PatientModel.deleteOne({ _id: patient._id }, { session });
     });
+    if (hasInvoices) {
+      res.status(409).json({ error: "This patient has issued invoices and cannot be deleted. Archive the patient instead." });
+      return;
+    }
     if (!found) {
       res.status(404).json({ error: "Patient not found." });
       return;

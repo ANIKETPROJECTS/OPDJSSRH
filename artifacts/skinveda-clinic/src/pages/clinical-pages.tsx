@@ -371,7 +371,7 @@ export function PatientsPage() {
       )}
       {pendingDelete && <ConfirmationDialog
         title={`Delete ${pendingDelete.name}?`}
-        description="This permanently deletes the patient and linked appointments, prescriptions, invoices, and returns. The invoices will be removed from reports. Stock quantities will not change."
+        description="This permanently deletes the patient and linked appointments and prescriptions. Patients with issued invoices cannot be deleted."
         confirmLabel={deletePatient.isPending ? "Deleting…" : "Delete patient"}
         cancelLabel="Keep patient"
         onCancel={() => { setPendingDelete(null); setDeleteError(""); }}
