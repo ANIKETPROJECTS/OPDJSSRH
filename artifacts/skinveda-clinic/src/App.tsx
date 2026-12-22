@@ -292,7 +292,8 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
   const activeLink = links.find((item) => item.href === location || (item.href !== '/' && location.startsWith(item.href + '/')));
   const isPatientSubroute = location.startsWith('/patients/');
   const showHeaderBack = Boolean(activeLink && (
-    isPatientSubroute
+    location === '/'
+    || isPatientSubroute
     || location === '/settings'
     || (location === '/patients' && hasSafeReturnRoute())
     || (location === '/appointments' && hasSafeReturnRoute())
@@ -352,7 +353,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
       <main className="clinic-main min-w-0 flex-1 bg-white">
         <header className={`sticky top-0 z-10 flex h-[60px] items-center justify-between border-b border-border bg-white px-6 md:px-10${location === '/settings' ? ' clinic-settings-topbar' : ''}`}>
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            {showHeaderBack && activeLink && <BackButton fallback={location === '/settings' || location === '/billing' ? '/' : activeLink.href} />}
+            {showHeaderBack && activeLink && <BackButton fallback={location === '/' ? '/appointments' : location === '/settings' || location === '/billing' ? '/' : activeLink.href} />}
             <div className="clinic-header-breadcrumb flex min-w-0 items-center gap-2 text-sm text-muted-foreground"><span>SkinVeda</span><span className="text-border">/</span><span className="truncate font-medium text-foreground">{activeLink?.label || 'Workspace'}</span></div>
           </div>
           {location === '/patients' && <Link href="/patients/new" className="button-primary"><Users size={16} />Register patient</Link>}
