@@ -2552,3 +2552,49 @@ select.input-control {
     min-width: 0;
   }
 }
+
+.dashboard-page {
+  font-family: 'Poppins', sans-serif;
+}
+.dashboard-page [class*="rounded"] {
+  border-radius: 0 !important;
+}
+.dashboard-title {
+  font-size: clamp(28px, 3.2vw, 40px);
+  line-height: 1.15;
+}
+.dashboard-page .button-primary,
+.dashboard-page .button-secondary {
+  min-height: 44px;
+}
+@media (max-width: 1023px) {
+  .dashboard-page {
+    padding-bottom: 100px;
+  }
+  .dashboard-sections {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dashboard-page a,
+  .dashboard-page button {
+    touch-action: manipulation;
+  }
+  .dashboard-page .text-xs {
+    font-size: 13px;
+    line-height: 1.45;
+  }
+}
+@media (max-width: 639px) {
+  .dashboard-page header {
+    align-items: flex-start;
+  }
+  .dashboard-page header > div:last-child {
+    width: 100%;
+  }
+  .dashboard-page header > div:last-child a {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .dashboard-title {
+    overflow-wrap: anywhere;
+  }
+}
