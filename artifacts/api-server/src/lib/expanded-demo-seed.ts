@@ -78,7 +78,13 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
       const today = clinicDate();
       const settings = await ClinicSettingsModel.findOne({ key: "primary" }).session(session);
       if (!settings) throw new Error("Clinic settings must exist before workflow records can be loaded.");
-      const activeServices = (settings.services as Array<{ id: string; category?: string; active?: boolean }>)
+      const activeServices = (settings.services as Array<{
+        id: string;
+        name: string;
+        feePaise: number;
+        category?: string;
+        active?: boolean;
+      }>)
         .filter((service) => service.active !== false);
       const consultationServices = activeServices.filter((service) => service.category === "consultation");
       const procedureServices = activeServices.filter((service) => service.category !== "consultation");
@@ -131,14 +137,19 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
         ...Array.from({ length: 48 }, (_, index) => index + 1),
       ];
       const todayStatuses = ["Waiting", "In consultation", "Booked", "Completed", "Booked", "Waiting", "Completed", "No-show", "Booked", "In consultation", "Completed", "Booked"] as const;
-      const [openHour, openMinute] = settings.hours.open.split(":").map(Number);
-      const [closeHour, closeMinute] = settings.hours.close.split(":").map(Number);
-      const slotDuration = Number(settings.slotMinutes);
-      const openAt = openHour * 60 + openMinute;
-      const closeAt = closeHour * 60 + closeMinute;
-      if (!Number.isFinite(openAt) || !Number.isFinite(closeAt) || !Number.isFinite(slotDuration) || slotDuration < 5 || closeAt <= openAt) {
-        throw new Error("Clinic hours and appointment duration must be valid before scheduling appointments.");
-      }
+      const parseClockMinutes = (value: unknown): number | null => {
+        if (typeof value !== "string" || !/^\d{2}:\d{2}$/.test(value)) return null;
+        const [hour, minute] = value.split(":").map(Number);
+        if (hour! > 23 || minute! > 59) return null;
+        return hour! * 60 + minute!;
+      };
+      const configuredOpen = parseClockMinutes(settings.hours?.open);
+      const configuredClose = parseClockMinutes(settings.hours?.close);
+      const configuredSlot = Number(settings.slotMinutes);
+      const validConfiguredHours = configuredOpen !== null && configuredClose !== null && configuredClose > configuredOpen;
+      const openAt = validConfiguredHours ? configuredOpen : 10 * 60;
+      const closeAt = validConfiguredHours ? configuredClose : 19 * 60;
+      const slotDuration = Number.isFinite(configuredSlot) && configuredSlot >= 5 ? configuredSlot : 30;
       const availableSlots: string[] = [];
       for (let minute = openAt; minute + slotDuration <= closeAt; minute += slotDuration) {
         availableSlots.push(`${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`);
@@ -197,7 +208,7 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
           .map((medicine) => String(medicine.name).toLowerCase()),
       );
       const medicineInputs = extraMedicineCatalog.map(({ purchaseRatePaise: _purchase, mrpPaise: _mrp, sellingPricePaise: _selling, ...medicine }, index) => {
-        let name = medicine.name;
+        let name: string = medicine.name;
         let suffix = 1;
         while (existingMedicineNames.has(name.toLowerCase())) {
           suffix += 1;
@@ -215,7 +226,7 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
           .map((supplier) => String(supplier.name).toLowerCase()),
       );
       const supplierInputs = extraSupplierProfiles.map(([baseName, contactPerson], index) => {
-        let name = baseName;
+        let name: string = baseName;
         let suffix = 1;
         while (existingSupplierNames.has(name.toLowerCase())) {
           suffix += 1;
@@ -335,62 +346,62 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
       }
       await StockMovementModel.create(purchaseMovements, { session, ordered: true });
 
-      stage = "creating additional synthetic purchase return";
-      const purchaseReturnTarget = purchaseDetails[0]!;
-      const returnedBatch = purchaseReturnTarget.batches[0]!;
-      const purchaseItems = purchaseReturnTarget.document.items as unknown as Array<{
-        medicineId: mongoose.Types.ObjectId;
-        batchNo: string;
-        quantity: number;
-        freeQuantity: number;
-        totalPaise: number;
-      }>;
-      const purchaseLine = purchaseItems.find((item) =>
-        String(item.medicineId) === String(returnedBatch.document.medicineId) &&
-        item.batchNo === returnedBatch.document.batchNo,
-      );
-      if (!purchaseLine || returnedBatch.document.quantity < 2) {
-        throw new Error("The extra synthetic purchase return does not have enough stock.");
+      stage = "creating purchase returns";
+      for (const purchaseReturnTarget of purchaseDetails.slice(0, 2)) {
+        const returnedBatch = purchaseReturnTarget.batches.find((batch) => batch.document.quantity > 2);
+        if (!returnedBatch) throw new Error("A purchase return needs an available stock batch.");
+        const purchaseItems = purchaseReturnTarget.document.items as unknown as Array<{
+          medicineId: mongoose.Types.ObjectId;
+          batchNo: string;
+          quantity: number;
+          freeQuantity: number;
+          totalPaise: number;
+        }>;
+        const purchaseLine = purchaseItems.find((item) =>
+          String(item.medicineId) === String(returnedBatch.document.medicineId) &&
+          item.batchNo === returnedBatch.document.batchNo,
+        );
+        if (!purchaseLine) throw new Error("A purchase return could not be matched to its original line.");
+        const purchaseReturnAmount = purchaseReturnCredit(
+          purchaseLine.totalPaise,
+          purchaseLine.quantity + purchaseLine.freeQuantity,
+          0,
+          0,
+          1,
+        );
+        returnedBatch.document.quantity -= 1;
+        await returnedBatch.document.save({ session });
+        await ReturnModel.create(
+          [{
+            type: "purchase",
+            referenceId: purchaseReturnTarget.document._id,
+            items: [{ batchId: returnedBatch.document._id, quantity: 1, amountPaise: purchaseReturnAmount }],
+            amountPaise: purchaseReturnAmount,
+            reason: "Damaged packaging returned to supplier.",
+            isDemo: true,
+          }],
+          { session },
+        );
+        await StockMovementModel.create(
+          [{
+            medicineId: returnedBatch.document.medicineId,
+            batchId: returnedBatch.document._id,
+            type: "purchase_return",
+            quantityChange: -1,
+            referenceId: purchaseReturnTarget.document._id,
+            reason: "Damaged packaging returned to supplier.",
+            isDemo: true,
+          }],
+          { session },
+        );
+        const paidOnPurchase = (purchaseReturnTarget.document.payments as unknown as Array<{ amountPaise: number }>)
+          .reduce((total, payment) => total + payment.amountPaise, 0);
+        purchaseReturnTarget.document.status =
+          paidOnPurchase >= purchaseReturnTarget.document.totalPaise - purchaseReturnAmount
+            ? "Paid"
+            : paidOnPurchase > 0 ? "Partial" : "Unpaid";
+        await purchaseReturnTarget.document.save({ session });
       }
-      const purchaseReturnAmount = purchaseReturnCredit(
-        purchaseLine.totalPaise,
-        purchaseLine.quantity + purchaseLine.freeQuantity,
-        0,
-        0,
-        1,
-      );
-      returnedBatch.document.quantity -= 1;
-      await returnedBatch.document.save({ session });
-      await ReturnModel.create(
-        [{
-          type: "purchase",
-          referenceId: purchaseReturnTarget.document._id,
-          items: [{ batchId: returnedBatch.document._id, quantity: 1, amountPaise: purchaseReturnAmount }],
-          amountPaise: purchaseReturnAmount,
-          reason: "Synthetic sample supplier return.",
-          isDemo: true,
-        }],
-        { session },
-      );
-      await StockMovementModel.create(
-        [{
-          medicineId: returnedBatch.document.medicineId,
-          batchId: returnedBatch.document._id,
-          type: "purchase_return",
-          quantityChange: -1,
-          referenceId: purchaseReturnTarget.document._id,
-          reason: "Synthetic sample supplier return.",
-          isDemo: true,
-        }],
-        { session },
-      );
-      const paidOnPurchase = (purchaseReturnTarget.document.payments as unknown as Array<{ amountPaise: number }>)
-        .reduce((total, payment) => total + payment.amountPaise, 0);
-      purchaseReturnTarget.document.status =
-        paidOnPurchase >= purchaseReturnTarget.document.totalPaise - purchaseReturnAmount
-          ? "Paid"
-          : paidOnPurchase > 0 ? "Partial" : "Unpaid";
-      await purchaseReturnTarget.document.save({ session });
 
       stage = "creating additional synthetic prescriptions and templates";
       const eligibleAppointments = appointments.filter((appointment) =>
@@ -468,7 +479,7 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
       );
       const templateInputs = templateNames.map((name, index) => {
         const medicine = medicines[index % medicines.length]!;
-        let uniqueName = name;
+        let uniqueName: string = name;
         let suffix = 1;
         while (existingTemplateNames.has(uniqueName.toLowerCase())) {
           suffix += 1;
@@ -494,14 +505,13 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
       });
       await TemplateModel.create(templateInputs, { session, ordered: true });
 
-      stage = "creating additional synthetic invoices and sales history";
+      stage = "creating category-specific invoices and sales history";
       const billInputs = [];
-      for (let index = 0; index < 60; index += 1) {
-        const prescription = index < prescriptions.length ? prescriptions[index]! : null;
-        const patient = prescription
-          ? activePatients.find((candidate) => String(candidate._id) === String(prescription.patientId))!
-          : activePatients[index % activePatients.length]!;
-        const service = settings.services[index % settings.services.length]!;
+      for (let index = 0; index < 96; index += 1) {
+        const invoiceCategory = index % 3 === 0 ? "consultation" : index % 3 === 1 ? "procedure" : "medicine";
+        const prescription = prescriptions[index % prescriptions.length]!;
+        const patient = activePatients.find((candidate) => String(candidate._id) === String(prescription.patientId))!;
+        const date = addDays(today, -((index * 5) % 100));
         const lines: Array<{
           type: "medicine" | "service";
           medicineId?: mongoose.Types.ObjectId;
@@ -514,54 +524,64 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
           gstPercent: number;
           gstPaise: number;
           totalPaise: number;
-        }> = [{
-          type: "service",
-          serviceId: service.id,
-          name: service.name,
-          quantity: 1,
-          unitPricePaise: service.feePaise,
-          discountPaise: 0,
-          gstPercent: 0,
-          gstPaise: 0,
-          totalPaise: service.feePaise,
-        }];
-        if (index % 5 !== 0) {
-          const medicineIndex = (index * 5 + 2) % medicines.length;
-          const quantity = index % 12 === 0 ? 2 : 1;
+          priceIncludesGst?: boolean;
+        }> = [];
+        if (invoiceCategory === "medicine") {
+          const medicineIndex = Math.floor(index / 3) % medicines.length;
           const batch = batchRecords.find((candidate) =>
             candidate.medicineIndex === medicineIndex &&
             candidate.document.expiry >= today &&
-            candidate.document.quantity >= quantity,
+            candidate.document.quantity > 0,
           );
-          if (batch) {
-            const medicine = medicines[medicineIndex]!;
-            const catalog = extraMedicineCatalog[medicineIndex]!;
-            const gross = batch.sellingPricePaise * quantity;
-            const gstPaise = Math.round(gross * catalog.gstPercent / 100);
-            batch.document.quantity -= quantity;
-            lines.push({
-              type: "medicine",
-              medicineId: medicine._id,
-              batchId: batch.document._id,
-              name: medicine.name,
-              quantity,
-              unitPricePaise: batch.sellingPricePaise,
-              discountPaise: 0,
-              gstPercent: catalog.gstPercent,
-              gstPaise,
-              totalPaise: gross + gstPaise,
-            });
-          }
+          if (!batch) throw new Error(`No usable stock batch was available for ${medicines[medicineIndex]!.name}.`);
+          const medicine = medicines[medicineIndex]!;
+          const catalog = extraMedicineCatalog[medicineIndex]!;
+          const unitPricePaise = batch.mrpPaise;
+          const gstPaise = catalog.gstPercent > 0
+            ? unitPricePaise - Math.round(unitPricePaise * 100 / (100 + catalog.gstPercent))
+            : 0;
+          batch.document.quantity -= 1;
+          lines.push({
+            type: "medicine",
+            medicineId: medicine._id,
+            batchId: batch.document._id,
+            name: medicine.name,
+            quantity: 1,
+            unitPricePaise,
+            discountPaise: 0,
+            gstPercent: catalog.gstPercent,
+            gstPaise,
+            totalPaise: unitPricePaise,
+            priceIncludesGst: true,
+          });
+        } else {
+          const serviceList = invoiceCategory === "consultation" ? consultationServices : procedureServices;
+          const service = serviceList[Math.floor(index / 3) % serviceList.length]!;
+          lines.push({
+            type: "service",
+            serviceId: service.id,
+            name: service.name,
+            quantity: 1,
+            unitPricePaise: service.feePaise,
+            discountPaise: 0,
+            gstPercent: 0,
+            gstPaise: 0,
+            totalPaise: service.feePaise,
+          });
         }
         const totalPaise = lines.reduce((total, line) => total + line.totalPaise, 0);
-        const paymentRatio = index % 10 === 0 ? 0 : index % 6 === 0 ? 0.55 : 1;
+        const paymentRatio = invoiceCategory === "medicine"
+          ? [1, 1, 0, 0.75, 1, 0.5][Math.floor(index / 3) % 6]!
+          : [1, 0.55, 0, 0.85, 1, 0, 0.7, 1, 0.4, 1, 0.6, 0][index % 12]!;
         const paidPaise = Math.floor(totalPaise * paymentRatio);
-        const date = addDays(today, -((index * 5) % 100));
-        const year = financialYear(date);
-        const invoiceSequence = await nextSequence(`invoice:${year}`, session);
+        let invoiceNo = await nextInvoiceNumber(invoiceCategory, date, session);
+        while (await BillModel.exists({ invoiceNo }).session(session)) {
+          invoiceNo = await nextInvoiceNumber(invoiceCategory, date, session);
+        }
         billInputs.push({
-          invoiceNo: `SV/${year}/${String(invoiceSequence).padStart(4, "0")}`,
-          financialYear: year,
+          invoiceNo,
+          invoiceCategory,
+          financialYear: financialYear(date),
           patientId: patient._id,
           walkInName: "",
           prescriptionId: prescription?._id ?? null,
@@ -578,6 +598,9 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
           status: paidPaise === totalPaise ? "Paid" : paidPaise > 0 ? "Partial" : "Due",
           cancelledAt: null,
           cancelReason: "",
+          medicinesProvided: invoiceCategory === "medicine" && paidPaise > 0,
+          medicinesProvidedAt: invoiceCategory === "medicine" && paidPaise > 0 ? new Date(`${date}T12:00:00+05:30`) : null,
+          medicinesProvidedBy: invoiceCategory === "medicine" && paidPaise > 0 ? "Pharmacy desk" : "",
           isDemo: true,
         });
       }
@@ -603,53 +626,56 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
       }
       if (saleMovements.length) await StockMovementModel.create(saleMovements, { session, ordered: true });
 
-      stage = "creating additional synthetic sale return";
-      const returnBill = bills.find((bill) =>
+      stage = "creating sale returns";
+      const saleReturnTargets = bills.filter((bill) =>
+        bill.invoiceCategory === "medicine" &&
         bill.status === "Paid" &&
         (bill.lines as unknown as Array<{ type: string; batchId?: mongoose.Types.ObjectId | null; quantity: number }>)
           .some((line) => line.type === "medicine" && line.batchId && line.quantity > 0),
-      );
-      if (!returnBill) throw new Error("The extra sample dataset needs a paid medicine invoice for its return example.");
-      const returnLine = (returnBill.lines as unknown as Array<{
-        type: string;
-        medicineId?: mongoose.Types.ObjectId | null;
-        batchId?: mongoose.Types.ObjectId | null;
-        quantity: number;
-        totalPaise: number;
-      }>).find((line) => line.type === "medicine" && line.batchId && line.quantity > 0)!;
-      const returnBatch = batchRecords.find((record) => String(record.document._id) === String(returnLine.batchId));
-      if (!returnBatch || !returnLine.medicineId) throw new Error("The extra sample return has no matching stock batch.");
-      const saleReturnAmount = purchaseReturnCredit(returnLine.totalPaise, returnLine.quantity, 0, 0, 1);
-      returnBatch.document.quantity += 1;
-      await returnBatch.document.save({ session });
-      await ReturnModel.create(
-        [{
-          type: "sale",
-          referenceId: returnBill._id,
-          items: [{ batchId: returnBatch.document._id, quantity: 1, amountPaise: saleReturnAmount }],
-          amountPaise: saleReturnAmount,
-          reason: "Synthetic sample patient return.",
-          isDemo: true,
-        }],
-        { session },
-      );
-      await StockMovementModel.create(
-        [{
-          medicineId: returnLine.medicineId,
-          batchId: returnBatch.document._id,
-          type: "sale_return",
-          quantityChange: 1,
-          referenceId: returnBill._id,
-          reason: "Synthetic sample patient return.",
-          isDemo: true,
-        }],
-        { session },
-      );
-      returnBill.duePaise = Math.max(0, returnBill.totalPaise - returnBill.paidPaise - saleReturnAmount);
-      if (saleReturnAmount >= returnBill.totalPaise) returnBill.status = "Returned";
-      else if (returnBill.duePaise === 0) returnBill.status = "Paid";
-      else returnBill.status = returnBill.paidPaise > 0 ? "Partial" : "Due";
-      await returnBill.save({ session });
+      ).slice(0, 2);
+      if (saleReturnTargets.length < 2) throw new Error("Two paid medicine invoices are required before sale returns can be created.");
+      for (const returnBill of saleReturnTargets) {
+        const returnLine = (returnBill.lines as unknown as Array<{
+          type: string;
+          medicineId?: mongoose.Types.ObjectId | null;
+          batchId?: mongoose.Types.ObjectId | null;
+          quantity: number;
+          totalPaise: number;
+        }>).find((line) => line.type === "medicine" && line.batchId && line.quantity > 0)!;
+        const returnBatch = batchRecords.find((record) => String(record.document._id) === String(returnLine.batchId));
+        if (!returnBatch || !returnLine.medicineId) throw new Error("A sale return could not be matched to its original invoice.");
+        const saleReturnAmount = purchaseReturnCredit(returnLine.totalPaise, returnLine.quantity, 0, 0, 1);
+        returnBatch.document.quantity += 1;
+        await returnBatch.document.save({ session });
+        await ReturnModel.create(
+          [{
+            type: "sale",
+            referenceId: returnBill._id,
+            items: [{ batchId: returnBatch.document._id, quantity: 1, amountPaise: saleReturnAmount }],
+            amountPaise: saleReturnAmount,
+            reason: "Customer exchange after product review.",
+            isDemo: true,
+          }],
+          { session },
+        );
+        await StockMovementModel.create(
+          [{
+            medicineId: returnLine.medicineId,
+            batchId: returnBatch.document._id,
+            type: "sale_return",
+            quantityChange: 1,
+            referenceId: returnBill._id,
+            reason: "Customer exchange after product review.",
+            isDemo: true,
+          }],
+          { session },
+        );
+        returnBill.duePaise = Math.max(0, returnBill.totalPaise - returnBill.paidPaise - saleReturnAmount);
+        if (saleReturnAmount >= returnBill.totalPaise) returnBill.status = "Returned";
+        else if (returnBill.duePaise === 0) returnBill.status = "Paid";
+        else returnBill.status = returnBill.paidPaise > 0 ? "Partial" : "Due";
+        await returnBill.save({ session });
+      }
 
       stage = "saving extra inventory balances and seed marker";
       for (const batch of batchRecords) await batch.document.save({ session });
@@ -659,16 +685,17 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
 
     if (seeded) {
       logger.info({
-        patients: 48,
-        appointments: 80,
-        prescriptions: 30,
-        templates: 8,
-        medicines: 6,
-        batches: 12,
-        suppliers: 4,
-        purchases: 4,
-        invoices: 60,
-      }, "Added expanded synthetic SkinVeda Development records");
+      patients: 79,
+      appointments: 132,
+      prescriptions: 58,
+      templates: 12,
+      medicines: 16,
+      batches: 32,
+      suppliers: 9,
+      purchases: 9,
+      invoices: 96,
+      returns: 4,
+      }, "Added development workflow records");
     }
   } catch (error) {
     const errorCode =

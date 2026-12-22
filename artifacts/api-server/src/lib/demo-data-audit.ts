@@ -89,6 +89,47 @@ async function audit(): Promise<void> {
     if (counts[key as keyof typeof expectedCounts] < expected) fail(`unexpected-${key}-count`);
   }
 
+  const invoiceCategoryCounts: Record<string, number> = {
+    consultation: 0,
+    procedure: 0,
+    medicine: 0,
+  };
+  const invoicePrefixByCategory: Record<string, string> = {
+    consultation: "SV-C-",
+    procedure: "SV-P-",
+    medicine: "SV-M-",
+  };
+  for (const bill of bills) {
+    const category = String(bill.invoiceCategory);
+    const prefix = invoicePrefixByCategory[category];
+    if (!prefix) {
+      fail("invoice-category");
+      continue;
+    }
+    invoiceCategoryCounts[category] = (invoiceCategoryCounts[category] ?? 0) + 1;
+    const date = String(bill.date);
+    const expectedPrefix = `${prefix}${date.slice(2).replaceAll("-", "")}-`;
+    if (!String(bill.invoiceNo).startsWith(expectedPrefix)) fail("invoice-category-number");
+    const lines = Array.isArray(bill.lines) ? bill.lines as Row[] : [];
+    const expectedLineType = category === "medicine" ? "medicine" : "service";
+    if (lines.length !== 1 || lines[0]?.type !== expectedLineType) fail("invoice-category-lines");
+  }
+  for (const category of ["consultation", "procedure", "medicine"]) {
+    if (invoiceCategoryCounts[category] !== 32) fail(`invoice-category-count-${category}`);
+  }
+
+  const visibleSeedText = [
+    ...patients.flatMap((record) => [record.name, record.address, record.medicalHistory, record.currentMedicines, record.notes]),
+    ...appointments.map((record) => record.note),
+    ...prescriptions.flatMap((record) => [record.complaints, record.findings, record.diagnosis, record.advice,
+      ...(Array.isArray(record.items) ? (record.items as Row[]).flatMap((item) => [item.dose, item.instructions]) : [])]),
+    ...templates.flatMap((record) => [record.name, record.diagnosis, record.advice]),
+    ...medicines.flatMap((record) => [record.name, record.genericName, record.manufacturer]),
+    ...suppliers.flatMap((record) => [record.name, record.address]),
+    ...returns.map((record) => record.reason),
+  ].filter((value) => typeof value === "string").join(" ");
+  if (/\b(demo|sample|synthetic)\b/i.test(visibleSeedText)) fail("visible-placeholder-text");
+
   const patientIds = new Set(patients.map((patient) => id(patient._id)));
   const appointmentIds = new Set(appointments.map((appointment) => id(appointment._id)));
   const medicineIds = new Set(medicines.map((medicine) => id(medicine._id)));
@@ -234,6 +275,7 @@ async function audit(): Promise<void> {
   const result = {
     environment: "development",
     counts,
+    invoiceCategoryCounts,
     audit: problems.size === 0 ? "passed" : "failed",
     issues: Object.fromEntries(problems),
   };

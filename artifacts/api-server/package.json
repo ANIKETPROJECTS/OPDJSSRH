@@ -8,6 +8,7 @@
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
     "audit:demo:dev": "esbuild src/lib/demo-data-audit.ts --bundle --packages=external --platform=node --format=cjs --outfile=dist/demo-data-audit.cjs && NODE_ENV=development node dist/demo-data-audit.cjs",
+    "seed:dev:workspace": "esbuild src/lib/seed-development-workspace.ts --bundle --packages=external --platform=node --format=cjs --outfile=dist/seed-development-workspace.cjs && NODE_ENV=development node dist/seed-development-workspace.cjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
