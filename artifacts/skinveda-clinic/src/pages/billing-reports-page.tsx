@@ -17,7 +17,7 @@ import {
   type BillInput,
   type GetReportParams,
 } from "@workspace/api-client-react";
-import { ChevronDown, CreditCard, Download, Eye, Plus, Printer, ReceiptText, RotateCcw } from "lucide-react";
+import { ChevronDown, CreditCard, Download, Plus, Printer, ReceiptText, RotateCcw } from "lucide-react";
 import skinVedaLogo from "@assets/image_1796997899164.png";
 import { ConfirmationDialog } from "../components/confirmation-dialog";
 import { Pagination, paginate } from "../components/pagination";
@@ -474,6 +474,17 @@ export function BillingPage() {
   const printClinic = record(settings.clinic);
   const printDoctor = record(settings.doctor);
 
+  function registerPaymentStatus(bills: ApiRow[]): string {
+    const activeBills = bills.filter((bill) => bill.status !== "Cancelled" && bill.status !== "Returned");
+    if (activeBills.length === 0) {
+      return bills.some((bill) => bill.status === "Returned") ? "Returned" : "Cancelled";
+    }
+    const duePaise = activeBills.reduce((sum, bill) => sum + Math.max(0, number(bill.duePaise)), 0);
+    if (duePaise === 0) return "Paid";
+    const paidPaise = activeBills.reduce((sum, bill) => sum + Math.max(0, number(bill.paidPaise)), 0);
+    return paidPaise > 0 ? "Partial" : "Unpaid";
+  }
+
   function renderRegister(invoiceRows: ApiRow[]) {
     const groups = new Map<string, ApiRow[]>();
     for (const bill of invoiceRows) {
@@ -484,7 +495,7 @@ export function BillingPage() {
     const grouped = [...groups.entries()];
     const page = paginate(grouped, invoicePage);
     const categories = ["Consultation", "Procedure", "Medicines"] as const;
-    return <><div className="table-scroll"><table className="data-table billing-register-table"><thead><tr><th>Date</th><th>Patient ID</th><th>Patient</th>{categories.map((category) => <th key={category}>{category}</th>)}<th>Total</th></tr></thead><tbody>
+    return <><div className="table-scroll"><table className="data-table billing-register-table"><thead><tr><th>Date</th><th>Patient ID</th><th>Patient</th>{categories.map((category) => <th key={category}>{category}</th>)}<th>Total</th><th>Payment status</th></tr></thead><tbody>
       {page.items.map(([key, bills]) => {
         const first = bills[0]!;
         const patient = record(first.patientId);
@@ -500,12 +511,12 @@ export function BillingPage() {
             return <td key={category} className="billing-category-cell">{categoryBills.length === 0 ? <span className="text-muted-foreground">—</span> : categoryBills.map((bill) => {
               const label = invoiceCategoryLabel(bill, allServiceRows);
               return <div key={text(bill._id)} className="billing-category-entry">
-              <div>{label === "Mixed" && <span className="billing-category-status">Mixed invoice</span>}<strong>{text(bill.invoiceNo)}</strong><span className="billing-category-status">{text(bill.status)}</span></div>
-              <button type="button" className="icon-button" aria-label={`Open ${category.toLowerCase()} invoice ${text(bill.invoiceNo)}`} title="Open invoice" data-testid={`open-invoice-${text(bill._id)}`} onClick={() => { setSelectedBill(bill); setScreen("view"); }}><Eye size={18} /></button>
+              <div>{label === "Mixed" && <span className="billing-category-status">Mixed invoice</span>}<button type="button" className="billing-invoice-link" aria-label={`Open invoice ${text(bill.invoiceNo)}`} title="Open invoice" data-testid={`open-invoice-${text(bill._id)}`} onClick={() => { setSelectedBill(bill); setScreen("view"); }}>{text(bill.invoiceNo)}</button></div>
             </div>;
             })}</td>;
           })}
           <td>{money(bills.reduce((sum, bill) => sum + number(bill.totalPaise), 0))}</td>
+          <td><StatusPill value={registerPaymentStatus(bills)} /></td>
         </tr>;
       })}
     </tbody></table></div><Pagination total={grouped.length} page={page.page} onPageChange={setInvoicePage} id="billing-register" label="Visits" /></>;
@@ -513,20 +524,15 @@ export function BillingPage() {
 
   function renderInvoiceTable(invoiceRows: ApiRow[], showPatientColumn: boolean, id: string, page: number, onPageChange: (page: number) => void) {
     const pageData = paginate(invoiceRows, page);
-    return <><div className="table-scroll"><table className="data-table"><thead><tr><th>Invoice / date</th><th>Category</th>{showPatientColumn && <><th>Patient ID</th><th>Patient</th></>}<th>Total</th><th>Status</th><th>View</th></tr></thead><tbody>{pageData.items.map((bill) => {
+    return <><div className="table-scroll"><table className="data-table"><thead><tr><th>Invoice / date</th><th>Category</th>{showPatientColumn && <><th>Patient ID</th><th>Patient</th></>}<th>Total</th><th>Payment status</th></tr></thead><tbody>{pageData.items.map((bill) => {
       const patient = record(bill.patientId);
       const hasMedicineLines = Array.isArray(bill.lines) && (bill.lines as ApiRow[]).some((line) => line.type === "medicine");
       return <tr key={text(bill._id)}>
-        <td><strong>{text(bill.invoiceNo)}</strong><div className="text-sm text-muted-foreground">{displayDate(bill.date)}</div></td>
+        <td><button type="button" className="billing-invoice-link" aria-label={`Open invoice ${text(bill.invoiceNo)}`} title="Open invoice" data-testid={`view-invoice-${text(bill._id)}`} onClick={() => { setSelectedBill(bill); setScreen("view"); }}>{text(bill.invoiceNo)}</button><div className="text-sm text-muted-foreground">{displayDate(bill.date)}</div></td>
         <td><span className="inline-flex rounded-full bg-[#edf4ef] px-2 py-1 text-[11px] font-semibold text-[#3d6251]" data-testid={`text-invoice-category-${text(bill._id)}`}>{Array.isArray(bill.replacedByInvoiceNos) && bill.replacedByInvoiceNos.length > 0 ? "Replaced" : invoiceCategoryLabel(bill, allServiceRows)}</span></td>
         {showPatientColumn && <><td>{text(patient.patientId, "—")}</td><td>{text(patient.name, text(bill.walkInName, "Walk-in"))} <DemoTag value={bill.isDemo || patient.isDemo} /></td></>}
         <td>{money(number(bill.totalPaise))}</td>
         <td><div className="flex flex-col items-start gap-1"><StatusPill value={text(bill.status)} />{hasMedicineLines && <span className="text-[11px] text-muted-foreground" data-testid={`status-admin-medicines-provided-${text(bill._id)}`}>Medicines {bill.medicinesProvided ? "provided" : "pending"}</span>}</div></td>
-        <td>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className="icon-button" aria-label={`View ${text(bill.invoiceNo)}`} title="View invoice" data-testid={`view-invoice-${text(bill._id)}`} onClick={() => { setSelectedBill(bill); setScreen("view"); }}><Eye size={18} /></button>
-          </div>
-        </td>
       </tr>;
     })}</tbody></table></div><Pagination total={invoiceRows.length} page={pageData.page} onPageChange={onPageChange} id={id} label="Invoices" /></>;
   }
@@ -543,17 +549,16 @@ export function BillingPage() {
         <strong className="text-xl text-primary">{money(displayedPaymentTotal)}</strong>
       </div>
       <div className="table-scroll"><table className="data-table">
-        <thead><tr><th>Payment date / time</th><th>Invoice</th><th>Patient</th><th>Category</th><th>Amount paid</th><th>Method</th><th>View</th></tr></thead>
+        <thead><tr><th>Payment date / time</th><th>Invoice</th><th>Patient</th><th>Category</th><th>Amount paid</th><th>Method</th></tr></thead>
         <tbody>{paymentPageData.items.map(({ bill, payment, index }) => {
           const patient = record(bill.patientId);
           return <tr key={`${text(bill._id)}-${index}`}>
             <td>{paymentDateTimeLabel(payment.paidAt)}</td>
-            <td><strong>{text(bill.invoiceNo)}</strong></td>
+            <td><button type="button" className="billing-invoice-link" aria-label={`Open invoice ${text(bill.invoiceNo)}`} title="Open invoice" data-testid={`view-payment-invoice-${text(bill._id)}`} onClick={() => { setSelectedBill(bill); setScreen("view"); }}>{text(bill.invoiceNo)}</button></td>
             <td>{text(patient.name, text(bill.walkInName, "Walk-in"))}</td>
             <td>{invoiceCategoryLabel(bill, allServiceRows)}</td>
             <td><strong>{money(number(payment.amountPaise))}</strong></td>
             <td>{text(payment.mode, "—")}</td>
-            <td><button type="button" className="icon-button" aria-label={`View invoice ${text(bill.invoiceNo)}`} title="View invoice" data-testid={`view-payment-invoice-${text(bill._id)}`} onClick={() => { setSelectedBill(bill); setScreen("view"); }}><Eye size={18} /></button></td>
           </tr>;
         })}</tbody>
       </table></div>
