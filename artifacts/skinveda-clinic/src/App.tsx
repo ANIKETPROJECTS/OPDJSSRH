@@ -31,7 +31,7 @@ import appointmentsNavIcon from '@assets/appointment_1796999893237.png';
 import prescriptionsNavIcon from '@assets/prescription_1796999977906.png';
 import handwrittenNavIcon from '@assets/graphic-tablet_1797963215208.png';
 import pharmacyNavIcon from '@assets/drugs_1797000128901.png';
-import billingNavIcon from '@assets/invoice_1797000148213.png';
+import billingNavIcon from '@assets/bill_1797963291513.png';
 import reportsNavIcon from '@assets/analytics_1797962414967.png';
 import settingsNavIcon from '@assets/settings_1797000242180.png';
 import powerOffIcon from '@assets/power-off_1797000574054.png';
