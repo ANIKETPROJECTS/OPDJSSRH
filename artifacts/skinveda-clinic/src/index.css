@@ -513,6 +513,71 @@ select.input-control {
   flex: 0 0 19px;
   object-fit: contain;
 }
+
+/* Settings follows the Patients module's Poppins form rhythm, locally. */
+.settings-page {
+  color: #111827;
+  font-family: 'Poppins', sans-serif;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.settings-page .font-display { font-family: 'Poppins', sans-serif; }
+.settings-page h1 { color: #111827; }
+.settings-page .text-muted-foreground { color: #555d66; }
+.settings-page label > span {
+  margin-bottom: 6px;
+  color: #111827;
+  font-size: 14px !important;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.settings-page .input-control,
+.settings-page .clinic-select-trigger,
+.settings-page .clinic-dropdown-trigger,
+.settings-page .service-category-select {
+  min-height: 52px;
+  border-color: #cfd4db;
+  background-color: #fff;
+  color: #111827;
+  font-family: 'Poppins', sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.settings-page .input-control { height: 52px; padding-left: 14px; padding-right: 14px; }
+.settings-page textarea.input-control { height: auto; min-height: 84px; padding-top: 12px; padding-bottom: 12px; }
+.settings-page .input-control::placeholder { color: #555d66; opacity: 1; }
+.settings-page .clinic-select-trigger,
+.settings-page .clinic-dropdown-trigger { height: auto; }
+.settings-page .clinic-select-item,
+.settings-page .clinic-dropdown-option { font-family: 'Poppins', sans-serif; }
+.settings-page .button-primary,
+.settings-page .button-secondary,
+.settings-page .button-danger {
+  min-height: 48px;
+  font-family: 'Poppins', sans-serif;
+  font-size: 15px;
+}
+.settings-page .icon-button { width: 40px; height: 40px; }
+.settings-page .panel {
+  border: 1px solid #e0e5e2;
+  background: #fff;
+  box-shadow: none;
+}
+.settings-page .data-table,
+.settings-page table { font-family: 'Poppins', sans-serif; }
+.settings-page [class*="rounded"] { border-radius: 0 !important; }
+.settings-page :is(.input-control, .clinic-select-trigger, .clinic-dropdown-trigger, .button-primary, .button-secondary, .button-danger, .icon-button, .day-toggle, .paper-option, .date-chip) {
+  border-radius: 0 !important;
+}
+.settings-page .input-control:focus,
+.settings-page .clinic-dropdown-trigger:focus-visible,
+.settings-page .clinic-select-trigger:focus-visible {
+  border-color: hsl(var(--primary));
+  outline: none;
+  box-shadow: 0 0 0 3px hsl(var(--primary) / .1) !important;
+}
+.settings-page .service-category-select { width: 100%; }
+.settings-page .date-chip { border: 1px solid #dce4df; }
 .clinic-sidebar-logout-error {
   margin: 7px 2px 0;
   color: #9e3932;

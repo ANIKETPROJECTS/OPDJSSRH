@@ -1614,13 +1614,9 @@ components:
         feePaise:
           type: integer
           minimum: 0
-        gstPercent:
-          type: number
-          minimum: 0
-          maximum: 100
         active:
           type: boolean
-      required: [id, name, feePaise, gstPercent, active]
+      required: [id, name, feePaise, active]
     PrintPreferences:
       type: object
       properties:

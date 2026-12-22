@@ -106,15 +106,14 @@ export async function createBillInSession(
         ...(priceIncludesGst ? { priceIncludesGst: true } : {}),
       });
     } else {
-      const service = (settings.services as Array<{ id: string; name: string; feePaise: number; gstPercent: number; active: boolean }>).find(
+      const service = (settings.services as Array<{ id: string; name: string; feePaise: number; active: boolean }>).find(
         (entry) => entry.id === requested.serviceId && entry.active,
       );
       if (!service) throw Object.assign(new Error("Choose an active clinic service."), { statusCode: 400 });
       const gross = service.feePaise * requested.quantity;
       const lineDiscount = Math.min(gross, requested.discountPaise);
-      const tax = calculateTaxable(gross, lineDiscount, service.gstPercent);
+      const totalPaise = gross - lineDiscount;
       lineDiscountPaise += lineDiscount;
-      gstPaise += tax.gstPaise;
       lines.push({
         type: "service",
         serviceId: service.id,
@@ -122,9 +121,9 @@ export async function createBillInSession(
         quantity: requested.quantity,
         unitPricePaise: service.feePaise,
         discountPaise: lineDiscount,
-        gstPercent: service.gstPercent,
-        gstPaise: tax.gstPaise,
-        totalPaise: tax.totalPaise,
+        gstPercent: 0,
+        gstPaise: 0,
+        totalPaise,
       });
     }
   }

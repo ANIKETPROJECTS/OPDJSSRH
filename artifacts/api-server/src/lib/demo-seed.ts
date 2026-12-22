@@ -39,11 +39,11 @@ const demoSettings = {
   weeklyOff: [0],
   holidays: [],
   services: [
-    { id: "demo-consultation", name: "Dermatology consultation", feePaise: 60000, gstPercent: 0, active: true },
-    { id: "demo-follow-up", name: "Follow-up consultation", feePaise: 35000, gstPercent: 0, active: true },
-    { id: "demo-peel", name: "Chemical peel session", feePaise: 250000, gstPercent: 18, active: true },
-    { id: "demo-laser", name: "Laser hair reduction", feePaise: 400000, gstPercent: 18, active: true },
-    { id: "demo-hair", name: "Hair and scalp assessment", feePaise: 90000, gstPercent: 0, active: true },
+    { id: "demo-consultation", name: "Dermatology consultation", feePaise: 60000, active: true },
+    { id: "demo-follow-up", name: "Follow-up consultation", feePaise: 35000, active: true },
+    { id: "demo-peel", name: "Chemical peel session", feePaise: 250000, active: true },
+    { id: "demo-laser", name: "Laser hair reduction", feePaise: 400000, active: true },
+    { id: "demo-hair", name: "Hair and scalp assessment", feePaise: 90000, active: true },
   ],
   printPreferences: { prescriptionPaper: "A4" as const },
 };
@@ -475,7 +475,6 @@ export async function seedDemoDataIfEmpty(): Promise<void> {
           ? patients.find((candidate) => String(candidate._id) === String(prescription.patientId))!
           : patients[index % patients.length]!;
         const service = settings.services[index % settings.services.length]!;
-        const serviceGstPaise = Math.round(service.feePaise * service.gstPercent / 100);
         const lines: Array<{
           type: "medicine" | "service";
           medicineId?: mongoose.Types.ObjectId;
@@ -495,9 +494,9 @@ export async function seedDemoDataIfEmpty(): Promise<void> {
           quantity: 1,
           unitPricePaise: service.feePaise,
           discountPaise: 0,
-          gstPercent: service.gstPercent,
-          gstPaise: serviceGstPaise,
-          totalPaise: service.feePaise + serviceGstPaise,
+          gstPercent: 0,
+          gstPaise: 0,
+          totalPaise: service.feePaise,
         }];
 
         if (index % 4 !== 0) {

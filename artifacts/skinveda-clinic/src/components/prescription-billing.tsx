@@ -50,8 +50,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
     return { item, batch, availableQuantity, mrpPaise, total: number(batch?.mrpPaise) * item.quantity };
   });
   const serviceTotal = selectedServices.reduce((sum, service) => {
-    const base = number(service.feePaise);
-    return sum + base + Math.round(base * number(service.gstPercent) / 100);
+    return sum + number(service.feePaise);
   }, 0);
   const total = serviceTotal + (includeMedicines ? estimates.reduce((sum, entry) => sum + entry.total, 0) : 0);
 
@@ -177,7 +176,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
     </div> : <>
       {selectedServices.length > 0 && <div className="mt-4 space-y-2"><h4 className="text-sm font-semibold">Selected services</h4>{selectedServices.map((service) => {
         const category = text(service.category) === "consultation" ? "Consultation" : "Procedure";
-        return <div key={text(service.id)} className="flex justify-between gap-3 border-b py-2 text-sm"><span>{category} · {text(service.name)}</span><span>{money(number(service.feePaise) + Math.round(number(service.feePaise) * number(service.gstPercent) / 100))}</span></div>;
+        return <div key={text(service.id)} className="flex justify-between gap-3 border-b py-2 text-sm"><span>{category} · {text(service.name)}</span><span>{money(number(service.feePaise))}</span></div>;
       })}</div>}
       {selectedServices.length !== serviceIds.length && <p className="mt-3 text-sm text-amber-700">A selected service is no longer available. Update and save the prescription before billing.</p>}
       {mode === "doctor" && <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={includeMedicines} onChange={(event) => setIncludeMedicines(event.target.checked)} /> Create a separate medicine invoice</label>}

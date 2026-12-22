@@ -13,10 +13,5 @@ export interface ClinicService {
   category?: ClinicServiceCategory;
   /** @minimum 0 */
   feePaise: number;
-  /**
-     * @minimum 0
-     * @maximum 100
-     */
-  gstPercent: number;
   active: boolean;
 }

@@ -76,7 +76,7 @@ export function ClinicServiceSelector({
   const option = (service: ApiRow, closeOnSelect = false) => {
     const id = text(service.id);
     const fee = number(service.feePaise);
-    const total = fee + Math.round(fee * number(service.gstPercent) / 100);
+    const total = fee;
     const category = text(service.category) === "consultation" ? "Consultation" : "Procedure";
     const name = text(service.name);
     const displayName = displayServiceName(name);
@@ -106,7 +106,7 @@ export function ClinicServiceSelector({
         {compact
           ? displayName
           : showPrices
-            ? <><span className="block truncate text-xs font-medium leading-4">{displayName}</span><span className="text-[9px] font-semibold uppercase leading-3 tracking-wide text-[#77887d]">{category} · GST {number(service.gstPercent)}%</span></>
+            ? <><span className="block truncate text-xs font-medium leading-4">{displayName}</span><span className="text-[9px] font-semibold uppercase leading-3 tracking-wide text-[#77887d]">{category}</span></>
             : <span className="block truncate text-xs font-medium leading-4">{displayName}</span>}
       </span>
       {showPrices && <span className="shrink-0 font-mono text-[11px] font-semibold text-primary">{money(total)}</span>}

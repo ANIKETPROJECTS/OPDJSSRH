@@ -422,7 +422,6 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
           ? activePatients.find((candidate) => String(candidate._id) === String(prescription.patientId))!
           : activePatients[index % activePatients.length]!;
         const service = settings.services[index % settings.services.length]!;
-        const serviceGstPaise = Math.round(service.feePaise * service.gstPercent / 100);
         const lines: Array<{
           type: "medicine" | "service";
           medicineId?: mongoose.Types.ObjectId;
@@ -442,9 +441,9 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
           quantity: 1,
           unitPricePaise: service.feePaise,
           discountPaise: 0,
-          gstPercent: service.gstPercent,
-          gstPaise: serviceGstPaise,
-          totalPaise: service.feePaise + serviceGstPaise,
+          gstPercent: 0,
+          gstPaise: 0,
+          totalPaise: service.feePaise,
         }];
         if (index % 5 !== 0) {
           const medicineIndex = (index * 5 + 2) % medicines.length;

@@ -6,7 +6,6 @@ const serviceSchema = new Schema(
     name: { type: String, required: true, trim: true },
     category: { type: String, enum: ["consultation", "procedure", "other"], default: "other" },
     feePaise: { type: Number, required: true, min: 0 },
-    gstPercent: { type: Number, required: true, min: 0, max: 100 },
     active: { type: Boolean, required: true, default: true },
   },
   { _id: false },

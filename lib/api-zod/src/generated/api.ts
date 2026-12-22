@@ -175,9 +175,6 @@ export const getClinicSettingsResponseWeeklyOffItemMax = 6;
 
 export const getClinicSettingsResponseServicesItemFeePaiseMin = 0;
 
-export const getClinicSettingsResponseServicesItemGstPercentMin = 0;
-export const getClinicSettingsResponseServicesItemGstPercentMax = 100;
-
 export const getClinicSettingsResponsePrintPreferencesSignatureImageDataUrlMax = 350000;
 
 
@@ -213,7 +210,6 @@ export const GetClinicSettingsResponse = zod.object({
   "name": zod.string(),
   "category": zod.enum(['consultation', 'procedure', 'other']).optional(),
   "feePaise": zod.int().min(getClinicSettingsResponseServicesItemFeePaiseMin),
-  "gstPercent": zod.number().min(getClinicSettingsResponseServicesItemGstPercentMin).max(getClinicSettingsResponseServicesItemGstPercentMax),
   "active": zod.boolean()
 })),
   "printPreferences": zod.object({
@@ -234,9 +230,6 @@ export const updateClinicSettingsBodyWeeklyOffItemMin = 0;
 export const updateClinicSettingsBodyWeeklyOffItemMax = 6;
 
 export const updateClinicSettingsBodyServicesItemFeePaiseMin = 0;
-
-export const updateClinicSettingsBodyServicesItemGstPercentMin = 0;
-export const updateClinicSettingsBodyServicesItemGstPercentMax = 100;
 
 export const updateClinicSettingsBodyPrintPreferencesSignatureImageDataUrlMax = 350000;
 
@@ -273,7 +266,6 @@ export const UpdateClinicSettingsBody = zod.object({
   "name": zod.string(),
   "category": zod.enum(['consultation', 'procedure', 'other']).optional(),
   "feePaise": zod.int().min(updateClinicSettingsBodyServicesItemFeePaiseMin),
-  "gstPercent": zod.number().min(updateClinicSettingsBodyServicesItemGstPercentMin).max(updateClinicSettingsBodyServicesItemGstPercentMax),
   "active": zod.boolean()
 })),
   "printPreferences": zod.object({
@@ -290,9 +282,6 @@ export const updateClinicSettingsResponseWeeklyOffItemMin = 0;
 export const updateClinicSettingsResponseWeeklyOffItemMax = 6;
 
 export const updateClinicSettingsResponseServicesItemFeePaiseMin = 0;
-
-export const updateClinicSettingsResponseServicesItemGstPercentMin = 0;
-export const updateClinicSettingsResponseServicesItemGstPercentMax = 100;
 
 export const updateClinicSettingsResponsePrintPreferencesSignatureImageDataUrlMax = 350000;
 
@@ -329,7 +318,6 @@ export const UpdateClinicSettingsResponse = zod.object({
   "name": zod.string(),
   "category": zod.enum(['consultation', 'procedure', 'other']).optional(),
   "feePaise": zod.int().min(updateClinicSettingsResponseServicesItemFeePaiseMin),
-  "gstPercent": zod.number().min(updateClinicSettingsResponseServicesItemGstPercentMin).max(updateClinicSettingsResponseServicesItemGstPercentMax),
   "active": zod.boolean()
 })),
   "printPreferences": zod.object({

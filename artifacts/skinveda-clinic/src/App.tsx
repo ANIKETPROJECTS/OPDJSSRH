@@ -395,7 +395,7 @@ function SettingsPage({ session }: { session: AdminSession }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<ClinicSettings | null>(null);
   const [holidayDraft, setHolidayDraft] = useState('');
-  const [serviceDraft, setServiceDraft] = useState<{ name: string; fee: string; gst: string; category: 'consultation' | 'procedure' }>({ name: '', fee: '', gst: '', category: 'consultation' });
+  const [serviceDraft, setServiceDraft] = useState<{ name: string; fee: string; category: 'consultation' | 'procedure' }>({ name: '', fee: '', category: 'consultation' });
   const [formError, setFormError] = useState('');
   const [saved, setSaved] = useState(false);
   const [serviceError, setServiceError] = useState('');
@@ -434,8 +434,8 @@ function SettingsPage({ session }: { session: AdminSession }) {
       setFormError('Slot length must be between 5 and 240 minutes.');
       return;
     }
-    if (draft.services.some((service) => !service.name.trim() || !Number.isFinite(service.feePaise) || service.feePaise < 0 || !Number.isFinite(service.gstPercent) || service.gstPercent < 0 || service.gstPercent > 100)) {
-      setFormError('Each service needs a name, a non-negative fee, and GST between 0 and 100%.');
+    if (draft.services.some((service) => !service.name.trim() || !Number.isFinite(service.feePaise) || service.feePaise < 0)) {
+      setFormError('Each service needs a name and a non-negative fee.');
       return;
     }
     update.mutate({ data: draft }, {
@@ -517,22 +517,20 @@ function SettingsPage({ session }: { session: AdminSession }) {
     setServiceError('');
     const name = serviceDraft.name.trim();
     const feeRupees = Number(serviceDraft.fee);
-    const gstPercent = serviceDraft.gst === '' ? 0 : Number(serviceDraft.gst);
     if (!name) return setServiceError('Enter a service name.');
     if (!serviceDraft.fee.trim() || !Number.isFinite(feeRupees) || feeRupees < 0) return setServiceError('Enter a valid non-negative fee.');
-    if (!Number.isFinite(gstPercent) || gstPercent < 0 || gstPercent > 100) return setServiceError('GST must be between 0 and 100%.');
-    const newService: ClinicService = { id: crypto.randomUUID(), name, category: serviceDraft.category, feePaise: Math.round(feeRupees * 100), gstPercent, active: true };
+    const newService: ClinicService = { id: crypto.randomUUID(), name, category: serviceDraft.category, feePaise: Math.round(feeRupees * 100), active: true };
     updateGroup('services', [...(draft?.services || []), newService]);
-    setServiceDraft({ name: '', fee: '', gst: '', category: 'consultation' });
+    setServiceDraft({ name: '', fee: '', category: 'consultation' });
   }
 
   if (settingsQuery.isLoading || (!draft && !settingsQuery.isError)) return <SettingsSkeleton />;
   if (settingsQuery.isError || !draft) {
-    return <div className="mx-auto max-w-[920px] px-5 py-12 md:px-9"><section className="panel p-7"><ErrorState title="Settings couldn’t be loaded" message="Your saved clinic details are not available right now." onRetry={() => settingsQuery.refetch()} /></section></div>;
+    return <div className="settings-page mx-auto max-w-[920px] px-5 py-12 md:px-9"><section className="panel p-7"><ErrorState title="Settings couldn’t be loaded" message="Your saved clinic details are not available right now." onRetry={() => settingsQuery.refetch()} /></section></div>;
   }
 
   return (
-    <div className="w-full px-6 pb-14 pt-6 md:px-10">
+    <div className="settings-page w-full px-6 pb-14 pt-6 md:px-10">
       <div className="mb-7 flex flex-wrap items-end justify-between gap-4 rise-in">
         <div><p className="mb-2 text-xs font-bold uppercase tracking-[.16em] text-primary">Workspace configuration</p><h1 className="font-display text-3xl font-bold tracking-[-.04em] md:text-[38px]">Clinic settings</h1><p className="mt-2 text-sm text-muted-foreground">Set your clinic up once. Changes are saved to your admin workspace.</p></div>
         <div className="flex flex-wrap items-center gap-2">
@@ -587,14 +585,13 @@ function SettingsPage({ session }: { session: AdminSession }) {
         <section className="panel p-5 md:p-7">
           <PanelHeading number="04" icon={<FileText size={17} />} title="Consultation & procedure fees" description="Manage the services and prices available when billing a prescription." />
           <div className="mt-5 overflow-hidden rounded-xl border border-border">
-            <div className="hidden grid-cols-[minmax(0,1fr)_140px_110px_90px_40px] gap-2 bg-[#f8f7f3] px-4 py-2.5 text-[10px] font-bold uppercase tracking-[.1em] text-muted-foreground md:grid"><span>Service</span><span>Type</span><span>Fee (₹)</span><span>GST %</span><span /></div>
+            <div className="hidden grid-cols-[minmax(0,1fr)_140px_110px_40px] gap-2 bg-[#f8f7f3] px-4 py-2.5 text-[10px] font-bold uppercase tracking-[.1em] text-muted-foreground md:grid"><span>Service</span><span>Type</span><span>Fee (₹)</span><span /></div>
             {draft.services.length ? draft.services.map((service) => <ServiceRow key={service.id} service={service} onChange={(next) => updateGroup('services', draft.services.map((item) => item.id === service.id ? next : item))} onRemove={() => updateGroup('services', draft.services.filter((item) => item.id !== service.id))} />) : <div className="px-4 py-6 text-center"><p className="text-xs font-semibold">No services added</p><p className="mt-1 text-[11px] text-muted-foreground">Your service list is currently empty. Add only services you offer.</p></div>}
           </div>
-          <div className="mt-4 grid gap-2 md:grid-cols-[minmax(0,1fr)_140px_110px_90px_auto]">
+          <div className="mt-4 grid gap-2 md:grid-cols-[minmax(0,1fr)_140px_110px_auto]">
             <input aria-label="New service name" data-testid="input-service-name" className="input-control" value={serviceDraft.name} onChange={(e) => setServiceDraft({ ...serviceDraft, name: e.target.value })} placeholder="New service name" />
             <Select aria-label="New service type" className="service-category-select" value={serviceDraft.category} onChange={(value) => setServiceDraft({ ...serviceDraft, category: value as 'consultation' | 'procedure' })}><option value="consultation">Consultation</option><option value="procedure">Procedure</option></Select>
             <input aria-label="New service fee in rupees" data-testid="input-service-fee" className="input-control" type="number" min="0" step="0.01" value={serviceDraft.fee} onChange={(e) => setServiceDraft({ ...serviceDraft, fee: e.target.value })} placeholder="Fee in ₹" />
-            <div className="relative"><input aria-label="GST percent" data-testid="input-service-gst" className="input-control pr-7" type="number" min="0" max="100" step="0.1" value={serviceDraft.gst} onChange={(e) => setServiceDraft({ ...serviceDraft, gst: e.target.value })} placeholder="GST" /><span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">%</span></div>
             <button type="button" data-testid="button-add-service" onClick={addService} className="button-secondary justify-center"><Plus size={15} /><span className="md:hidden">Add service</span></button>
           </div>
           {serviceError && <p role="alert" className="mt-2 text-xs text-destructive">{serviceError}</p>}
@@ -661,7 +658,7 @@ function SettingsPage({ session }: { session: AdminSession }) {
 }
 
 function AccountSettingsPage({ session }: { session: AdminSession }) {
-  return <div className="mx-auto w-full max-w-[920px] px-5 pb-14 pt-8 md:px-9">
+  return <div className="settings-page mx-auto w-full max-w-[920px] px-5 pb-14 pt-8 md:px-9">
     <div className="mb-7"><p className="mb-2 text-xs font-bold uppercase tracking-[.16em] text-primary">Signed-in account</p><h1 className="font-display text-3xl font-bold tracking-[-.04em] md:text-[38px]">Settings</h1><p className="mt-2 text-sm text-muted-foreground">View your account and sign out securely.</p></div>
     <AccountPanel session={session} />
   </div>;
@@ -698,11 +695,10 @@ function AccountPanel({ session }: { session: AdminSession }) {
 }
 
 function ServiceRow({ service, onChange, onRemove }: { service: ClinicService; onChange: (service: ClinicService) => void; onRemove: () => void }) {
-  return <div className="grid gap-2 border-t border-border px-4 py-2.5 md:grid-cols-[minmax(0,1fr)_140px_110px_90px_40px] md:items-center">
+  return <div className="grid gap-2 border-t border-border px-4 py-2.5 md:grid-cols-[minmax(0,1fr)_140px_110px_40px] md:items-center">
     <div className="min-w-0"><input aria-label="Service name" className="input-control" value={service.name} onChange={(e) => onChange({ ...service, name: e.target.value })} /><button type="button" data-testid={`button-service-toggle-${service.id}`} onClick={() => onChange({ ...service, active: !service.active })} className={`mt-1 text-[10px] font-semibold ${service.active ? 'text-primary' : 'text-muted-foreground'}`}>{service.active ? 'Active' : 'Inactive'} · change</button></div>
     <Select aria-label={`Type for ${service.name}`} className="service-category-select" value={service.category || 'other'} onChange={(value) => onChange({ ...service, category: value as 'consultation' | 'procedure' | 'other' })}><option value="other">Other</option><option value="consultation">Consultation</option><option value="procedure">Procedure</option></Select>
     <input aria-label={`Fee in rupees for ${service.name}`} className="input-control" type="number" min="0" step="0.01" value={service.feePaise / 100} onChange={(e) => onChange({ ...service, feePaise: Math.round(Number(e.target.value) * 100) })} />
-    <input aria-label={`GST percent for ${service.name}`} className="input-control" type="number" min="0" max="100" step="0.1" value={service.gstPercent} onChange={(e) => onChange({ ...service, gstPercent: Number(e.target.value) })} />
     <button type="button" data-testid={`button-remove-service-${service.id}`} onClick={onRemove} aria-label={`Remove ${service.name}`} className="icon-button text-muted-foreground hover:text-destructive"><Trash2 size={15} /></button>
   </div>;
 }
@@ -834,7 +830,7 @@ function RouteLoadingFallback() {
 }
 
 function SettingsSkeleton() {
-  return <div className="mx-auto max-w-[1000px] space-y-5 px-5 py-10 md:px-9"><div className="skeleton h-9 w-60 rounded" /><div className="skeleton h-4 w-96 max-w-full rounded" />{[1, 2, 3].map((item) => <div key={item} className="panel space-y-5 p-7"><div className="skeleton h-5 w-52 rounded" /><div className="grid gap-4 md:grid-cols-2"><div className="skeleton h-11 rounded-lg" /><div className="skeleton h-11 rounded-lg" /><div className="skeleton h-11 rounded-lg" /></div></div>)}</div>;
+  return <div className="settings-page mx-auto max-w-[1000px] space-y-5 px-5 py-10 md:px-9"><div className="skeleton h-9 w-60 rounded" /><div className="skeleton h-4 w-96 max-w-full rounded" />{[1, 2, 3].map((item) => <div key={item} className="panel space-y-5 p-7"><div className="skeleton h-5 w-52 rounded" /><div className="grid gap-4 md:grid-cols-2"><div className="skeleton h-11 rounded-lg" /><div className="skeleton h-11 rounded-lg" /><div className="skeleton h-11 rounded-lg" /></div></div>)}</div>;
 }
 
 function ErrorState({ title, message, onRetry }: { title: string; message: string; onRetry: () => void }) {
