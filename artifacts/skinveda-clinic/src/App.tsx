@@ -2,9 +2,9 @@ import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } f
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import {
-  Activity, ArrowRight, BarChart3, CalendarDays, Check, Clock3, FileText, KeyRound,
-  Eye, EyeOff, MapPin, PenLine, Plus, Printer, Settings2, ShieldCheck,
-  Stethoscope, Trash2, UserRound, Users, ClipboardPlus, Package2, ReceiptText, X,
+  Activity, ArrowRight, BarChart3, CalendarDays, Check, FileText, KeyRound,
+  Eye, EyeOff, PenLine, Plus, Settings2,
+  Stethoscope, Trash2, Users, ClipboardPlus, Package2, ReceiptText, X,
 } from 'lucide-react';
 import { Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import {
@@ -534,14 +534,13 @@ function SettingsPage({ session }: { session: AdminSession }) {
       <div className="mb-7 flex flex-wrap items-end justify-between gap-4 rise-in">
         <div><p className="mb-2 text-xs font-bold uppercase tracking-[.16em] text-primary">Workspace configuration</p><h1 className="font-display text-3xl font-bold tracking-[-.04em] md:text-[38px]">Clinic settings</h1><p className="mt-2 text-sm text-muted-foreground">Set your clinic up once. Changes are saved to your admin workspace.</p></div>
         <div className="flex flex-wrap items-center gap-2">
-          {hasSafeReturnRoute() && <BackButton fallback="/settings" />}
-          <div className="flex items-center gap-2 rounded-full border border-border bg-white px-3 py-2 text-[11px] font-medium text-muted-foreground"><ShieldCheck size={14} className="text-primary" /> Private to your admin session</div>
+          <BackButton fallback="/" label="Back" />
         </div>
       </div>
       <AccountPanel session={session} />
       <form onSubmit={saveSettings} className="space-y-5">
         <section className="panel p-5 md:p-7">
-          <PanelHeading number="01" icon={<MapPin size={17} />} title="Clinic identity" description="The details used across your clinic workspace and printed documents." />
+          <PanelHeading title="Clinic identity" description="The details used across your clinic workspace and printed documents." />
           <div className="mt-6 grid gap-x-5 gap-y-4 md:grid-cols-2">
             <Field label="Clinic name" htmlFor="clinic-name"><input id="clinic-name" data-testid="input-clinic-name" className="input-control" value={draft.clinic.name} onChange={(e) => changeField('clinic', 'name', e.target.value)} placeholder="Clinic name" /></Field>
             <Field label="Phone number" htmlFor="clinic-phone"><input id="clinic-phone" data-testid="input-clinic-phone" className="input-control" type="tel" value={draft.clinic.phone} onChange={(e) => changeField('clinic', 'phone', e.target.value)} placeholder="+91 00000 00000" /></Field>
@@ -551,7 +550,7 @@ function SettingsPage({ session }: { session: AdminSession }) {
           </div>
         </section>
         <section className="panel p-5 md:p-7">
-          <PanelHeading number="02" icon={<UserRound size={17} />} title="Primary doctor" description="Professional details for your clinic’s principal doctor." />
+          <PanelHeading title="Primary doctor" description="Professional details for your clinic’s principal doctor." />
           <div className="mt-6 grid gap-x-5 gap-y-4 md:grid-cols-3">
             <Field label="Doctor name" htmlFor="doctor-name"><input id="doctor-name" data-testid="input-doctor-name" className="input-control" value={draft.doctor.name} onChange={(e) => changeField('doctor', 'name', e.target.value)} placeholder="Full name" /></Field>
             <Field label="Qualification" htmlFor="doctor-qualification"><input id="doctor-qualification" data-testid="input-doctor-qualification" className="input-control" value={draft.doctor.qualification} onChange={(e) => changeField('doctor', 'qualification', e.target.value)} placeholder="e.g. MBBS, MD" /></Field>
@@ -559,8 +558,7 @@ function SettingsPage({ session }: { session: AdminSession }) {
           </div>
         </section>
         <section className="panel p-5 md:p-7">
-          <PanelHeading number="03" icon={<Clock3 size={17} />} title="Hours & availability" description="Set your usual operating rhythm and weekly closure." />
-          <div className="mt-6 grid gap-5 md:grid-cols-[1fr_1fr_1.2fr]">
+          <div className="grid gap-5 md:grid-cols-[1fr_1fr_1.2fr]">
             <Field label="Opens at" htmlFor="hours-open"><input id="hours-open" data-testid="input-hours-open" className="input-control" type="time" value={draft.hours.open} onChange={(e) => changeField('hours', 'open', e.target.value)} /></Field>
             <Field label="Closes at" htmlFor="hours-close"><input id="hours-close" data-testid="input-hours-close" className="input-control" type="time" value={draft.hours.close} onChange={(e) => changeField('hours', 'close', e.target.value)} /></Field>
             <Field label="Appointment slot length" htmlFor="slot-minutes"><div className="relative"><input id="slot-minutes" data-testid="input-slot-minutes" className="input-control pr-16" type="number" min="5" max="240" step="5" value={draft.slotMinutes} onChange={(e) => updateGroup('slotMinutes', Number(e.target.value))} /><span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">minutes</span></div></Field>
@@ -583,7 +581,7 @@ function SettingsPage({ session }: { session: AdminSession }) {
           </div>
         </section>
         <section className="panel p-5 md:p-7">
-          <PanelHeading number="04" icon={<FileText size={17} />} title="Consultation & procedure fees" description="Manage the services and prices available when billing a prescription." />
+          <PanelHeading title="Consultation & procedure fees" description="Manage the services and prices available when billing a prescription." />
           <div className="mt-5 overflow-hidden rounded-xl border border-border">
             <div className="hidden grid-cols-[minmax(0,1fr)_140px_110px_40px] gap-2 bg-[#f8f7f3] px-4 py-2.5 text-[10px] font-bold uppercase tracking-[.1em] text-muted-foreground md:grid"><span>Service</span><span>Type</span><span>Fee (₹)</span><span /></div>
             {draft.services.length ? draft.services.map((service) => <ServiceRow key={service.id} service={service} onChange={(next) => updateGroup('services', draft.services.map((item) => item.id === service.id ? next : item))} onRemove={() => updateGroup('services', draft.services.filter((item) => item.id !== service.id))} />) : <div className="px-4 py-6 text-center"><p className="text-xs font-semibold">No services added</p><p className="mt-1 text-[11px] text-muted-foreground">Your service list is currently empty. Add only services you offer.</p></div>}
@@ -598,8 +596,7 @@ function SettingsPage({ session }: { session: AdminSession }) {
           <p className="mt-2 text-[11px] text-muted-foreground">Fees are entered in rupees and saved as paise. Services start active; switch them off without deleting.</p>
         </section>
         <section className="panel p-5 md:p-7">
-          <PanelHeading number="05" icon={<Printer size={17} />} title="Print preferences" description="Choose the paper format used for invoices, prescriptions, appointments and reports." />
-          <div className="mt-5 flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-3">
             {(['A4', 'A5'] as const).map((paper) => <button type="button" key={paper} data-testid={`button-paper-${paper.toLowerCase()}`} onClick={() => updateGroup('printPreferences', { ...draft.printPreferences, prescriptionPaper: paper })} aria-pressed={draft.printPreferences.prescriptionPaper === paper} className={`paper-option ${draft.printPreferences.prescriptionPaper === paper ? 'paper-option-active' : ''}`}><span className="flex h-8 w-7 items-center justify-center rounded border border-current/20 text-[9px] font-bold">{paper}</span><span><b className="block text-xs">{paper} paper</b><small className="mt-0.5 block text-[10px] text-muted-foreground">{paper === 'A4' ? 'Standard full-size' : 'Compact paper'}</small></span>{draft.printPreferences.prescriptionPaper === paper && <Check size={15} className="ml-2 text-primary" />}</button>)}
           </div>
           <div className="mt-6 border-t border-border pt-5">
@@ -696,7 +693,7 @@ function AccountPanel({ session }: { session: AdminSession }) {
 
 function ServiceRow({ service, onChange, onRemove }: { service: ClinicService; onChange: (service: ClinicService) => void; onRemove: () => void }) {
   return <div className="grid gap-2 border-t border-border px-4 py-2.5 md:grid-cols-[minmax(0,1fr)_140px_110px_40px] md:items-center">
-    <div className="min-w-0"><input aria-label="Service name" className="input-control" value={service.name} onChange={(e) => onChange({ ...service, name: e.target.value })} /><button type="button" data-testid={`button-service-toggle-${service.id}`} onClick={() => onChange({ ...service, active: !service.active })} className={`mt-1 text-[10px] font-semibold ${service.active ? 'text-primary' : 'text-muted-foreground'}`}>{service.active ? 'Active' : 'Inactive'} · change</button></div>
+    <div className="min-w-0"><input aria-label="Service name" className="input-control" value={service.name} onChange={(e) => onChange({ ...service, name: e.target.value })} /><button type="button" role="switch" aria-checked={service.active} aria-label={`${service.active ? 'Deactivate' : 'Activate'} ${service.name}`} title={`${service.active ? 'Deactivate' : 'Activate'} ${service.name}`} data-testid={`button-service-toggle-${service.id}`} onClick={() => onChange({ ...service, active: !service.active })} className={`service-active-toggle ${service.active ? 'is-active' : ''}`}><span className="sr-only">{service.active ? 'Active' : 'Inactive'}</span></button></div>
     <Select aria-label={`Type for ${service.name}`} className="service-category-select" value={service.category || 'other'} onChange={(value) => onChange({ ...service, category: value as 'consultation' | 'procedure' | 'other' })}><option value="other">Other</option><option value="consultation">Consultation</option><option value="procedure">Procedure</option></Select>
     <input aria-label={`Fee in rupees for ${service.name}`} className="input-control" type="number" min="0" step="0.01" value={service.feePaise / 100} onChange={(e) => onChange({ ...service, feePaise: Math.round(Number(e.target.value) * 100) })} />
     <button type="button" data-testid={`button-remove-service-${service.id}`} onClick={onRemove} aria-label={`Remove ${service.name}`} className="icon-button text-muted-foreground hover:text-destructive"><Trash2 size={15} /></button>
@@ -722,7 +719,7 @@ function PasswordPanel() {
     });
   }
   return <section className="panel mt-5 p-5 md:p-7">
-    <PanelHeading number="06" icon={<KeyRound size={17} />} title="Change password" description="Keep your administrator account secure. Use at least 12 characters." />
+    <PanelHeading title="Change password" description="Keep your administrator account secure. Use at least 12 characters." />
     <form onSubmit={submit} className="mt-6">
       <div className="grid gap-4 md:grid-cols-3">
         <Field label="Current password" htmlFor="current-password"><input id="current-password" data-testid="input-current-password" className="input-control" type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required /></Field>
@@ -777,7 +774,7 @@ function ReceptionistAccountPanel() {
   }
 
   return <section className="panel mt-5 p-5 md:p-7">
-    <PanelHeading number="07" icon={<UserRound size={17} />} title="Receptionist account" description="Manage Madhuri Receptionist’s sign-in username and password. The password is never displayed." />
+    <PanelHeading title="Receptionist account" description="Manage Madhuri Receptionist’s sign-in username and password. The password is never displayed." />
     {account.isLoading ? <div className="skeleton mt-5 h-12 rounded-lg" /> : account.isError && accountStatus === 404 ? <div className="mt-5 rounded-lg border border-dashed border-border bg-[#fbfaf7] p-4">
       <p className="text-sm font-semibold">Madhuri Receptionist’s account is not initialized.</p>
       <p className="mt-1 text-xs leading-5 text-muted-foreground">Set RECEPTIONIST_USERNAME and RECEPTIONIST_PASSWORD in Replit Secrets (username 3–120 characters; password at least 12 characters), then restart the API server. The account is created once, and saved credential changes are not reset on restart.</p>
@@ -808,8 +805,8 @@ function Brand() {
   </div>;
 }
 
-function PanelHeading({ number, icon, title, description }: { number: string; icon: ReactNode; title: string; description: string }) {
-  return <div className="flex gap-3"><span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent text-primary">{icon}</span><div className="min-w-0 flex-1"><div className="flex items-center gap-2"><span className="text-[10px] font-bold tracking-[.14em] text-primary">{number}</span><h2 className="font-display text-lg font-bold tracking-[-.025em]">{title}</h2></div><p className="mt-1 text-xs leading-5 text-muted-foreground">{description}</p></div></div>;
+function PanelHeading({ title, description }: { title: string; description: string }) {
+  return <div className="min-w-0"><h2 className="font-display text-lg font-bold tracking-[-.025em]">{title}</h2><p className="mt-1 text-xs leading-5 text-muted-foreground">{description}</p></div>;
 }
 
 function LoadingPage({ label }: { label: string }) {
