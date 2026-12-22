@@ -4,6 +4,7 @@ import {
   BatchModel,
   BillModel,
   ClinicSettingsModel,
+  CounterModel,
   DemoSeedModel,
   MedicineModel,
   PatientModel,
@@ -14,11 +15,10 @@ import {
   SupplierModel,
   TemplateModel,
 } from "../modules";
-import { addDays, clinicDate, financialYear, nextSequence } from "./clinic-utils";
+import { addDays, clinicDate, financialYear, nextInvoiceNumber, nextSequence } from "./clinic-utils";
 import { purchaseReturnCredit } from "./purchase-return-credit";
 import { logger } from "./logger";
 
-const previousSeedKey = "bulk-demo-v2";
 const expandedSeedKey = "bulk-demo-v3";
 
 const extraFirstNames = [
@@ -30,24 +30,39 @@ const extraLastNames = [
   "Bansal", "Khan", "Reddy", "Sethi", "Thakur", "Verma",
 ] as const;
 const extraMedicineCatalog = [
-  { name: "Barrier Repair Balm", genericName: "Ceramide moisturizer", category: "cream", unit: "jar", packSize: 1, manufacturer: "Asterion Labs", schedule: "none", gstPercent: 12, purchaseRatePaise: 16800, mrpPaise: 34000, sellingPricePaise: 31000 },
-  { name: "Gentle Scalp Cleanser", genericName: "Scalp cleanser", category: "shampoo", unit: "bottle", packSize: 1, manufacturer: "Blue Cedar Pharma", schedule: "none", gstPercent: 12, purchaseRatePaise: 14200, mrpPaise: 29000, sellingPricePaise: 26000 },
-  { name: "Peptide Hydration Serum", genericName: "Peptide serum", category: "serum", unit: "bottle", packSize: 1, manufacturer: "Citrine Dermatology", schedule: "none", gstPercent: 12, purchaseRatePaise: 26500, mrpPaise: 52000, sellingPricePaise: 48000 },
-  { name: "Daily Shield SPF 30", genericName: "Broad-spectrum sunscreen", category: "cream", unit: "tube", packSize: 1, manufacturer: "Dewdrop Health", schedule: "none", gstPercent: 12, purchaseRatePaise: 18800, mrpPaise: 39000, sellingPricePaise: 35000 },
-  { name: "Calm Skin Body Lotion", genericName: "Soothing body lotion", category: "lotion", unit: "bottle", packSize: 1, manufacturer: "Elm Grove Labs", schedule: "none", gstPercent: 12, purchaseRatePaise: 15600, mrpPaise: 32000, sellingPricePaise: 28500 },
-  { name: "Nourishing Hair Tonic", genericName: "Scalp tonic", category: "other", unit: "bottle", packSize: 1, manufacturer: "Fernwell Pharma", schedule: "none", gstPercent: 12, purchaseRatePaise: 21400, mrpPaise: 44000, sellingPricePaise: 40500 },
+  { name: "Barrier Repair Balm", genericName: "Ceramide moisturizer", category: "cream", unit: "jar", packSize: 1, manufacturer: "Aurelia Derma Labs", schedule: "none", gstPercent: 12, reorderLevel: 55, purchaseRatePaise: 16800, mrpPaise: 34000, sellingPricePaise: 31000 },
+  { name: "Gentle Scalp Cleanser", genericName: "Scalp cleanser", category: "shampoo", unit: "bottle", packSize: 1, manufacturer: "Blue Cedar Pharma", schedule: "none", gstPercent: 12, reorderLevel: 55, purchaseRatePaise: 14200, mrpPaise: 29000, sellingPricePaise: 26000 },
+  { name: "Peptide Hydration Serum", genericName: "Peptide serum", category: "serum", unit: "bottle", packSize: 1, manufacturer: "Citrine Dermatology", schedule: "none", gstPercent: 12, reorderLevel: 55, purchaseRatePaise: 26500, mrpPaise: 52000, sellingPricePaise: 48000 },
+  { name: "Daily Shield SPF 30", genericName: "Broad-spectrum sunscreen", category: "cream", unit: "tube", packSize: 1, manufacturer: "Dewdrop Health", schedule: "none", gstPercent: 12, reorderLevel: 55, purchaseRatePaise: 18800, mrpPaise: 39000, sellingPricePaise: 35000 },
+  { name: "Calm Skin Body Lotion", genericName: "Soothing body lotion", category: "lotion", unit: "bottle", packSize: 1, manufacturer: "Elm Grove Labs", schedule: "none", gstPercent: 12, reorderLevel: 25, purchaseRatePaise: 15600, mrpPaise: 32000, sellingPricePaise: 28500 },
+  { name: "Nourishing Hair Tonic", genericName: "Scalp tonic", category: "other", unit: "bottle", packSize: 1, manufacturer: "Fernwell Pharma", schedule: "none", gstPercent: 12, reorderLevel: 25, purchaseRatePaise: 21400, mrpPaise: 44000, sellingPricePaise: 40500 },
+  { name: "Azelaic Acid Cream 10%", genericName: "Azelaic acid", category: "cream", unit: "tube", packSize: 1, manufacturer: "Grove Dermatology", schedule: "none", gstPercent: 12, reorderLevel: 25, purchaseRatePaise: 17600, mrpPaise: 36000, sellingPricePaise: 32500 },
+  { name: "Niacinamide Serum 5%", genericName: "Niacinamide", category: "serum", unit: "bottle", packSize: 1, manufacturer: "Harbor Skin Sciences", schedule: "none", gstPercent: 12, reorderLevel: 25, purchaseRatePaise: 23000, mrpPaise: 47000, sellingPricePaise: 42500 },
+  { name: "Vitamin C Serum 10%", genericName: "Ascorbic acid", category: "serum", unit: "bottle", packSize: 1, manufacturer: "Ivory Derma Labs", schedule: "none", gstPercent: 12, reorderLevel: 25, purchaseRatePaise: 25200, mrpPaise: 51000, sellingPricePaise: 46500 },
+  { name: "Ketoconazole Shampoo 2%", genericName: "Ketoconazole", category: "shampoo", unit: "bottle", packSize: 1, manufacturer: "Juniper Pharma", schedule: "H", gstPercent: 12, reorderLevel: 25, purchaseRatePaise: 19400, mrpPaise: 39500, sellingPricePaise: 36000 },
+  { name: "Ceramide Moisturizer", genericName: "Ceramide complex", category: "cream", unit: "tube", packSize: 1, manufacturer: "Kestrel Healthcare", schedule: "none", gstPercent: 12, reorderLevel: 25, purchaseRatePaise: 21000, mrpPaise: 43000, sellingPricePaise: 39000 },
+  { name: "Hyaluronic Acid Serum", genericName: "Sodium hyaluronate", category: "serum", unit: "bottle", packSize: 1, manufacturer: "Linden Skin Care", schedule: "none", gstPercent: 12, reorderLevel: 25, purchaseRatePaise: 24000, mrpPaise: 49000, sellingPricePaise: 44500 },
+  { name: "Biotin 5 mg Tablets", genericName: "Biotin", category: "tablet", unit: "strip", packSize: 10, manufacturer: "Morrow Wellness", schedule: "none", gstPercent: 12, reorderLevel: 25, purchaseRatePaise: 9000, mrpPaise: 18000, sellingPricePaise: 15000 },
+  { name: "Scalp Soothing Lotion", genericName: "Scalp care lotion", category: "lotion", unit: "bottle", packSize: 1, manufacturer: "Northfield Pharma", schedule: "none", gstPercent: 12, reorderLevel: 25, purchaseRatePaise: 18500, mrpPaise: 38000, sellingPricePaise: 34500 },
+  { name: "Mineral Sunscreen SPF 50", genericName: "Zinc oxide sunscreen", category: "lotion", unit: "bottle", packSize: 1, manufacturer: "Oakwell Dermaceuticals", schedule: "none", gstPercent: 12, reorderLevel: 25, purchaseRatePaise: 22000, mrpPaise: 45000, sellingPricePaise: 41000 },
+  { name: "Gentle Foaming Cleanser", genericName: "Mild syndet cleanser", category: "other", unit: "bottle", packSize: 1, manufacturer: "Pinecrest Health", schedule: "none", gstPercent: 12, reorderLevel: 25, purchaseRatePaise: 14800, mrpPaise: 30500, sellingPricePaise: 27500 },
 ] as const;
 const extraSupplierProfiles = [
   ["Citrine Medical Distributors", "Neha Kapoor"],
   ["Mango Tree Derma Supply", "Rohan Das"],
   ["Pioneer Clinic Essentials", "Meera Shah"],
   ["Saffron Pharma Wholesale", "Kunal Iyer"],
+  ["Aurelia Healthcare Distribution", "Rhea Menon"],
+  ["Blue Cedar Medical Supply", "Arjun Sethi"],
+  ["Evergreen Derma Distributors", "Naina Rao"],
+  ["Harbor Pharma Partners", "Devika Nair"],
+  ["Northfield Clinic Supplies", "Kabir Mehta"],
 ] as const;
 const extraPaymentModes = ["Cash", "UPI", "Card"] as const;
+const serviceDateOffsets = [4, 11, 19, 28, 36, 45, 54, 63, 72] as const;
 /**
- * Adds one extra synthetic wave only to the Development database, after the
- * original demo workspace has already been seeded. It never clears or edits
- * existing patients, appointments, or clinic settings.
+ * Adds a synthetic workflow pack only to the Development database. It never
+ * clears or edits existing clinic records, staff accounts, or clinic settings.
  */
 export async function seedExpandedDemoDataIfMissing(): Promise<void> {
   if (process.env.NODE_ENV !== "development") return;
@@ -59,36 +74,50 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
   try {
     await session.withTransaction(async () => {
       if (await DemoSeedModel.exists({ key: expandedSeedKey }).session(session)) return;
-      if (!(await DemoSeedModel.exists({ key: previousSeedKey }).session(session))) return;
 
       const today = clinicDate();
       const settings = await ClinicSettingsModel.findOne({ key: "primary" }).session(session);
-      if (!settings) throw new Error("Clinic settings must exist before the extra demo data can be loaded.");
-      if (!Array.isArray(settings.services) || settings.services.length === 0) {
-        throw new Error("Add at least one clinic service before loading the extra demo invoices.");
+      if (!settings) throw new Error("Clinic settings must exist before workflow records can be loaded.");
+      const activeServices = (settings.services as Array<{ id: string; category?: string; active?: boolean }>)
+        .filter((service) => service.active !== false);
+      const consultationServices = activeServices.filter((service) => service.category === "consultation");
+      const procedureServices = activeServices.filter((service) => service.category !== "consultation");
+      if (!consultationServices.length || !procedureServices.length) {
+        throw new Error("Active consultation and procedure services are required before workflow records can be loaded.");
       }
 
       stage = "creating additional synthetic patients";
       const patientInputs = [];
-      for (let index = 0; index < 48; index += 1) {
+      const existingPatientRows = await PatientModel.find({ patientId: /^SV-\d+$/ })
+        .select("patientId").session(session).lean();
+      const maxPatientSequence = existingPatientRows.reduce((max, patient) => {
+        const match = /^SV-(\d+)$/.exec(patient.patientId);
+        return Math.max(max, match ? Number(match[1]) : 0);
+      }, 0);
+      await CounterModel.updateOne(
+        { key: "patient" },
+        { $max: { sequence: maxPatientSequence }, $setOnInsert: { key: "patient" } },
+        { upsert: true, session },
+      );
+      for (let index = 0; index < 79; index += 1) {
         const firstName = extraFirstNames[index % extraFirstNames.length]!;
         const lastOffset = (Math.floor(index / extraFirstNames.length) * 3 + index % extraFirstNames.length) % extraLastNames.length;
         const sequence = await nextSequence("patient", session);
         patientInputs.push({
           patientId: `SV-${String(sequence).padStart(4, "0")}`,
           name: `${firstName} ${extraLastNames[lastOffset]!}`,
-          phone: `DEMO-PHONE-PLUS-${String(index + 1).padStart(4, "0")}`,
-          email: `extra-patient-${String(index + 1).padStart(3, "0")}@example.invalid`,
+          phone: `9${String(100000000 + index).padStart(9, "0")}`,
+          email: `patient${String(index + 1).padStart(3, "0")}@example.invalid`,
           gender: (["Female", "Male", "Female", "Other"] as const)[index % 4],
-          address: `Sample ${["Lakeview", "Orchard", "Riverside", "Hilltop"][index % 4]}, Sample City`,
+          address: `${12 + index}, ${["Lakeview Road", "Orchard Street", "Riverside Avenue", "Hilltop Lane"][index % 4]}, Bengaluru`,
           bloodGroup: (["O+", "B+", "A+", "AB+", ""] as const)[index % 5],
-          allergies: index % 7 === 0 ? ["Synthetic sample · fragrance"] : [],
-          medicalHistory: index % 4 === 0 ? "Synthetic sample history for workflow review." : "",
-          currentMedicines: index % 5 === 0 ? "Sample entry · review before clinical use." : "",
+          allergies: index % 7 === 0 ? ["Fragrance sensitivity"] : [],
+          medicalHistory: index % 4 === 0 ? "Seasonal skin dryness during colder months." : "",
+          currentMedicines: index % 5 === 0 ? "Uses a daily sunscreen." : "",
           skinType: (["Oily", "Dry", "Combination", "Sensitive", "Normal"] as const)[index % 5],
           referralSource: (["Website", "Friend", "Walk-in", "Social media", "Returning patient"] as const)[index % 5],
-          notes: "Synthetic sample profile; no real patient data.",
-          archived: index === 47,
+          notes: (["Prefers afternoon appointments.", "Follow-up requested after the next visit.", "Referred by an existing patient.", "Contact details confirmed at registration."] as const)[index % 4],
+          archived: index === 78,
           isDemo: true,
         });
       }
@@ -97,18 +126,18 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
 
       stage = "creating additional synthetic appointments";
       const appointmentOffsets = [
-        ...Array.from({ length: 45 }, (_, index) => index - 45),
-        ...Array.from({ length: 10 }, () => 0),
-        ...Array.from({ length: 25 }, (_, index) => index + 1),
+        ...Array.from({ length: 72 }, (_, index) => index - 72),
+        ...Array.from({ length: 12 }, () => 0),
+        ...Array.from({ length: 48 }, (_, index) => index + 1),
       ];
-      const todayStatuses = ["Waiting", "In consultation", "Booked", "Completed", "Booked", "Waiting", "Completed", "No-show", "Booked", "In consultation"] as const;
+      const todayStatuses = ["Waiting", "In consultation", "Booked", "Completed", "Booked", "Waiting", "Completed", "No-show", "Booked", "In consultation", "Completed", "Booked"] as const;
       const [openHour, openMinute] = settings.hours.open.split(":").map(Number);
       const [closeHour, closeMinute] = settings.hours.close.split(":").map(Number);
       const slotDuration = Number(settings.slotMinutes);
       const openAt = openHour * 60 + openMinute;
       const closeAt = closeHour * 60 + closeMinute;
       if (!Number.isFinite(openAt) || !Number.isFinite(closeAt) || !Number.isFinite(slotDuration) || slotDuration < 5 || closeAt <= openAt) {
-        throw new Error("Clinic hours and appointment duration must be valid before scheduling extra sample appointments.");
+        throw new Error("Clinic hours and appointment duration must be valid before scheduling appointments.");
       }
       const availableSlots: string[] = [];
       for (let minute = openAt; minute + slotDuration <= closeAt; minute += slotDuration) {
@@ -140,7 +169,7 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
           offset < 0
             ? (index % 12 === 0 ? "No-show" : index % 17 === 0 ? "Cancelled" : "Completed")
             : offset === 0
-              ? todayStatuses[index - 45]!
+              ? todayStatuses[index - 72]!
               : index % 13 === 0 ? "Cancelled" : "Booked";
         return {
           patientId: activePatients[index % activePatients.length]!._id,
@@ -151,10 +180,10 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
           type: (["New consultation", "Follow-up", "Procedure", "Laser session"] as const)[index % 4],
           status,
           note: ([
-            "Sample skin-care consultation.",
-            "Routine follow-up sample.",
-            "Sample procedure review.",
-            "Sample laser consultation.",
+            "Initial skin-care consultation.",
+            "Routine follow-up visit.",
+            "Procedure review.",
+            "Laser consultation.",
           ] as const)[index % 4],
           isWalkIn,
           isDemo: true,
@@ -163,23 +192,44 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
       const appointments = await AppointmentModel.create(appointmentInputs, { session, ordered: true });
 
       stage = "creating additional synthetic medicines and batches";
+      const existingMedicineNames = new Set(
+        (await MedicineModel.find().select("name").session(session).lean())
+          .map((medicine) => String(medicine.name).toLowerCase()),
+      );
+      const medicineInputs = extraMedicineCatalog.map(({ purchaseRatePaise: _purchase, mrpPaise: _mrp, sellingPricePaise: _selling, ...medicine }, index) => {
+        let name = medicine.name;
+        let suffix = 1;
+        while (existingMedicineNames.has(name.toLowerCase())) {
+          suffix += 1;
+          name = `${medicine.name} ${suffix}`;
+        }
+        existingMedicineNames.add(name.toLowerCase());
+        return { ...medicine, name, active: true, isDemo: true, rack: `R-${String(index + 1).padStart(2, "0")}` };
+      });
       const medicines = await MedicineModel.create(
-        extraMedicineCatalog.map(({ purchaseRatePaise: _purchase, mrpPaise: _mrp, sellingPricePaise: _selling, ...medicine }) => ({
-          ...medicine,
-          active: true,
-          isDemo: true,
-        })),
+        medicineInputs,
         { session, ordered: true },
       );
-      const supplierInputs = extraSupplierProfiles.map(([name, contactPerson], index) => ({
+      const existingSupplierNames = new Set(
+        (await SupplierModel.find().select("name").session(session).lean())
+          .map((supplier) => String(supplier.name).toLowerCase()),
+      );
+      const supplierInputs = extraSupplierProfiles.map(([baseName, contactPerson], index) => {
+        let name = baseName;
+        let suffix = 1;
+        while (existingSupplierNames.has(name.toLowerCase())) {
+          suffix += 1;
+          name = `${baseName} ${suffix}`;
+        }
+        existingSupplierNames.add(name.toLowerCase());
+        return {
         name,
         contactPerson,
-        phone: `DEMO-SUPPLIER-PLUS-${String(index + 1).padStart(2, "0")}`,
-        gstin: `DEMO-GSTIN-PLUS-${String(index + 1).padStart(2, "0")}`,
-        drugLicence: `DEMO-LICENCE-PLUS-${String(index + 1).padStart(2, "0")}`,
-        address: `Sample Trade Centre ${index + 11}, Sample City`,
+        phone: `9${String(300000000 + index).padStart(9, "0")}`,
+        address: `${20 + index}, ${["Outer Ring Road", "Commercial Street", "Brigade Road", "Mysore Road"][index % 4]}, Bengaluru`,
         isDemo: true,
-      }));
+      };
+      });
       const suppliers = await SupplierModel.create(supplierInputs, { session, ordered: true });
       const batchInputs = [];
       const batchSources: Array<{
@@ -195,8 +245,10 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
           const purchaseQuantity = batchIndex === 0 ? 30 + medicineIndex * 2 : 18 + medicineIndex;
           batchInputs.push({
             medicineId: medicines[medicineIndex]!._id,
-            batchNo: `PLUS-${String(medicineIndex + 1).padStart(2, "0")}-${batchIndex + 1}`,
-            expiry: addDays(today, batchIndex === 0 ? 35 + medicineIndex * 9 : 340 + medicineIndex * 11),
+            batchNo: `SKV-${String(medicineIndex + 1).padStart(3, "0")}-${batchIndex + 1}`,
+            expiry: medicineIndex === 0 && batchIndex === 0
+              ? addDays(today, -10)
+              : addDays(today, batchIndex === 0 ? 35 + medicineIndex * 9 : 340 + medicineIndex * 11),
             quantity: purchaseQuantity,
             purchaseRatePaise: catalog.purchaseRatePaise,
             mrpPaise: catalog.mrpPaise,
@@ -226,7 +278,7 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
       const purchaseMovements = [];
       for (let supplierIndex = 0; supplierIndex < suppliers.length; supplierIndex += 1) {
         const batches = batchRecords.filter((batch) => batch.medicineIndex % suppliers.length === supplierIndex);
-        const date = addDays(today, -[4, 11, 19, 28][supplierIndex]!);
+        const date = addDays(today, -serviceDateOffsets[supplierIndex]!);
         const items = batches.map((batch) => {
           const catalog = extraMedicineCatalog[batch.medicineIndex]!;
           const gross = batch.purchaseRatePaise * batch.purchaseQuantity;
@@ -249,11 +301,11 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
         const gstPaise = items.reduce((total, item) =>
           total + Math.round(item.purchaseRatePaise * item.quantity * item.gstPercent / 100), 0);
         const totalPaise = subtotalPaise + gstPaise;
-        const paidPaise = Math.floor(totalPaise * [1, 0.6, 0, 0.8][supplierIndex]!);
+        const paidPaise = Math.floor(totalPaise * [1, 0.6, 0, 0.8, 1, 0.45, 0, 0.75, 0.3][supplierIndex]!);
         const [purchase] = await PurchaseModel.create(
           [{
             supplierId: suppliers[supplierIndex]!._id,
-            invoiceNo: `EXP-PUR-${String(supplierIndex + 1).padStart(4, "0")}`,
+            invoiceNo: `PUR/${financialYear(date)}/${String(supplierIndex + 31).padStart(4, "0")}`,
             date,
             items,
             subtotalPaise,
@@ -268,7 +320,7 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
           }],
           { session },
         );
-        if (!purchase) throw new Error("An extra synthetic purchase could not be created.");
+        if (!purchase) throw new Error("A purchase record could not be created.");
         purchaseDetails.push({ document: purchase, batches });
         for (const batch of batches) {
           purchaseMovements.push({
@@ -344,41 +396,54 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
       const eligibleAppointments = appointments.filter((appointment) =>
         appointment.status === "Completed" || appointment.status === "In consultation",
       );
-      if (eligibleAppointments.length < 24) {
-        throw new Error("The extra sample dataset needs more completed appointments for prescriptions.");
+      if (eligibleAppointments.length < 58) {
+        throw new Error("More completed appointments are required before prescriptions can be created.");
       }
       const prescriptionInputs = [];
-      for (let index = 0; index < 30; index += 1) {
+      for (let index = 0; index < 58; index += 1) {
         const appointment = eligibleAppointments[index]!;
         const patient = activePatients.find((candidate) => String(candidate._id) === String(appointment.patientId));
         const medicine = medicines[index % medicines.length]!;
+        const financialYearKey = financialYear(appointment.date);
+        const prescriptionSequence = await nextSequence(`prescription:${financialYearKey}`, session);
+        const complaint = ([
+          "Uneven skin tone and occasional dryness.",
+          "Routine skin-care follow-up.",
+          "Intermittent scalp flaking.",
+          "Dryness after recent outdoor exposure.",
+        ] as const)[index % 4];
         prescriptionInputs.push({
           patientId: patient!._id,
           appointmentId: appointment._id,
-          complaints: ([
-            "Sample entry · uneven skin tone",
-            "Sample entry · routine skin review",
-            "Sample entry · scalp care follow-up",
-            "Sample entry · dry skin review",
+          prescriptionNo: `RX/${financialYearKey}/${String(prescriptionSequence).padStart(4, "0")}`,
+          complaints: complaint,
+          findings: "Skin condition reviewed; follow-up plan discussed.",
+          diagnosis: (["Acne vulgaris follow-up", "Mild seborrheic dermatitis", "Post-procedure review", "Dry skin follow-up"] as const)[index % 4],
+          advice: ([
+            "Use sun protection during daytime and return for review.",
+            "Continue the agreed skin-care routine and attend the scheduled follow-up.",
+            "Avoid new products until the next review.",
+            "Return earlier if symptoms worsen.",
           ] as const)[index % 4],
-          findings: "Synthetic sample notes only; not clinical guidance.",
-          diagnosis: (["Sample acne follow-up", "Sample skin review", "Sample scalp review", "Sample hydration review"] as const)[index % 4],
-          advice: "Synthetic sample prescription for interface testing only.",
           followUpDate: addDays(appointment.date, 14 + (index % 10)),
           items: [{
             medicineId: medicine._id,
             medicineName: medicine.name,
-            dose: "Sample dose · verify before use",
-            frequency: index % 2 === 0 ? "Once daily" : "As recorded in sample",
+            dose: medicine.category === "tablet" ? "One tablet" : "Apply a thin layer",
+            frequency: index % 2 === 0 ? "Once daily" : "Twice daily",
             timing: index % 2 === 0 ? "Evening" : "After consultation",
             duration: `${7 + (index % 3) * 7} days`,
             quantity: 1 + (index % 3),
-            instructions: "SYNTHETIC SAMPLE ONLY · verify before clinical use.",
+            instructions: "Follow the clinician's directions.",
           }],
           version: 1,
           previousId: null,
           billingRevision: 0,
           createdLocalDate: appointment.date,
+          ...(index === 0 ? {
+            handwriting: [{ width: 3, points: [{ x: 1500, y: 4200, pressure: 450 }, { x: 2800, y: 3900, pressure: 520 }, { x: 4200, y: 4300, pressure: 500 }] }],
+            handwritingPages: [[{ width: 3, points: [{ x: 1500, y: 4200, pressure: 450 }, { x: 2800, y: 3900, pressure: 520 }, { x: 4200, y: 4300, pressure: 500 }] }]],
+          } : {}),
           isDemo: true,
         });
       }
@@ -392,22 +457,37 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
         "Hydration maintenance",
         "Acne check-in",
         "Laser follow-up plan",
+        "Acne maintenance review",
+        "Daily sun-care plan",
+        "Sensitive skin review",
+        "Hair and scalp follow-up",
       ] as const;
+      const existingTemplateNames = new Set(
+        (await TemplateModel.find().select("name").session(session).lean())
+          .map((template) => String(template.name).toLowerCase()),
+      );
       const templateInputs = templateNames.map((name, index) => {
         const medicine = medicines[index % medicines.length]!;
+        let uniqueName = name;
+        let suffix = 1;
+        while (existingTemplateNames.has(uniqueName.toLowerCase())) {
+          suffix += 1;
+          uniqueName = `${name} ${suffix}`;
+        }
+        existingTemplateNames.add(uniqueName.toLowerCase());
         return {
-          name,
-          diagnosis: `Sample ${["skin", "scalp", "sun-care", "sensitivity"][index % 4]} review`,
-          advice: "Synthetic sample template; review before clinical use.",
+          name: uniqueName,
+          diagnosis: (["Acne follow-up", "Scalp review", "Sun-care review", "Sensitivity review"] as const)[index % 4],
+          advice: "Review the current skin-care routine at the next visit.",
           items: [{
             medicineId: medicine._id,
             medicineName: medicine.name,
-            dose: "Sample instruction",
+            dose: medicine.category === "tablet" ? "One tablet" : "Apply a thin layer",
             frequency: "Once daily",
             timing: "As recorded",
             duration: "14 days",
             quantity: 1,
-            instructions: "SYNTHETIC SAMPLE ONLY",
+            instructions: "Follow the clinician's directions.",
           }],
           isDemo: true,
         };
