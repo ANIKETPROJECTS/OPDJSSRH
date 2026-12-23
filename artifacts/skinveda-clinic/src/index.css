@@ -2815,7 +2815,7 @@ select.input-control {
   gap: 8px 14px;
 }
 .receptionist-review-page .prescription-review-medicines {
-  border-top: 1px solid #e4e9e4;
+  border: 0;
 }
 .receptionist-review-page .prescription-review-medicine {
   border: 0;
@@ -2824,16 +2824,23 @@ select.input-control {
   background: transparent;
   padding: 15px 0;
 }
+.receptionist-review-page .prescription-review-medicine:last-child {
+  border-bottom: 0;
+}
 .receptionist-review-page .prescription-review-handwriting {
   border-bottom: 1px solid #dce5df;
   padding: 24px 0;
 }
 .receptionist-review-page .prescription-review-billing {
-  border-top: 1px solid #dce5df;
   padding: 24px 0 0;
 }
 .receptionist-review-page [data-testid="section-reception-billing"] {
   padding: 24px 0 0;
+}
+.receptionist-review-page [data-testid="section-reception-billing"] > section {
+  margin-top: 0;
+  border-top: 0;
+  padding-top: 0;
 }
 .receptionist-review-page [data-testid^="card-prescription-invoice-"] {
   border: 0;

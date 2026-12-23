@@ -1,5 +1,7 @@
 import type { ClientSession } from "mongoose";
 import { CounterModel } from "../modules/system/models";
+import { PrescriptionModel } from "../modules/clinical/models";
+import { formatPrescriptionNumber } from "./prescription-number-format.mjs";
 
 export function clinicDate(date = new Date()): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -58,10 +60,16 @@ export async function nextInvoiceNumber(category: NumberedInvoiceCategory, date:
   return formatInvoiceNumber(category, date, sequence);
 }
 
-export async function nextPrescriptionNumber(date = clinicDate()): Promise<string> {
-  const year = financialYear(date);
-  const sequence = await nextSequence(`prescription:${year}`);
-  return `RX/${year}/${String(sequence).padStart(4, "0")}`;
+export async function nextPrescriptionNumber(date = clinicDate(), timestamp = new Date()): Promise<string> {
+  const timeCode = formatPrescriptionNumber(date, timestamp).slice(-6);
+  const counterKey = `prescription:time:${date}:${timeCode}`;
+  let sequence = await nextSequence(counterKey);
+  for (let attempt = 0; attempt < 1000; attempt += 1) {
+    const candidate = formatPrescriptionNumber(date, new Date(timestamp.getTime() + (sequence - 1) * 1000));
+    if (!await PrescriptionModel.exists({ prescriptionNo: candidate })) return candidate;
+    sequence = await nextSequence(counterKey);
+  }
+  throw new Error("Unable to allocate a unique prescription number.");
 }
 
 export function serialize<T>(value: T): T {

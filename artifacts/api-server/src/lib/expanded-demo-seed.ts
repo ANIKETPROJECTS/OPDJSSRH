@@ -16,6 +16,7 @@ import {
   TemplateModel,
 } from "../modules";
 import { addDays, clinicDate, financialYear, nextInvoiceNumber, nextSequence } from "./clinic-utils";
+import { formatPrescriptionNumber } from "./prescription-number-format.mjs";
 import { purchaseReturnCredit } from "./purchase-return-credit";
 import { logger } from "./logger";
 
@@ -415,8 +416,8 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
         const appointment = eligibleAppointments[index]!;
         const patient = activePatients.find((candidate) => String(candidate._id) === String(appointment.patientId));
         const medicine = medicines[index % medicines.length]!;
-        const financialYearKey = financialYear(appointment.date);
-        const prescriptionSequence = await nextSequence(`prescription:${financialYearKey}`, session);
+        const prescriptionIssuedAt = new Date(`${appointment.date}T10:00:00+05:30`);
+        prescriptionIssuedAt.setTime(prescriptionIssuedAt.getTime() + index * 60_000);
         const complaint = ([
           "Uneven skin tone and occasional dryness.",
           "Routine skin-care follow-up.",
@@ -426,7 +427,7 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
         prescriptionInputs.push({
           patientId: patient!._id,
           appointmentId: appointment._id,
-          prescriptionNo: `RX/${financialYearKey}/${String(prescriptionSequence).padStart(4, "0")}`,
+          prescriptionNo: formatPrescriptionNumber(appointment.date, prescriptionIssuedAt),
           complaints: complaint,
           findings: "Skin condition reviewed; follow-up plan discussed.",
           diagnosis: (["Acne vulgaris follow-up", "Mild seborrheic dermatitis", "Post-procedure review", "Dry skin follow-up"] as const)[index % 4],

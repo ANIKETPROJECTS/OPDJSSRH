@@ -2,7 +2,7 @@ import app from "./app";
 import { logger } from "./lib/logger";
 import { connectDatabase, initializeAdmin } from "./lib/database";
 import { getJwtSecret } from "./lib/auth";
-import { backfillPrescriptionNumbers } from "./lib/prescription-numbering";
+import { backfillPrescriptionNumbers, migratePrescriptionNumbers } from "./lib/prescription-numbering";
 import { migratePicturedInvoiceForDevelopment } from "./lib/split-bill";
 import { migrateExistingInvoiceNumbers } from "./lib/invoice-numbering";
 
@@ -31,6 +31,11 @@ async function start(): Promise<void> {
   const numberedPrescriptions = await backfillPrescriptionNumbers();
   if (numberedPrescriptions > 0) {
     logger.info({ count: numberedPrescriptions }, "Assigned readable IDs to existing prescriptions");
+  }
+  startupStep = "updating prescription numbers to date-time format";
+  const renumberedPrescriptions = await migratePrescriptionNumbers();
+  if (renumberedPrescriptions > 0) {
+    logger.info({ count: renumberedPrescriptions }, "Updated existing prescriptions to date-time IDs");
   }
   try {
     const migration = await migratePicturedInvoiceForDevelopment();

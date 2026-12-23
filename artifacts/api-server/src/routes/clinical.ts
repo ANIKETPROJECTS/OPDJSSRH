@@ -611,11 +611,13 @@ router.post("/prescriptions", requireAdmin, async (req, res): Promise<void> => {
       ?? (parsed.data.handwriting?.length ? [parsed.data.handwriting] : []),
     items: parsed.data.items.map((item) => ({ ...item, quantity: calculatedQuantity(item) })),
   };
-  const createdLocalDate = clinicDate();
+  const createdAt = new Date();
+  const createdLocalDate = clinicDate(createdAt);
   const prescription = await PrescriptionModel.create({
     ...prescriptionData,
-    prescriptionNo: await nextPrescriptionNumber(createdLocalDate),
+    prescriptionNo: await nextPrescriptionNumber(createdLocalDate, createdAt),
     createdLocalDate,
+    createdAt,
     version: 1,
   });
   await markAppointmentComplete(parsed.data.appointmentId);
@@ -697,10 +699,13 @@ router.put("/prescriptions/:id", requireAdmin, async (req, res): Promise<void> =
     res.json(serialize(existing.toObject()));
     return;
   }
+  const versionCreatedAt = new Date();
+  const versionLocalDate = clinicDate(versionCreatedAt);
   const version = await PrescriptionModel.create({
     ...prescriptionData,
-    prescriptionNo: existing.prescriptionNo || await nextPrescriptionNumber(clinicDate()),
-    createdLocalDate: clinicDate(),
+    prescriptionNo: existing.prescriptionNo || await nextPrescriptionNumber(versionLocalDate, versionCreatedAt),
+    createdLocalDate: versionLocalDate,
+    createdAt: versionCreatedAt,
     version: existing.version + 1,
     previousId: existing._id,
     isDemo: existing.isDemo,
@@ -766,13 +771,16 @@ router.put("/prescriptions/:id/handwriting", requireAdmin, async (req, res): Pro
   }
   const copy = existing.toObject();
   const { _id: originalId, createdAt: _created, updatedAt: _updated, __v: _revision, billingRevision: _billingRevision, ...clinicalData } = copy;
+  const versionCreatedAt = new Date();
+  const versionLocalDate = clinicDate(versionCreatedAt);
   const version = await PrescriptionModel.create({
     ...clinicalData,
-    prescriptionNo: existing.prescriptionNo || await nextPrescriptionNumber(clinicDate()),
+    prescriptionNo: existing.prescriptionNo || await nextPrescriptionNumber(versionLocalDate, versionCreatedAt),
     handwriting: firstPage,
     handwritingPages: pages,
     ...(parsedServiceIds?.success ? { serviceIds: parsedServiceIds.data ?? [] } : {}),
-    createdLocalDate: clinicDate(),
+    createdLocalDate: versionLocalDate,
+    createdAt: versionCreatedAt,
     version: existing.version + 1,
     previousId: originalId,
   });

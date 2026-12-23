@@ -323,8 +323,7 @@ export function PrescriptionReviewPage() {
             <RefreshCw size={15} className={listQuery.isFetching || detailQuery.isFetching ? "animate-spin" : ""} />
             Refresh
           </Button></div>}
-      /> : <div className="mb-5 flex min-h-11 items-center justify-between gap-3 border-b border-[#dfe6df] pb-3">
-        <BackButton fallback={queueRoute} label="Back to prescriptions" />
+      /> : <div className="mb-5 flex min-h-11 items-center justify-end gap-3 border-b border-[#dfe6df] pb-3">
         <span className="font-mono text-xs font-semibold tracking-wide text-[#53675d]" data-testid="text-prescription-id">{text(prescription.prescriptionNo, "Prescription ID pending")}</span>
       </div>}
 
