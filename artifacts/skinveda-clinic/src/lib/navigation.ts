@@ -63,6 +63,12 @@ export function getReturnRoute(search = window.location.search, fallback = "/"):
   return normalizeInternalAppRoute(from) ?? fallback;
 }
 
+export function getPrescriptionEditorReturnRoute(search = window.location.search, fallback = "/prescriptions"): string {
+  const returnRoute = getReturnRoute(search, fallback);
+  const returnPath = returnRoute.split(/[?#]/, 1)[0] ?? "";
+  return returnPath === "/handwritten-prescriptions" ? fallback : returnRoute;
+}
+
 export function hasSafeReturnRoute(search = window.location.search): boolean {
   return Boolean(normalizeInternalAppRoute(new URLSearchParams(search).get("from")));
 }

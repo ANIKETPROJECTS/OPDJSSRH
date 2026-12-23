@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getReturnRoute, normalizeInternalAppRoute, returnButtonLabel, routeWithSource } from "./navigation.ts";
+import { getPrescriptionEditorReturnRoute, getReturnRoute, normalizeInternalAppRoute, returnButtonLabel, routeWithSource } from "./navigation.ts";
 
 test("return routes only accept known internal clinic pages", () => {
   assert.equal(normalizeInternalAppRoute("/appointments?date=2026-12-17&view=week"), "/appointments?date=2026-12-17&view=week");
@@ -14,6 +14,20 @@ test("return routes only accept known internal clinic pages", () => {
 test("unsafe or missing sources use the module fallback", () => {
   assert.equal(getReturnRoute("?from=https%3A%2F%2Fexample.com", "/prescriptions"), "/prescriptions");
   assert.equal(getReturnRoute("", "/patients"), "/patients");
+});
+
+test("saving a doctor prescription never redirects back to the Digital workspace", () => {
+  assert.equal(
+    getPrescriptionEditorReturnRoute("?from=%2Fhandwritten-prescriptions%3FprescriptionId%3Drx-1", "/prescriptions?patientId=p-1"),
+    "/prescriptions?patientId=p-1",
+  );
+});
+
+test("saving a doctor prescription preserves other safe return routes", () => {
+  assert.equal(
+    getPrescriptionEditorReturnRoute("?from=%2Fappointments%3Fdate%3D2026-12-23", "/prescriptions"),
+    "/appointments?date=2026-12-23",
+  );
 });
 
 test("return button names the appointment source explicitly", () => {

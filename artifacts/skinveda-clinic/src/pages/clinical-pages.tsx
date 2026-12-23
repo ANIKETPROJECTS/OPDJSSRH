@@ -49,6 +49,7 @@ import { ClinicDropdown } from "../components/clinic-dropdown";
 import {
   currentAppRouteWithQuery,
   getCurrentAppRoute,
+  getPrescriptionEditorReturnRoute,
   getReturnRoute,
   hasSafeReturnRoute,
   replaceCurrentQueryState,
@@ -1235,7 +1236,7 @@ export function PrescriptionsPage() {
     mutation.mutate((editingId ? { id: editingId, data } : { data }) as never, {
       onSuccess: (result) => {
         void queryClient.invalidateQueries();
-        setLocation(getReturnRoute(window.location.search, prescriptionHomeRoute));
+         setLocation(getPrescriptionEditorReturnRoute(window.location.search, prescriptionHomeRoute));
       },
       onError: (mutationError) => setError(errorMessage(mutationError, "Prescription could not be saved.")),
     });
