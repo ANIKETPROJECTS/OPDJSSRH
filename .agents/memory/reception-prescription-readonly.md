@@ -1,10 +1,10 @@
 ---
 name: Reception prescription read-only display
-description: Receptionist presentation and edit permissions for billed prescriptions.
+description: Receptionist viewing permissions for saved patient and prescription data.
 ---
 
-Billed prescriptions remain read-only in the receptionist workspace, but saved patient and structured prescription fields should remain visible in a populated, disabled form. Keep the doctor's handwritten sheet as a separate preview.
+Receptionists can view saved patient and prescription details in prescription review but cannot edit or update them. Keep the doctor's handwritten sheet as a separate read-only preview, and keep billing/payment actions separate.
 
-**Why:** The user wants reception to see prescription details in form format without allowing changes to a billed record.
+**Why:** The user requested read-only prescription review for reception, without edit or update controls.
 
-**How to apply:** Preserve edit locks in both the UI and API. Render saved fields as read-only form controls for billed prescriptions instead of hiding the form or replacing it with summary-only content.
+**How to apply:** Remove edit controls from the receptionist review UI and enforce administrator-only prescription writes in the API. Keep invoice, payment, medicine fulfilment, and print workflows available where their own permissions allow them.

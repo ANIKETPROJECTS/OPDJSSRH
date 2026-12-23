@@ -1,6 +1,7 @@
 import type { RequestHandler } from "express";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 import { AdminModel, ReceptionistAccountModel } from "../modules/accounts/models";
+import { isAdministratorRole } from "./auth-role.mjs";
 import { sameOriginMutationAllowed } from "./same-origin-request.mjs";
 import {
   clearSessionCookieOptions,
@@ -118,16 +119,8 @@ export const requireSession: RequestHandler = async (req, res, next) => {
 };
 
 export const requireAdmin: RequestHandler = (req, res, next) => {
-  if (req.admin?.role !== "admin") {
+  if (!isAdministratorRole(req.admin?.role)) {
     res.status(403).json({ error: "Administrator access is required." });
-    return;
-  }
-  next();
-};
-
-export const requirePrescriptionEditor: RequestHandler = (req, res, next) => {
-  if (req.admin?.role !== "admin" && req.admin?.role !== "receptionist") {
-    res.status(403).json({ error: "Prescription editing access is required." });
     return;
   }
   next();

@@ -17,7 +17,7 @@ import {
   templateInput,
 } from "../lib/clinical-validation";
 import { addDays, clinicDate, nextPrescriptionNumber, nextSequence, serialize } from "../lib/clinic-utils";
-import { requireAdmin, requirePrescriptionEditor } from "../lib/auth";
+import { requireAdmin } from "../lib/auth";
 
 const router: IRouter = Router();
 router.use("/templates", requireAdmin);
@@ -641,7 +641,7 @@ router.get("/prescriptions/:id", async (req, res): Promise<void> => {
   }));
 });
 
-router.put("/prescriptions/:id", requirePrescriptionEditor, async (req, res): Promise<void> => {
+router.put("/prescriptions/:id", requireAdmin, async (req, res): Promise<void> => {
   const prescriptionId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
   const parsed = prescriptionInput.safeParse(req.body);
   if (!validId(prescriptionId) || !parsed.success) {
@@ -651,12 +651,6 @@ router.put("/prescriptions/:id", requirePrescriptionEditor, async (req, res): Pr
   const existing = await PrescriptionModel.findById(prescriptionId);
   if (!existing) {
     res.status(404).json({ error: "Prescription not found." });
-    return;
-  }
-  const hasSavedHandwriting = existing.handwriting.length > 0 ||
-    (Array.isArray(existing.handwritingPages) && (existing.handwritingPages as unknown[]).some((page: unknown) => Array.isArray(page) && page.length > 0));
-  if (req.admin?.role === "receptionist" && (!hasSavedHandwriting || String(existing.patientId) !== parsed.data.patientId)) {
-    res.status(403).json({ error: "Reception can edit only the existing handwritten prescription handoff." });
     return;
   }
   if (await prescriptionIsBilled(existing._id, existing.billingRevision)) {

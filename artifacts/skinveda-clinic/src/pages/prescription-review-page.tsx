@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { BackButton } from "../components/back-button";
@@ -26,20 +26,15 @@ import {
 import {
   ArrowUpRight,
   CalendarDays,
-  Check,
-  ClipboardList,
-  Clock3,
   Phone,
   Printer,
   RefreshCw,
   Search,
-  ShieldCheck,
-  UserRound,
 } from "lucide-react";
 import { PrescriptionBilling } from "../components/prescription-billing";
 import { HandwritingPreview } from "../components/prescription-handwriting";
 import { PrintPortal } from "../components/print-portal";
-import { ReceptionPrescriptionEditor, type ReceptionBillingDraft } from "../components/reception-prescription-editor";
+import { ReceptionPrescriptionDetail } from "../components/reception-prescription-editor";
 import { Pagination, paginate } from "../components/pagination";
 import skinVedaLogo from "@assets/image_1796997899164.png";
 import {
@@ -47,9 +42,7 @@ import {
   EmptyState,
   ErrorNotice,
   LoadingBlock,
-  Notice,
   PageTitle,
-  Panel,
   displayDate,
   record,
   rows,
@@ -185,13 +178,10 @@ export function PrescriptionReviewPage() {
   const [activeQueue, setActiveQueue] = useState<"today" | "previous">(() => initialParams.get("queue") === "previous" ? "previous" : "today");
   const [listPage, setListPage] = useState(() => Math.max(1, Number(initialParams.get("page")) || 1));
   const filterKey = useRef(`${activeQueue}|${searchDate}|${searchId}|${searchName}`);
-  const [handoffWarning, setHandoffWarning] = useState("");
   const locationPath = location.split("?")[0] || "/prescription-review";
   const legacyQueryId = new URLSearchParams(location.split("?")[1] || "").get("prescriptionId") || "";
   const routePrescriptionId = locationPath.match(/^\/prescription-review\/([^/]+)\/?$/)?.[1] ?? "";
   const selectedId = routePrescriptionId ? decodeURIComponent(routePrescriptionId) : legacyQueryId;
-  const [receptionDraft, setReceptionDraft] = useState<ReceptionBillingDraft | null>(null);
-  const handleReceptionDraftChange = useCallback((draft: ReceptionBillingDraft) => setReceptionDraft(draft), []);
   const listQuery = useListPrescriptions({}, {
     query: {
       queryKey: getListPrescriptionsQueryKey({}),
@@ -298,15 +288,7 @@ export function PrescriptionReviewPage() {
   }, [activeQueue, listPage, searchDate, searchId, searchName, selectedId]);
 
   function selectPrescription(id: string) {
-    setHandoffWarning("");
     setLocation(routeWithSource(`/prescription-review/${encodeURIComponent(id)}`, queueRoute));
-  }
-
-  function handleReceptionSave(savedPrescription: ApiRow) {
-    const nextId = text(savedPrescription._id);
-    if (nextId && nextId !== selectedId) {
-      setLocation(routeWithSource(`/prescription-review/${encodeURIComponent(nextId)}`, queueRoute));
-    }
   }
 
   async function refreshAll() {
@@ -320,47 +302,30 @@ export function PrescriptionReviewPage() {
 
   const items = Array.isArray(prescription.items) ? prescription.items.map(record) : [];
   const serviceIds = Array.isArray(prescription.serviceIds) ? prescription.serviceIds.map(String) : [];
-  const currentReceptionDraft = receptionDraft?.prescriptionId === text(prescription._id) ? receptionDraft : null;
-  const billingItems = currentReceptionDraft?.items ?? items.map((item) => ({
+  const billingItems = items.map((item) => ({
     medicineId: text(item.medicineId) || null,
     medicineName: text(item.medicineName),
     quantity: typeof item.quantity === "number" ? item.quantity : Number(item.quantity) || 1,
   }));
-  const billingServiceIds = currentReceptionDraft?.serviceIds ?? serviceIds;
+  const billingServiceIds = serviceIds;
   const settings = record(settingsQuery.data);
   const legacyHandwriting = Array.isArray(prescription.handwriting) ? prescription.handwriting as HandwritingStroke[] : [];
   const handwritingPages = Array.isArray(prescription.handwritingPages) && prescription.handwritingPages.length > 0
     ? prescription.handwritingPages.map((page) => Array.isArray(page) ? page as HandwritingStroke[] : [])
     : legacyHandwriting.length > 0 ? [legacyHandwriting] : [];
-  const billed = Boolean(prescription.isBilled) || Number(prescription.billingRevision) > 0;
   const loadingDetail = Boolean(selectedId && detailQuery.isLoading);
 
   return (
     <div className="receptionist-review-page w-full px-4 pb-12 pt-5 sm:px-6 md:px-8">
-      <PageTitle
-        title={selectedId ? "Prescription details" : "Prescription review"}
-        detail={selectedId ? "Review this patient’s saved prescription and complete the reception handoff." : "Choose today’s or a previous prescription to continue the handoff."}
-        action={selectedId
-          ? <BackButton fallback={queueRoute} label="Back to prescriptions" />
-          : <div className="flex gap-2">{hasSafeReturnRoute() && <BackButton fallback="/prescription-review" />}<Button type="button" data-testid="button-refresh-prescription-review" onClick={() => void refreshAll()} disabled={listQuery.isFetching || detailQuery.isFetching}>
+      {!selectedId ? <PageTitle
+        title="Prescription review"
+        action={<div className="flex gap-2">{hasSafeReturnRoute() && <BackButton fallback="/prescription-review" />}<Button type="button" data-testid="button-refresh-prescription-review" onClick={() => void refreshAll()} disabled={listQuery.isFetching || detailQuery.isFetching}>
             <RefreshCw size={15} className={listQuery.isFetching || detailQuery.isFetching ? "animate-spin" : ""} />
             Refresh
-          </Button></div>
-        }
-      />
-
-      {handoffWarning && <div className="mb-4" role="alert"><Notice type="error">{handoffWarning}</Notice></div>}
-      {selectedId && <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dce8df] bg-[#f2f7f2] px-4 py-3">
-        <div className="flex items-center gap-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-primary shadow-sm"><ShieldCheck size={18} /></span>
-          <div>
-            <p className="text-sm font-semibold text-[#27483e]">Doctor’s handwriting stays intact</p>
-            <p className="text-xs text-[#64756d]">{billed ? "Reception can review the structured details below. Billed records remain read-only." : "Reception can update structured details, then invoice and complete the handoff below."}</p>
-          </div>
-        </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#d4e2d7] bg-white px-3 py-1.5 text-[11px] font-medium text-[#4d685a]">
-          <Clock3 size={13} /> Live refresh · 30 sec
-        </span>
+          </Button></div>}
+      /> : <div className="mb-5 flex min-h-11 items-center justify-between gap-3 border-b border-[#dfe6df] pb-3">
+        <BackButton fallback={queueRoute} label="Back to prescriptions" />
+        <span className="font-mono text-xs font-semibold tracking-wide text-[#53675d]" data-testid="text-prescription-id">{text(prescription.prescriptionNo, "Prescription ID pending")}</span>
       </div>}
 
       {!selectedId && <div className="mb-4 grid gap-2 sm:grid-cols-2" role="tablist" aria-label="Prescription date">
@@ -448,63 +413,39 @@ export function PrescriptionReviewPage() {
               <Button type="button" className="mt-4" data-testid="button-retry-prescription-detail" onClick={() => void detailQuery.refetch()}>Retry loading record</Button>
             </section>
           )}
-          {selectedId && !detailQuery.isLoading && !detailQuery.isError && detailQuery.data && (
+          {selectedId && !detailQuery.isLoading && !detailQuery.isError && detailQuery.data && patientQuery.isLoading && (
+            <section className="py-5" aria-label="Loading patient record">
+              <LoadingBlock label="Loading patient record" />
+              <div className="mt-4 grid gap-4 sm:grid-cols-2"><span className="skeleton h-12" /><span className="skeleton h-12" /></div>
+            </section>
+          )}
+          {selectedId && !detailQuery.isLoading && !detailQuery.isError && detailQuery.data && patientQuery.isError && (
+            <section className="py-5">
+              <ErrorNotice error={patientQuery.error} fallback="Patient details could not be loaded." />
+              <Button type="button" className="mt-4" data-testid="button-retry-review-patient" onClick={() => void patientQuery.refetch()}>Retry patient details</Button>
+            </section>
+          )}
+          {selectedId && !detailQuery.isLoading && !detailQuery.isError && detailQuery.data && !patientQuery.isLoading && !patientQuery.isError && (!patientId || patientQuery.data) && (
             <div className="space-y-5 fade-in">
-              <section className="overflow-hidden rounded-xl border border-[#dce5dc] bg-white shadow-[0_5px_22px_rgba(37,62,50,.045)]" data-testid="panel-prescription-record">
-                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#e7ece5] bg-[linear-gradient(110deg,#f3f7f1,#fbfaf5)] px-5 py-4 md:px-6">
-                  <div>
-                    <div className="mb-2 flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#d2e2d7] bg-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-[.1em] text-primary"><Check size={12} /> Saved by doctor</span>
-                      <span className="font-mono text-[10px] text-muted-foreground">VERSION {text(prescription.version, "—")}</span>
-                    </div>
-                    <h2 className="font-display text-2xl font-semibold tracking-[-.04em] text-[#273b35]">Prescription details</h2>
-                    <p className="mt-1 text-xs text-muted-foreground" data-testid="text-prescription-created">Created {dateTime(prescription.createdAt)}</p>
-                  </div>
-                  <div className="rounded-lg border border-[#e3e8e1] bg-white/80 px-3 py-2 text-right">
-                    <p className="text-[9px] font-bold uppercase tracking-[.14em] text-muted-foreground">Prescription ID</p>
-                    <p className="mt-1 font-mono text-xs font-semibold text-[#39564b]" data-testid="text-prescription-id">{text(prescription.prescriptionNo, "Prescription ID pending")}</p>
-                  </div>
+              <section className="prescription-review-record" data-testid="panel-prescription-record">
+                <div className="prescription-review-record-meta">
+                  <span className="inline-flex items-center gap-1.5 text-sm text-[#53675d]" data-testid="text-prescription-created"><CalendarDays size={14} />{dateTime(prescription.createdAt)}</span>
+                  {text(patient.phone) && <a href={`tel:${text(patient.phone)}`} data-testid="link-call-patient" className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-primary hover:underline"><Phone size={15} />Call patient</a>}
                 </div>
-
-                <div className="grid gap-4 border-b border-[#e7ece5] px-5 py-4 sm:grid-cols-2 md:px-6">
-                  <div className="flex min-w-0 gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#eaf2ed] text-primary"><UserRound size={19} /></span>
-                    <div className="min-w-0">
-                      <p className="text-[9px] font-bold uppercase tracking-[.14em] text-muted-foreground">Patient</p>
-                      <p className="mt-0.5 truncate text-base font-semibold text-[#273b35]" data-testid="text-review-patient-name">{text(patient.name, "Patient details unavailable")}</p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">{text(patient.patientId, "ID not recorded")} <span className="mx-1 text-[#c0c9c2]">/</span> {text(patient.phone, "Phone not recorded")}</p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#5c7067] sm:justify-end">
-                    <span className="inline-flex items-center gap-1.5"><CalendarDays size={14} className="text-primary" />{displayDate(text(prescription.createdLocalDate) || text(prescription.createdAt).slice(0, 10))}</span>
-                    {text(patient.phone) && <a href={`tel:${text(patient.phone)}`} data-testid="link-call-patient" className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline"><Phone size={13} />Call patient</a>}
-                  </div>
-                </div>
-
-                <div className="px-5 pt-5 md:px-6">
-                  <ReceptionPrescriptionEditor
-                    prescription={prescription}
-                    services={Array.isArray(settings.services) ? settings.services.map(record) : []}
-                    servicesLoading={settingsQuery.isLoading}
-                    servicesError={settingsQuery.isError}
-                    onRetryServices={() => void settingsQuery.refetch()}
-                    billed={billed}
-                    onSaved={handleReceptionSave}
-                    onPartialSave={setHandoffWarning}
-                    onDraftChange={handleReceptionDraftChange}
-                  />
-                </div>
-
+                <ReceptionPrescriptionDetail
+                  prescription={prescription}
+                  patient={patient}
+                  services={Array.isArray(settings.services) ? settings.services.map(record) : []}
+                />
               </section>
 
               {handwritingPages.length > 0 && (
-                <Panel
-                  title="Handwritten prescription"
-                  detail={`${handwritingPages.length} page${handwritingPages.length === 1 ? "" : "s"} · Read-only`}
-                  className="rounded-xl border border-[#e2e7df] p-5 shadow-[0_4px_18px_rgba(37,62,50,.035)] md:p-6"
-                  action={<Button type="button" onClick={() => window.print()}><Printer size={15} />Print all pages</Button>}
-                >
-                  <div className="max-h-[680px] space-y-5 overflow-auto rounded-lg border border-[#e8ece6] bg-[#f7f8f5] p-3" data-testid="reception-handwriting-pages">
+                <section className="prescription-review-handwriting" aria-labelledby="handwriting-review-title">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                    <div><h2 id="handwriting-review-title" className="text-lg font-semibold text-[#273b35]">Handwritten prescription</h2><p className="text-xs text-[#68766f]">{handwritingPages.length} page{handwritingPages.length === 1 ? "" : "s"}</p></div>
+                    <Button type="button" data-testid="button-print-handwriting" onClick={() => window.print()}><Printer size={15} />Print all pages</Button>
+                  </div>
+                  <div className="max-h-[680px] space-y-5 overflow-auto p-3" data-testid="reception-handwriting-pages">
                     {handwritingPages.map((strokes, index) => <section key={index} data-testid={`reception-handwriting-page-${index + 1}`}>
                       <p className="mx-auto mb-2 max-w-[760px] text-xs font-semibold text-muted-foreground">Page {index + 1} of {handwritingPages.length}</p>
                       <HandwrittenSheetPreview
@@ -526,7 +467,7 @@ export function PrescriptionReviewPage() {
                       breakAfter={index < handwritingPages.length - 1}
                     />)}
                   </PrintPortal>
-                </Panel>
+                </section>
               )}
 
               {settingsQuery.isError ? (
@@ -537,21 +478,13 @@ export function PrescriptionReviewPage() {
               ) : settingsQuery.isLoading ? (
                 <section className="rounded-xl border border-[#e2e7df] bg-white p-5"><LoadingBlock label="Loading clinic services for billing" /></section>
               ) : (
-                <section className="rounded-xl border border-[#dce5dc] bg-white px-5 py-5 shadow-[0_5px_22px_rgba(37,62,50,.045)] md:px-6" data-testid="section-reception-billing">
-                  <div className="mb-1 flex items-center gap-2">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#eaf2ed] text-primary"><ClipboardList size={16} /></span>
-                    <div>
-                      <p className="text-[10px] font-bold uppercase tracking-[.14em] text-primary">Reception handoff</p>
-                      <h2 className="text-lg font-semibold text-[#273b35]">Invoice & fulfilment</h2>
-                    </div>
-                  </div>
+                <section className="prescription-review-billing" data-testid="section-reception-billing">
                   <PrescriptionBilling
                     patientId={readId(prescription.patientId)}
                     prescriptionId={text(prescription._id)}
                     items={billingItems}
                     settings={settings}
                     serviceIds={billingServiceIds}
-                    draftDirty={currentReceptionDraft?.dirty ?? false}
                     mode="receptionist"
                   />
                 </section>
