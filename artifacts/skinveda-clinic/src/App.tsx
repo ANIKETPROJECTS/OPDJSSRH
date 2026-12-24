@@ -294,6 +294,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
   const showHeaderBack = Boolean(activeLink && (
     location === '/'
     || isPatientSubroute
+    || (location === '/prescription-review' && hasSafeReturnRoute())
     || location.startsWith('/prescription-review/')
     || location === '/settings'
     || (location === '/patients' && hasSafeReturnRoute())

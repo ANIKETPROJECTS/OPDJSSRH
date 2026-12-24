@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { BackButton } from "../components/back-button";
 import {
   getReturnRoute,
-  hasSafeReturnRoute,
   normalizeInternalAppRoute,
   replaceCurrentQueryState,
   routeWithQuery,
@@ -28,7 +25,6 @@ import {
   CalendarDays,
   Phone,
   Printer,
-  RefreshCw,
   Search,
 } from "lucide-react";
 import { PrescriptionBilling } from "../components/prescription-billing";
@@ -42,7 +38,6 @@ import {
   EmptyState,
   ErrorNotice,
   LoadingBlock,
-  PageTitle,
   displayDate,
   record,
   rows,
@@ -164,7 +159,6 @@ function HandwrittenSheetPreview({ strokes, patient, settings, date, print = fal
 }
 
 export function PrescriptionReviewPage() {
-  const queryClient = useQueryClient();
   const [location, setLocation] = useLocation();
   const initialParams = (() => {
     const current = new URLSearchParams(window.location.search);
@@ -291,15 +285,6 @@ export function PrescriptionReviewPage() {
     setLocation(routeWithSource(`/prescription-review/${encodeURIComponent(id)}`, queueRoute));
   }
 
-  async function refreshAll() {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: getListPrescriptionsQueryKey({}) }),
-      queryClient.invalidateQueries({ queryKey: getListBillsQueryKey({}) }),
-      ...(selectedId ? [queryClient.invalidateQueries({ queryKey: getGetPrescriptionQueryKey(selectedId) })] : []),
-      queryClient.invalidateQueries({ queryKey: getGetClinicSettingsQueryKey() }),
-    ]);
-  }
-
   const items = Array.isArray(prescription.items) ? prescription.items.map(record) : [];
   const serviceIds = Array.isArray(prescription.serviceIds) ? prescription.serviceIds.map(String) : [];
   const billingItems = items.map((item) => ({
@@ -317,13 +302,7 @@ export function PrescriptionReviewPage() {
 
   return (
     <div className="receptionist-review-page w-full px-4 pb-12 pt-5 sm:px-6 md:px-8">
-      {!selectedId ? <PageTitle
-        title="Prescription review"
-        action={<div className="flex gap-2">{hasSafeReturnRoute() && <BackButton fallback="/prescription-review" />}<Button type="button" data-testid="button-refresh-prescription-review" onClick={() => void refreshAll()} disabled={listQuery.isFetching || detailQuery.isFetching}>
-            <RefreshCw size={15} className={listQuery.isFetching || detailQuery.isFetching ? "animate-spin" : ""} />
-            Refresh
-          </Button></div>}
-      /> : <div className="mb-5 flex min-h-11 items-center justify-end gap-3 border-b border-[#dfe6df] pb-3">
+      {selectedId && <div className="mb-5 flex min-h-11 items-center justify-end gap-3 border-b border-[#dfe6df] pb-3">
         <span className="font-mono text-xs font-semibold tracking-wide text-[#53675d]" data-testid="text-prescription-id">{text(prescription.prescriptionNo, "Prescription ID pending")}</span>
       </div>}
 
