@@ -1,4 +1,4 @@
-import { displayDate, record, Select, text, type ApiRow } from "./clinic-ui";
+import { displayDate, record, text, type ApiRow } from "./clinic-ui";
 
 function Value({ label, value, testId }: { label: string; value: unknown; testId?: string }) {
   const content = text(value);
@@ -9,13 +9,10 @@ function Value({ label, value, testId }: { label: string; value: unknown; testId
   </div>;
 }
 
-export function ReceptionPrescriptionDetail({ prescription, patient, services, medicineSources, onMedicineSourceChange, purchaseLocked }: {
+export function ReceptionPrescriptionDetail({ prescription, patient, services }: {
   prescription: ApiRow;
   patient: ApiRow;
   services: ApiRow[];
-  medicineSources: Record<number, "clinic" | "outside">;
-  onMedicineSourceChange: (index: number, source: "clinic" | "outside") => void;
-  purchaseLocked: boolean;
 }) {
   const items = Array.isArray(prescription.items) ? prescription.items.map(record) : [];
   const serviceIds = Array.isArray(prescription.serviceIds) ? prescription.serviceIds.map(String) : [];
@@ -55,9 +52,6 @@ export function ReceptionPrescriptionDetail({ prescription, patient, services, m
 
     <section className="prescription-review-section" data-testid="section-review-medicine-editor">
       <div className="prescription-review-section-heading"><h3>Medicines</h3><span>{items.length}</span></div>
-      {items.length > 0 && <p className="prescription-review-purchase-note">
-        {purchaseLocked ? "Purchase choice is locked because billing has already been issued." : "Choose Clinic or Purchased outside. Clinic items are billed and deducted from stock; outside items are not charged here."}
-      </p>}
       {items.length ? <div className="prescription-review-medicines" data-testid="list-review-medicines">
         {items.map((item, index) => <article key={`${text(item.medicineId)}-${index}`} className="prescription-review-medicine" data-testid={`card-review-medicine-${index}`}>
           <div className="prescription-review-medicine-fields-scroll">
@@ -70,21 +64,6 @@ export function ReceptionPrescriptionDetail({ prescription, patient, services, m
               </dd>
             </div>
             {(["dose", "frequency", "timing", "duration", "instructions"] as const).map((key) => <Value key={key} label={key === "instructions" ? "Instructions" : key[0].toUpperCase() + key.slice(1)} value={item[key]} />)}
-            <div className="prescription-review-medicine-source">
-              <dt className="prescription-review-field-label">Purchase</dt>
-              <dd className="prescription-review-field-value">
-                <Select
-                  aria-label={`Purchase source for ${text(item.medicineName, "medicine")}`}
-                  data-testid={`select-review-medicine-source-${index}`}
-                  value={medicineSources[index] ?? (text(item.purchaseSource) === "outside" ? "outside" : "clinic")}
-                  onChange={(source) => onMedicineSourceChange(index, source as "clinic" | "outside")}
-                  disabled={purchaseLocked}
-                >
-                  <option value="clinic">Clinic</option>
-                  <option value="outside">Purchased outside</option>
-                </Select>
-              </dd>
-            </div>
           </dl>
           </div>
         </article>)}

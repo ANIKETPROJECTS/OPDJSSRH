@@ -188,14 +188,11 @@ export function PrescriptionReviewPage() {
   const [activeQueue, setActiveQueue] = useState<"today" | "previous">(() => initialParams.get("queue") === "previous" ? "previous" : "today");
   const [searchDate, setSearchDate] = useState(() => initialParams.get("date") ?? (activeQueue === "today" ? today : ""));
   const [listPage, setListPage] = useState(() => Math.max(1, Number(initialParams.get("page")) || 1));
-  const [medicineSources, setMedicineSources] = useState<Record<number, "clinic" | "outside">>({});
-  const [purchaseSubmissionLocked, setPurchaseSubmissionLocked] = useState(false);
   const filterKey = useRef(`${activeQueue}|${searchDate}|${searchTerm}`);
   const locationPath = location.split("?")[0] || "/prescription-review";
   const legacyQueryId = new URLSearchParams(location.split("?")[1] || "").get("prescriptionId") || "";
   const routePrescriptionId = locationPath.match(/^\/prescription-review\/([^/]+)\/?$/)?.[1] ?? "";
   const selectedId = routePrescriptionId ? decodeURIComponent(routePrescriptionId) : legacyQueryId;
-  useEffect(() => setPurchaseSubmissionLocked(false), [selectedId]);
   const listQuery = useListPrescriptions({}, {
     query: {
       queryKey: getListPrescriptionsQueryKey({}),
@@ -308,16 +305,8 @@ export function PrescriptionReviewPage() {
   }
 
   const items = Array.isArray(prescription.items) ? prescription.items.map(record) : [];
-  const purchaseSourceSignature = items.map((item) => text(item.purchaseSource) === "outside" ? "outside" : "clinic").join("|");
-  useEffect(() => {
-    setMedicineSources(Object.fromEntries(items.map((item, index) => [
-      index,
-      text(item.purchaseSource) === "outside" ? "outside" : "clinic",
-    ])));
-  }, [selectedId, purchaseSourceSignature]);
   const prescriptionBills = billForPrescription.get(text(prescription._id)) ?? [];
   const purchaseChoicesLocked =
-    purchaseSubmissionLocked ||
     billsQuery.isLoading ||
     billsQuery.isError ||
     Number(prescription.billingRevision) > 0 ||
@@ -445,9 +434,6 @@ export function PrescriptionReviewPage() {
                   prescription={prescription}
                   patient={patient}
                   services={Array.isArray(settings.services) ? settings.services.map(record) : []}
-                  medicineSources={medicineSources}
-                  onMedicineSourceChange={(index, source) => setMedicineSources((current) => ({ ...current, [index]: source }))}
-                  purchaseLocked={purchaseChoicesLocked}
                 />
               </section>
 
@@ -498,8 +484,7 @@ export function PrescriptionReviewPage() {
                     items={billingItems}
                     settings={settings}
                     serviceIds={billingServiceIds}
-                    medicineSources={medicineSources}
-                    onInvoiceSubmissionChange={setPurchaseSubmissionLocked}
+                    purchaseLocked={purchaseChoicesLocked}
                     mode="receptionist"
                   />
                 </section>

@@ -2829,10 +2829,10 @@ select.input-control {
 }
 .receptionist-review-page .prescription-review-medicine-fields {
   display: grid;
-  grid-template-columns: minmax(175px, 1.35fr) minmax(90px, .8fr) minmax(100px, .9fr) minmax(90px, .8fr) minmax(90px, .8fr) minmax(165px, 1.3fr) minmax(145px, 1.2fr);
+  grid-template-columns: minmax(180px, 1.4fr) minmax(100px, .8fr) minmax(100px, .8fr) minmax(95px, .8fr) minmax(90px, .7fr) minmax(180px, 1.5fr);
   align-items: start;
   gap: 8px 14px;
-  min-width: 855px;
+  min-width: 815px;
   margin: 0;
 }
 .receptionist-review-page .prescription-review-medicine-fields-scroll {
@@ -2861,16 +2861,6 @@ select.input-control {
   color: #4b5563;
   font-size: 14px;
   font-weight: 500;
-}
-.receptionist-review-page .prescription-review-medicine-source .clinic-select-trigger {
-  width: 100%;
-  min-height: 40px;
-  font-size: 14px;
-}
-.receptionist-review-page .prescription-review-purchase-note {
-  margin: 8px 0 0;
-  color: #59685f;
-  font-size: 14px;
 }
 .receptionist-review-page .prescription-review-medicines {
   border: 0;
@@ -3072,22 +3062,58 @@ select.input-control {
   font-size: 14px;
   font-weight: 600;
 }
-.receptionist-review-page .prescription-medicine-purchases-summary {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 4px 12px;
+.receptionist-review-page .prescription-medicine-purchase-list {
   padding: 12px 0;
-  color: #374151;
+}
+.receptionist-review-page .prescription-medicine-purchase-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding-bottom: 8px;
+  color: #30483d;
   font-size: 15px;
 }
-.receptionist-review-page .prescription-medicine-purchases-summary strong {
-  color: #111827;
-}
-.receptionist-review-page .prescription-medicine-purchases-summary span:last-child {
-  grid-column: 1 / -1;
+.receptionist-review-page .prescription-medicine-purchase-heading span {
   color: #6b7280;
   font-size: 14px;
+}
+.receptionist-review-page .prescription-medicine-purchase-choice {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid #e4e9e4;
+  padding: 11px 0;
+  color: #111827;
+  font-size: 15px;
+}
+.receptionist-review-page .prescription-medicine-purchase-choice input,
+.receptionist-review-page .prescription-invoice-line-name input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #176c5d;
+}
+.receptionist-review-page .prescription-medicine-purchase-choice strong {
+  color: #374151;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.receptionist-review-page .prescription-medicine-purchase-list.is-locked .prescription-medicine-purchase-choice {
+  color: #374151;
+}
+.receptionist-review-page .prescription-medicine-purchase-warning {
+  margin: 6px 0 0;
+  color: #9a5b00;
+  font-size: 14px;
+}
+.receptionist-review-page .prescription-invoice-line-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
 }
 .receptionist-review-page .prescription-bulk-payment-lines > div {
   font-size: 15px;
@@ -3115,7 +3141,7 @@ select.input-control {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .receptionist-review-page .prescription-review-medicine-fields {
-    min-width: 855px;
+    min-width: 815px;
   }
 }
 @media (max-width: 500px) {
@@ -3129,7 +3155,7 @@ select.input-control {
     grid-template-columns: 1fr;
   }
   .receptionist-review-page .prescription-review-medicine-fields {
-    min-width: 855px;
+    min-width: 815px;
   }
   .receptionist-review-page .prescription-bulk-payment-bar,
   .receptionist-review-page .prescription-invoice-summary {
