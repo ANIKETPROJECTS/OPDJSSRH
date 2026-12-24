@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { getGetStockQueryKey, getListBillsQueryKey, getListMedicinesQueryKey, useAddBillPayment, useCreatePrescriptionInvoices, useGetStock, useListBills, useListMedicines, useRecordPrescriptionMedicineReturns, useRecordPrescriptionPayments } from "@workspace/api-client-react";
+import { getGetStockQueryKey, getListBillsQueryKey, getListMedicinesQueryKey, useAddBillPayment, useAdjustPrescriptionMedicinePurchases, useCreatePrescriptionInvoices, useGetStock, useListBills, useListMedicines, useRecordPrescriptionPayments } from "@workspace/api-client-react";
 import { Button, ErrorNotice, Field, Select, money, number, record, rows, text, todayString, type ApiRow } from "./clinic-ui";
 
 type Item = { medicineId: string | null; medicineName: string; quantity: number; purchaseSource?: "clinic" | "outside" };
@@ -42,7 +42,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
   const medicinesQuery = useListMedicines({}, { query: { queryKey: getListMedicinesQueryKey({}), refetchInterval: 30_000, refetchOnWindowFocus: true } });
   const stockQuery = useGetStock({ query: { queryKey: getGetStockQueryKey(), refetchInterval: 30_000, refetchOnWindowFocus: true } });
   const createInvoices = useCreatePrescriptionInvoices();
-  const returnPrescriptionMedicines = useRecordPrescriptionMedicineReturns();
+  const adjustPrescriptionMedicinePurchases = useAdjustPrescriptionMedicinePurchases();
   const addPayment = useAddBillPayment();
   const recordPrescriptionPayments = useRecordPrescriptionPayments();
   const services = Array.isArray(settings.services) ? settings.services.map(record).filter((service) => service.active !== false) : [];
@@ -65,7 +65,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
   }
   const hasDuplicateMedicineIds = [...medicineIdCounts.values()].some((count) => count > 1);
   const medicineInvoicePayments = Array.isArray(medicineInvoice?.payments) ? medicineInvoice.payments : [];
-  const canReturnUnpaidMedicineInvoice = mode === "receptionist" &&
+  const canAdjustUnpaidMedicineInvoice = mode === "receptionist" &&
     Boolean(medicineInvoice) &&
     text(medicineInvoice?.status) === "Due" &&
     number(medicineInvoice?.paidPaise) === 0 &&
@@ -76,7 +76,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
     number(medicineInvoice?.returnedPaise) === 0 &&
     !hasDuplicateMedicineIds;
   const purchaseChoicesLocked = billsQuery.isLoading || billsQuery.isError ||
-    ((billingRevision > 0 || invoices.length > 0) && !canReturnUnpaidMedicineInvoice);
+    ((billingRevision > 0 || invoices.length > 0) && !canAdjustUnpaidMedicineInvoice);
   const clinicMedicineItems = mode === "receptionist"
     ? prescribed.filter((entry) => sourceFor(entry) === "clinic")
     : includeMedicines ? prescribed : [];
@@ -88,18 +88,6 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
   const clinicPurchaseChoicesDirty = mode === "receptionist" && prescribed.some(({ item, index }) => (
     sourceFor({ item, index }) !== savedSourceFor({ item, index })
   ));
-  const newlyOutsideItems = prescribed.filter(({ item, index }) =>
-    sourceFor({ item, index }) === "outside" && savedSourceFor({ item, index }) !== "outside",
-  );
-  const newlyOutsideMedicineIds = new Set(newlyOutsideItems.map(({ item }) => text(item.medicineId)));
-  const medicineReturnAmountPaise = Array.isArray(medicineInvoice?.lines)
-    ? medicineInvoice.lines.reduce((sum, value) => {
-      const line = record(value);
-      return line.type === "medicine" && newlyOutsideMedicineIds.has(text(line.medicineId))
-        ? sum + number(line.totalPaise)
-        : sum;
-    }, 0)
-    : 0;
   const missingCatalog = clinicMedicineItems.filter(({ item }) => !item.medicineId);
   const billable = clinicMedicineItems.filter(({ item }) => item.medicineId);
   const selectedServices = services.filter((service) => serviceIds.includes(text(service.id)));
@@ -172,11 +160,11 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
         const response = record(result);
         const returnedBill = record(response.bill);
         const returnRecord = record(response.returnRecord);
-        const updatedInvoice = {
-          ...medicineInvoice,
+        const updatedInvoice: ApiRow = {
+          ...record(medicineInvoice),
           ...returnedBill,
-          returnedPaise: number(returnRecord.amountPaise),
-          returnCount: 1,
+          returnedPaise: number(medicineInvoice.returnedPaise) + number(returnRecord.amountPaise),
+          returnCount: number(medicineInvoice.returnCount) + 1,
         };
         setCreated({
           prescriptionId,

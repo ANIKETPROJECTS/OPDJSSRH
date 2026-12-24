@@ -19,6 +19,20 @@ const billLineSchema = new Schema(
   { _id: false },
 );
 
+const prescriptionPurchaseAdjustmentSchema = new Schema(
+  {
+    medicineId: { type: Schema.Types.ObjectId, ref: "Medicine", required: true },
+    medicineName: { type: String, required: true },
+    batchId: { type: Schema.Types.ObjectId, ref: "Batch", required: true },
+    quantity: { type: Number, required: true, min: 1 },
+    amountPaise: { type: Number, required: true, min: 0 },
+    choice: { type: String, enum: ["outside"], required: true },
+    reason: { type: String, required: true },
+    adjustedAt: { type: Date, default: Date.now },
+  },
+  { _id: false },
+);
+
 const billSchema = new Schema(
   {
     invoiceNo: { type: String, required: true, unique: true },
@@ -38,10 +52,13 @@ const billSchema = new Schema(
     payments: { type: [paymentSchema], default: [] },
     paidPaise: { type: Number, required: true, min: 0 },
     duePaise: { type: Number, required: true, min: 0 },
-    status: { type: String, enum: ["Paid", "Partial", "Due", "Cancelled", "Returned"], required: true },
+    status: { type: String, enum: ["Paid", "Partial", "Due", "Cancelled", "Returned", "Adjusted"], required: true },
     medicinesProvided: { type: Boolean, default: false },
     medicinesProvidedAt: { type: Date, default: null },
     medicinesProvidedBy: { type: String, default: "" },
+    originalIssuedLines: { type: [billLineSchema], default: [] },
+    originalIssuedTotalPaise: { type: Number, default: null },
+    prescriptionPurchaseAdjustments: { type: [prescriptionPurchaseAdjustmentSchema], default: [] },
     cancelledAt: { type: Date, default: null },
     cancelReason: { type: String, default: "" },
     isDemo: { type: Boolean, default: false },

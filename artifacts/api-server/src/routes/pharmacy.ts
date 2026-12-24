@@ -23,7 +23,7 @@ import {
   stockAdjustmentInput,
   supplierInput,
 } from "../lib/clinical-validation";
-import { CreatePrescriptionInvoicesBody, ListBillsQueryParams, RecordPrescriptionMedicineReturnsBody, RecordPrescriptionPaymentsBody, UpdateBillMedicineProvidedBody } from "@workspace/api-zod";
+import { AdjustPrescriptionMedicinePurchasesBody, CreatePrescriptionInvoicesBody, ListBillsQueryParams, RecordPrescriptionPaymentsBody, UpdateBillMedicineProvidedBody } from "@workspace/api-zod";
 import { requireAdmin } from "../lib/auth";
 import {
   calculateTaxable,
@@ -917,9 +917,9 @@ router.post("/prescriptions/:id/invoices", async (req, res): Promise<void> => {
   res.status(201).json({ items: invoices, total: invoices.length });
 });
 
-router.post("/prescriptions/:id/medicine-purchase-returns", async (req, res): Promise<void> => {
+router.post("/prescriptions/:id/medicine-purchase-adjustments", async (req, res): Promise<void> => {
   const prescriptionId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
-  const parsed = RecordPrescriptionMedicineReturnsBody.safeParse(req.body);
+  const parsed = AdjustPrescriptionMedicinePurchasesBody.safeParse(req.body);
   if (!validId(prescriptionId) || !parsed.success) {
     invalid(res, parsed.success ? "Choose a valid prescription." : parsed.error.issues[0]?.message ?? "Review medicine purchase choices.");
     return;
@@ -927,12 +927,16 @@ router.post("/prescriptions/:id/medicine-purchase-returns", async (req, res): Pr
   const result = await transaction(async (session) => {
     const prescription = await PrescriptionModel.findById(prescriptionId).session(session);
     if (!prescription) throw Object.assign(new Error("Prescription not found."), { statusCode: 404 });
-    const bill = await BillModel.findOne({
+    const medicineBills = await BillModel.find({
       prescriptionId: prescription._id,
       invoiceCategory: "medicine",
       status: { $ne: "Cancelled" },
     }).sort({ createdAt: -1 }).session(session);
-    if (!bill) throw Object.assign(new Error("The prescription has no medicine invoice to adjust."), { statusCode: 404 });
+    if (medicineBills.length === 0) throw Object.assign(new Error("The prescription has no medicine invoice to adjust."), { statusCode: 404 });
+    if (medicineBills.length !== 1) {
+      throw Object.assign(new Error("Multiple medicine invoices exist for this prescription. Ask an administrator to review them before changing purchase choices."), { statusCode: 409 });
+    }
+    const bill = medicineBills[0];
     if (
       bill.status !== "Due" ||
       bill.paidPaise !== 0 ||
@@ -940,11 +944,11 @@ router.post("/prescriptions/:id/medicine-purchase-returns", async (req, res): Pr
       bill.payments.length > 0 ||
       bill.medicinesProvided
     ) {
-      throw Object.assign(new Error("Only a fully unpaid medicine invoice with no recorded handoff can be adjusted."), { statusCode: 409 });
+      throw Object.assign(new Error("Only an unpaid medicine invoice with no recorded handoff can be changed."), { statusCode: 409 });
     }
-    const priorReturnCount = await ReturnModel.countDocuments({ type: "sale", referenceId: bill._id }).session(session);
-    if (priorReturnCount > 0) {
-      throw Object.assign(new Error("This medicine invoice already has a return record and cannot be adjusted again."), { statusCode: 409 });
+    const priorReturns = await ReturnModel.exists({ type: "sale", referenceId: bill._id }).session(session);
+    if (priorReturns) {
+      throw Object.assign(new Error("This invoice has a return history and cannot be changed through purchase choices."), { statusCode: 409 });
     }
 
     type PrescriptionMedicine = { medicineId?: unknown; medicineName?: unknown; quantity?: unknown; purchaseSource?: string };
@@ -971,7 +975,7 @@ router.post("/prescriptions/:id/medicine-purchase-returns", async (req, res): Pr
       if (!clinicIndexes.has(index)) outsideItemIndexes.add(index);
     });
     if (outsideItemIndexes.size === 0) {
-      throw Object.assign(new Error("Uncheck at least one clinic medicine before recording a return."), { statusCode: 400 });
+      throw Object.assign(new Error("No new medicine purchase changes were selected."), { statusCode: 400 });
     }
 
     const medicineIdCounts = new Map<string, number>();
@@ -980,7 +984,10 @@ router.post("/prescriptions/:id/medicine-purchase-returns", async (req, res): Pr
       if (medicineId) medicineIdCounts.set(medicineId, (medicineIdCounts.get(medicineId) ?? 0) + 1);
     }
     const medicineLines = bill.lines as unknown as Array<{ type: string; medicineId?: unknown; batchId?: unknown; quantity: number; totalPaise: number }>;
-    const returnQuantityByBatch = new Map<string, { medicineId: string; quantity: number }>();
+    const linesToRemove = new Set<string>();
+    const linesByBatch = new Map<string, { medicineId: string; quantity: number; amountPaise: number }>();
+    const adjustments: Array<{ medicineId: mongoose.Types.ObjectId; medicineName: string; batchId: mongoose.Types.ObjectId; quantity: number; amountPaise: number; choice: "outside"; reason: string }> = [];
+    let adjustedPaise = 0;
     for (const index of outsideItemIndexes) {
       const item = items[index];
       const medicineId = String(item.medicineId ?? "");
@@ -996,52 +1003,54 @@ router.post("/prescriptions/:id/medicine-purchase-returns", async (req, res): Pr
       }
       for (const line of matchingLines) {
         const batchId = String(line.batchId);
-        const current = returnQuantityByBatch.get(batchId) ?? { medicineId, quantity: 0 };
+        linesToRemove.add(medicineId);
+        const current = linesByBatch.get(batchId) ?? { medicineId, quantity: 0, amountPaise: 0 };
         current.quantity += Number(line.quantity);
-        returnQuantityByBatch.set(batchId, current);
+        current.amountPaise += Number(line.totalPaise);
+        linesByBatch.set(batchId, current);
+        adjustments.push({
+          medicineId: new mongoose.Types.ObjectId(medicineId),
+          medicineName,
+          batchId: new mongoose.Types.ObjectId(batchId),
+          quantity: Number(line.quantity),
+          amountPaise: Number(line.totalPaise),
+          choice: "outside",
+          reason: "Patient opted not to purchase before medicine handoff.",
+        });
       }
     }
 
-    const reason = "Patient chose outside purchase before medicine handoff.";
-    const returnItems: Array<{ batchId: mongoose.Types.ObjectId; quantity: number; amountPaise: number }> = [];
-    let amountPaise = 0;
-    for (const [batchId, requested] of returnQuantityByBatch) {
+    if (!bill.originalIssuedLines.length && bill.originalIssuedTotalPaise == null) {
+      bill.originalIssuedLines = bill.lines.map((line) => line.toObject());
+      bill.originalIssuedTotalPaise = bill.totalPaise;
+    }
+    const reason = "Prescription medicine opted out before handoff; original stock deduction reversed.";
+    for (const [batchId, adjustment] of linesByBatch) {
       const batch = await BatchModel.findById(batchId).session(session);
-      if (!batch || String(batch.medicineId) !== requested.medicineId) {
+      if (!batch || String(batch.medicineId) !== adjustment.medicineId) {
         throw Object.assign(new Error("The billed medicine stock batch could not be verified. No changes were made."), { statusCode: 409 });
       }
-      const batchLines = medicineLines.filter((line) => line.type === "medicine" && String(line.batchId ?? "") === batchId);
-      const soldQuantity = batchLines.reduce((sum, line) => sum + Number(line.quantity), 0);
-      const lineTotalPaise = batchLines.reduce((sum, line) => sum + Number(line.totalPaise), 0);
-      if (requested.quantity > soldQuantity) {
-        throw Object.assign(new Error("The return quantity exceeds the billed quantity. No changes were made."), { statusCode: 409 });
-      }
-      const creditPaise = purchaseReturnCredit(lineTotalPaise, soldQuantity, 0, 0, requested.quantity);
-      amountPaise += creditPaise;
-      returnItems.push({ batchId: batch._id, quantity: requested.quantity, amountPaise: creditPaise });
-      batch.quantity += requested.quantity;
+      adjustedPaise += adjustment.amountPaise;
+      batch.quantity += adjustment.quantity;
       await batch.save({ session });
       await StockMovementModel.create([{
         medicineId: batch.medicineId,
         batchId: batch._id,
-        type: "sale_return",
-        quantityChange: requested.quantity,
+        type: "adjustment",
+        quantityChange: adjustment.quantity,
         referenceId: bill._id,
         reason,
       }], { session });
     }
 
-    const [returnRecord] = await ReturnModel.create([{
-      type: "sale",
-      referenceId: bill._id,
-      items: returnItems,
-      amountPaise,
-      reason,
-    }], { session });
-    bill.duePaise = Math.max(0, bill.totalPaise - bill.paidPaise - amountPaise);
-    if (amountPaise >= bill.totalPaise) bill.status = "Returned";
-    else if (bill.duePaise === 0) bill.status = "Paid";
-    else bill.status = "Due";
+    bill.prescriptionPurchaseAdjustments.push(...adjustments);
+    const remainingLines = bill.lines.filter((line) => !linesToRemove.has(String(line.medicineId ?? "")));
+    bill.set("lines", remainingLines.map((line) => line.toObject()));
+    bill.discountPaise = remainingLines.reduce((sum, line) => sum + Number(line.discountPaise), 0);
+    bill.gstPaise = remainingLines.reduce((sum, line) => sum + Number(line.gstPaise), 0);
+    bill.totalPaise = remainingLines.reduce((sum, line) => sum + Number(line.totalPaise), 0);
+    bill.duePaise = Math.max(0, bill.totalPaise - bill.paidPaise);
+    bill.status = remainingLines.length === 0 || bill.totalPaise === 0 ? "Adjusted" : "Due";
     await bill.save({ session });
 
     items.forEach((item, index) => {
@@ -1050,7 +1059,8 @@ router.post("/prescriptions/:id/medicine-purchase-returns", async (req, res): Pr
     await prescription.save({ session });
     return {
       bill: serialize(bill.toObject()),
-      returnRecord: serialize(returnRecord.toObject()),
+      adjustedPaise,
+      prescription: serialize(prescription.toObject()),
     };
   });
   res.json(result);

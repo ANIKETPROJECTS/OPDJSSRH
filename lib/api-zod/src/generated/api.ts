@@ -1411,24 +1411,24 @@ export const CreatePrescriptionInvoicesResponse = zod.object({
 
 
 /**
- * @summary Record returns when an unpaid prescription medicine is changed to outside purchase
+ * @summary Adjust an unpaid prescription medicine invoice when a patient opts out
  */
-export const RecordPrescriptionMedicineReturnsParams = zod.object({
+export const AdjustPrescriptionMedicinePurchasesParams = zod.object({
   "id": zod.coerce.string()
 })
 
-export const recordPrescriptionMedicineReturnsBodyClinicMedicineItemIndexesItemMin = 0;
-export const recordPrescriptionMedicineReturnsBodyClinicMedicineItemIndexesItemMax = 99;
+export const adjustPrescriptionMedicinePurchasesBodyClinicMedicineItemIndexesItemMin = 0;
+export const adjustPrescriptionMedicinePurchasesBodyClinicMedicineItemIndexesItemMax = 99;
 
-export const recordPrescriptionMedicineReturnsBodyClinicMedicineItemIndexesMax = 100;
+export const adjustPrescriptionMedicinePurchasesBodyClinicMedicineItemIndexesMax = 100;
 
 
 
-export const RecordPrescriptionMedicineReturnsBody = zod.object({
-  "clinicMedicineItemIndexes": zod.array(zod.int().min(recordPrescriptionMedicineReturnsBodyClinicMedicineItemIndexesItemMin).max(recordPrescriptionMedicineReturnsBodyClinicMedicineItemIndexesItemMax)).max(recordPrescriptionMedicineReturnsBodyClinicMedicineItemIndexesMax)
+export const AdjustPrescriptionMedicinePurchasesBody = zod.object({
+  "clinicMedicineItemIndexes": zod.array(zod.int().min(adjustPrescriptionMedicinePurchasesBodyClinicMedicineItemIndexesItemMin).max(adjustPrescriptionMedicinePurchasesBodyClinicMedicineItemIndexesItemMax)).max(adjustPrescriptionMedicinePurchasesBodyClinicMedicineItemIndexesMax)
 })
 
-export const RecordPrescriptionMedicineReturnsResponse = zod.record(zod.string(), zod.unknown())
+export const AdjustPrescriptionMedicinePurchasesResponse = zod.record(zod.string(), zod.unknown())
 
 
 /**

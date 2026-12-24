@@ -4982,21 +4982,21 @@ export const useCreatePrescriptionInvoices = <TError = ErrorType<void>,
       return useMutation(getCreatePrescriptionInvoicesMutationOptions(options), queryClient);
     }
 
-export const getRecordPrescriptionMedicineReturnsUrl = (id: string,) => {
+export const getAdjustPrescriptionMedicinePurchasesUrl = (id: string,) => {
 
 
 
 
-  return `/api/prescriptions/${id}/medicine-purchase-returns`
+  return `/api/prescriptions/${id}/medicine-purchase-adjustments`
 }
 
 /**
- * @summary Record returns when an unpaid prescription medicine is changed to outside purchase
+ * @summary Adjust an unpaid prescription medicine invoice when a patient opts out
  */
-export const recordPrescriptionMedicineReturns = async (id: string,
+export const adjustPrescriptionMedicinePurchases = async (id: string,
     prescriptionMedicinePurchaseChangeInput: PrescriptionMedicinePurchaseChangeInput, options?: Parameters<typeof customFetch>[1]): Promise<RecordResponse> => {
 
-  return customFetch<RecordResponse>(getRecordPrescriptionMedicineReturnsUrl(id),
+  return customFetch<RecordResponse>(getAdjustPrescriptionMedicinePurchasesUrl(id),
   {
     ...options,
     method: 'POST',
@@ -5009,13 +5009,13 @@ export const recordPrescriptionMedicineReturns = async (id: string,
 
 
 
-export const getRecordPrescriptionMedicineReturnsMutationKey = () => ['recordPrescriptionMedicineReturns'] as const;
+export const getAdjustPrescriptionMedicinePurchasesMutationKey = () => ['adjustPrescriptionMedicinePurchases'] as const;
 
-export const getRecordPrescriptionMedicineReturnsMutationOptions = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordPrescriptionMedicineReturns>>, TError,RecordPrescriptionMedicineReturnsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof recordPrescriptionMedicineReturns>>, TError,RecordPrescriptionMedicineReturnsMutationVariables, TContext> => {
+export const getAdjustPrescriptionMedicinePurchasesMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adjustPrescriptionMedicinePurchases>>, TError,AdjustPrescriptionMedicinePurchasesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof adjustPrescriptionMedicinePurchases>>, TError,AdjustPrescriptionMedicinePurchasesMutationVariables, TContext> => {
 
-const mutationKey = getRecordPrescriptionMedicineReturnsMutationKey();
+const mutationKey = getAdjustPrescriptionMedicinePurchasesMutationKey();
 const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
@@ -5025,10 +5025,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recordPrescriptionMedicineReturns>>, RecordPrescriptionMedicineReturnsMutationVariables> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adjustPrescriptionMedicinePurchases>>, AdjustPrescriptionMedicinePurchasesMutationVariables> = (props) => {
           const {id,data} = props ?? {};
 
-          return  recordPrescriptionMedicineReturns(id,data,requestOptions)
+          return  adjustPrescriptionMedicinePurchases(id,data,requestOptions)
         }
 
 
@@ -5038,21 +5038,21 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
   return  { mutationFn, ...mutationOptions }}
 
-    export type RecordPrescriptionMedicineReturnsMutationResult = NonNullable<Awaited<ReturnType<typeof recordPrescriptionMedicineReturns>>>
-    export type RecordPrescriptionMedicineReturnsMutationBody = BodyType<PrescriptionMedicinePurchaseChangeInput>
-    export type RecordPrescriptionMedicineReturnsMutationError = ErrorType<void>
-    export type RecordPrescriptionMedicineReturnsMutationVariables = {id: string;data: BodyType<PrescriptionMedicinePurchaseChangeInput>}
+    export type AdjustPrescriptionMedicinePurchasesMutationResult = NonNullable<Awaited<ReturnType<typeof adjustPrescriptionMedicinePurchases>>>
+    export type AdjustPrescriptionMedicinePurchasesMutationBody = BodyType<PrescriptionMedicinePurchaseChangeInput>
+    export type AdjustPrescriptionMedicinePurchasesMutationError = ErrorType<void>
+    export type AdjustPrescriptionMedicinePurchasesMutationVariables = {id: string;data: BodyType<PrescriptionMedicinePurchaseChangeInput>}
 
-    /** @summary Record returns when an unpaid prescription medicine is changed to outside purchase */
-export const useRecordPrescriptionMedicineReturns = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordPrescriptionMedicineReturns>>, TError,RecordPrescriptionMedicineReturnsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+    /** @summary Adjust an unpaid prescription medicine invoice when a patient opts out */
+export const useAdjustPrescriptionMedicinePurchases = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adjustPrescriptionMedicinePurchases>>, TError,AdjustPrescriptionMedicinePurchasesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof recordPrescriptionMedicineReturns>>,
+        Awaited<ReturnType<typeof adjustPrescriptionMedicinePurchases>>,
         TError,
-        RecordPrescriptionMedicineReturnsMutationVariables,
+        AdjustPrescriptionMedicinePurchasesMutationVariables,
         TContext
       > => {
-      return useMutation(getRecordPrescriptionMedicineReturnsMutationOptions(options), queryClient);
+      return useMutation(getAdjustPrescriptionMedicinePurchasesMutationOptions(options), queryClient);
     }
 
 export const getGetBillUrl = (id: string,) => {
