@@ -9,8 +9,8 @@ Issued invoices must not be cancelled or deleted. Number invoices with an SV cat
 
 **How to apply:** Preserve invoice records and financial details. Do not offer cancellation controls. Keep numbering unique under concurrent creation, and preserve old numbers when an approved renumbering occurs. Do not increment the prescription's billing lock for an outside-only choice when no invoice is created; only clinic-selected medicines should create medicine bill lines and stock movements.
 
-For an issued medicine invoice, reception may change clinic-versus-outside choices only while the invoice remains unpaid and medicines have not been handed out. Record each changed clinic item as a sale return, restore its stock, reduce the invoice balance, and retain the original invoice. Paid, partly paid, or handed-out medicine invoices stay fixed.
+For an unpaid medicine invoice where medicines have not been handed out, reception can change clinic-versus-outside choices directly. This is not a customer return. Deduct stock only when medicine billing is finalized; retain the issued invoice and an audit of changes. Paid, partly paid, or handed-out medicine invoices stay fixed.
 
-**Why:** The user chose a return record as the way to correct unpaid prescription medicine selections while preserving billing history.
+**Why:** The user clarified that opting not to buy before billing is not a return, and stock should be deducted only at final billing.
 
-**How to apply:** Keep the invoice and its number. Record return quantity and credit against the original invoice, return the batch quantity to stock transactionally, and update the prescription's purchase source. Require no recorded payments and no medicine handoff; do not edit paid, partly paid, or handed-out invoices.
+**How to apply:** Keep the invoice and its number and original values. Update choices and balance transactionally. For old unpaid invoices already deducted from stock, reverse their stock deduction as an adjustment, not a customer return. Require no recorded payments and no medicine handoff; do not edit paid, partly paid, or handed-out invoices.

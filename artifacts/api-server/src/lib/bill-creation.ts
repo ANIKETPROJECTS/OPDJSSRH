@@ -27,6 +27,7 @@ export async function createBillInSession(
   session: ClientSession,
   invoiceCategory?: InvoiceCategory,
   medicinePriceMode: "selling" | "mrpInclusive" = "selling",
+  deferMedicineStock = false,
 ) {
   const settings = await ClinicSettingsModel.findOne({ key: "primary" }).session(session).lean();
   if (!settings) throw new Error("Clinic settings are not available.");
@@ -71,7 +72,7 @@ export async function createBillInSession(
         if (anyAvailable) throw Object.assign(new Error("The selected batch does not have enough stock."), { statusCode: 409 });
         throw Object.assign(new Error("No unexpired batch has enough stock for this medicine."), { statusCode: 409 });
       }
-      const decremented = await BatchModel.findOneAndUpdate(
+      const decremented = deferMedicineStock ? selected : await BatchModel.findOneAndUpdate(
         { _id: selected._id, expiry: { $gte: today }, quantity: { $gte: requested.quantity } },
         { $inc: { quantity: -requested.quantity } },
         { returnDocument: "after", session },
@@ -191,10 +192,12 @@ export async function createBillInSession(
       paidPaise,
       duePaise: totalPaise - paidPaise,
       status: totalPaise - paidPaise === 0 ? "Paid" : paidPaise > 0 ? "Partial" : "Due",
+      stockDeducted: !deferMedicineStock,
     }],
     { session },
   );
   for (const line of adjustedLines) {
+    if (deferMedicineStock) continue;
     if (line.type !== "medicine" || !line.medicineId || !line.batchId) continue;
     await StockMovementModel.create(
       [{

@@ -59,6 +59,24 @@ async function transaction<T>(work: (session: ClientSession) => Promise<T>): Pro
   }
 }
 
+async function finalizeMedicineStock(bill: any, session: ClientSession): Promise<void> {
+  if (bill.stockDeducted !== false) return;
+  for (const line of bill.lines) {
+    if (line.type !== "medicine") continue;
+    const batch = await BatchModel.findOneAndUpdate(
+      { _id: line.batchId, medicineId: line.medicineId, expiry: { $gte: clinicDate() }, quantity: { $gte: line.quantity } },
+      { $inc: { quantity: -line.quantity } },
+      { returnDocument: "after", session },
+    );
+    if (!batch) throw Object.assign(new Error(`Stock is no longer available for ${line.name}. No payment was recorded.`), { statusCode: 409 });
+    await StockMovementModel.create([{
+      medicineId: line.medicineId, batchId: line.batchId, type: "sale",
+      quantityChange: -line.quantity, referenceId: bill._id,
+    }], { session });
+  }
+  bill.stockDeducted = true;
+}
+
 async function nextMedicineBatchCode(
   medicineId: mongoose.Types.ObjectId,
   medicineName: string,
@@ -910,7 +928,7 @@ router.post("/prescriptions/:id/invoices", async (req, res): Promise<void> => {
         discountPaise: 0,
         lines,
         payments: [],
-      }, session, category, category === "medicine" ? "mrpInclusive" : "selling"));
+      }, session, category, category === "medicine" ? "mrpInclusive" : "selling", category === "medicine"));
     }
     return invoices;
   });
@@ -938,7 +956,7 @@ router.post("/prescriptions/:id/medicine-purchase-adjustments", async (req, res)
     }
     const bill = medicineBills[0];
     if (
-      bill.status !== "Due" ||
+      !["Due", "Adjusted"].includes(bill.status) ||
       bill.paidPaise !== 0 ||
       bill.duePaise !== bill.totalPaise ||
       bill.payments.length > 0 ||
@@ -964,17 +982,11 @@ router.post("/prescriptions/:id/medicine-purchase-adjustments", async (req, res)
       throw Object.assign(new Error("Choose valid prescribed medicines."), { statusCode: 400 });
     }
 
-    const outsideItemIndexes = new Set<number>();
+    const changedItemIndexes = new Set<number>();
     items.forEach((item, index) => {
-      if (item.purchaseSource === "outside") {
-        if (clinicIndexes.has(index)) {
-          throw Object.assign(new Error("A medicine already marked as outside cannot be added to an issued invoice."), { statusCode: 409 });
-        }
-        return;
-      }
-      if (!clinicIndexes.has(index)) outsideItemIndexes.add(index);
+      if ((item.purchaseSource !== "outside") !== clinicIndexes.has(index)) changedItemIndexes.add(index);
     });
-    if (outsideItemIndexes.size === 0) {
+    if (changedItemIndexes.size === 0) {
       throw Object.assign(new Error("No new medicine purchase changes were selected."), { statusCode: 400 });
     }
 
@@ -983,12 +995,14 @@ router.post("/prescriptions/:id/medicine-purchase-adjustments", async (req, res)
       const medicineId = String(item.medicineId ?? "");
       if (medicineId) medicineIdCounts.set(medicineId, (medicineIdCounts.get(medicineId) ?? 0) + 1);
     }
-    const medicineLines = bill.lines as unknown as Array<{ type: string; medicineId?: unknown; batchId?: unknown; quantity: number; totalPaise: number }>;
-    const linesToRemove = new Set<string>();
-    const linesByBatch = new Map<string, { medicineId: string; quantity: number; amountPaise: number }>();
-    const adjustments: Array<{ medicineId: mongoose.Types.ObjectId; medicineName: string; batchId: mongoose.Types.ObjectId; quantity: number; amountPaise: number; choice: "outside"; reason: string }> = [];
+    if (!bill.originalIssuedLines.length && bill.originalIssuedTotalPaise == null) {
+      bill.originalIssuedLines = bill.lines.map((line: any) => line.toObject());
+      bill.originalIssuedTotalPaise = bill.totalPaise;
+    }
+    const medicineLines = bill.originalIssuedLines as unknown as Array<{ type: string; medicineId?: unknown; batchId?: unknown; quantity: number; totalPaise: number }>;
+    const adjustments: Array<{ medicineId: mongoose.Types.ObjectId; medicineName: string; batchId: mongoose.Types.ObjectId; quantity: number; amountPaise: number; choice: "outside" | "clinic"; reason: string }> = [];
     let adjustedPaise = 0;
-    for (const index of outsideItemIndexes) {
+    for (const index of changedItemIndexes) {
       const item = items[index];
       const medicineId = String(item.medicineId ?? "");
       const medicineName = String(item.medicineName ?? "medicine");
@@ -1003,58 +1017,53 @@ router.post("/prescriptions/:id/medicine-purchase-adjustments", async (req, res)
       }
       for (const line of matchingLines) {
         const batchId = String(line.batchId);
-        linesToRemove.add(medicineId);
-        const current = linesByBatch.get(batchId) ?? { medicineId, quantity: 0, amountPaise: 0 };
-        current.quantity += Number(line.quantity);
-        current.amountPaise += Number(line.totalPaise);
-        linesByBatch.set(batchId, current);
+        adjustedPaise += Number(line.totalPaise);
         adjustments.push({
           medicineId: new mongoose.Types.ObjectId(medicineId),
           medicineName,
           batchId: new mongoose.Types.ObjectId(batchId),
           quantity: Number(line.quantity),
           amountPaise: Number(line.totalPaise),
-          choice: "outside",
-          reason: "Patient opted not to purchase before medicine handoff.",
+          choice: clinicIndexes.has(index) ? "clinic" : "outside",
+          reason: "Patient changed medicine purchase choice before handoff.",
         });
       }
     }
 
-    if (!bill.originalIssuedLines.length && bill.originalIssuedTotalPaise == null) {
-      bill.originalIssuedLines = bill.lines.map((line) => line.toObject());
-      bill.originalIssuedTotalPaise = bill.totalPaise;
-    }
-    const reason = "Prescription medicine opted out before handoff; original stock deduction reversed.";
-    for (const [batchId, adjustment] of linesByBatch) {
-      const batch = await BatchModel.findById(batchId).session(session);
-      if (!batch || String(batch.medicineId) !== adjustment.medicineId) {
-        throw Object.assign(new Error("The billed medicine stock batch could not be verified. No changes were made."), { statusCode: 409 });
+    if (bill.stockDeducted !== false) {
+      for (const line of bill.lines) {
+        if (line.type !== "medicine") continue;
+        const batch = await BatchModel.findById(line.batchId).session(session);
+        if (!batch || String(batch.medicineId) !== String(line.medicineId)) {
+          throw Object.assign(new Error("The billed medicine stock batch could not be verified. No changes were made."), { statusCode: 409 });
+        }
+        batch.quantity += line.quantity;
+        await batch.save({ session });
+        await StockMovementModel.create([{
+          medicineId: batch.medicineId,
+          batchId: batch._id,
+          type: "adjustment",
+          quantityChange: line.quantity,
+          referenceId: bill._id,
+          reason: "Unpaid invoice moved to stock deduction at final payment.",
+        }], { session });
       }
-      adjustedPaise += adjustment.amountPaise;
-      batch.quantity += adjustment.quantity;
-      await batch.save({ session });
-      await StockMovementModel.create([{
-        medicineId: batch.medicineId,
-        batchId: batch._id,
-        type: "adjustment",
-        quantityChange: adjustment.quantity,
-        referenceId: bill._id,
-        reason,
-      }], { session });
+      bill.stockDeducted = false;
     }
 
     bill.prescriptionPurchaseAdjustments.push(...adjustments);
-    const remainingLines = bill.lines.filter((line) => !linesToRemove.has(String(line.medicineId ?? "")));
-    bill.set("lines", remainingLines.map((line) => line.toObject()));
-    bill.discountPaise = remainingLines.reduce((sum, line) => sum + Number(line.discountPaise), 0);
-    bill.gstPaise = remainingLines.reduce((sum, line) => sum + Number(line.gstPaise), 0);
-    bill.totalPaise = remainingLines.reduce((sum, line) => sum + Number(line.totalPaise), 0);
+    const selectedIds = new Set(requestedClinicIndexes.map((index) => String(items[index].medicineId ?? "")));
+    const remainingLines = bill.originalIssuedLines.filter((line: any) => line.type !== "medicine" || selectedIds.has(String(line.medicineId ?? "")));
+    bill.set("lines", remainingLines.map((line: any) => line.toObject()));
+    bill.discountPaise = remainingLines.reduce((sum: number, line: any) => sum + Number(line.discountPaise), 0);
+    bill.gstPaise = remainingLines.reduce((sum: number, line: any) => sum + Number(line.gstPaise), 0);
+    bill.totalPaise = remainingLines.reduce((sum: number, line: any) => sum + Number(line.totalPaise), 0);
     bill.duePaise = Math.max(0, bill.totalPaise - bill.paidPaise);
     bill.status = remainingLines.length === 0 || bill.totalPaise === 0 ? "Adjusted" : "Due";
     await bill.save({ session });
 
     items.forEach((item, index) => {
-      if (outsideItemIndexes.has(index)) item.purchaseSource = "outside";
+      item.purchaseSource = clinicIndexes.has(index) ? "clinic" : "outside";
     });
     await prescription.save({ session });
     return {
@@ -1088,6 +1097,7 @@ router.post("/prescriptions/:id/payments", async (req, res): Promise<void> => {
     }
 
     for (const invoice of invoices) {
+      await finalizeMedicineStock(invoice, session);
       const amountPaise = invoice.duePaise;
       invoice.payments.push({ mode: parsed.data.mode, amountPaise, paidAt: parsed.data.paidAt });
       invoice.paidPaise += amountPaise;
@@ -1153,6 +1163,7 @@ router.post("/bills/:id/payments", async (req, res): Promise<void> => {
     if (!bill || bill.status === "Cancelled") throw Object.assign(new Error("Bill not found or cancelled."), { statusCode: 404 });
     const additional = paymentTotal(parsed.data.payments);
     if (additional > bill.duePaise) throw Object.assign(new Error("Payment exceeds the outstanding balance."), { statusCode: 400 });
+    if (additional === bill.duePaise) await finalizeMedicineStock(bill, session);
     bill.payments.push(...parsed.data.payments);
     bill.paidPaise += additional;
     bill.duePaise -= additional;
@@ -1176,6 +1187,10 @@ router.patch("/bills/:id/medicine-provided", async (req, res): Promise<void> => 
     return;
   }
   const hasMedicines = bill.lines.some((line: { type: string }) => line.type === "medicine");
+  if (parsed.data.provided && bill.stockDeducted === false) {
+    invalid(res, "Complete the medicine payment before recording handoff.");
+    return;
+  }
   if (parsed.data.provided && !hasMedicines) {
     invalid(res, "This bill has no medicine items to mark as provided.");
     return;
@@ -1196,6 +1211,7 @@ router.post("/bills/:id/return", async (req, res): Promise<void> => {
   const result = await transaction(async (session) => {
     const bill = await BillModel.findById(req.params.id).session(session);
     if (!bill || bill.status === "Cancelled") throw Object.assign(new Error("Bill not found or cancelled."), { statusCode: 404 });
+    if (bill.stockDeducted === false) throw Object.assign(new Error("Medicines have not been purchased yet."), { statusCode: 409 });
     const prior = await ReturnModel.find({ type: "sale", referenceId: bill._id }).session(session);
     const previouslyReturned = new Map<string, number>();
     const previousCredits = new Map<string, number>();

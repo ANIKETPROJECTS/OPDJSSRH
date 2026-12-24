@@ -100,7 +100,7 @@ function PrescriptionRow({
     requiredCategories.every((category) => activeBills.some((bill) =>
       text(bill.invoiceCategory) === category || text(bill.invoiceCategory) === "mixed",
     )) &&
-    activeBills.every((bill) => ["Paid", "Returned"].includes(text(bill.status)));
+    activeBills.every((bill) => ["Paid", "Returned", "Adjusted"].includes(text(bill.status)));
   return (
     <tr
       data-testid={`row-prescription-${id}`}
