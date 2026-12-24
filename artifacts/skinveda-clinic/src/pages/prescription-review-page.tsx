@@ -305,12 +305,6 @@ export function PrescriptionReviewPage() {
   }
 
   const items = Array.isArray(prescription.items) ? prescription.items.map(record) : [];
-  const prescriptionBills = billForPrescription.get(text(prescription._id)) ?? [];
-  const purchaseChoicesLocked =
-    billsQuery.isLoading ||
-    billsQuery.isError ||
-    Number(prescription.billingRevision) > 0 ||
-    prescriptionBills.some((bill) => !["Cancelled", "Returned"].includes(text(bill.status)));
   const serviceIds = Array.isArray(prescription.serviceIds) ? prescription.serviceIds.map(String) : [];
   const billingItems = items.map((item) => ({
     medicineId: text(item.medicineId) || null,
@@ -484,7 +478,7 @@ export function PrescriptionReviewPage() {
                     items={billingItems}
                     settings={settings}
                     serviceIds={billingServiceIds}
-                    purchaseLocked={purchaseChoicesLocked}
+                    billingRevision={Number(prescription.billingRevision) || 0}
                     mode="receptionist"
                   />
                 </section>

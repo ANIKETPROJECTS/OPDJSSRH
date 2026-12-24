@@ -23,7 +23,7 @@ import {
   stockAdjustmentInput,
   supplierInput,
 } from "../lib/clinical-validation";
-import { CreatePrescriptionInvoicesBody, ListBillsQueryParams, RecordPrescriptionPaymentsBody, UpdateBillMedicineProvidedBody } from "@workspace/api-zod";
+import { CreatePrescriptionInvoicesBody, ListBillsQueryParams, RecordPrescriptionMedicineReturnsBody, RecordPrescriptionPaymentsBody, UpdateBillMedicineProvidedBody } from "@workspace/api-zod";
 import { requireAdmin } from "../lib/auth";
 import {
   calculateTaxable,
@@ -803,10 +803,15 @@ router.get("/bills", async (req, res): Promise<void> => {
     .lean();
   const returns = await ReturnModel.find({ type: "sale", referenceId: { $in: bills.map((bill) => bill._id) } }).select("referenceId amountPaise").lean();
   const returned = new Map<string, number>();
-  for (const entry of returns) returned.set(String(entry.referenceId), (returned.get(String(entry.referenceId)) ?? 0) + entry.amountPaise);
+  const returnCounts = new Map<string, number>();
+  for (const entry of returns) {
+    const referenceId = String(entry.referenceId);
+    returned.set(referenceId, (returned.get(referenceId) ?? 0) + entry.amountPaise);
+    returnCounts.set(referenceId, (returnCounts.get(referenceId) ?? 0) + 1);
+  }
   const items = bills.map((bill) => {
     const returnedPaise = returned.get(String(bill._id)) ?? 0;
-    return { ...bill, returnedPaise, refundDuePaise: bill.status === "Cancelled" ? bill.paidPaise : Math.max(0, bill.paidPaise - Math.max(0, bill.totalPaise - returnedPaise)) };
+    return { ...bill, returnedPaise, returnCount: returnCounts.get(String(bill._id)) ?? 0, refundDuePaise: bill.status === "Cancelled" ? bill.paidPaise : Math.max(0, bill.paidPaise - Math.max(0, bill.totalPaise - returnedPaise)) };
   });
   res.json({ items: serialize(items), total: items.length });
 });
@@ -910,6 +915,145 @@ router.post("/prescriptions/:id/invoices", async (req, res): Promise<void> => {
     return invoices;
   });
   res.status(201).json({ items: invoices, total: invoices.length });
+});
+
+router.post("/prescriptions/:id/medicine-purchase-returns", async (req, res): Promise<void> => {
+  const prescriptionId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
+  const parsed = RecordPrescriptionMedicineReturnsBody.safeParse(req.body);
+  if (!validId(prescriptionId) || !parsed.success) {
+    invalid(res, parsed.success ? "Choose a valid prescription." : parsed.error.issues[0]?.message ?? "Review medicine purchase choices.");
+    return;
+  }
+  const result = await transaction(async (session) => {
+    const prescription = await PrescriptionModel.findById(prescriptionId).session(session);
+    if (!prescription) throw Object.assign(new Error("Prescription not found."), { statusCode: 404 });
+    const bill = await BillModel.findOne({
+      prescriptionId: prescription._id,
+      invoiceCategory: "medicine",
+      status: { $ne: "Cancelled" },
+    }).sort({ createdAt: -1 }).session(session);
+    if (!bill) throw Object.assign(new Error("The prescription has no medicine invoice to adjust."), { statusCode: 404 });
+    if (
+      bill.status !== "Due" ||
+      bill.paidPaise !== 0 ||
+      bill.duePaise !== bill.totalPaise ||
+      bill.payments.length > 0 ||
+      bill.medicinesProvided
+    ) {
+      throw Object.assign(new Error("Only a fully unpaid medicine invoice with no recorded handoff can be adjusted."), { statusCode: 409 });
+    }
+    const priorReturnCount = await ReturnModel.countDocuments({ type: "sale", referenceId: bill._id }).session(session);
+    if (priorReturnCount > 0) {
+      throw Object.assign(new Error("This medicine invoice already has a return record and cannot be adjusted again."), { statusCode: 409 });
+    }
+
+    type PrescriptionMedicine = { medicineId?: unknown; medicineName?: unknown; quantity?: unknown; purchaseSource?: string };
+    const items = Array.isArray(prescription.items)
+      ? prescription.items as unknown as PrescriptionMedicine[]
+      : [];
+    const requestedClinicIndexes = parsed.data.clinicMedicineItemIndexes;
+    const clinicIndexes = new Set(requestedClinicIndexes);
+    if (
+      clinicIndexes.size !== requestedClinicIndexes.length ||
+      requestedClinicIndexes.some((index) => index >= items.length || !String(items[index]?.medicineName ?? "").trim())
+    ) {
+      throw Object.assign(new Error("Choose valid prescribed medicines."), { statusCode: 400 });
+    }
+
+    const outsideItemIndexes = new Set<number>();
+    items.forEach((item, index) => {
+      if (item.purchaseSource === "outside") {
+        if (clinicIndexes.has(index)) {
+          throw Object.assign(new Error("A medicine already marked as outside cannot be added to an issued invoice."), { statusCode: 409 });
+        }
+        return;
+      }
+      if (!clinicIndexes.has(index)) outsideItemIndexes.add(index);
+    });
+    if (outsideItemIndexes.size === 0) {
+      throw Object.assign(new Error("Uncheck at least one clinic medicine before recording a return."), { statusCode: 400 });
+    }
+
+    const medicineIdCounts = new Map<string, number>();
+    for (const item of items) {
+      const medicineId = String(item.medicineId ?? "");
+      if (medicineId) medicineIdCounts.set(medicineId, (medicineIdCounts.get(medicineId) ?? 0) + 1);
+    }
+    const medicineLines = bill.lines as unknown as Array<{ type: string; medicineId?: unknown; batchId?: unknown; quantity: number; totalPaise: number }>;
+    const returnQuantityByBatch = new Map<string, { medicineId: string; quantity: number }>();
+    for (const index of outsideItemIndexes) {
+      const item = items[index];
+      const medicineId = String(item.medicineId ?? "");
+      const medicineName = String(item.medicineName ?? "medicine");
+      if (!validId(medicineId) || medicineIdCounts.get(medicineId) !== 1) {
+        throw Object.assign(new Error(`Cannot safely match ${medicineName} to one invoice line. No changes were made.`), { statusCode: 409 });
+      }
+      const prescribedQuantity = Math.max(1, Math.ceil(Number(item.quantity) || 1));
+      const matchingLines = medicineLines.filter((line) => line.type === "medicine" && String(line.medicineId ?? "") === medicineId);
+      const billedQuantity = matchingLines.reduce((sum, line) => sum + Math.max(0, Number(line.quantity) || 0), 0);
+      if (billedQuantity !== prescribedQuantity || matchingLines.some((line) => !validId(String(line.batchId ?? "")))) {
+        throw Object.assign(new Error(`Invoice quantity for ${medicineName} does not match the prescription. No changes were made.`), { statusCode: 409 });
+      }
+      for (const line of matchingLines) {
+        const batchId = String(line.batchId);
+        const current = returnQuantityByBatch.get(batchId) ?? { medicineId, quantity: 0 };
+        current.quantity += Number(line.quantity);
+        returnQuantityByBatch.set(batchId, current);
+      }
+    }
+
+    const reason = "Patient chose outside purchase before medicine handoff.";
+    const returnItems: Array<{ batchId: mongoose.Types.ObjectId; quantity: number; amountPaise: number }> = [];
+    let amountPaise = 0;
+    for (const [batchId, requested] of returnQuantityByBatch) {
+      const batch = await BatchModel.findById(batchId).session(session);
+      if (!batch || String(batch.medicineId) !== requested.medicineId) {
+        throw Object.assign(new Error("The billed medicine stock batch could not be verified. No changes were made."), { statusCode: 409 });
+      }
+      const batchLines = medicineLines.filter((line) => line.type === "medicine" && String(line.batchId ?? "") === batchId);
+      const soldQuantity = batchLines.reduce((sum, line) => sum + Number(line.quantity), 0);
+      const lineTotalPaise = batchLines.reduce((sum, line) => sum + Number(line.totalPaise), 0);
+      if (requested.quantity > soldQuantity) {
+        throw Object.assign(new Error("The return quantity exceeds the billed quantity. No changes were made."), { statusCode: 409 });
+      }
+      const creditPaise = purchaseReturnCredit(lineTotalPaise, soldQuantity, 0, 0, requested.quantity);
+      amountPaise += creditPaise;
+      returnItems.push({ batchId: batch._id, quantity: requested.quantity, amountPaise: creditPaise });
+      batch.quantity += requested.quantity;
+      await batch.save({ session });
+      await StockMovementModel.create([{
+        medicineId: batch.medicineId,
+        batchId: batch._id,
+        type: "sale_return",
+        quantityChange: requested.quantity,
+        referenceId: bill._id,
+        reason,
+      }], { session });
+    }
+
+    const [returnRecord] = await ReturnModel.create([{
+      type: "sale",
+      referenceId: bill._id,
+      items: returnItems,
+      amountPaise,
+      reason,
+    }], { session });
+    bill.duePaise = Math.max(0, bill.totalPaise - bill.paidPaise - amountPaise);
+    if (amountPaise >= bill.totalPaise) bill.status = "Returned";
+    else if (bill.duePaise === 0) bill.status = "Paid";
+    else bill.status = "Due";
+    await bill.save({ session });
+
+    items.forEach((item, index) => {
+      if (outsideItemIndexes.has(index)) item.purchaseSource = "outside";
+    });
+    await prescription.save({ session });
+    return {
+      bill: serialize(bill.toObject()),
+      returnRecord: serialize(returnRecord.toObject()),
+    };
+  });
+  res.json(result);
 });
 
 router.post("/prescriptions/:id/payments", async (req, res): Promise<void> => {

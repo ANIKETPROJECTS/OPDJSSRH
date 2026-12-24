@@ -1057,6 +1057,33 @@ paths:
           description: Prescription or patient was not found
         "409":
           description: Active invoices already exist or stock changed
+  /prescriptions/{id}/medicine-purchase-returns:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    post:
+      operationId: recordPrescriptionMedicineReturns
+      tags: [pharmacy]
+      summary: Record returns when an unpaid prescription medicine is changed to outside purchase
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PrescriptionMedicinePurchaseChangeInput" }
+      responses:
+        "200":
+          description: Updated unpaid medicine invoice and return record
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+        "400":
+          description: Invalid medicine selection
+        "404":
+          description: Prescription or medicine invoice not found
+        "409":
+          description: Invoice is paid, handed out, or otherwise ineligible for adjustment
   /bills/{id}:
     parameters:
       - in: path
@@ -1539,6 +1566,14 @@ components:
           maxItems: 100
           items: { type: integer, minimum: 0, maximum: 99 }
       required: [includeMedicines]
+    PrescriptionMedicinePurchaseChangeInput:
+      type: object
+      properties:
+        clinicMedicineItemIndexes:
+          type: array
+          maxItems: 100
+          items: { type: integer, minimum: 0, maximum: 99 }
+      required: [clinicMedicineItemIndexes]
     ReasonInput:
       type: object
       properties:

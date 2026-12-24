@@ -3059,6 +3059,24 @@ select.input-control {
 .receptionist-review-page .prescription-medicine-purchase-list {
   padding: 12px 0;
 }
+.receptionist-review-page .prescription-medicine-return-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  border-top: 1px solid #dce5df;
+  padding: 14px 0;
+}
+.receptionist-review-page .prescription-medicine-return-action p {
+  margin: 0;
+  color: #4b5563;
+  font-size: 15px;
+}
+.receptionist-review-page .prescription-medicine-return-action .button-primary {
+  min-height: 40px;
+  font-size: 15px;
+}
 .receptionist-review-page .prescription-medicine-purchase-heading {
   display: flex;
   flex-wrap: wrap;

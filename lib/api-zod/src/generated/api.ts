@@ -1411,6 +1411,27 @@ export const CreatePrescriptionInvoicesResponse = zod.object({
 
 
 /**
+ * @summary Record returns when an unpaid prescription medicine is changed to outside purchase
+ */
+export const RecordPrescriptionMedicineReturnsParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const recordPrescriptionMedicineReturnsBodyClinicMedicineItemIndexesItemMin = 0;
+export const recordPrescriptionMedicineReturnsBodyClinicMedicineItemIndexesItemMax = 99;
+
+export const recordPrescriptionMedicineReturnsBodyClinicMedicineItemIndexesMax = 100;
+
+
+
+export const RecordPrescriptionMedicineReturnsBody = zod.object({
+  "clinicMedicineItemIndexes": zod.array(zod.int().min(recordPrescriptionMedicineReturnsBodyClinicMedicineItemIndexesItemMin).max(recordPrescriptionMedicineReturnsBodyClinicMedicineItemIndexesItemMax)).max(recordPrescriptionMedicineReturnsBodyClinicMedicineItemIndexesMax)
+})
+
+export const RecordPrescriptionMedicineReturnsResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
  * @summary Read a bill
  */
 export const GetBillParams = zod.object({

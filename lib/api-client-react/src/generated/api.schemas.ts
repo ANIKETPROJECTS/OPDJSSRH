@@ -442,6 +442,15 @@ export interface PrescriptionInvoicesInput {
   clinicMedicineItemIndexes?: number[];
 }
 
+export interface PrescriptionMedicinePurchaseChangeInput {
+  /**
+     * @maxItems 100
+     * @items.minimum 0
+     * @items.maximum 99
+     */
+  clinicMedicineItemIndexes: number[];
+}
+
 export interface ReasonInput {
   /** @minLength 1 */
   reason: string;

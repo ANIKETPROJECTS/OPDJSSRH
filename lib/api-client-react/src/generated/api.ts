@@ -55,6 +55,7 @@ import type {
   PrescriptionBulkPaymentInput,
   PrescriptionInput,
   PrescriptionInvoicesInput,
+  PrescriptionMedicinePurchaseChangeInput,
   PurchaseInput,
   PurchaseInvoiceCommitInput,
   PurchaseInvoiceExtraction,
@@ -4979,6 +4980,79 @@ export const useCreatePrescriptionInvoices = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getCreatePrescriptionInvoicesMutationOptions(options), queryClient);
+    }
+
+export const getRecordPrescriptionMedicineReturnsUrl = (id: string,) => {
+
+
+
+
+  return `/api/prescriptions/${id}/medicine-purchase-returns`
+}
+
+/**
+ * @summary Record returns when an unpaid prescription medicine is changed to outside purchase
+ */
+export const recordPrescriptionMedicineReturns = async (id: string,
+    prescriptionMedicinePurchaseChangeInput: PrescriptionMedicinePurchaseChangeInput, options?: Parameters<typeof customFetch>[1]): Promise<RecordResponse> => {
+
+  return customFetch<RecordResponse>(getRecordPrescriptionMedicineReturnsUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(prescriptionMedicinePurchaseChangeInput)
+  }
+);}
+
+
+
+
+
+export const getRecordPrescriptionMedicineReturnsMutationKey = () => ['recordPrescriptionMedicineReturns'] as const;
+
+export const getRecordPrescriptionMedicineReturnsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordPrescriptionMedicineReturns>>, TError,RecordPrescriptionMedicineReturnsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof recordPrescriptionMedicineReturns>>, TError,RecordPrescriptionMedicineReturnsMutationVariables, TContext> => {
+
+const mutationKey = getRecordPrescriptionMedicineReturnsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recordPrescriptionMedicineReturns>>, RecordPrescriptionMedicineReturnsMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  recordPrescriptionMedicineReturns(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RecordPrescriptionMedicineReturnsMutationResult = NonNullable<Awaited<ReturnType<typeof recordPrescriptionMedicineReturns>>>
+    export type RecordPrescriptionMedicineReturnsMutationBody = BodyType<PrescriptionMedicinePurchaseChangeInput>
+    export type RecordPrescriptionMedicineReturnsMutationError = ErrorType<void>
+    export type RecordPrescriptionMedicineReturnsMutationVariables = {id: string;data: BodyType<PrescriptionMedicinePurchaseChangeInput>}
+
+    /** @summary Record returns when an unpaid prescription medicine is changed to outside purchase */
+export const useRecordPrescriptionMedicineReturns = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordPrescriptionMedicineReturns>>, TError,RecordPrescriptionMedicineReturnsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof recordPrescriptionMedicineReturns>>,
+        TError,
+        RecordPrescriptionMedicineReturnsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRecordPrescriptionMedicineReturnsMutationOptions(options), queryClient);
     }
 
 export const getGetBillUrl = (id: string,) => {

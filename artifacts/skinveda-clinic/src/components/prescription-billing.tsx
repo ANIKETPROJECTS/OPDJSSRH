@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { getGetStockQueryKey, getListBillsQueryKey, getListMedicinesQueryKey, useAddBillPayment, useCreatePrescriptionInvoices, useGetStock, useListBills, useListMedicines, useRecordPrescriptionPayments } from "@workspace/api-client-react";
+import { getGetStockQueryKey, getListBillsQueryKey, getListMedicinesQueryKey, useAddBillPayment, useCreatePrescriptionInvoices, useGetStock, useListBills, useListMedicines, useRecordPrescriptionMedicineReturns, useRecordPrescriptionPayments } from "@workspace/api-client-react";
 import { Button, ErrorNotice, Field, Select, money, number, record, rows, text, todayString, type ApiRow } from "./clinic-ui";
 
 type Item = { medicineId: string | null; medicineName: string; quantity: number; purchaseSource?: "clinic" | "outside" };
@@ -12,19 +12,22 @@ function invoiceCategoryLabel(invoice: ApiRow): string {
   return category === "consultation" ? "Consultation" : category === "medicine" ? "Medicines" : category === "procedure" || category === "other" ? "Procedure" : "Mixed / legacy invoice";
 }
 
-export function PrescriptionBilling({ patientId, prescriptionId, items, settings, serviceIds, purchaseLocked = false, mode = "doctor", draftDirty = false }: {
+export function PrescriptionBilling({ patientId, prescriptionId, items, settings, serviceIds, billingRevision = 0, mode = "doctor", draftDirty = false }: {
   patientId: string;
   prescriptionId: string;
   items: Item[];
   settings: ApiRow;
   serviceIds: string[];
-  purchaseLocked?: boolean;
+  billingRevision?: number;
   mode?: "doctor" | "receptionist";
   draftDirty?: boolean;
 }) {
   const queryClient = useQueryClient();
   const [includeMedicines, setIncludeMedicines] = useState(true);
   const [medicineSources, setMedicineSources] = useState<Record<number, PurchaseSource>>(() => Object.fromEntries(
+    items.map((item, index) => [index, item.purchaseSource === "outside" ? "outside" : "clinic"]),
+  ));
+  const [savedMedicineSources, setSavedMedicineSources] = useState<Record<number, PurchaseSource>>(() => Object.fromEntries(
     items.map((item, index) => [index, item.purchaseSource === "outside" ? "outside" : "clinic"]),
   ));
   const [paymentMode, setPaymentMode] = useState<"Cash" | "UPI" | "Card">("Cash");
@@ -39,11 +42,12 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
   const medicinesQuery = useListMedicines({}, { query: { queryKey: getListMedicinesQueryKey({}), refetchInterval: 30_000, refetchOnWindowFocus: true } });
   const stockQuery = useGetStock({ query: { queryKey: getGetStockQueryKey(), refetchInterval: 30_000, refetchOnWindowFocus: true } });
   const createInvoices = useCreatePrescriptionInvoices();
+  const returnPrescriptionMedicines = useRecordPrescriptionMedicineReturns();
   const addPayment = useAddBillPayment();
   const recordPrescriptionPayments = useRecordPrescriptionPayments();
   const services = Array.isArray(settings.services) ? settings.services.map(record).filter((service) => service.active !== false) : [];
   const batches = useMemo(() => rows(stockQuery.data).flatMap((entry) => Array.isArray(entry.batches) ? entry.batches.map(record) : []), [stockQuery.data]);
-  const existingInvoices = rows(billsQuery.data).filter((bill) => text(bill.prescriptionId) === prescriptionId && bill.status !== "Cancelled" && bill.status !== "Returned");
+  const existingInvoices = rows(billsQuery.data).filter((bill) => text(bill.prescriptionId) === prescriptionId && bill.status !== "Cancelled");
   const invoices = created?.prescriptionId === prescriptionId ? created.items : existingInvoices;
   const outstandingInvoices = invoices.filter((invoice) => number(invoice.duePaise) > 0 && !["Cancelled", "Returned"].includes(text(invoice.status)));
   const totalOutstandingPaise = outstandingInvoices.reduce((total, invoice) => total + number(invoice.duePaise), 0);
@@ -51,16 +55,51 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
   const prescribed = items.map((item, index) => ({ item, index })).filter(({ item }) => item.medicineName.trim());
   const sourceFor = ({ item, index }: { item: Item; index: number }): PurchaseSource =>
     medicineSources[index] ?? (item.purchaseSource === "outside" ? "outside" : "clinic");
+  const savedSourceFor = ({ item, index }: { item: Item; index: number }): PurchaseSource =>
+    savedMedicineSources[index] ?? (item.purchaseSource === "outside" ? "outside" : "clinic");
+  const medicineInvoice = invoices.find((invoice) => text(invoice.invoiceCategory) === "medicine");
+  const medicineIdCounts = new Map<string, number>();
+  for (const { item } of prescribed) {
+    const medicineId = text(item.medicineId);
+    if (medicineId) medicineIdCounts.set(medicineId, (medicineIdCounts.get(medicineId) ?? 0) + 1);
+  }
+  const hasDuplicateMedicineIds = [...medicineIdCounts.values()].some((count) => count > 1);
+  const medicineInvoicePayments = Array.isArray(medicineInvoice?.payments) ? medicineInvoice.payments : [];
+  const canReturnUnpaidMedicineInvoice = mode === "receptionist" &&
+    Boolean(medicineInvoice) &&
+    text(medicineInvoice?.status) === "Due" &&
+    number(medicineInvoice?.paidPaise) === 0 &&
+    number(medicineInvoice?.duePaise) === number(medicineInvoice?.totalPaise) &&
+    medicineInvoicePayments.length === 0 &&
+    !Boolean(medicineInvoice?.medicinesProvided) &&
+    number(medicineInvoice?.returnCount) === 0 &&
+    number(medicineInvoice?.returnedPaise) === 0 &&
+    !hasDuplicateMedicineIds;
+  const purchaseChoicesLocked = billsQuery.isLoading || billsQuery.isError ||
+    ((billingRevision > 0 || invoices.length > 0) && !canReturnUnpaidMedicineInvoice);
   const clinicMedicineItems = mode === "receptionist"
     ? prescribed.filter((entry) => sourceFor(entry) === "clinic")
     : includeMedicines ? prescribed : [];
   const outsideMedicineItems = mode === "receptionist"
     ? prescribed.filter((entry) => sourceFor(entry) === "outside")
     : [];
+  const recordedOutsideMedicineItems = prescribed.filter((entry) => savedSourceFor(entry) === "outside");
   const clinicMedicineItemIndexes = mode === "receptionist" ? clinicMedicineItems.map(({ index }) => index) : [];
   const clinicPurchaseChoicesDirty = mode === "receptionist" && prescribed.some(({ item, index }) => (
-    sourceFor({ item, index }) !== (item.purchaseSource === "outside" ? "outside" : "clinic")
+    sourceFor({ item, index }) !== savedSourceFor({ item, index })
   ));
+  const newlyOutsideItems = prescribed.filter(({ item, index }) =>
+    sourceFor({ item, index }) === "outside" && savedSourceFor({ item, index }) !== "outside",
+  );
+  const newlyOutsideMedicineIds = new Set(newlyOutsideItems.map(({ item }) => text(item.medicineId)));
+  const medicineReturnAmountPaise = Array.isArray(medicineInvoice?.lines)
+    ? medicineInvoice.lines.reduce((sum, value) => {
+      const line = record(value);
+      return line.type === "medicine" && newlyOutsideMedicineIds.has(text(line.medicineId))
+        ? sum + number(line.totalPaise)
+        : sum;
+    }, 0)
+    : 0;
   const missingCatalog = clinicMedicineItems.filter(({ item }) => !item.medicineId);
   const billable = clinicMedicineItems.filter(({ item }) => item.medicineId);
   const selectedServices = services.filter((service) => serviceIds.includes(text(service.id)));
@@ -91,7 +130,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
     setError("");
     if (!prescriptionId || !patientId) return setError("Save the prescription before creating an invoice.");
     if (draftDirty) return setError("Save the current reception edits before creating invoices.");
-    if (purchaseLocked) return setError("Billing has already been issued for this prescription.");
+    if (purchaseChoicesLocked) return setError("Billing has already been issued for this prescription.");
     if (invoices.length) return setError("Active invoices already exist for this prescription.");
     if (selectedServices.length !== serviceIds.length) return setError("A selected clinic service is no longer active. Update and save the prescription before billing.");
     if (mode === "receptionist" && missingCatalog.length) return setError("Select a pharmacy catalog item for each medicine the patient will buy from the clinic.");
@@ -110,11 +149,43 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
       onSuccess: (result) => {
         const newInvoices = rows(result);
         setCreated({ prescriptionId, items: newInvoices });
+        setSavedMedicineSources(Object.fromEntries(prescribed.map((entry) => [entry.index, sourceFor(entry)])));
         void queryClient.invalidateQueries();
       },
       onError: (failure) => {
         setError(failure instanceof Error ? failure.message : "Category invoices could not be created.");
       },
+    });
+  }
+
+  function applyUnpaidMedicinePurchaseChoices() {
+    setError("");
+    if (!canReturnUnpaidMedicineInvoice || !medicineInvoice) {
+      return setError("Only a fully unpaid medicine invoice with no recorded handoff can be changed.");
+    }
+    if (!newlyOutsideItems.length) return setError("Uncheck at least one clinic medicine to record a return.");
+    returnPrescriptionMedicines.mutate({
+      id: prescriptionId,
+      data: { clinicMedicineItemIndexes },
+    }, {
+      onSuccess: (result) => {
+        const response = record(result);
+        const returnedBill = record(response.bill);
+        const returnRecord = record(response.returnRecord);
+        const updatedInvoice = {
+          ...medicineInvoice,
+          ...returnedBill,
+          returnedPaise: number(returnRecord.amountPaise),
+          returnCount: 1,
+        };
+        setCreated({
+          prescriptionId,
+          items: invoices.map((invoice) => text(invoice._id) === text(updatedInvoice._id) ? updatedInvoice : invoice),
+        });
+        setSavedMedicineSources(Object.fromEntries(prescribed.map((entry) => [entry.index, sourceFor(entry)])));
+        void queryClient.invalidateQueries();
+      },
+      onError: (failure) => setError(failure instanceof Error ? failure.message : "Medicine return could not be recorded."),
     });
   }
 
@@ -199,8 +270,13 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
         const categoryLabel = invoiceCategoryLabel(invoice);
         const invoicePaidPaise = number(invoice.paidPaise);
         const invoiceDuePaise = number(invoice.duePaise);
-        const paymentSummary = invoiceDuePaise <= 0
-          ? "Paid in full"
+        const invoiceReturnedPaise = number(invoice.returnedPaise);
+        const paymentSummary = text(invoice.status) === "Returned"
+          ? "Returned in full"
+          : invoiceReturnedPaise > 0
+            ? `${money(invoiceReturnedPaise)} returned · ${money(invoiceDuePaise)} balance`
+            : invoiceDuePaise <= 0
+              ? "Paid in full"
           : invoicePaidPaise > 0
             ? `${money(invoicePaidPaise)} paid · ${money(invoiceDuePaise)} balance`
             : `Balance ${money(invoiceDuePaise)}`;
@@ -229,14 +305,27 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
             const line = record(value);
             const lineName = text(line.name);
             if (line.type === "service" && lineName.toLowerCase() === categoryLabel.toLowerCase()) return null;
+            const matchingMedicineItems = line.type === "medicine"
+              ? prescribed.filter(({ item }) => item.medicineId === text(line.medicineId))
+              : [];
+            const matchingMedicineItem = matchingMedicineItems.length === 1 ? matchingMedicineItems[0] : undefined;
+            const lineClinicPurchase = matchingMedicineItem ? sourceFor(matchingMedicineItem) === "clinic" : true;
+            const lineCanChange = canReturnUnpaidMedicineInvoice &&
+              Boolean(medicineInvoice && invoiceId === text(medicineInvoice._id)) &&
+              Boolean(matchingMedicineItem && savedSourceFor(matchingMedicineItem) !== "outside");
             return <div key={`${invoiceId}-${index}`} className="prescription-invoice-line">
               <span className="prescription-invoice-line-name">
                 {line.type === "medicine" && <input
                   type="checkbox"
-                  checked
-                  disabled
-                  aria-label={`Clinic purchase already invoiced: ${lineName}`}
+                  checked={lineClinicPurchase}
+                  disabled={!lineCanChange || returnPrescriptionMedicines.isPending}
+                  aria-label={`Clinic purchase for ${lineName}`}
                   data-testid={`checkbox-invoice-medicine-source-${invoiceId}-${index}`}
+                  onChange={() => {
+                    if (!matchingMedicineItem) return;
+                    setMedicineSources((current) => ({ ...current, [matchingMedicineItem.index]: lineClinicPurchase ? "outside" : "clinic" }));
+                    setError("");
+                  }}
                 />}
                 {lineName}
               </span>
@@ -245,9 +334,15 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
           })}</div>}
         </article>;
       })}
-      {mode === "receptionist" && outsideMedicineItems.length > 0 && <div className="prescription-medicine-purchase-list is-locked" data-testid="list-invoiced-outside-medicines">
+      {mode === "receptionist" && canReturnUnpaidMedicineInvoice && clinicPurchaseChoicesDirty && <div className="prescription-medicine-return-action" data-testid="panel-unpaid-prescription-medicine-return">
+        <p>Returning the selected medicines will reduce the balance by {money(medicineReturnAmountPaise)} and restore their stock.</p>
+        <Button type="button" variant="primary" data-testid="button-record-prescription-medicine-return" onClick={applyUnpaidMedicinePurchaseChoices} disabled={returnPrescriptionMedicines.isPending}>
+          {returnPrescriptionMedicines.isPending ? "Recording return…" : "Record return and update balance"}
+        </Button>
+      </div>}
+      {mode === "receptionist" && recordedOutsideMedicineItems.length > 0 && <div className="prescription-medicine-purchase-list is-locked" data-testid="list-invoiced-outside-medicines">
         <p className="prescription-medicine-purchase-title">Purchased outside the clinic</p>
-        {outsideMedicineItems.map(({ item, index }) => <label key={`${index}-${item.medicineName}`} className="prescription-medicine-purchase-choice">
+        {recordedOutsideMedicineItems.map(({ item, index }) => <label key={`${index}-${item.medicineName}`} className="prescription-medicine-purchase-choice">
           <input type="checkbox" checked={false} disabled aria-label={`Purchased outside: ${item.medicineName}`} data-testid={`checkbox-outside-invoiced-medicine-${index}`} />
           <span>{item.medicineName}</span>
           <strong>Outside</strong>
@@ -284,7 +379,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
                   }));
                   setError("");
                 }}
-                disabled={purchaseLocked || billsQuery.isLoading || billsQuery.isError || createInvoices.isPending}
+                disabled={purchaseChoicesLocked || billsQuery.isLoading || billsQuery.isError || createInvoices.isPending}
               />
               <span>{entry.item.medicineName}</span>
               <strong>{source === "outside" ? "Outside" : catalogLabel}</strong>
@@ -312,8 +407,8 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
         <div><span className="text-sm text-muted-foreground">Estimated clinic total</span><p className="text-xl font-semibold">{money(total)}</p></div>
         {mode === "receptionist" && draftDirty && <p className="text-xs text-amber-800" data-testid="status-save-prescription-before-invoicing">This estimate reflects your current edits. Save the prescription before creating invoices.</p>}
-        <Button type="button" variant="primary" data-testid="button-create-prescription-invoices" onClick={issueInvoices} disabled={draftDirty || !prescriptionId || purchaseLocked || billsQuery.isLoading || billsQuery.isError || (needsMedicineData && (medicinesQuery.isLoading || medicinesQuery.isError || stockQuery.isLoading || stockQuery.isError)) || createInvoices.isPending || nothingToSubmit}>
-          {createInvoices.isPending ? "Saving…" : purchaseLocked ? "Billing already issued" : noClinicCharges && clinicPurchaseChoicesDirty ? "Save purchase choices" : noClinicCharges ? "No clinic invoice needed" : "Create category invoices"}
+        <Button type="button" variant="primary" data-testid="button-create-prescription-invoices" onClick={issueInvoices} disabled={draftDirty || !prescriptionId || purchaseChoicesLocked || billsQuery.isLoading || billsQuery.isError || (needsMedicineData && (medicinesQuery.isLoading || medicinesQuery.isError || stockQuery.isLoading || stockQuery.isError)) || createInvoices.isPending || nothingToSubmit}>
+          {createInvoices.isPending ? "Saving…" : purchaseChoicesLocked ? "Billing already issued" : noClinicCharges && clinicPurchaseChoicesDirty ? "Save purchase choices" : noClinicCharges ? "No clinic invoice needed" : "Create category invoices"}
         </Button>
       </div>
     </>}

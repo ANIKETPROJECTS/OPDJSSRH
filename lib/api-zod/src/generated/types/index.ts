@@ -56,6 +56,7 @@ export * from './prescriptionBulkPaymentInput';
 export * from './prescriptionBulkPaymentInputMode';
 export * from './prescriptionInput';
 export * from './prescriptionInvoicesInput';
+export * from './prescriptionMedicinePurchaseChangeInput';
 export * from './printPreferences';
 export * from './printPreferencesPrescriptionPaper';
 export * from './purchaseInput';
