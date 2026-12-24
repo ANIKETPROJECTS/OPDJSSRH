@@ -361,6 +361,20 @@ export interface PaymentInput {
   payments: PaymentLine[];
 }
 
+export type PrescriptionBulkPaymentInputMode = typeof PrescriptionBulkPaymentInputMode[keyof typeof PrescriptionBulkPaymentInputMode];
+
+
+export const PrescriptionBulkPaymentInputMode = {
+  Cash: 'Cash',
+  UPI: 'UPI',
+  Card: 'Card',
+} as const;
+
+export interface PrescriptionBulkPaymentInput {
+  mode: PrescriptionBulkPaymentInputMode;
+  paidAt: string;
+}
+
 export interface BillMedicineProvidedInput {
   provided: boolean;
 }

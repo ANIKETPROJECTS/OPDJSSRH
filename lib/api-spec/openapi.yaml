@@ -627,6 +627,33 @@ paths:
               schema: { $ref: "#/components/schemas/RecordResponse" }
         "409":
           description: The prescription has already been billed and is read-only
+  /prescriptions/{id}/payments:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    post:
+      operationId: recordPrescriptionPayments
+      tags: [prescriptions]
+      summary: Record all outstanding invoice balances for a prescription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PrescriptionBulkPaymentInput" }
+      responses:
+        "200":
+          description: Updated prescription invoices
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectionResponse" }
+        "400":
+          description: Invalid payment details
+        "404":
+          description: Prescription not found
+        "409":
+          description: No outstanding invoices remain
   /prescriptions/{id}/handwriting:
     put:
       operationId: updatePrescriptionHandwriting
@@ -1447,6 +1474,12 @@ components:
           type: array
           items: { $ref: "#/components/schemas/PaymentLine" }
       required: [payments]
+    PrescriptionBulkPaymentInput:
+      type: object
+      properties:
+        mode: { type: string, enum: [Cash, UPI, Card] }
+        paidAt: { type: string, format: date }
+      required: [mode, paidAt]
     BillMedicineProvidedInput:
       type: object
       properties:

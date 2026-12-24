@@ -54,7 +54,7 @@ export function ReceptionPrescriptionDetail({ prescription, patient, services }:
       <div className="prescription-review-section-heading"><h3>Medicines</h3><span>{items.length}</span></div>
       {items.length ? <div className="prescription-review-medicines" data-testid="list-review-medicines">
         {items.map((item, index) => <article key={`${text(item.medicineId)}-${index}`} className="prescription-review-medicine" data-testid={`card-review-medicine-${index}`}>
-          <div className="prescription-review-medicine-heading"><h4 data-testid={`text-review-medicine-${index}`}>{text(item.medicineName, "—")}</h4><span>{item.quantity == null ? "—" : `Qty ${String(item.quantity)}`}</span></div>
+          <div className="prescription-review-medicine-heading"><h4 title={text(item.medicineName, "—")} data-testid={`text-review-medicine-${index}`}>{text(item.medicineName, "—")}</h4><span>{item.quantity == null ? "—" : `Qty ${String(item.quantity)}`}</span></div>
           <dl className="prescription-review-medicine-fields">
             {(["dose", "frequency", "timing", "duration", "instructions"] as const).map((key) => <Value key={key} label={key === "instructions" ? "Instructions" : key[0].toUpperCase() + key.slice(1)} value={item[key]} />)}
           </dl>

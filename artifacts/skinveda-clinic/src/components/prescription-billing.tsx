@@ -1,10 +1,15 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { getGetStockQueryKey, getListBillsQueryKey, getListMedicinesQueryKey, useAddBillPayment, useCreatePrescriptionInvoices, useGetStock, useListBills, useListMedicines, useUpdateBillMedicineProvided } from "@workspace/api-client-react";
+import { getGetStockQueryKey, getListBillsQueryKey, getListMedicinesQueryKey, useAddBillPayment, useCreatePrescriptionInvoices, useGetStock, useListBills, useListMedicines, useRecordPrescriptionPayments, useUpdateBillMedicineProvided } from "@workspace/api-client-react";
 import { Button, ErrorNotice, Field, Select, money, number, record, rows, text, todayString, type ApiRow } from "./clinic-ui";
 
 type Item = { medicineId: string | null; medicineName: string; quantity: number };
 type CreatedInvoices = { prescriptionId: string; items: ApiRow[] };
+
+function invoiceCategoryLabel(invoice: ApiRow): string {
+  const category = text(invoice.invoiceCategory, "mixed");
+  return category === "consultation" ? "Consultation" : category === "medicine" ? "Medicines" : category === "procedure" || category === "other" ? "Procedure" : "Mixed / legacy invoice";
+}
 
 export function PrescriptionBilling({ patientId, prescriptionId, items, settings, serviceIds, mode = "doctor", draftDirty = false }: {
   patientId: string;
@@ -21,6 +26,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentDate, setPaymentDate] = useState(todayString());
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
+  const [bulkPaymentDialogOpen, setBulkPaymentDialogOpen] = useState(false);
   const [paymentBillId, setPaymentBillId] = useState("");
   const [error, setError] = useState("");
   const [created, setCreated] = useState<CreatedInvoices | null>(null);
@@ -29,11 +35,14 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
   const stockQuery = useGetStock({ query: { queryKey: getGetStockQueryKey(), refetchInterval: 30_000, refetchOnWindowFocus: true } });
   const createInvoices = useCreatePrescriptionInvoices();
   const addPayment = useAddBillPayment();
+  const recordPrescriptionPayments = useRecordPrescriptionPayments();
   const updateMedicineProvided = useUpdateBillMedicineProvided();
   const services = Array.isArray(settings.services) ? settings.services.map(record).filter((service) => service.active !== false) : [];
   const batches = useMemo(() => rows(stockQuery.data).flatMap((entry) => Array.isArray(entry.batches) ? entry.batches.map(record) : []), [stockQuery.data]);
   const existingInvoices = rows(billsQuery.data).filter((bill) => text(bill.prescriptionId) === prescriptionId && bill.status !== "Cancelled" && bill.status !== "Returned");
   const invoices = created?.prescriptionId === prescriptionId ? created.items : existingInvoices;
+  const outstandingInvoices = invoices.filter((invoice) => number(invoice.duePaise) > 0 && !["Cancelled", "Returned"].includes(text(invoice.status)));
+  const totalOutstandingPaise = outstandingInvoices.reduce((total, invoice) => total + number(invoice.duePaise), 0);
   const paymentBill = invoices.find((bill) => text(bill._id) === paymentBillId);
   const prescribed = items.filter((item) => item.medicineName.trim());
   const missingCatalog = prescribed.filter((item) => !item.medicineId);
@@ -113,6 +122,25 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
     });
   }
 
+  function recordAllOutstandingPayments() {
+    if (!prescriptionId) return setError("Save the prescription before recording payments.");
+    if (!paymentDate) return setError("Choose the payment date.");
+    if (outstandingInvoices.length < 2) return setError("At least two invoices must have outstanding balances.");
+    setError("");
+    recordPrescriptionPayments.mutate({ id: prescriptionId, data: { mode: paymentMode, paidAt: paymentDate } }, {
+      onSuccess: (result) => {
+        const updatedById = new Map(rows(result).map((invoice) => [text(invoice._id), invoice]));
+        setCreated({
+          prescriptionId,
+          items: invoices.map((invoice) => updatedById.get(text(invoice._id)) ?? invoice),
+        });
+        setBulkPaymentDialogOpen(false);
+        void queryClient.invalidateQueries();
+      },
+      onError: (failure) => setError(failure instanceof Error ? failure.message : "All outstanding invoice payments could not be recorded."),
+    });
+  }
+
   function setMedicinesProvided(invoice: ApiRow, provided: boolean) {
     if (!text(invoice._id)) return;
     setError("");
@@ -133,25 +161,47 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
     <h3 id="prescription-billing-title" className="text-lg font-semibold">Invoices</h3>
     {!prescriptionId && <p className="mt-3 text-sm">Save the current prescription to enable invoicing.</p>}
 
-    {invoices.length > 0 ? <div className="mt-4 space-y-3" data-testid="list-prescription-category-invoices">
+    {mode === "receptionist" && outstandingInvoices.length > 1 && <div className="prescription-bulk-payment-bar" data-testid="panel-prescription-bulk-payment">
+      <div>
+        <span>{outstandingInvoices.length} invoices outstanding</span>
+        <strong>{money(totalOutstandingPaise)}</strong>
+      </div>
+      <Button type="button" variant="primary" data-testid="button-open-prescription-bulk-payment" onClick={() => {
+        setError("");
+        setPaymentDate(todayString());
+        setPaymentDialogOpen(false);
+        setBulkPaymentDialogOpen(true);
+      }} disabled={recordPrescriptionPayments.isPending || addPayment.isPending}>Record all payments</Button>
+    </div>}
+
+    {invoices.length > 0 ? <div className="prescription-invoice-list" data-testid="list-prescription-category-invoices">
       {invoices.map((invoice) => {
         const invoiceId = text(invoice._id);
-        const category = text(invoice.invoiceCategory, "mixed");
-        const categoryLabel = category === "consultation" ? "Consultation" : category === "medicine" ? "Medicines" : category === "procedure" || category === "other" ? "Procedure" : "Mixed / legacy invoice";
+        const categoryLabel = invoiceCategoryLabel(invoice);
         const invoiceHasMedicineLines = Array.isArray(invoice.lines) && invoice.lines.some((line) => text(record(line).type) === "medicine");
-        return <article key={invoiceId} className="rounded-lg border border-[#dfe8e0] bg-white p-4" data-testid={`card-prescription-invoice-${invoiceId}`}>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <span className="inline-flex rounded-full bg-[#edf4ef] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-primary">{categoryLabel}</span>
-              <h4 className="mt-2 text-sm font-semibold text-[#30483d]">{text(invoice.invoiceNo, "Invoice")}</h4>
-              <p className="mt-1 text-xs text-muted-foreground">Payment status: <strong>{text(invoice.status, "Due")}</strong></p>
+        return <article key={invoiceId} className="prescription-invoice-row" data-testid={`card-prescription-invoice-${invoiceId}`}>
+          <div className="prescription-invoice-summary">
+            <div className="prescription-invoice-identity">
+              <span className="prescription-invoice-category">{categoryLabel}</span>
+              <h4>{text(invoice.invoiceNo, "Invoice")}</h4>
+              <span className={`prescription-invoice-status${number(invoice.duePaise) === 0 ? " is-paid" : ""}`}>{text(invoice.status, "Due")}</span>
             </div>
-            <div className="text-right text-xs">
-              <p>Total <strong className="text-sm">{money(number(invoice.totalPaise))}</strong></p>
-              <p className="mt-1 text-muted-foreground">{money(number(invoice.paidPaise))} paid · {money(number(invoice.duePaise))} outstanding</p>
+            <div className="prescription-invoice-balance-action">
+              <div className="prescription-invoice-totals">
+                <p>Total <strong className="text-sm">{money(number(invoice.totalPaise))}</strong></p>
+                <p>{money(number(invoice.paidPaise))} paid · {money(number(invoice.duePaise))} outstanding</p>
+              </div>
+              {mode === "receptionist" && number(invoice.duePaise) > 0 && <Button type="button" data-testid={`button-open-prescription-payment-${invoiceId}`} className="prescription-invoice-record-payment" onClick={() => {
+                setError("");
+                setPaymentBillId(invoiceId);
+                setPaymentAmount((number(invoice.duePaise) / 100).toFixed(2));
+                setPaymentDate(todayString());
+                setBulkPaymentDialogOpen(false);
+                setPaymentDialogOpen(true);
+              }} disabled={recordPrescriptionPayments.isPending || addPayment.isPending}>Record payment</Button>}
             </div>
           </div>
-          {Array.isArray(invoice.lines) && <div className="mt-3 space-y-1.5 border-t pt-3">{invoice.lines.map((value, index) => {
+          {Array.isArray(invoice.lines) && <div className="prescription-invoice-lines">{invoice.lines.map((value, index) => {
             const line = record(value);
             const batch = line.type === "medicine" ? batches.find((entry) => text(entry._id) === text(line.batchId)) : undefined;
             return <div key={`${invoiceId}-${index}`} className="flex justify-between gap-3 text-xs">
@@ -159,21 +209,12 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
               <span>{money(number(line.totalPaise))}</span>
             </div>;
           })}</div>}
-          {mode === "receptionist" && <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-            <div className="flex flex-wrap items-center gap-3">
-              {number(invoice.duePaise) > 0 && <Button type="button" variant="primary" data-testid={`button-open-prescription-payment-${invoiceId}`} onClick={() => {
-                setError("");
-                setPaymentBillId(invoiceId);
-                setPaymentAmount((number(invoice.duePaise) / 100).toFixed(2));
-                setPaymentDate(todayString());
-                setPaymentDialogOpen(true);
-              }}>Record payment</Button>}
-              {invoiceHasMedicineLines && <label className="flex items-center gap-2 text-xs font-medium">
+          {mode === "receptionist" && invoiceHasMedicineLines && <div className="prescription-invoice-actions">
+              <label className="flex items-center gap-2 text-xs font-medium">
                 <input data-testid={`checkbox-medicines-provided-${invoiceId}`} type="checkbox" checked={Boolean(invoice.medicinesProvided)} onChange={(event) => setMedicinesProvided(invoice, event.target.checked)} disabled={updateMedicineProvided.isPending} />
                 Mark medicines provided
-              </label>}
-            </div>
-            {invoiceHasMedicineLines && <span className="text-xs text-muted-foreground">Medicine handoff: {invoice.medicinesProvided ? "Provided" : "Pending"}{invoice.medicinesProvided && text(invoice.medicinesProvidedAt) ? ` · ${text(invoice.medicinesProvidedAt).slice(0, 10)}` : ""}</span>}
+              </label>
+              <span className="prescription-invoice-handoff">Medicine handoff: {invoice.medicinesProvided ? "Provided" : "Pending"}{invoice.medicinesProvided && text(invoice.medicinesProvidedAt) ? ` · ${text(invoice.medicinesProvidedAt).slice(0, 10)}` : ""}</span>
           </div>}
         </article>;
       })}
@@ -221,12 +262,41 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
           <Field label="Payment date"><input data-testid="input-prescription-payment-date" className="input-control" type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} /></Field>
           <Field label="Payment mode"><Select value={paymentMode} onChange={(value) => setPaymentMode(value as typeof paymentMode)}><option>Cash</option><option>UPI</option><option>Card</option></Select></Field>
         </div>
-        <div className="mt-5 flex justify-end gap-2"><Button type="button" data-testid="button-cancel-prescription-payment" onClick={() => setPaymentDialogOpen(false)}>Cancel</Button><Button type="button" variant="primary" data-testid="button-confirm-prescription-payment" onClick={recordPayment} disabled={addPayment.isPending || number(paymentBill.duePaise) <= 0}>{addPayment.isPending ? "Saving…" : enteredPaymentPaise === number(paymentBill.duePaise) ? "Confirm full payment" : "Record partial payment"}</Button></div>
+        {error && <p className="prescription-bulk-payment-error" role="alert">{error}</p>}
+        <div className="mt-5 flex justify-end gap-2"><Button type="button" data-testid="button-cancel-prescription-payment" onClick={() => { setError(""); setPaymentDialogOpen(false); }}>Cancel</Button><Button type="button" variant="primary" data-testid="button-confirm-prescription-payment" onClick={recordPayment} disabled={addPayment.isPending || number(paymentBill.duePaise) <= 0}>{addPayment.isPending ? "Saving…" : enteredPaymentPaise === number(paymentBill.duePaise) ? "Confirm full payment" : "Record partial payment"}</Button></div>
+      </section>
+    </div>}
+    {mode === "receptionist" && bulkPaymentDialogOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !recordPrescriptionPayments.isPending) setBulkPaymentDialogOpen(false); }}>
+      <section className="prescription-bulk-payment-dialog" role="dialog" aria-modal="true" aria-labelledby="prescription-bulk-payment-title">
+        <h4 id="prescription-bulk-payment-title">Record all outstanding payments</h4>
+        <p>Each invoice will remain separate and receive its full remaining balance.</p>
+        <div className="prescription-bulk-payment-lines" data-testid="list-prescription-bulk-payment-lines">
+          {outstandingInvoices.map((invoice) => (
+            <div key={text(invoice._id)}>
+              <span>{invoiceCategoryLabel(invoice)} · {text(invoice.invoiceNo)}</span>
+              <strong>{money(number(invoice.duePaise))}</strong>
+            </div>
+          ))}
+        </div>
+        <div className="prescription-bulk-payment-total">
+          <span>Total to record</span><strong>{money(totalOutstandingPaise)}</strong>
+        </div>
+        <div className="prescription-bulk-payment-fields">
+          <Field label="Payment date"><input data-testid="input-prescription-bulk-payment-date" className="input-control" type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} /></Field>
+          <Field label="Payment mode"><Select value={paymentMode} onChange={(value) => setPaymentMode(value as typeof paymentMode)}><option>Cash</option><option>UPI</option><option>Card</option></Select></Field>
+        </div>
+        {error && <p className="prescription-bulk-payment-error" role="alert">{error}</p>}
+        <div className="prescription-bulk-payment-dialog-actions">
+          <Button type="button" data-testid="button-cancel-prescription-bulk-payment" onClick={() => { setError(""); setBulkPaymentDialogOpen(false); }} disabled={recordPrescriptionPayments.isPending}>Cancel</Button>
+          <Button type="button" variant="primary" data-testid="button-confirm-prescription-bulk-payment" onClick={recordAllOutstandingPayments} disabled={recordPrescriptionPayments.isPending || addPayment.isPending || outstandingInvoices.length < 2}>
+            {recordPrescriptionPayments.isPending ? "Recording…" : "Record all payments"}
+          </Button>
+        </div>
       </section>
     </div>}
     {billsQuery.isError && <ErrorNotice error={billsQuery.error} fallback="Existing invoices could not be checked." />}
     {stockQuery.isError && <ErrorNotice error={stockQuery.error} fallback="Medicine stock could not be loaded." />}
     {medicinesQuery.isError && <ErrorNotice error={medicinesQuery.error} fallback="Medicine prices could not be loaded." />}
-    {error && <ErrorNotice error={error} fallback="Category invoices could not be created." />}
+    {error && !paymentDialogOpen && !bulkPaymentDialogOpen && <ErrorNotice error={error} fallback="Category invoices could not be created." />}
   </section>;
 }

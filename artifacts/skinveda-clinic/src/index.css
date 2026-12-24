@@ -2818,7 +2818,9 @@ select.input-control {
   color: #111827;
   font-size: 15px;
   font-weight: 600;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .receptionist-review-page .prescription-review-medicine-heading > span {
   flex: 0 0 auto;
@@ -2859,13 +2861,176 @@ select.input-control {
   border-top: 0;
   padding-top: 0;
 }
-.receptionist-review-page [data-testid^="card-prescription-invoice-"] {
-  border: 0;
+.receptionist-review-page .prescription-bulk-payment-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
   border-bottom: 1px solid #dce5df;
-  border-radius: 0 !important;
+  padding: 10px 0;
+}
+.receptionist-review-page .prescription-bulk-payment-bar > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+  color: #4b5563;
+  font-size: 13px;
+}
+.receptionist-review-page .prescription-bulk-payment-bar strong {
+  color: #111827;
+  font-size: 16px;
+}
+.receptionist-review-page .prescription-bulk-payment-bar .button-primary {
+  min-height: 40px;
+  font-size: 14px;
+}
+.receptionist-review-page .prescription-invoice-list {
+  display: grid;
+  gap: 0;
+  margin-top: 8px;
+}
+.receptionist-review-page .prescription-invoice-row {
+  min-width: 0;
+  border-bottom: 1px solid #dce5df;
   background: transparent;
-  padding: 16px 0;
-  box-shadow: none;
+  padding: 12px 0;
+}
+.receptionist-review-page .prescription-invoice-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+.receptionist-review-page .prescription-invoice-identity {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px 12px;
+}
+.receptionist-review-page .prescription-invoice-category {
+  color: #4b5563;
+  font-size: 12px;
+  font-weight: 600;
+}
+.receptionist-review-page .prescription-invoice-identity h4 {
+  margin: 0;
+  color: #111827;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  font-weight: 600;
+}
+.receptionist-review-page .prescription-invoice-balance-action {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 14px;
+}
+.receptionist-review-page .prescription-invoice-status {
+  color: #6b7280;
+  font-size: 12px;
+}
+.receptionist-review-page .prescription-invoice-status.is-paid {
+  color: #1f2937;
+}
+.receptionist-review-page .prescription-invoice-totals {
+  flex: 0 0 auto;
+  color: #111827;
+  font-size: 12px;
+  text-align: right;
+}
+.receptionist-review-page .prescription-invoice-totals p {
+  margin: 0;
+}
+.receptionist-review-page .prescription-invoice-totals p + p {
+  margin-top: 2px;
+  color: #6b7280;
+}
+.receptionist-review-page .prescription-invoice-lines {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  border-top: 1px solid #e8ece9;
+  padding-top: 8px;
+}
+.receptionist-review-page .prescription-invoice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-top: 8px;
+  border-top: 1px solid #e8ece9;
+  padding-top: 8px;
+}
+.receptionist-review-page [data-testid="section-reception-billing"] .prescription-invoice-record-payment {
+  min-height: 36px;
+  height: 36px;
+  padding-inline: 12px;
+  font-size: 13px;
+}
+.receptionist-review-page .prescription-invoice-handoff {
+  color: #6b7280;
+  font-size: 12px;
+}
+.receptionist-review-page .prescription-bulk-payment-dialog {
+  width: min(100%, 460px);
+  border: 1px solid #dfe4e1;
+  background: #fff;
+  padding: 20px;
+  box-shadow: 0 18px 44px rgb(17 24 39 / 18%);
+}
+.receptionist-review-page .prescription-bulk-payment-dialog h4 {
+  margin: 0;
+  color: #111827;
+  font-size: 18px;
+  font-weight: 600;
+}
+.receptionist-review-page .prescription-bulk-payment-dialog > p {
+  margin: 5px 0 0;
+  color: #6b7280;
+  font-size: 13px;
+}
+.receptionist-review-page .prescription-bulk-payment-lines {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+.receptionist-review-page .prescription-bulk-payment-lines > div,
+.receptionist-review-page .prescription-bulk-payment-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: #374151;
+  font-size: 13px;
+}
+.receptionist-review-page .prescription-bulk-payment-lines strong,
+.receptionist-review-page .prescription-bulk-payment-total strong {
+  color: #111827;
+  white-space: nowrap;
+}
+.receptionist-review-page .prescription-bulk-payment-total {
+  margin-top: 12px;
+  border-top: 1px solid #dfe4e1;
+  padding-top: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.receptionist-review-page .prescription-bulk-payment-fields {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+.receptionist-review-page .prescription-bulk-payment-error {
+  margin-top: 12px !important;
+  color: #b42318 !important;
+}
+.receptionist-review-page .prescription-bulk-payment-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
 }
 .receptionist-review-page .prescription-review-handwriting > div:last-child {
   border: 0;
@@ -2890,6 +3055,34 @@ select.input-control {
   }
   .receptionist-review-page .prescription-review-medicine-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .receptionist-review-page .prescription-bulk-payment-bar,
+  .receptionist-review-page .prescription-invoice-summary {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .receptionist-review-page .prescription-bulk-payment-bar {
+    gap: 10px;
+  }
+  .receptionist-review-page .prescription-bulk-payment-bar .button-primary {
+    align-self: flex-start;
+  }
+  .receptionist-review-page .prescription-invoice-totals {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    text-align: left;
+  }
+  .receptionist-review-page .prescription-invoice-balance-action {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .receptionist-review-page .prescription-bulk-payment-dialog {
+    padding: 16px;
+  }
+  .receptionist-review-page .prescription-bulk-payment-dialog-actions {
+    flex-wrap: wrap;
   }
 }
 @media (max-width: 400px) {

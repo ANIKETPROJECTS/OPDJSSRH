@@ -52,6 +52,7 @@ import type {
   PasswordChangeInput,
   PatientInput,
   PaymentInput,
+  PrescriptionBulkPaymentInput,
   PrescriptionInput,
   PrescriptionInvoicesInput,
   PurchaseInput,
@@ -2924,6 +2925,79 @@ export const useUpdatePrescription = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getUpdatePrescriptionMutationOptions(options), queryClient);
+    }
+
+export const getRecordPrescriptionPaymentsUrl = (id: string,) => {
+
+
+
+
+  return `/api/prescriptions/${id}/payments`
+}
+
+/**
+ * @summary Record all outstanding invoice balances for a prescription
+ */
+export const recordPrescriptionPayments = async (id: string,
+    prescriptionBulkPaymentInput: PrescriptionBulkPaymentInput, options?: Parameters<typeof customFetch>[1]): Promise<CollectionResponse> => {
+
+  return customFetch<CollectionResponse>(getRecordPrescriptionPaymentsUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(prescriptionBulkPaymentInput)
+  }
+);}
+
+
+
+
+
+export const getRecordPrescriptionPaymentsMutationKey = () => ['recordPrescriptionPayments'] as const;
+
+export const getRecordPrescriptionPaymentsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordPrescriptionPayments>>, TError,RecordPrescriptionPaymentsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof recordPrescriptionPayments>>, TError,RecordPrescriptionPaymentsMutationVariables, TContext> => {
+
+const mutationKey = getRecordPrescriptionPaymentsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recordPrescriptionPayments>>, RecordPrescriptionPaymentsMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  recordPrescriptionPayments(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RecordPrescriptionPaymentsMutationResult = NonNullable<Awaited<ReturnType<typeof recordPrescriptionPayments>>>
+    export type RecordPrescriptionPaymentsMutationBody = BodyType<PrescriptionBulkPaymentInput>
+    export type RecordPrescriptionPaymentsMutationError = ErrorType<void>
+    export type RecordPrescriptionPaymentsMutationVariables = {id: string;data: BodyType<PrescriptionBulkPaymentInput>}
+
+    /** @summary Record all outstanding invoice balances for a prescription */
+export const useRecordPrescriptionPayments = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordPrescriptionPayments>>, TError,RecordPrescriptionPaymentsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof recordPrescriptionPayments>>,
+        TError,
+        RecordPrescriptionPaymentsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRecordPrescriptionPaymentsMutationOptions(options), queryClient);
     }
 
 export const getUpdatePrescriptionHandwritingUrl = (id: string,) => {

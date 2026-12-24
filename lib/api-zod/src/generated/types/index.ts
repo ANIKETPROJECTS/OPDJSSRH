@@ -52,6 +52,8 @@ export * from './patientInputGender';
 export * from './paymentInput';
 export * from './paymentLine';
 export * from './paymentLineMode';
+export * from './prescriptionBulkPaymentInput';
+export * from './prescriptionBulkPaymentInputMode';
 export * from './prescriptionInput';
 export * from './prescriptionInvoicesInput';
 export * from './printPreferences';

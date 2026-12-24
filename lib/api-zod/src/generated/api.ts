@@ -771,6 +771,24 @@ export const UpdatePrescriptionResponse = zod.record(zod.string(), zod.unknown()
 
 
 /**
+ * @summary Record all outstanding invoice balances for a prescription
+ */
+export const RecordPrescriptionPaymentsParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const RecordPrescriptionPaymentsBody = zod.object({
+  "mode": zod.enum(['Cash', 'UPI', 'Card']),
+  "paidAt": zod.coerce.date()
+})
+
+export const RecordPrescriptionPaymentsResponse = zod.object({
+  "items": zod.array(zod.record(zod.string(), zod.unknown())),
+  "total": zod.int()
+})
+
+
+/**
  * @summary Update handwriting without changing clinical details
  */
 export const UpdatePrescriptionHandwritingParams = zod.object({

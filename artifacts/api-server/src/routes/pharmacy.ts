@@ -23,7 +23,7 @@ import {
   stockAdjustmentInput,
   supplierInput,
 } from "../lib/clinical-validation";
-import { CreatePrescriptionInvoicesBody, ListBillsQueryParams, UpdateBillMedicineProvidedBody } from "@workspace/api-zod";
+import { CreatePrescriptionInvoicesBody, ListBillsQueryParams, RecordPrescriptionPaymentsBody, UpdateBillMedicineProvidedBody } from "@workspace/api-zod";
 import { requireAdmin } from "../lib/auth";
 import {
   calculateTaxable,
@@ -893,6 +893,43 @@ router.post("/prescriptions/:id/invoices", async (req, res): Promise<void> => {
     return invoices;
   });
   res.status(201).json({ items: invoices, total: invoices.length });
+});
+
+router.post("/prescriptions/:id/payments", async (req, res): Promise<void> => {
+  const prescriptionId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
+  const parsed = RecordPrescriptionPaymentsBody.safeParse(req.body);
+  if (!validId(prescriptionId) || !parsed.success) {
+    invalid(res, parsed.success ? "Choose a valid prescription." : parsed.error.issues[0]?.message ?? "Review payment details.");
+    return;
+  }
+
+  const result = await transaction(async (session) => {
+    const prescription = await PrescriptionModel.findById(prescriptionId).select("_id").session(session);
+    if (!prescription) throw Object.assign(new Error("Prescription not found."), { statusCode: 404 });
+
+    const invoices = await BillModel.find({
+      prescriptionId: prescription._id,
+      status: { $nin: ["Cancelled", "Returned"] },
+      duePaise: { $gt: 0 },
+    }).sort({ invoiceCategory: 1, invoiceNo: 1 }).session(session);
+    if (!invoices.length) {
+      throw Object.assign(new Error("No outstanding invoices remain for this prescription."), { statusCode: 409 });
+    }
+
+    for (const invoice of invoices) {
+      const amountPaise = invoice.duePaise;
+      invoice.payments.push({ mode: parsed.data.mode, amountPaise, paidAt: parsed.data.paidAt });
+      invoice.paidPaise += amountPaise;
+      invoice.duePaise = 0;
+      invoice.status = "Paid";
+      await invoice.save({ session });
+    }
+
+    const updatedInvoices = invoices.map((invoice) => invoice.toObject());
+    return { items: updatedInvoices, total: updatedInvoices.length };
+  });
+
+  res.json({ items: serialize(result.items), total: result.total });
 });
 
 router.post("/bills", async (req, res): Promise<void> => {
