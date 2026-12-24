@@ -2649,6 +2649,18 @@ select.input-control {
 .receptionist-review-page .prescription-review-toolbar {
   margin-bottom: 16px;
 }
+.receptionist-review-page .appointment-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  overflow: visible;
+}
+.receptionist-review-page .appointment-tab {
+  width: 100%;
+  padding-inline: 10px;
+  text-align: center;
+  font-size: 15px;
+}
 .receptionist-review-page .prescription-review-table {
   min-width: 960px;
 }
@@ -2826,6 +2838,12 @@ select.input-control {
   }
   .receptionist-review-page .prescription-review-record-meta > span:nth-child(2) {
     margin-right: 0;
+  }
+}
+@media (max-width: 500px) {
+  .receptionist-review-page .appointment-tab {
+    padding-inline: 4px;
+    font-size: 13px;
   }
 }
 @media (max-width: 400px) {

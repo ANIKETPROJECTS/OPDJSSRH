@@ -352,9 +352,6 @@ export function PrescriptionReviewPage() {
                 setSearchDate(value);
                 if (value) setActiveQueue(value === today ? "today" : "previous");
               }} />
-              <Button className="appointment-toolbar-button" type="button" onClick={() => { setActiveQueue("today"); setSearchDate(today); setListPage(1); }}>
-                <CalendarDays size={17} />Today
-              </Button>
             </div>
           </div>
           <div id="panel-prescriptions" role="tabpanel" data-testid="list-prescriptions">
