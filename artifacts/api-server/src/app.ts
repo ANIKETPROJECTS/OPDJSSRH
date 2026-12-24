@@ -2,6 +2,8 @@ import express, { type ErrorRequestHandler, type Express } from "express";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import pinoHttp from "pino-http";
+import { existsSync } from "node:fs";
+import path from "node:path";
 import router from "./routes";
 import { requireSameOriginMutation } from "./lib/auth";
 import { logger } from "./lib/logger";
@@ -27,7 +29,24 @@ app.use(
     },
   }),
 );
-app.use(helmet());
+if (process.env.SERVE_WEB === "true") {
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          "style-src": [
+            "'self'",
+            "'unsafe-inline'",
+            "https://fonts.googleapis.com",
+          ],
+          "font-src": ["'self'", "https://fonts.gstatic.com", "data:"],
+        },
+      },
+    }),
+  );
+} else {
+  app.use(helmet());
+}
 app.use((_req, res, next) => {
   res.setHeader("Cache-Control", "no-store");
   next();
@@ -77,5 +96,34 @@ const apiErrorHandler: ErrorRequestHandler = (error, req, res, next) => {
 };
 
 app.use(apiErrorHandler);
+
+if (process.env.SERVE_WEB === "true") {
+  const webRoot = path.resolve(
+    process.cwd(),
+    "artifacts/skinveda-clinic/dist/public",
+  );
+  const indexFile = path.join(webRoot, "index.html");
+  if (!existsSync(indexFile)) {
+    throw new Error(
+      `Built web app was not found at ${indexFile}. Run "npm run build" before starting the VPS service.`,
+    );
+  }
+
+  app.use(express.static(webRoot));
+  app.use((req, res, next) => {
+    const isApiPath = req.path === "/api" || req.path.startsWith("/api/");
+    if (
+      req.method !== "GET" ||
+      isApiPath ||
+      !req.accepts("html") ||
+      path.extname(req.path)
+    ) {
+      next();
+      return;
+    }
+
+    res.sendFile(indexFile);
+  });
+}
 
 export default app;
