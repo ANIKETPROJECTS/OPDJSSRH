@@ -60,9 +60,9 @@ export function ReceptionPrescriptionDetail({ prescription, patient, services }:
               <dt className="prescription-review-field-label">Medicine</dt>
               <dd className="prescription-review-field-value" data-testid={`text-review-medicine-${index}`}>
                 <span title={text(item.medicineName, "—")}>{text(item.medicineName, "—")}</span>
-                <span>{item.quantity == null ? "Qty —" : `Qty ${String(item.quantity)}`}</span>
               </dd>
             </div>
+            <Value label="Qty" value={item.quantity == null ? "" : String(item.quantity)} testId={`text-review-medicine-quantity-${index}`} />
             {(["dose", "frequency", "timing", "duration", "instructions"] as const).map((key) => <Value key={key} label={key === "instructions" ? "Instructions" : key[0].toUpperCase() + key.slice(1)} value={item[key]} />)}
           </dl>
           </div>
