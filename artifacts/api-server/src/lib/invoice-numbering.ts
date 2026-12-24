@@ -30,6 +30,82 @@ function categoryForBill(bill: BillRecord, serviceCategories: Map<string, string
   return lineCategories.size === 1 ? [...lineCategories][0] as NumberedInvoiceCategory : "mixed";
 }
 
+export async function verifyInvoiceNumberConsistency(): Promise<{
+  totalBills: number;
+  activeBills: number;
+  cancelledBills: number;
+}> {
+  const settings = await ClinicSettingsModel.findOne({ key: "primary" })
+    .select("services")
+    .lean();
+  const configuredServices = Array.isArray(settings?.services)
+    ? settings.services as Array<{ id: string; category?: string }>
+    : [];
+  const serviceCategories = new Map(
+    configuredServices.map((service) => [service.id, service.category ?? "procedure"]),
+  );
+  const bills = await BillModel.find({})
+    .select("invoiceNo invoiceCategory date status replacedByInvoiceNos lines")
+    .lean() as unknown as BillRecord[];
+
+  const invoiceNumbers = new Set<string>();
+  const active = bills.filter((bill) => bill.status !== "Cancelled");
+  const cancelled = bills.filter((bill) => bill.status === "Cancelled");
+  const maximumSequenceByCounter = new Map<string, number>();
+
+  for (const bill of bills) {
+    if (!bill.invoiceNo || invoiceNumbers.has(bill.invoiceNo)) {
+      throw new Error("Invoice numbers are missing or duplicated.");
+    }
+    invoiceNumbers.add(bill.invoiceNo);
+    if (bill.status === "Cancelled") continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(bill.date)) {
+      throw new Error("An active invoice has an invalid issue date.");
+    }
+
+    const category = categoryForBill(bill, serviceCategories);
+    const code = invoiceCategoryCode(category);
+    const compactDate = bill.date.slice(2).replaceAll("-", "");
+    const numberPattern = new RegExp(`^SV-${code}-${compactDate}-(\\d+)$`);
+    const match = numberPattern.exec(bill.invoiceNo);
+    const sequence = Number(match?.[1]);
+    if (!match || !Number.isSafeInteger(sequence) || sequence < 1) {
+      throw new Error("An active invoice number does not match its date and category.");
+    }
+
+    const counterKey = `invoice:daily:${bill.date}:${code}`;
+    maximumSequenceByCounter.set(
+      counterKey,
+      Math.max(maximumSequenceByCounter.get(counterKey) ?? 0, sequence),
+    );
+  }
+
+  const counterKeys = [...maximumSequenceByCounter.keys()];
+  const counters = await CounterModel.find({ key: { $in: counterKeys } })
+    .select("key sequence")
+    .lean();
+  const sequenceByKey = new Map(counters.map((counter) => [counter.key, counter.sequence]));
+  for (const [key, maximumSequence] of maximumSequenceByCounter) {
+    if ((sequenceByKey.get(key) ?? 0) < maximumSequence) {
+      throw new Error("An invoice sequence counter is behind its issued invoices.");
+    }
+  }
+
+  for (const bill of cancelled) {
+    for (const replacement of bill.replacedByInvoiceNos ?? []) {
+      if (!invoiceNumbers.has(replacement)) {
+        throw new Error("A cancelled invoice references a missing replacement invoice.");
+      }
+    }
+  }
+
+  return {
+    totalBills: bills.length,
+    activeBills: active.length,
+    cancelledBills: cancelled.length,
+  };
+}
+
 export async function migrateExistingInvoiceNumbers(): Promise<{ status: "not-supported-environment" | "already-applied" | "applied"; count: number }> {
   if (process.env.NODE_ENV !== "development" && process.env.NODE_ENV !== "production") {
     return { status: "not-supported-environment", count: 0 };

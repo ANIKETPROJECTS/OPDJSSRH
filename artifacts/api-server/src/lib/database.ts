@@ -17,6 +17,10 @@ export async function connectDatabase(): Promise<void> {
     serverSelectionTimeoutMS: 15000,
     appName: "SkinVeda Clinic Management",
   });
+  logger.info("Connected to MongoDB");
+}
+
+export async function runDatabaseMaintenance(): Promise<void> {
   await removeObsoletePatientIdentityIndex();
   const patientAgeCleanup = await PatientModel.collection.updateMany(
     { age: { $exists: true } },
@@ -25,7 +29,6 @@ export async function connectDatabase(): Promise<void> {
   if (patientAgeCleanup.modifiedCount > 0) {
     logger.info({ count: patientAgeCleanup.modifiedCount }, "Removed legacy patient age fields");
   }
-  logger.info("Connected to MongoDB Atlas");
 }
 
 async function removeObsoletePatientIdentityIndex(): Promise<void> {
