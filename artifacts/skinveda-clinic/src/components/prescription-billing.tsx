@@ -12,20 +12,19 @@ function invoiceCategoryLabel(invoice: ApiRow): string {
   return category === "consultation" ? "Consultation" : category === "medicine" ? "Medicines" : category === "procedure" || category === "other" ? "Procedure" : "Mixed / legacy invoice";
 }
 
-export function PrescriptionBilling({ patientId, prescriptionId, items, settings, serviceIds, mode = "doctor", draftDirty = false }: {
+export function PrescriptionBilling({ patientId, prescriptionId, items, settings, serviceIds, medicineSources = {}, onInvoiceSubmissionChange, mode = "doctor", draftDirty = false }: {
   patientId: string;
   prescriptionId: string;
   items: Item[];
   settings: ApiRow;
   serviceIds: string[];
+  medicineSources?: Record<number, PurchaseSource>;
+  onInvoiceSubmissionChange?: (locked: boolean) => void;
   mode?: "doctor" | "receptionist";
   draftDirty?: boolean;
 }) {
   const queryClient = useQueryClient();
   const [includeMedicines, setIncludeMedicines] = useState(true);
-  const [medicineSources, setMedicineSources] = useState<Record<number, PurchaseSource>>(() => Object.fromEntries(
-    items.map((item, index) => [index, item.purchaseSource === "outside" ? "outside" : "clinic"]),
-  ));
   const [paymentMode, setPaymentMode] = useState<"Cash" | "UPI" | "Card">("Cash");
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentDate, setPaymentDate] = useState(todayString());
@@ -70,7 +69,6 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
     const mrpPaise = number(mrpBatch?.mrpPaise);
     return { item, index, batch, availableQuantity, mrpPaise, total: number(mrpBatch?.mrpPaise) * item.quantity };
   });
-  const estimateByItemIndex = new Map(estimates.map((estimate) => [estimate.index, estimate]));
   const serviceGroups = [
     { label: "Consultation", services: selectedServices.filter((service) => text(service.category) === "consultation") },
     { label: "Procedure", services: selectedServices.filter((service) => text(service.category) !== "consultation") },
@@ -104,11 +102,17 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
       },
     }, {
       onSuccess: (result) => {
-        setCreated({ prescriptionId, items: rows(result) });
+        const newInvoices = rows(result);
+        setCreated({ prescriptionId, items: newInvoices });
+        onInvoiceSubmissionChange?.(newInvoices.length > 0);
         void queryClient.invalidateQueries();
       },
-      onError: (failure) => setError(failure instanceof Error ? failure.message : "Category invoices could not be created."),
+      onError: (failure) => {
+        onInvoiceSubmissionChange?.(false);
+        setError(failure instanceof Error ? failure.message : "Category invoices could not be created.");
+      },
     });
+    onInvoiceSubmissionChange?.(true);
   }
 
   function rememberBill(data: unknown) {
@@ -238,41 +242,10 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
           </div>
           <strong className="text-base font-semibold">{money(group.services.reduce((sum, service) => sum + number(service.feePaise), 0))}</strong>
         </div>)}
-        {mode === "receptionist" && prescribed.length > 0 && <div className="prescription-medicine-purchases" data-testid="list-prescription-medicine-purchase-sources">
-          <p className="prescription-medicine-purchases-title">Where will each medicine be purchased?</p>
-          <p className="prescription-medicine-purchases-note">Only clinic purchases create a medicine invoice and reduce clinic stock.</p>
-          {prescribed.map((entry) => {
-            const source = sourceFor(entry);
-            const estimate = estimateByItemIndex.get(entry.index);
-            return <div key={`${entry.index}-${entry.item.medicineName}`} className="prescription-medicine-purchase-row" data-testid={`row-medicine-purchase-source-${entry.index}`}>
-              <div className="prescription-medicine-purchase-name">
-                <strong>{entry.item.medicineName}</strong>
-                <span>Qty {entry.item.quantity}</span>
-              </div>
-              <Select
-                aria-label={`Purchase source for ${entry.item.medicineName}`}
-                data-testid={`select-medicine-purchase-source-${entry.index}`}
-                value={source}
-                onChange={(value) => {
-                  setMedicineSources((current) => ({ ...current, [entry.index]: value as PurchaseSource }));
-                  setError("");
-                }}
-                disabled={createInvoices.isPending}
-              >
-                <option value="clinic">Clinic</option>
-                <option value="outside">Purchased outside</option>
-              </Select>
-              <strong className="prescription-medicine-purchase-price">
-                {source === "outside" ? "No clinic charge" : estimate?.batch ? money(estimate.total) : "—"}
-              </strong>
-            </div>;
-          })}
-          {missingCatalog.length > 0 && <p className="prescription-medicine-purchase-warning">Select a pharmacy catalog item for: {missingCatalog.map(({ item }) => item.medicineName).join(", ")}</p>}
-          {estimates.filter((entry) => !entry.batch).length > 0 && <ul className="prescription-medicine-purchase-warning">
-            {estimates.filter((entry) => !entry.batch).map(({ item, availableQuantity }) => <li key={item.medicineId}>
-              {item.medicineName}: {availableQuantity === 0 ? "no unexpired stock" : availableQuantity < item.quantity ? `${availableQuantity} available; ${item.quantity} required` : `${availableQuantity} across batches; no single batch has ${item.quantity}`}
-            </li>)}
-          </ul>}
+        {mode === "receptionist" && prescribed.length > 0 && <div className="prescription-medicine-purchases-summary" data-testid="summary-prescription-medicine-purchase-sources">
+          <span>Purchase choices</span>
+          <strong>{clinicMedicineItems.length} clinic · {prescribed.length - clinicMedicineItems.length} outside</strong>
+          <span>Change each choice in the Medicines section above.</span>
         </div>}
         {mode === "doctor" && includeMedicines && prescribed.length > 0 && <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4 py-3" data-testid="row-prescription-estimate-medicines">
           <div className="min-w-0">
