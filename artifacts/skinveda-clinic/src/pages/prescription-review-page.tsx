@@ -101,24 +101,26 @@ function PrescriptionRow({
     )) &&
     activeBills.every((bill) => ["Paid", "Returned"].includes(text(bill.status)));
   return (
-    <button
-      type="button"
-      data-testid={`button-select-prescription-${id}`}
+    <tr
+      data-testid={`row-prescription-${id}`}
       aria-label={`Open prescription for ${patientName}, ${displayDate(created.slice(0, 10))}, ${patientCode || "patient ID unavailable"}, ${text(prescription.prescriptionNo, "prescription ID unavailable")}`}
+      tabIndex={0}
       onClick={onSelect}
-      className="grid w-full min-w-[860px] grid-cols-[120px_125px_185px_minmax(180px,1fr)_125px] items-center gap-3 border-b border-[#e3e9e3] bg-white px-3 py-3 text-left text-xs transition hover:bg-[#f7faf7] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#28675c]"
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onSelect();
+        }
+      }}
     >
-      <span className="whitespace-nowrap text-[#53675d]" data-testid={`text-prescription-date-${id}`}>{displayDate(created.slice(0, 10))}</span>
-      <span className="truncate font-mono text-[#53675d]" data-testid={`text-prescription-patient-id-${id}`}>{patientCode || "—"}</span>
-      <span className="truncate font-mono tracking-wide text-[#53675d]" data-testid={`text-prescription-number-${id}`}>{text(prescription.prescriptionNo, "Pending")}</span>
-      <span className="truncate text-sm font-semibold text-[#273b35]" data-testid={`text-prescription-patient-${id}`}>{patientName}</span>
-      <span
-        className={`inline-flex w-fit min-w-[88px] justify-center border px-2 py-1 font-semibold ${billingUnavailable ? "border-[#e3e9e3] bg-[#f5f6f4] text-[#65736c]" : billingComplete ? "border-[#d4e5da] bg-[#edf4ef] text-[#28675c]" : "border-[#eee5cf] bg-[#f7f3e9] text-[#786e51]"}`}
-        data-testid={`status-invoice-${id}`}
-      >
+      <td data-testid={`text-prescription-date-${id}`}>{displayDate(created.slice(0, 10))}</td>
+      <td data-testid={`text-prescription-patient-id-${id}`}>{patientCode || "—"}</td>
+      <td data-testid={`text-prescription-number-${id}`}>{text(prescription.prescriptionNo, "Pending")}</td>
+      <td data-testid={`text-prescription-patient-${id}`} className="font-semibold">{patientName}</td>
+      <td data-testid={`status-invoice-${id}`} className="font-semibold">
         {billingUnavailable ? "Unavailable" : billingComplete ? "Completed" : "Incomplete"}
-      </span>
-    </button>
+      </td>
+    </tr>
   );
 }
 
@@ -181,12 +183,11 @@ export function PrescriptionReviewPage() {
     return safeSource ? safeSource.searchParams : current;
   })();
   const today = todayString();
-  const [searchName, setSearchName] = useState(() => initialParams.get("name") ?? "");
-  const [searchId, setSearchId] = useState(() => initialParams.get("id") ?? "");
+  const [searchTerm, setSearchTerm] = useState(() => initialParams.get("name") || initialParams.get("id") || "");
   const [activeQueue, setActiveQueue] = useState<"today" | "previous">(() => initialParams.get("queue") === "previous" ? "previous" : "today");
   const [searchDate, setSearchDate] = useState(() => initialParams.get("date") ?? (activeQueue === "today" ? today : ""));
   const [listPage, setListPage] = useState(() => Math.max(1, Number(initialParams.get("page")) || 1));
-  const filterKey = useRef(`${activeQueue}|${searchDate}|${searchId}|${searchName}`);
+  const filterKey = useRef(`${activeQueue}|${searchDate}|${searchTerm}`);
   const locationPath = location.split("?")[0] || "/prescription-review";
   const legacyQueryId = new URLSearchParams(location.split("?")[1] || "").get("prescriptionId") || "";
   const routePrescriptionId = locationPath.match(/^\/prescription-review\/([^/]+)\/?$/)?.[1] ?? "";
@@ -251,18 +252,20 @@ export function PrescriptionReviewPage() {
     return rightDate.localeCompare(leftDate) || text(right.createdAt).localeCompare(text(left.createdAt));
   }), [prescriptionRows]);
   const filteredRows = useMemo(() => {
-    const nameNeedle = searchName.trim().toLowerCase();
-    const idNeedle = searchId.trim().toLowerCase();
-    if (!nameNeedle && !idNeedle && !searchDate) return sortedPrescriptions;
+    const searchNeedle = searchTerm.trim().toLowerCase();
+    if (!searchNeedle && !searchDate) return sortedPrescriptions;
     return sortedPrescriptions.filter((prescription) => {
       const patient = record(prescription.patientId);
       const prescriptionDate = text(prescription.createdLocalDate) || text(prescription.createdAt).slice(0, 10);
-      const nameMatches = !nameNeedle || text(patient.name).toLowerCase().includes(nameNeedle);
-      const idMatches = !idNeedle || [patient.patientId, prescription.prescriptionNo, prescription._id]
-        .some((value) => text(value).toLowerCase().includes(idNeedle));
-      return nameMatches && idMatches && (!searchDate || prescriptionDate === searchDate);
+      const searchMatches = !searchNeedle || [
+        patient.name,
+        patient.patientId,
+        prescription.prescriptionNo,
+        prescription._id,
+      ].some((value) => text(value).toLowerCase().includes(searchNeedle));
+      return searchMatches && (!searchDate || prescriptionDate === searchDate);
     });
-  }, [sortedPrescriptions, searchDate, searchId, searchName]);
+  }, [sortedPrescriptions, searchDate, searchTerm]);
   const todaysRows = filteredRows.filter((prescription) => (text(prescription.createdLocalDate) || text(prescription.createdAt).slice(0, 10)) === today);
   const previousRows = filteredRows.filter((prescription) => (text(prescription.createdLocalDate) || text(prescription.createdAt).slice(0, 10)) !== today);
   const visibleRows = activeQueue === "today" ? todaysRows : previousRows;
@@ -270,8 +273,7 @@ export function PrescriptionReviewPage() {
   const todayCount = sortedPrescriptions.filter((prescription) => (text(prescription.createdLocalDate) || text(prescription.createdAt).slice(0, 10)) === today).length;
   const previousCount = sortedPrescriptions.length - todayCount;
   const queuePath = routeWithQuery("/prescription-review", {
-    name: searchName,
-    id: searchId,
+    name: searchTerm,
     date: searchDate,
     queue: activeQueue,
     page: listPage,
@@ -288,14 +290,14 @@ export function PrescriptionReviewPage() {
     }
   }, [legacyQueryId, queueRoute, routePrescriptionId, setLocation]);
   useEffect(() => {
-    const key = `${activeQueue}|${searchDate}|${searchId}|${searchName}`;
+    const key = `${activeQueue}|${searchDate}|${searchTerm}`;
     if (filterKey.current === key) return;
     filterKey.current = key;
     setListPage(1);
-  }, [activeQueue, searchDate, searchId, searchName]);
+  }, [activeQueue, searchDate, searchTerm]);
   useEffect(() => {
-    if (!selectedId) replaceCurrentQueryState({ name: searchName, id: searchId, date: searchDate, queue: activeQueue, page: listPage });
-  }, [activeQueue, listPage, searchDate, searchId, searchName, selectedId]);
+    if (!selectedId) replaceCurrentQueryState({ name: searchTerm, date: searchDate, queue: activeQueue, page: listPage });
+  }, [activeQueue, listPage, searchDate, searchTerm, selectedId]);
 
   function selectPrescription(id: string) {
     setLocation(routeWithSource(`/prescription-review/${encodeURIComponent(id)}`, queueRoute));
@@ -316,57 +318,44 @@ export function PrescriptionReviewPage() {
   const loadingDetail = Boolean(selectedId && detailQuery.isLoading);
 
   return (
-    <div className="receptionist-review-page w-full px-4 pb-12 pt-5 sm:px-6 md:px-8">
+    <div className="appointment-module receptionist-review-page w-full px-4 pb-12 pt-5 sm:px-6 md:px-8">
       {selectedId && <div className="mb-5 flex min-h-11 items-center justify-end gap-3 border-b border-[#dfe6df] pb-3">
         <span className="font-mono text-xs font-semibold tracking-wide text-[#53675d]" data-testid="text-prescription-id">{text(prescription.prescriptionNo, "Prescription ID pending")}</span>
       </div>}
 
-      {!selectedId && <div className="mb-4 grid gap-2 sm:grid-cols-2" role="tablist" aria-label="Prescription date">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeQueue === "today"}
-              aria-controls="panel-prescriptions"
-              data-testid="tab-todays-prescriptions"
-              onClick={() => { setActiveQueue("today"); setSearchDate(today); }}
-              className={`flex min-h-12 items-center justify-between rounded-lg border px-4 text-left text-sm font-semibold transition ${activeQueue === "today" ? "border-[#b8d2c1] bg-[#edf5ef] text-[#254f43]" : "border-[#e3e9e3] bg-white text-[#53675d] hover:bg-[#f8faf7]"}`}
-            >
-              <span>Today’s prescriptions</span><span className="rounded-full bg-white/80 px-2.5 py-1 text-xs">{todayCount}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeQueue === "previous"}
-              aria-controls="panel-prescriptions"
-              data-testid="tab-previous-prescriptions"
-              onClick={() => { setActiveQueue("previous"); setSearchDate(""); }}
-              className={`flex min-h-12 items-center justify-between rounded-lg border px-4 text-left text-sm font-semibold transition ${activeQueue === "previous" ? "border-[#b8d2c1] bg-[#edf5ef] text-[#254f43]" : "border-[#e3e9e3] bg-white text-[#53675d] hover:bg-[#f8faf7]"}`}
-            >
-              <span>Previous prescriptions</span><span className="rounded-full bg-white/80 px-2.5 py-1 text-xs">{previousCount}</span>
-            </button>
-          </div>}
+      {!selectedId && <div className="appointment-tabs" role="group" aria-label="Prescription sections">
+        <button type="button" aria-pressed={activeQueue === "today"} data-testid="tab-todays-prescriptions" className={`appointment-tab${activeQueue === "today" ? " is-active" : ""}`} onClick={() => { setActiveQueue("today"); setSearchDate(today); }}>
+          Today’s prescriptions <span className="ml-2 text-sm">{todayCount}</span>
+        </button>
+        <button type="button" aria-pressed={activeQueue === "previous"} data-testid="tab-previous-prescriptions" className={`appointment-tab${activeQueue === "previous" ? " is-active" : ""}`} onClick={() => { setActiveQueue("previous"); setSearchDate(""); }}>
+          Previous prescriptions <span className="ml-2 text-sm">{previousCount}</span>
+        </button>
+      </div>}
 
       {!selectedId ? (
         <div className="space-y-4" data-testid="panel-prescription-queue">
-          <div className="mb-5 grid gap-3 md:grid-cols-3">
-            <label className="block">
-              <span className="mb-1 block text-xs font-semibold text-[#52675d]">Patient name</span>
-              <span className="relative block"><Search size={15} className="field-icon !left-3" />
-                <input aria-label="Search by patient name" data-testid="input-search-prescription-name" className="input-control !min-h-10 !rounded-lg !border-[#e2e7df] !bg-[#fafbf8] !pl-9 !text-xs" placeholder="Search name" value={searchName} onChange={(event) => setSearchName(event.target.value)} />
-              </span>
+          <div className="appointment-schedule-header prescription-review-toolbar">
+            <label className="appointment-search-bar">
+              <Search size={19} aria-hidden="true" />
+              <input
+                type="search"
+                aria-label="Search prescriptions"
+                data-testid="input-search-prescriptions"
+                placeholder="Search by patient name, patient ID or prescription ID"
+                value={searchTerm}
+                onChange={(event) => { setSearchTerm(event.target.value); setListPage(1); }}
+              />
             </label>
-            <label className="block">
-              <span className="mb-1 block text-xs font-semibold text-[#52675d]">Date</span>
-              <input aria-label="Filter by prescription date" data-testid="input-filter-prescription-date" className="input-control !min-h-10 !rounded-lg !border-[#e2e7df] !bg-[#fafbf8] !text-xs" type="date" value={searchDate} onChange={(event) => {
+            <div className="appointment-schedule-controls">
+              <input aria-label="Go to prescription date" data-testid="input-filter-prescription-date" className="input-control appointment-date-input" type="date" value={searchDate} onChange={(event) => {
                 const value = event.target.value;
                 setSearchDate(value);
                 if (value) setActiveQueue(value === today ? "today" : "previous");
               }} />
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-xs font-semibold text-[#52675d]">Patient or prescription ID</span>
-              <input aria-label="Search by patient or prescription ID" data-testid="input-search-prescription-id" className="input-control !min-h-10 !rounded-lg !border-[#e2e7df] !bg-[#fafbf8] !text-xs" placeholder="Enter an ID" value={searchId} onChange={(event) => setSearchId(event.target.value)} />
-            </label>
+              <Button className="appointment-toolbar-button" type="button" onClick={() => { setActiveQueue("today"); setSearchDate(today); setListPage(1); }}>
+                <CalendarDays size={17} />Today
+              </Button>
+            </div>
           </div>
           <div id="panel-prescriptions" role="tabpanel" data-testid="list-prescriptions">
             {listQuery.isLoading ? (
@@ -380,15 +369,14 @@ export function PrescriptionReviewPage() {
               </div>
             ) : visibleRows.length === 0 ? (
               <EmptyState
-                title={searchName.trim() || searchId.trim() || searchDate ? "No matching prescriptions" : activeQueue === "today" ? "No prescriptions for today" : "No previous prescriptions"}
-                detail={searchName.trim() || searchId.trim() || searchDate ? "Try another patient name, date or ID." : "Prescriptions in this section will appear here when available."}
+                title={searchTerm.trim() || searchDate ? "No matching prescriptions" : activeQueue === "today" ? "No prescriptions for today" : "No previous prescriptions"}
+                detail={searchTerm.trim() || searchDate ? "Try another patient name, date or ID." : "Prescriptions in this section will appear here when available."}
               />
             ) : (
-              <div className="overflow-x-auto" data-testid="list-prescriptions-items">
-                <div className="min-w-[860px]">
-                  <div className="grid grid-cols-[120px_125px_185px_minmax(180px,1fr)_125px] items-center gap-3 border-b border-[#cfdcd4] bg-[#f7faf7] px-3 py-2 text-[10px] font-bold uppercase tracking-[.08em] text-[#5b6e63]" aria-hidden="true">
-                    <span>Date</span><span>Patient ID</span><span>Prescription ID</span><span>Patient name</span><span>Billing</span>
-                  </div>
+              <div className="table-scroll appointment-table-scroll" data-testid="list-prescriptions-items">
+                <table className="data-table appointment-table prescription-review-table">
+                  <thead><tr><th>Date</th><th>Patient ID</th><th>Prescription ID</th><th>Patient name</th><th>Billing</th></tr></thead>
+                  <tbody>
                   {visiblePrescriptionPage.items.map((row) => {
                     const id = text(row._id);
                     const bills = billForPrescription.get(id) ?? [];
@@ -401,12 +389,12 @@ export function PrescriptionReviewPage() {
                       onSelect={() => selectPrescription(id)}
                     />;
                   })}
-                </div>
+                  </tbody>
+                </table>
               </div>
             )}
             {!listQuery.isLoading && !listQuery.isError && visibleRows.length > 0 && <Pagination total={visibleRows.length} page={visiblePrescriptionPage.page} onPageChange={setListPage} id={`reception-${activeQueue}`} label={`${activeQueue} prescriptions`} />}
           </div>
-          <div className="pt-2 text-[10px] text-muted-foreground">Updated {listQuery.dataUpdatedAt ? dateTime(listQuery.dataUpdatedAt) : "when opened"}</div>
         </div>
       ) : (
         <main className="min-w-0">

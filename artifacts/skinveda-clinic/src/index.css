@@ -2622,7 +2622,7 @@ select.input-control {
 .receptionist-review-page .input-control,
 .receptionist-review-page .clinic-select-trigger {
   min-height: 46px !important;
-  font-size: 15px !important;
+  font-size: 16px !important;
 }
 .receptionist-review-page .button-primary,
 .receptionist-review-page .button-secondary,
@@ -2633,19 +2633,10 @@ select.input-control {
 .reception-account-page .panel {
   border-radius: 0 !important;
 }
-@media (min-width: 640px) and (max-width: 1023px) {
-  .receptionist-review-page [data-testid="panel-prescription-queue"] > .mb-5.grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .receptionist-review-page [data-testid="panel-prescription-queue"] > .mb-5.grid > label:last-child {
-    grid-column: 1 / -1;
-  }
-}
-
 /* Prescription review: a clean, touch-friendly workspace for reception. */
 .receptionist-review-page {
   max-width: 1520px;
-  color: #263b34;
+  color: #111827;
   font-size: 16px;
   line-height: 1.55;
 }
@@ -2653,61 +2644,41 @@ select.input-control {
 .receptionist-review-page h2,
 .receptionist-review-page h3,
 .receptionist-review-page h4 {
-  color: #263b34;
+  color: #111827;
 }
-.receptionist-review-page [data-testid="panel-prescription-queue"] > .mb-5.grid {
-  gap: 16px;
-  margin-bottom: 22px;
+.receptionist-review-page .prescription-review-toolbar {
+  margin-bottom: 16px;
 }
-.receptionist-review-page [data-testid="panel-prescription-queue"] label > span:first-child {
-  margin-bottom: 7px;
-  color: #344d43;
-  font-size: 14px !important;
-  font-weight: 600;
+.receptionist-review-page .prescription-review-table {
+  min-width: 960px;
 }
-.receptionist-review-page [data-testid="panel-prescription-queue"] .input-control,
-.receptionist-review-page [data-testid="panel-prescription-queue"] .clinic-select-trigger {
-  min-height: 52px !important;
-  border-color: #d6dfd8 !important;
-  background-color: #fff !important;
-  color: #263b34 !important;
-  font-size: 16px !important;
+.receptionist-review-page .prescription-review-table th:nth-child(1),
+.receptionist-review-page .prescription-review-table td:nth-child(1) { width: 12%; }
+.receptionist-review-page .prescription-review-table th:nth-child(2),
+.receptionist-review-page .prescription-review-table td:nth-child(2) { width: 15%; }
+.receptionist-review-page .prescription-review-table th:nth-child(3),
+.receptionist-review-page .prescription-review-table td:nth-child(3) { width: 24%; }
+.receptionist-review-page .prescription-review-table th:nth-child(4),
+.receptionist-review-page .prescription-review-table td:nth-child(4) { width: 29%; }
+.receptionist-review-page .prescription-review-table th:nth-child(5),
+.receptionist-review-page .prescription-review-table td:nth-child(5) { width: 20%; }
+.receptionist-review-page .prescription-review-table td:nth-child(1),
+.receptionist-review-page .prescription-review-table td:nth-child(2),
+.receptionist-review-page .prescription-review-table td:nth-child(3),
+.receptionist-review-page .prescription-review-table td:nth-child(5) {
+  white-space: nowrap;
 }
-.receptionist-review-page [data-testid^="tab-"] {
-  min-height: 56px;
-  padding-inline: 18px;
-  font-size: 16px;
+.receptionist-review-page .prescription-review-table td:nth-child(4) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.receptionist-review-page [data-testid="list-prescriptions-items"] {
-  display: grid;
-  gap: 0;
+.receptionist-review-page .prescription-review-table tbody tr {
+  cursor: pointer;
 }
-.receptionist-review-page [data-testid^="button-select-prescription-"] {
-  min-height: 76px;
-  grid-template-columns: minmax(0, 1.4fr) minmax(130px, .7fr) minmax(170px, 1fr) auto;
-  border: 0;
-  border-bottom: 1px solid #dce5df;
-  padding: 14px 6px;
-  background: transparent;
-  color: #263b34;
-}
-.receptionist-review-page [data-testid^="button-select-prescription-"]:hover {
-  background: #f5f8f4;
-}
-.receptionist-review-page [data-testid^="button-select-prescription-"] p:first-child {
-  font-size: 17px !important;
-  line-height: 1.4;
-}
-.receptionist-review-page [data-testid^="button-select-prescription-"] > div:nth-child(2) {
-  font-size: 14px;
-}
-.receptionist-review-page [data-testid^="button-select-prescription-"] > div:nth-child(3) {
-  gap: 7px;
-  font-size: 13px !important;
-}
-.receptionist-review-page [data-testid^="button-select-prescription-"] > div:nth-child(3) span {
-  border-radius: 0 !important;
-  padding: 6px 9px;
+.receptionist-review-page .prescription-review-table tbody tr:focus-visible {
+  outline: 2px solid #28675c;
+  outline-offset: -2px;
 }
 .receptionist-review-page [data-testid="section-review-patient-editor"],
 .receptionist-review-page [data-testid="section-review-clinical-editor"] {
@@ -2738,13 +2709,6 @@ select.input-control {
 .receptionist-review-page :is(input, textarea, button, a, [role="tab"], [role="checkbox"]):focus-visible {
   outline-offset: 3px;
 }
-@media (min-width: 768px) and (max-width: 1100px) {
-  .receptionist-review-page [data-testid^="button-select-prescription-"] {
-    grid-template-columns: minmax(0, 1fr) minmax(140px, .65fr) minmax(180px, .9fr) auto;
-    gap: 12px;
-  }
-}
-
 /* Prescription review is a paper-like clinical record, not a stack of cards. */
 .receptionist-review-page .prescription-review-record,
 .receptionist-review-page .prescription-review-details,
@@ -2850,16 +2814,6 @@ select.input-control {
   padding: 16px 0;
   box-shadow: none;
 }
-.receptionist-review-page [data-testid^="tab-"] {
-  border: 0;
-  border-bottom: 2px solid #dce5df;
-  background: transparent;
-}
-.receptionist-review-page [data-testid^="tab-"][aria-selected="true"] {
-  border-color: #276456;
-  background: #edf4ef;
-  color: #254f43;
-}
 .receptionist-review-page .prescription-review-handwriting > div:last-child {
   border: 0;
 }
@@ -2868,9 +2822,6 @@ select.input-control {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .receptionist-review-page .prescription-review-clinical-grid {
-    grid-template-columns: 1fr;
-  }
-  .receptionist-review-page [data-testid^="button-select-prescription-"] {
     grid-template-columns: 1fr;
   }
   .receptionist-review-page .prescription-review-record-meta > span:nth-child(2) {
