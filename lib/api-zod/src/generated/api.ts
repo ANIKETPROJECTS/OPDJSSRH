@@ -1392,8 +1392,16 @@ export const CreatePrescriptionInvoicesParams = zod.object({
   "id": zod.coerce.string()
 })
 
+export const createPrescriptionInvoicesBodyClinicMedicineItemIndexesItemMin = 0;
+export const createPrescriptionInvoicesBodyClinicMedicineItemIndexesItemMax = 99;
+
+export const createPrescriptionInvoicesBodyClinicMedicineItemIndexesMax = 100;
+
+
+
 export const CreatePrescriptionInvoicesBody = zod.object({
-  "includeMedicines": zod.boolean()
+  "includeMedicines": zod.boolean(),
+  "clinicMedicineItemIndexes": zod.array(zod.int().min(createPrescriptionInvoicesBodyClinicMedicineItemIndexesItemMin).max(createPrescriptionInvoicesBodyClinicMedicineItemIndexesItemMax)).max(createPrescriptionInvoicesBodyClinicMedicineItemIndexesMax).optional()
 })
 
 export const CreatePrescriptionInvoicesResponse = zod.object({

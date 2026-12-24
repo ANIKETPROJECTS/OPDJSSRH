@@ -434,6 +434,12 @@ export interface BillInput {
 
 export interface PrescriptionInvoicesInput {
   includeMedicines: boolean;
+  /**
+     * @maxItems 100
+     * @items.minimum 0
+     * @items.maximum 99
+     */
+  clinicMedicineItemIndexes?: number[];
 }
 
 export interface ReasonInput {

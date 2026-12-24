@@ -308,6 +308,7 @@ export function PrescriptionReviewPage() {
     medicineId: text(item.medicineId) || null,
     medicineName: text(item.medicineName),
     quantity: typeof item.quantity === "number" ? item.quantity : Number(item.quantity) || 1,
+    purchaseSource: text(item.purchaseSource) === "outside" ? "outside" as const : "clinic" as const,
   }));
   const billingServiceIds = serviceIds;
   const legacyHandwriting = Array.isArray(prescription.handwriting) ? prescription.handwriting as HandwritingStroke[] : [];
@@ -469,6 +470,7 @@ export function PrescriptionReviewPage() {
               ) : (
                 <section className="prescription-review-billing" data-testid="section-reception-billing">
                   <PrescriptionBilling
+                    key={text(prescription._id)}
                     patientId={readId(prescription.patientId)}
                     prescriptionId={text(prescription._id)}
                     items={billingItems}

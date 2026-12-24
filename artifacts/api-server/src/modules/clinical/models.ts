@@ -74,6 +74,7 @@ const prescriptionItemSchema = new Schema(
     duration: { type: String, default: "" },
     quantity: { type: Number, required: true, min: 1 },
     instructions: { type: String, default: "" },
+    purchaseSource: { type: String, enum: ["clinic", "outside"], default: "clinic" },
   },
   { _id: false },
 );

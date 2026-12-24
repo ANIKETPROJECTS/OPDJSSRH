@@ -829,11 +829,7 @@ router.post("/prescriptions/:id/invoices", async (req, res): Promise<void> => {
     return;
   }
   const invoices = await transaction(async (session) => {
-    const prescription = await PrescriptionModel.findByIdAndUpdate(
-      prescriptionId,
-      { $inc: { billingRevision: 1 } },
-      { returnDocument: "after", session },
-    );
+    const prescription = await PrescriptionModel.findById(prescriptionId).session(session);
     if (!prescription) throw Object.assign(new Error("Prescription not found."), { statusCode: 404 });
     const patient = await PatientModel.findById(prescription.patientId).session(session);
     if (!patient || patient.archived) throw Object.assign(new Error("Choose an active patient."), { statusCode: 404 });
@@ -861,19 +857,40 @@ router.post("/prescriptions/:id/invoices", async (req, res): Promise<void> => {
       const category: InvoiceCategory = service.category === "consultation" ? "consultation" : "procedure";
       addLine(category, { type: "service", serviceId: service.id, quantity: 1, discountPaise: 0 });
     }
-    if (parsed.data.includeMedicines) {
-      const items = Array.isArray(prescription.items) ? prescription.items as Array<{ medicineId?: unknown; medicineName?: unknown; quantity?: unknown }> : [];
-      for (const item of items) {
-        if (!String(item.medicineName ?? "").trim()) continue;
-        const medicineId = String(item.medicineId ?? "");
-        if (!validId(medicineId)) {
-          throw Object.assign(new Error("Select a catalog medicine for every prescribed medicine before creating the medicine invoice."), { statusCode: 400 });
-        }
-        const quantity = Math.max(1, Math.ceil(Number(item.quantity) || 1));
-        addLine("medicine", { type: "medicine", medicineId, quantity, discountPaise: 0 });
+    const items = Array.isArray(prescription.items)
+      ? prescription.items as unknown as Array<{ medicineId?: unknown; medicineName?: unknown; quantity?: unknown; purchaseSource?: string }>
+      : [];
+    const requestedClinicIndexes = parsed.data.clinicMedicineItemIndexes;
+    let clinicIndexSet: Set<number> | undefined;
+    if (requestedClinicIndexes !== undefined) {
+      clinicIndexSet = new Set(requestedClinicIndexes);
+      if (clinicIndexSet.size !== requestedClinicIndexes.length || requestedClinicIndexes.some((index) => index >= items.length || !String(items[index]?.medicineName ?? "").trim())) {
+        throw Object.assign(new Error("Choose valid prescribed medicines for clinic billing."), { statusCode: 400 });
       }
+      if (parsed.data.includeMedicines !== (requestedClinicIndexes.length > 0)) {
+        throw Object.assign(new Error("Clinic medicine selections do not match the invoice options."), { statusCode: 400 });
+      }
+      items.forEach((item, index) => {
+        item.purchaseSource = clinicIndexSet?.has(index) ? "clinic" : "outside";
+      });
     }
-    if (groups.size === 0) throw Object.assign(new Error("This prescription has no services or medicines to invoice."), { statusCode: 400 });
+
+    const medicineIndexesToInvoice = requestedClinicIndexes ?? (parsed.data.includeMedicines ? items.map((_, index) => index) : []);
+    for (const index of medicineIndexesToInvoice) {
+      const item = items[index];
+      if (!item || !String(item.medicineName ?? "").trim()) continue;
+      const medicineId = String(item.medicineId ?? "");
+      if (!validId(medicineId)) {
+        throw Object.assign(new Error(`Select a pharmacy catalog item for ${String(item.medicineName)} before billing it through the clinic.`), { statusCode: 400 });
+      }
+      const quantity = Math.max(1, Math.ceil(Number(item.quantity) || 1));
+      addLine("medicine", { type: "medicine", medicineId, quantity, discountPaise: 0 });
+    }
+    if (groups.size === 0 && requestedClinicIndexes === undefined) {
+      throw Object.assign(new Error("This prescription has no services or medicines to invoice."), { statusCode: 400 });
+    }
+    if (groups.size > 0) prescription.billingRevision = Math.max(0, Number(prescription.billingRevision) || 0) + 1;
+    if (groups.size > 0 || requestedClinicIndexes !== undefined) await prescription.save({ session });
 
     const invoices = [];
     const patientId = String(prescription.patientId);

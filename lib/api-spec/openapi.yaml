@@ -1534,6 +1534,10 @@ components:
       type: object
       properties:
         includeMedicines: { type: boolean }
+        clinicMedicineItemIndexes:
+          type: array
+          maxItems: 100
+          items: { type: integer, minimum: 0, maximum: 99 }
       required: [includeMedicines]
     ReasonInput:
       type: object
