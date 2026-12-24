@@ -39,7 +39,7 @@ A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic, built in phas
 - Keep protected session checks role-specific and compare each token's session version with its account record; do not cache this check in a way that delays logout or password-change revocation.
 - State-changing `/api` requests must have an Origin matching the request host. Keep the web app and API same-origin unless an equivalent CSRF defense is added.
 - Product persistence uses the user-required MongoDB Atlas connection; the generated PostgreSQL template library is unused.
-- MongoDB uses collections rather than filesystem subfolders. Keep the existing collection names while organizing model code by domain, and configure different `MONGODB_URI` secret values for development and production.
+- MongoDB uses collections rather than filesystem subfolders. Keep the existing collection names while organizing model code by domain, and configure different `MONGODB_URI` secret values for development and production. Production VPS startup requires `PLOTCRM` on replica set `rs0`; Replit development validates that its configured database is a writable replica-set primary without requiring the production database or replica-set name.
 - Synthetic sample records are not automatically inserted at startup.
 - Inventory, purchase, bill, return, and cancellation stock updates use MongoDB transactions and never create negative stock.
 - Supplier invoice originals are currently held privately in MongoDB GridFS; extraction uses OpenAI and requires user review before stock changes.

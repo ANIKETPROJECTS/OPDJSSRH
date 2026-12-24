@@ -16,23 +16,25 @@ export type MongoPreflightResult = {
 };
 
 export async function verifyMongoPreflight(
-  expectedReplicaSetName = "rs0",
-  expectedDatabaseName = "PLOTCRM",
+  expectedReplicaSetName: string | null = "rs0",
+  expectedDatabaseName: string | null = "PLOTCRM",
 ): Promise<MongoPreflightResult> {
   const db = mongoose.connection.db;
   if (!db) throw new Error("MongoDB connection is not ready.");
-  if (mongoose.connection.name !== expectedDatabaseName) {
+  if (expectedDatabaseName !== null && mongoose.connection.name !== expectedDatabaseName) {
     throw new Error(`MongoDB must connect to database ${expectedDatabaseName}.`);
   }
 
   const hello = await db.admin().command({ hello: 1 });
   if (
-    hello.setName !== expectedReplicaSetName ||
+    typeof hello.setName !== "string" ||
+    hello.setName.length === 0 ||
+    (expectedReplicaSetName !== null && hello.setName !== expectedReplicaSetName) ||
     hello.isWritablePrimary !== true
   ) {
-    throw new Error(
-      `MongoDB must be the writable PRIMARY of replica set ${expectedReplicaSetName}.`,
-    );
+    throw new Error(expectedReplicaSetName === null
+      ? "MongoDB must be the writable PRIMARY of a replica set."
+      : `MongoDB must be the writable PRIMARY of replica set ${expectedReplicaSetName}.`);
   }
 
   const knownCollections = new Set(

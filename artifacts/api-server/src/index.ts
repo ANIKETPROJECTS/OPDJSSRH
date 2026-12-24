@@ -27,7 +27,11 @@ async function start(): Promise<void> {
   startupStep = "connecting to MongoDB";
   await connectDatabase();
   startupStep = "verifying the MongoDB replica set and transaction support";
-  const preflight = await verifyMongoPreflight("rs0", "PLOTCRM");
+  const isDevelopment = process.env.NODE_ENV === "development";
+  const preflight = await verifyMongoPreflight(
+    isDevelopment ? null : "rs0",
+    isDevelopment ? null : "PLOTCRM",
+  );
   const hasExistingClinicRecords =
     preflight.administratorExists ||
     preflight.receptionistExists ||
@@ -119,6 +123,7 @@ start().catch((err: unknown) => {
     "RECEPTIONIST_USERNAME must be 3–40 characters using letters, numbers, dots, underscores, or hyphens.",
     "RECEPTIONIST_PASSWORD must contain at least 12 characters.",
     "MongoDB must be the writable PRIMARY of replica set rs0.",
+    "MongoDB must be the writable PRIMARY of a replica set.",
     "MongoDB must connect to database PLOTCRM.",
     "Existing clinic account or settings records are incomplete; startup stopped without reinitializing them.",
     "MongoDB transaction verification did not complete; startup stopped before changing clinic data.",
