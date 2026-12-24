@@ -22,7 +22,6 @@ import {
 } from "@workspace/api-client-react";
 import {
   CalendarDays,
-  Phone,
   Printer,
   Search,
 } from "lucide-react";
@@ -319,10 +318,6 @@ export function PrescriptionReviewPage() {
 
   return (
     <div className="appointment-module receptionist-review-page w-full px-4 pb-12 pt-5 sm:px-6 md:px-8">
-      {selectedId && <div className="mb-5 flex min-h-11 items-center justify-end gap-3 border-b border-[#dfe6df] pb-3">
-        <span className="font-mono text-xs font-semibold tracking-wide text-[#53675d]" data-testid="text-prescription-id">{text(prescription.prescriptionNo, "Prescription ID pending")}</span>
-      </div>}
-
       {!selectedId && <div className="appointment-tabs" role="group" aria-label="Prescription sections">
         <button type="button" aria-pressed={activeQueue === "today"} data-testid="tab-todays-prescriptions" className={`appointment-tab${activeQueue === "today" ? " is-active" : ""}`} onClick={() => { setActiveQueue("today"); setSearchDate(today); }}>
           Today’s prescriptions <span className="ml-2 text-sm">{todayCount}</span>
@@ -424,7 +419,7 @@ export function PrescriptionReviewPage() {
               <section className="prescription-review-record" data-testid="panel-prescription-record">
                 <div className="prescription-review-record-meta">
                   <span className="inline-flex items-center gap-1.5 text-sm text-[#53675d]" data-testid="text-prescription-created"><CalendarDays size={14} />{dateTime(prescription.createdAt)}</span>
-                  {text(patient.phone) && <a href={`tel:${text(patient.phone)}`} data-testid="link-call-patient" className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-primary hover:underline"><Phone size={15} />Call patient</a>}
+                  <span className="prescription-review-id" data-testid="text-prescription-id">{text(prescription.prescriptionNo, "Prescription ID pending")}</span>
                 </div>
                 <ReceptionPrescriptionDetail
                   prescription={prescription}

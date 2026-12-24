@@ -1,12 +1,11 @@
-import { CalendarDays, ClipboardList, UserRound } from "lucide-react";
 import { displayDate, record, text, type ApiRow } from "./clinic-ui";
 
 function Value({ label, value, testId }: { label: string; value: unknown; testId?: string }) {
   const content = text(value);
   if (!content.trim()) return null;
   return <div className="min-w-0">
-    <dt className="text-[11px] font-semibold uppercase tracking-[.08em] text-[#68766f]">{label}</dt>
-    <dd className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-[#263a32]" data-testid={testId}>{content}</dd>
+    <dt className="prescription-review-field-label">{label}</dt>
+    <dd className="prescription-review-field-value" data-testid={testId}>{content}</dd>
   </div>;
 }
 
@@ -25,7 +24,6 @@ export function ReceptionPrescriptionDetail({ prescription, patient, services }:
 
   return <div className="prescription-review-details" data-testid="panel-review-prescription-details">
     <section className="prescription-review-section" data-testid="section-review-patient-editor">
-      <div className="prescription-review-section-heading"><UserRound size={17} aria-hidden="true" /><h3>Patient</h3></div>
       <dl className="prescription-review-patient-grid">
         <Value label="Name" value={patient.name} testId="text-review-patient-name" />
         <Value label="Patient ID" value={patient.patientId} />
@@ -40,28 +38,24 @@ export function ReceptionPrescriptionDetail({ prescription, patient, services }:
     </section>
 
     {hasClinicalNotes && <section className="prescription-review-section" data-testid="section-review-clinical-editor">
-      <div className="prescription-review-section-heading"><ClipboardList size={17} aria-hidden="true" /><h3>Clinical notes</h3></div>
       <dl className="prescription-review-clinical-grid">
-        <Value label="Chief complaints" value={prescription.complaints} testId="text-review-complaints" />
-        <Value label="Examination findings" value={prescription.findings} testId="text-review-findings" />
+        <Value label="Complaints" value={prescription.complaints} testId="text-review-complaints" />
+        <Value label="Findings" value={prescription.findings} testId="text-review-findings" />
         <Value label="Diagnosis" value={prescription.diagnosis} testId="text-review-diagnosis" />
-        <Value label="Doctor’s advice" value={prescription.advice} testId="text-review-advice" />
+        <Value label="Advice" value={prescription.advice} testId="text-review-advice" />
       </dl>
-      <div className="prescription-review-meta">
-        {followUp && <div className="inline-flex items-center gap-2 text-sm text-[#435c50]"><CalendarDays size={15} aria-hidden="true" /><span>Follow-up</span><strong className="font-semibold text-[#263a32]" data-testid="text-review-follow-up">{displayDate(followUp)}</strong></div>}
-        {selectedServices.length > 0 && <div className="prescription-review-services" data-testid="list-review-services">
-          <span className="text-[11px] font-semibold uppercase tracking-[.08em] text-[#68766f]">Visit services</span>
-          <span className="text-sm text-[#263a32]">{selectedServices.map((service) => text(service.name)).filter(Boolean).join(" · ")}</span>
-        </div>}
-      </div>
+      <dl className="prescription-review-meta">
+        {followUp && <Value label="Follow-up" value={displayDate(followUp)} testId="text-review-follow-up" />}
+        {selectedServices.length > 0 && <Value label="Visit services" value={selectedServices.map((service) => text(service.name)).filter(Boolean).join(" · ")} testId="list-review-services" />}
+      </dl>
     </section>}
 
     <section className="prescription-review-section" data-testid="section-review-medicine-editor">
-      <div className="prescription-review-section-heading"><h3>Prescribed medicines</h3><span className="text-xs text-[#68766f]">{items.length}</span></div>
+      <div className="prescription-review-section-heading"><h3>Medicines</h3><span>{items.length}</span></div>
       {items.length ? <div className="prescription-review-medicines" data-testid="list-review-medicines">
         {items.map((item, index) => <article key={`${text(item.medicineId)}-${index}`} className="prescription-review-medicine" data-testid={`card-review-medicine-${index}`}>
-          <div className="flex min-w-0 items-baseline gap-2"><span className="text-xs font-semibold text-[#708078]">{String(index + 1).padStart(2, "0")}</span><h4 className="min-w-0 break-words text-sm font-semibold text-[#263a32]" data-testid={`text-review-medicine-${index}`}>{text(item.medicineName, "—")}</h4><span className="ml-auto shrink-0 text-xs font-medium text-[#435c50]">{item.quantity == null ? "—" : `Qty ${String(item.quantity)}`}</span></div>
-          <dl className="mt-2 grid grid-cols-2 gap-x-5 gap-y-2 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="prescription-review-medicine-heading"><h4 data-testid={`text-review-medicine-${index}`}>{text(item.medicineName, "—")}</h4><span>{item.quantity == null ? "—" : `Qty ${String(item.quantity)}`}</span></div>
+          <dl className="prescription-review-medicine-fields">
             {(["dose", "frequency", "timing", "duration", "instructions"] as const).map((key) => <Value key={key} label={key === "instructions" ? "Instructions" : key[0].toUpperCase() + key.slice(1)} value={item[key]} />)}
           </dl>
         </article>)}

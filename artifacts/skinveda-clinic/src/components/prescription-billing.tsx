@@ -130,8 +130,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
   const remainingAfterPaymentPaise = Math.max(0, currentDuePaise - (Number.isFinite(enteredPaymentPaise) ? enteredPaymentPaise : 0));
 
   return <section className={mode === "receptionist" ? "mt-0 border-t-0 pt-0" : "mt-8 border-t pt-6"} aria-labelledby="prescription-billing-title">
-    <h3 id="prescription-billing-title" className="text-lg font-semibold">Invoices by category</h3>
-    <p className="mt-1 text-sm text-muted-foreground">Separate invoices for consultation, procedures, and medicines.</p>
+    <h3 id="prescription-billing-title" className="text-lg font-semibold">Invoices</h3>
     {!prescriptionId && <p className="mt-3 text-sm">Save the current prescription to enable invoicing.</p>}
 
     {invoices.length > 0 ? <div className="mt-4 space-y-3" data-testid="list-prescription-category-invoices">

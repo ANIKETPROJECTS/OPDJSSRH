@@ -2733,16 +2733,21 @@ select.input-control {
   box-shadow: none;
 }
 .receptionist-review-page .prescription-review-record-meta {
-  display: flex;
-  min-height: 48px;
-  flex-wrap: wrap;
+  display: grid;
+  min-height: 38px;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px 20px;
+  gap: 8px 16px;
   border-bottom: 1px solid #dce5df;
-  padding: 4px 0 12px;
+  padding: 0 0 10px;
 }
-.receptionist-review-page .prescription-review-record-meta > span:nth-child(2) {
-  margin-right: auto;
+.receptionist-review-page .prescription-review-id {
+  justify-self: end;
+  color: #111827;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 .receptionist-review-page .prescription-review-details {
   padding: 0;
@@ -2750,45 +2755,81 @@ select.input-control {
 .receptionist-review-page .prescription-review-section {
   min-width: 0;
   border-bottom: 1px solid #dce5df;
-  padding: 21px 0 23px;
+  padding: 16px 0 18px;
 }
 .receptionist-review-page .prescription-review-section-heading {
   display: flex;
   align-items: center;
-  gap: 9px;
-  margin-bottom: 16px;
-  color: #276456;
+  gap: 8px;
+  margin-bottom: 14px;
+  color: #111827;
 }
 .receptionist-review-page .prescription-review-section-heading h3 {
   margin: 0;
-  color: #263b34;
-  font-size: 17px !important;
-  font-weight: 650;
+  color: #111827;
+  font-size: 16px !important;
+  font-weight: 600;
+}
+.receptionist-review-page .prescription-review-section-heading > span {
+  color: #68766f;
+  font-size: 13px;
 }
 .receptionist-review-page .prescription-review-patient-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 18px 24px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 28px;
 }
 .receptionist-review-page .prescription-review-clinical-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px 30px;
+  gap: 16px 28px;
+}
+.receptionist-review-page .prescription-review-field-label {
+  color: #68766f;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.receptionist-review-page .prescription-review-field-value {
+  margin-top: 3px;
+  color: #111827;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 .receptionist-review-page .prescription-review-meta {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 14px 28px;
-  margin-top: 19px;
+  gap: 16px 28px;
+  margin-top: 16px;
 }
-.receptionist-review-page .prescription-review-services {
+.receptionist-review-page .prescription-review-medicine-heading {
   display: flex;
-  min-width: min(100%, 300px);
-  flex: 1 1 300px;
-  flex-wrap: wrap;
-  gap: 8px 14px;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+.receptionist-review-page .prescription-review-medicine-heading h4 {
+  min-width: 0;
+  margin: 0;
+  color: #111827;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.receptionist-review-page .prescription-review-medicine-heading > span {
+  flex: 0 0 auto;
+  color: #4b5563;
+  font-size: 13px;
+}
+.receptionist-review-page .prescription-review-medicine-fields {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px 20px;
+  margin-top: 12px;
 }
 .receptionist-review-page .prescription-review-medicines {
   border: 0;
@@ -2833,17 +2874,22 @@ select.input-control {
   .receptionist-review-page .prescription-review-patient-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .receptionist-review-page .prescription-review-clinical-grid {
-    grid-template-columns: 1fr;
-  }
-  .receptionist-review-page .prescription-review-record-meta > span:nth-child(2) {
-    margin-right: 0;
+  .receptionist-review-page .prescription-review-medicine-fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @media (max-width: 500px) {
   .receptionist-review-page .appointment-tab {
     padding-inline: 4px;
     font-size: 13px;
+  }
+  .receptionist-review-page .prescription-review-patient-grid,
+  .receptionist-review-page .prescription-review-clinical-grid,
+  .receptionist-review-page .prescription-review-meta {
+    grid-template-columns: 1fr;
+  }
+  .receptionist-review-page .prescription-review-medicine-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 400px) {
