@@ -21,7 +21,6 @@ import {
   type HandwritingStroke,
 } from "@workspace/api-client-react";
 import {
-  ArrowUpRight,
   CalendarDays,
   Phone,
   Printer,
@@ -50,6 +49,19 @@ function readId(value: unknown): string {
   return typeof value === "string" ? value : text(record(value)._id);
 }
 
+function expectedInvoiceCategories(prescription: ApiRow, services: ApiRow[]): string[] {
+  const expected = new Set<string>();
+  const selectedServiceIds = new Set(
+    Array.isArray(prescription.serviceIds) ? prescription.serviceIds.map(String) : [],
+  );
+  for (const service of services) {
+    if (!selectedServiceIds.has(text(service.id))) continue;
+    expected.add(text(service.category) === "consultation" ? "consultation" : "procedure");
+  }
+  if (Array.isArray(prescription.items) && prescription.items.length > 0) expected.add("medicine");
+  return [...expected];
+}
+
 function dateTime(value: unknown): string {
   const raw = typeof value === "number" ? new Date(value).toISOString() : text(value);
   if (!raw) return "Not recorded";
@@ -64,12 +76,14 @@ function dateTime(value: unknown): string {
 
 function PrescriptionRow({
   prescription,
-  bill,
+  bills,
+  requiredCategories,
   billingUnavailable,
   onSelect,
 }: {
   prescription: ApiRow;
-  bill?: ApiRow;
+  bills: ApiRow[];
+  requiredCategories: string[];
   billingUnavailable: boolean;
   onSelect: () => void;
 }) {
@@ -78,32 +92,32 @@ function PrescriptionRow({
   const id = text(prescription._id);
   const patientCode = text(patient.patientId);
   const created = text(prescription.createdLocalDate) || text(prescription.createdAt);
+  const activeBills = bills.filter((bill) => bill.cancelledAt == null && text(bill.status) !== "Cancelled");
+  const billingComplete =
+    !billingUnavailable &&
+    requiredCategories.length > 0 &&
+    requiredCategories.every((category) => activeBills.some((bill) =>
+      text(bill.invoiceCategory) === category || text(bill.invoiceCategory) === "mixed",
+    )) &&
+    activeBills.every((bill) => ["Paid", "Returned"].includes(text(bill.status)));
   return (
     <button
       type="button"
       data-testid={`button-select-prescription-${id}`}
+      aria-label={`Open prescription for ${patientName}, ${displayDate(created.slice(0, 10))}, ${patientCode || "patient ID unavailable"}, ${text(prescription.prescriptionNo, "prescription ID unavailable")}`}
       onClick={onSelect}
-      className="group grid w-full grid-cols-1 gap-3 rounded-xl border border-[#e3e9e3] bg-white px-4 py-3.5 text-left shadow-[0_3px_12px_rgba(37,62,50,.025)] transition hover:border-[#b8d2c1] hover:bg-[#f8faf7] sm:grid-cols-[minmax(0,1.4fr)_minmax(140px,.7fr)_minmax(190px,1fr)_auto] sm:items-center"
+      className="grid w-full min-w-[860px] grid-cols-[120px_125px_185px_minmax(180px,1fr)_125px] items-center gap-3 border-b border-[#e3e9e3] bg-white px-3 py-3 text-left text-xs transition hover:bg-[#f7faf7] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#28675c]"
     >
-      <div className="min-w-0">
-        <p className="truncate text-sm font-semibold text-[#273b35]" data-testid={`text-prescription-patient-${id}`}>{patientName}</p>
-        <p className="mt-1 truncate font-mono text-[11px] tracking-wide text-muted-foreground">{patientCode || "Patient ID pending"} · {text(prescription.prescriptionNo, "Prescription ID pending")}</p>
-      </div>
-      <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground sm:block">
-        <span className="inline-flex items-center gap-1.5"><CalendarDays size={12} />{displayDate(created.slice(0, 10))}</span>
-        <span className="sm:mt-1 sm:block">{Array.isArray(prescription.items) ? prescription.items.length : 0} medicines</span>
-      </div>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px]">
-        <span className={`rounded-full px-2 py-1 font-semibold ${bill ? "bg-[#edf4ef] text-[#28675c]" : "bg-[#f4f3ed] text-[#786e51]"}`} data-testid={`status-invoice-${id}`}>
-          {billingUnavailable ? "Invoice status unavailable" : bill ? `${text(bill.invoiceNo, "Invoice")} · ${text(bill.status, "Unknown")}` : "Not invoiced"}
-        </span>
-        {bill && Array.isArray(bill.lines) && bill.lines.some((value) => text(record(value).type) === "medicine") && (
-          <span className={`rounded-full px-2 py-1 font-semibold ${Boolean(bill.medicinesProvided) ? "bg-[#edf4ef] text-[#28675c]" : "bg-[#fbf3e2] text-[#8b681f]"}`} data-testid={`status-medicines-${id}`}>
-            {Boolean(bill.medicinesProvided) ? "Medicines provided" : "Medicines pending"}
-          </span>
-        )}
-      </div>
-      <ArrowUpRight size={16} className="hidden shrink-0 text-[#9aa7a0] transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 sm:block" aria-hidden="true" />
+      <span className="whitespace-nowrap text-[#53675d]" data-testid={`text-prescription-date-${id}`}>{displayDate(created.slice(0, 10))}</span>
+      <span className="truncate font-mono text-[#53675d]" data-testid={`text-prescription-patient-id-${id}`}>{patientCode || "—"}</span>
+      <span className="truncate font-mono tracking-wide text-[#53675d]" data-testid={`text-prescription-number-${id}`}>{text(prescription.prescriptionNo, "Pending")}</span>
+      <span className="truncate text-sm font-semibold text-[#273b35]" data-testid={`text-prescription-patient-${id}`}>{patientName}</span>
+      <span
+        className={`inline-flex w-fit min-w-[88px] justify-center border px-2 py-1 font-semibold ${billingUnavailable ? "border-[#e3e9e3] bg-[#f5f6f4] text-[#65736c]" : billingComplete ? "border-[#d4e5da] bg-[#edf4ef] text-[#28675c]" : "border-[#eee5cf] bg-[#f7f3e9] text-[#786e51]"}`}
+        data-testid={`status-invoice-${id}`}
+      >
+        {billingUnavailable ? "Unavailable" : billingComplete ? "Completed" : "Incomplete"}
+      </span>
     </button>
   );
 }
@@ -166,10 +180,11 @@ export function PrescriptionReviewPage() {
     const safeSource = source ? new URL(source, window.location.origin) : null;
     return safeSource ? safeSource.searchParams : current;
   })();
+  const today = todayString();
   const [searchName, setSearchName] = useState(() => initialParams.get("name") ?? "");
   const [searchId, setSearchId] = useState(() => initialParams.get("id") ?? "");
-  const [searchDate, setSearchDate] = useState(() => initialParams.get("date") ?? "");
   const [activeQueue, setActiveQueue] = useState<"today" | "previous">(() => initialParams.get("queue") === "previous" ? "previous" : "today");
+  const [searchDate, setSearchDate] = useState(() => initialParams.get("date") ?? (activeQueue === "today" ? today : ""));
   const [listPage, setListPage] = useState(() => Math.max(1, Number(initialParams.get("page")) || 1));
   const filterKey = useRef(`${activeQueue}|${searchDate}|${searchId}|${searchName}`);
   const locationPath = location.split("?")[0] || "/prescription-review";
@@ -219,12 +234,14 @@ export function PrescriptionReviewPage() {
   });
   const patient = record(patientQuery.data ?? populatedPatient);
   const prescriptionRows = rows(listQuery.data);
+  const settings = record(settingsQuery.data);
+  const services = Array.isArray(settings.services) ? settings.services.map(record) : [];
   const billForPrescription = useMemo(() => {
-    const byPrescription = new Map<string, ApiRow>();
+    const byPrescription = new Map<string, ApiRow[]>();
     for (const bill of rows(billsQuery.data)) {
       const prescriptionId = text(bill.prescriptionId);
-      if (!prescriptionId || byPrescription.has(prescriptionId)) continue;
-      byPrescription.set(prescriptionId, bill);
+      if (!prescriptionId) continue;
+      byPrescription.set(prescriptionId, [...(byPrescription.get(prescriptionId) ?? []), bill]);
     }
     return byPrescription;
   }, [billsQuery.data]);
@@ -246,7 +263,6 @@ export function PrescriptionReviewPage() {
       return nameMatches && idMatches && (!searchDate || prescriptionDate === searchDate);
     });
   }, [sortedPrescriptions, searchDate, searchId, searchName]);
-  const today = todayString();
   const todaysRows = filteredRows.filter((prescription) => (text(prescription.createdLocalDate) || text(prescription.createdAt).slice(0, 10)) === today);
   const previousRows = filteredRows.filter((prescription) => (text(prescription.createdLocalDate) || text(prescription.createdAt).slice(0, 10)) !== today);
   const visibleRows = activeQueue === "today" ? todaysRows : previousRows;
@@ -293,7 +309,6 @@ export function PrescriptionReviewPage() {
     quantity: typeof item.quantity === "number" ? item.quantity : Number(item.quantity) || 1,
   }));
   const billingServiceIds = serviceIds;
-  const settings = record(settingsQuery.data);
   const legacyHandwriting = Array.isArray(prescription.handwriting) ? prescription.handwriting as HandwritingStroke[] : [];
   const handwritingPages = Array.isArray(prescription.handwritingPages) && prescription.handwritingPages.length > 0
     ? prescription.handwritingPages.map((page) => Array.isArray(page) ? page as HandwritingStroke[] : [])
@@ -313,7 +328,7 @@ export function PrescriptionReviewPage() {
               aria-selected={activeQueue === "today"}
               aria-controls="panel-prescriptions"
               data-testid="tab-todays-prescriptions"
-              onClick={() => setActiveQueue("today")}
+              onClick={() => { setActiveQueue("today"); setSearchDate(today); }}
               className={`flex min-h-12 items-center justify-between rounded-lg border px-4 text-left text-sm font-semibold transition ${activeQueue === "today" ? "border-[#b8d2c1] bg-[#edf5ef] text-[#254f43]" : "border-[#e3e9e3] bg-white text-[#53675d] hover:bg-[#f8faf7]"}`}
             >
               <span>Today’s prescriptions</span><span className="rounded-full bg-white/80 px-2.5 py-1 text-xs">{todayCount}</span>
@@ -324,7 +339,7 @@ export function PrescriptionReviewPage() {
               aria-selected={activeQueue === "previous"}
               aria-controls="panel-prescriptions"
               data-testid="tab-previous-prescriptions"
-              onClick={() => setActiveQueue("previous")}
+              onClick={() => { setActiveQueue("previous"); setSearchDate(""); }}
               className={`flex min-h-12 items-center justify-between rounded-lg border px-4 text-left text-sm font-semibold transition ${activeQueue === "previous" ? "border-[#b8d2c1] bg-[#edf5ef] text-[#254f43]" : "border-[#e3e9e3] bg-white text-[#53675d] hover:bg-[#f8faf7]"}`}
             >
               <span>Previous prescriptions</span><span className="rounded-full bg-white/80 px-2.5 py-1 text-xs">{previousCount}</span>
@@ -369,8 +384,24 @@ export function PrescriptionReviewPage() {
                 detail={searchName.trim() || searchId.trim() || searchDate ? "Try another patient name, date or ID." : "Prescriptions in this section will appear here when available."}
               />
             ) : (
-              <div className="space-y-2" data-testid="list-prescriptions-items">
-                {visiblePrescriptionPage.items.map((row) => <PrescriptionRow key={text(row._id)} prescription={row} bill={billForPrescription.get(text(row._id))} billingUnavailable={billsQuery.isError} onSelect={() => selectPrescription(text(row._id))} />)}
+              <div className="overflow-x-auto" data-testid="list-prescriptions-items">
+                <div className="min-w-[860px]">
+                  <div className="grid grid-cols-[120px_125px_185px_minmax(180px,1fr)_125px] items-center gap-3 border-b border-[#cfdcd4] bg-[#f7faf7] px-3 py-2 text-[10px] font-bold uppercase tracking-[.08em] text-[#5b6e63]" aria-hidden="true">
+                    <span>Date</span><span>Patient ID</span><span>Prescription ID</span><span>Patient name</span><span>Billing</span>
+                  </div>
+                  {visiblePrescriptionPage.items.map((row) => {
+                    const id = text(row._id);
+                    const bills = billForPrescription.get(id) ?? [];
+                    return <PrescriptionRow
+                      key={id}
+                      prescription={row}
+                      bills={bills}
+                      requiredCategories={expectedInvoiceCategories(row, services)}
+                      billingUnavailable={billsQuery.isError}
+                      onSelect={() => selectPrescription(id)}
+                    />;
+                  })}
+                </div>
               </div>
             )}
             {!listQuery.isLoading && !listQuery.isError && visibleRows.length > 0 && <Pagination total={visibleRows.length} page={visiblePrescriptionPage.page} onPageChange={setListPage} id={`reception-${activeQueue}`} label={`${activeQueue} prescriptions`} />}
