@@ -24,10 +24,10 @@ if (Number.isNaN(port) || port <= 0) {
 async function start(): Promise<void> {
   startupStep = "checking session configuration";
   getJwtSecret();
-  startupStep = "connecting to MongoDB Atlas";
+  startupStep = "connecting to MongoDB";
   await connectDatabase();
   startupStep = "verifying the MongoDB replica set and transaction support";
-  const preflight = await verifyMongoPreflight("rs0");
+  const preflight = await verifyMongoPreflight("rs0", "PLOTCRM");
   const hasExistingClinicRecords =
     preflight.administratorExists ||
     preflight.receptionistExists ||
@@ -48,6 +48,7 @@ async function start(): Promise<void> {
   }
   logger.info(
     {
+      databaseName: preflight.databaseName,
       replicaSetName: preflight.replicaSetName,
       isWritablePrimary: preflight.isWritablePrimary,
       transactionReadVerified: preflight.transactionReadVerified,
@@ -118,6 +119,7 @@ start().catch((err: unknown) => {
     "RECEPTIONIST_USERNAME must be 3–40 characters using letters, numbers, dots, underscores, or hyphens.",
     "RECEPTIONIST_PASSWORD must contain at least 12 characters.",
     "MongoDB must be the writable PRIMARY of replica set rs0.",
+    "MongoDB must connect to database PLOTCRM.",
     "Existing clinic account or settings records are incomplete; startup stopped without reinitializing them.",
     "MongoDB transaction verification did not complete; startup stopped before changing clinic data.",
     "Invoice numbers are missing or duplicated.",

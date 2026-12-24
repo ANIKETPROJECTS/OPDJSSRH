@@ -6,6 +6,7 @@ import {
 import { ClinicSettingsModel } from "../modules/settings/models";
 
 export type MongoPreflightResult = {
+  databaseName: string;
   replicaSetName: string;
   isWritablePrimary: true;
   transactionReadVerified: boolean;
@@ -16,9 +17,13 @@ export type MongoPreflightResult = {
 
 export async function verifyMongoPreflight(
   expectedReplicaSetName = "rs0",
+  expectedDatabaseName = "PLOTCRM",
 ): Promise<MongoPreflightResult> {
   const db = mongoose.connection.db;
   if (!db) throw new Error("MongoDB connection is not ready.");
+  if (mongoose.connection.name !== expectedDatabaseName) {
+    throw new Error(`MongoDB must connect to database ${expectedDatabaseName}.`);
+  }
 
   const hello = await db.admin().command({ hello: 1 });
   if (
@@ -63,6 +68,7 @@ export async function verifyMongoPreflight(
   ]);
 
   return {
+    databaseName: mongoose.connection.name,
     replicaSetName: hello.setName,
     isWritablePrimary: true,
     transactionReadVerified,
