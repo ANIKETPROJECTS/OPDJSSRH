@@ -708,7 +708,6 @@ select.input-control {
 .notice-warning { border: 1px solid #eddfb8; background: #fffaf0; color: #775e19; }
 .notice-info { border: 1px solid #d8e3e6; background: #f5fafb; color: #385960; }
 .demo-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; border: 1px solid #eadfbf; border-radius: 9px; background: #fffaf0; padding: 10px 14px; color: #735f2c; font-size: 13px; line-height: 1.5; }
-.demo-tag { display: inline-flex; vertical-align: middle; border: 1px solid #e8d8a9; border-radius: 999px; background: #fff6da; padding: 2px 7px; color: #765d16; font-size: 11px; font-weight: 600; letter-spacing: .04em; }
 .allergy-banner { display: flex; align-items: flex-start; gap: 12px; border: 1px solid #ebc7c2; border-radius: 10px; background: #fff2ef; padding: 14px 16px; color: #963d34; font-size: 14px; }
 .allergy-banner p { margin-top: 3px; font-size: 14px; }
 .data-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 15px; }
