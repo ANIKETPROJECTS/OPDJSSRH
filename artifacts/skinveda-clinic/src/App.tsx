@@ -92,6 +92,22 @@ function errorText(error: unknown, fallback: string) {
   return fallback;
 }
 
+function loginRetryAfterSeconds(error: unknown): number | null {
+  if (!error || typeof error !== 'object' || !('data' in error)) return null;
+  const data = error.data;
+  if (!data || typeof data !== 'object' || !('retryAfterSeconds' in data)) return null;
+  const seconds = data.retryAfterSeconds;
+  return typeof seconds === 'number' && Number.isFinite(seconds)
+    ? Math.max(0, Math.ceil(seconds))
+    : null;
+}
+
+function formatCountdown(seconds: number): string {
+  const minutes = Math.floor(seconds / 60).toString().padStart(2, '0');
+  const remainder = (seconds % 60).toString().padStart(2, '0');
+  return `${minutes}:${remainder}`;
+}
+
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -166,10 +182,23 @@ function LoginPage() {
   });
   const login = useLoginAdmin();
   const [showPassword, setShowPassword] = useState(false);
+  const [lockSeconds, setLockSeconds] = useState(0);
+  const retryAfterSeconds = loginRetryAfterSeconds(login.error);
   const { register, handleSubmit, formState: { errors } } = useForm<{ identifier: string; password: string }>();
   useEffect(() => {
     if (session.data) setLocation('/');
   }, [session.data, setLocation]);
+  useEffect(() => {
+    if (retryAfterSeconds !== null) setLockSeconds(retryAfterSeconds);
+    else setLockSeconds(0);
+  }, [retryAfterSeconds]);
+  useEffect(() => {
+    if (lockSeconds <= 0) return;
+    const timer = window.setTimeout(() => {
+      setLockSeconds((remaining) => Math.max(0, remaining - 1));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [lockSeconds]);
 
   function submit(values: { identifier: string; password: string }) {
     login.mutate({ data: { identifier: values.identifier.trim(), password: values.password } }, {
@@ -207,9 +236,9 @@ function LoginPage() {
                   </button>
                 </div>
               </Field>
-              {(errors.identifier || errors.password || login.isError) && <div role="alert" data-testid="status-login-error" className="notice notice-error">{errors.identifier?.message || errors.password?.message || errorText(login.error, 'Sign in could not be completed. Check your details and try again.')}</div>}
-              <button data-testid="button-login" type="submit" disabled={login.isPending} className="button-primary w-full">
-                {login.isPending ? <><span className="mini-loader" /> Signing in…</> : <>Sign in <ArrowRight size={17} /></>}
+              {(errors.identifier || errors.password || login.isError) && <div role="alert" data-testid="status-login-error" className="notice notice-error">{errors.identifier?.message || errors.password?.message || (retryAfterSeconds !== null ? lockSeconds > 0 ? `Sign-in is temporarily locked. Try again in ${formatCountdown(lockSeconds)}.` : 'The sign-in lock has expired. You can try again now.' : errorText(login.error, 'Sign in could not be completed. Check your details and try again.'))}</div>}
+              <button data-testid="button-login" type="submit" disabled={login.isPending || lockSeconds > 0} className="button-primary w-full">
+                {login.isPending ? <><span className="mini-loader" /> Signing in…</> : lockSeconds > 0 ? <>Try again in {formatCountdown(lockSeconds)}</> : <>Sign in <ArrowRight size={17} /></>}
               </button>
             </form>
             {session.isLoading && <div className="mt-5 h-1 animate-pulse rounded bg-secondary" aria-label="Checking session" />}

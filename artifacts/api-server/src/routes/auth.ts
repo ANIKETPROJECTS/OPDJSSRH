@@ -23,7 +23,7 @@ import {
 import { AdminModel, ReceptionistAccountModel } from "../modules/accounts/models";
 
 const router: IRouter = Router();
-const MAX_FAILED_ATTEMPTS = 5;
+const MAX_FAILED_ATTEMPTS = 15;
 const LOCK_DURATION_MS = 15 * 60 * 1000;
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync("skinveda-invalid-login-sentinel", 12);
 
@@ -62,7 +62,19 @@ router.post("/login", async (req, res): Promise<void> => {
     ({ account }) => !account.lockedUntil || account.lockedUntil.getTime() <= now.getTime(),
   );
   if (unlockedCandidates.length === 0) {
-    res.status(423).json({ error: "Sign-in is temporarily locked. Try again later." });
+    const retryAfterSeconds = Math.max(
+      1,
+      ...candidates.map(({ account }) =>
+        account.lockedUntil
+          ? Math.ceil(Math.max(0, account.lockedUntil.getTime() - now.getTime()) / 1000)
+          : 0,
+      ),
+    );
+    res.setHeader("Retry-After", String(retryAfterSeconds));
+    res.status(423).json({
+      error: "Sign-in is temporarily locked. Try again later.",
+      retryAfterSeconds,
+    });
     return;
   }
 
@@ -80,8 +92,19 @@ router.post("/login", async (req, res): Promise<void> => {
         }
       }
       await Promise.all(unlockedCandidates.map(({ account }) => account.save()));
-      if (unlockedCandidates.some(({ account }) => account.lockedUntil)) {
-        res.status(423).json({ error: "Sign-in is temporarily locked. Try again later." });
+      const lockedCandidates = unlockedCandidates.filter(({ account }) => account.lockedUntil);
+      if (lockedCandidates.length > 0) {
+        const retryAfterSeconds = Math.max(
+          1,
+          ...lockedCandidates.map(({ account }) =>
+            Math.ceil(Math.max(0, account.lockedUntil!.getTime() - now.getTime()) / 1000),
+          ),
+        );
+        res.setHeader("Retry-After", String(retryAfterSeconds));
+        res.status(423).json({
+          error: "Sign-in is temporarily locked. Try again later.",
+          retryAfterSeconds,
+        });
         return;
       }
     }
