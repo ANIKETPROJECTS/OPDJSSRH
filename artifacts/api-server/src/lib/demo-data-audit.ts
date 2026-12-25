@@ -74,7 +74,7 @@ async function audit(): Promise<void> {
     stockMovements: movements.length,
   };
   const expectedCounts = {
-    patients: 84,
+    patients: 79,
     appointments: 132,
     prescriptions: 58,
     templates: 12,

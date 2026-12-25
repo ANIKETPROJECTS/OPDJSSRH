@@ -45,9 +45,12 @@ async function seed(): Promise<void> {
       counts[index],
     ]));
     const existingRecords = counts.reduce((sum, count) => sum + count, 0);
-    if (existingRecords > 0) {
+    if (existingRecords > 0 && process.env.ALLOW_APPEND_EXISTING !== "1") {
       console.log(JSON.stringify({ seedPreflight: "database-not-empty", counts: countsByCollection }));
       throw new Error("The development database already contains clinic records. No records were changed.");
+    }
+    if (existingRecords > 0) {
+      console.log(JSON.stringify({ seedPreflight: "preserving-existing-records", counts: countsByCollection }));
     }
     await seedExpandedDemoDataIfMissing();
   } finally {

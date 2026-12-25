@@ -79,6 +79,33 @@ export async function seedExpandedDemoDataIfMissing(): Promise<void> {
       const today = clinicDate();
       const settings = await ClinicSettingsModel.findOne({ key: "primary" }).session(session);
       if (!settings) throw new Error("Clinic settings must exist before workflow records can be loaded.");
+      const configuredServices = settings.services as Array<{
+        id: string;
+        name: string;
+        feePaise: number;
+        category?: string;
+        active?: boolean;
+      }>;
+      const defaultServices = [
+        { id: "dev-consultation-initial", name: "Dermatology consultation", feePaise: 60000, category: "consultation" },
+        { id: "dev-consultation-followup", name: "Follow-up consultation", feePaise: 35000, category: "consultation" },
+        { id: "dev-procedure-peel", name: "Chemical peel session", feePaise: 250000, category: "procedure" },
+        { id: "dev-procedure-laser", name: "Laser hair reduction", feePaise: 400000, category: "procedure" },
+        { id: "dev-procedure-scalp", name: "Hair and scalp assessment", feePaise: 90000, category: "procedure" },
+      ] as const;
+      const serviceAdditions = defaultServices.filter((service) =>
+        !configuredServices.some((entry) => entry.active !== false && entry.category === service.category),
+      );
+      if (serviceAdditions.length) {
+        const existingIds = new Set(configuredServices.map((service) => service.id));
+        settings.services.push(...serviceAdditions.map((service, index) => {
+          let id: string = service.id;
+          while (existingIds.has(id)) id = `${service.id}-${index + 1}`;
+          existingIds.add(id);
+          return { ...service, id, active: true };
+        }));
+        await settings.save({ session });
+      }
       const activeServices = (settings.services as Array<{
         id: string;
         name: string;
