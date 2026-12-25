@@ -1,4 +1,18 @@
 import mongoose from "mongoose";
+import {
+  AppointmentModel,
+  BatchModel,
+  BillModel,
+  DemoSeedModel,
+  MedicineModel,
+  PatientModel,
+  PrescriptionModel,
+  PurchaseModel,
+  ReturnModel,
+  StockMovementModel,
+  SupplierModel,
+  TemplateModel,
+} from "../modules";
 import { connectDatabase } from "./database";
 import { seedExpandedDemoDataIfMissing } from "./expanded-demo-seed";
 
@@ -8,6 +22,33 @@ async function seed(): Promise<void> {
   }
   await connectDatabase();
   try {
+    if (await DemoSeedModel.exists({ key: "bulk-demo-v3" })) {
+      console.log("Development workspace data is already present; no records were changed.");
+      return;
+    }
+    const models = [
+      PatientModel,
+      AppointmentModel,
+      PrescriptionModel,
+      TemplateModel,
+      MedicineModel,
+      BatchModel,
+      SupplierModel,
+      PurchaseModel,
+      BillModel,
+      ReturnModel,
+      StockMovementModel,
+    ];
+    const counts = await Promise.all(models.map((model) => model.countDocuments()));
+    const countsByCollection = Object.fromEntries(models.map((model, index) => [
+      model.collection.collectionName,
+      counts[index],
+    ]));
+    const existingRecords = counts.reduce((sum, count) => sum + count, 0);
+    if (existingRecords > 0) {
+      console.log(JSON.stringify({ seedPreflight: "database-not-empty", counts: countsByCollection }));
+      throw new Error("The development database already contains clinic records. No records were changed.");
+    }
     await seedExpandedDemoDataIfMissing();
   } finally {
     await mongoose.disconnect();
