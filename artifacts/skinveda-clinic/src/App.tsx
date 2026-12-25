@@ -522,6 +522,7 @@ function SettingsPage({ session }: { session: AdminSession }) {
         <div><p className="mb-2 text-xs font-bold uppercase tracking-[.16em] text-primary">Workspace configuration</p><h1 className="font-display text-3xl font-bold tracking-[-.04em] md:text-[38px]">Clinic settings</h1><p className="mt-2 text-sm text-muted-foreground">Set your clinic up once. Changes are saved to your admin workspace.</p></div>
       </div>
       <AccountPanel session={session} />
+      <PasswordPanel />
       <form onSubmit={saveSettings} className="space-y-5">
         <section className="panel p-5 md:p-7">
           <PanelHeading title="Clinic identity" description="The details used across your clinic workspace and printed documents." />
@@ -613,7 +614,6 @@ function SettingsPage({ session }: { session: AdminSession }) {
           <button type="submit" data-testid="button-save-settings" disabled={update.isPending} className="button-primary ml-auto min-w-[158px]">{update.isPending ? <><span className="mini-loader" /> Saving…</> : <><Check size={16} /> Save settings</>}</button>
         </div>
       </form>
-      <PasswordPanel />
       <ReceptionistAccountPanel />
     </div>
   );
@@ -684,7 +684,7 @@ function PasswordPanel() {
     });
   }
   return <section className="panel mt-5 p-5 md:p-7">
-    <PanelHeading title="Change password" description="Keep your administrator account secure. Use at least 12 characters." />
+    <PanelHeading title="Administrator password" description="Change the administrator password here. Your current password is required." />
     <form onSubmit={submit} className="mt-6">
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         <Field label="Current password" htmlFor="current-password"><input id="current-password" data-testid="input-current-password" className="input-control" type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required /></Field>
