@@ -52,6 +52,9 @@ import type {
   PasswordChangeInput,
   PatientInput,
   PaymentInput,
+  PhoneInvoiceUploadInput,
+  PhoneInvoiceUploadSessionCreated,
+  PhoneInvoiceUploadSessionStatus,
   PrescriptionBulkPaymentInput,
   PrescriptionInput,
   PrescriptionInvoicesInput,
@@ -67,7 +70,8 @@ import type {
   StockAdjustmentInput,
   SuccessMessage,
   SupplierInput,
-  TemplateInput
+  TemplateInput,
+  UploadInvoiceFromPhone200
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -116,6 +120,253 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getCreatePhoneInvoiceUploadSessionUrl = () => {
+
+
+
+
+  return `/api/pharmacy/invoice-phone-sessions`
+}
+
+/**
+ * @summary Create a temporary phone invoice upload session
+ */
+export const createPhoneInvoiceUploadSession = async ( options?: Parameters<typeof customFetch>[1]): Promise<PhoneInvoiceUploadSessionCreated> => {
+
+  return customFetch<PhoneInvoiceUploadSessionCreated>(getCreatePhoneInvoiceUploadSessionUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCreatePhoneInvoiceUploadSessionMutationKey = () => ['createPhoneInvoiceUploadSession'] as const;
+
+export const getCreatePhoneInvoiceUploadSessionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPhoneInvoiceUploadSession>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createPhoneInvoiceUploadSession>>, TError,void, TContext> => {
+
+const mutationKey = getCreatePhoneInvoiceUploadSessionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createPhoneInvoiceUploadSession>>, void> = () => {
+
+
+          return  createPhoneInvoiceUploadSession(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreatePhoneInvoiceUploadSessionMutationResult = NonNullable<Awaited<ReturnType<typeof createPhoneInvoiceUploadSession>>>
+
+    export type CreatePhoneInvoiceUploadSessionMutationError = ErrorType<unknown>
+
+
+    /** @summary Create a temporary phone invoice upload session */
+export const useCreatePhoneInvoiceUploadSession = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPhoneInvoiceUploadSession>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createPhoneInvoiceUploadSession>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getCreatePhoneInvoiceUploadSessionMutationOptions(options), queryClient);
+    }
+
+export const getGetPhoneInvoiceUploadSessionUrl = (id: string,) => {
+
+
+
+
+  return `/api/pharmacy/invoice-phone-sessions/${id}`
+}
+
+/**
+ * @summary Check the state of a temporary phone invoice upload
+ */
+export const getPhoneInvoiceUploadSession = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<PhoneInvoiceUploadSessionStatus> => {
+
+  return customFetch<PhoneInvoiceUploadSessionStatus>(getGetPhoneInvoiceUploadSessionUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPhoneInvoiceUploadSessionQueryKey = (id: string,) => {
+    return [
+    `/api/pharmacy/invoice-phone-sessions/${id}`
+    ] as const;
+    }
+
+
+export const getGetPhoneInvoiceUploadSessionQueryOptions = <TData = Awaited<ReturnType<typeof getPhoneInvoiceUploadSession>>, TError = ErrorType<unknown>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPhoneInvoiceUploadSession>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPhoneInvoiceUploadSessionQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPhoneInvoiceUploadSession>>> = ({ signal }) => getPhoneInvoiceUploadSession(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPhoneInvoiceUploadSession>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPhoneInvoiceUploadSessionQueryResult = NonNullable<Awaited<ReturnType<typeof getPhoneInvoiceUploadSession>>>
+export type GetPhoneInvoiceUploadSessionQueryError = ErrorType<unknown>
+
+
+/** @summary Check the state of a temporary phone invoice upload */
+export function useGetPhoneInvoiceUploadSession<TData = Awaited<ReturnType<typeof getPhoneInvoiceUploadSession>>, TError = ErrorType<unknown>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPhoneInvoiceUploadSession>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPhoneInvoiceUploadSession>>,
+          TError,
+          Awaited<ReturnType<typeof getPhoneInvoiceUploadSession>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Check the state of a temporary phone invoice upload */
+export function useGetPhoneInvoiceUploadSession<TData = Awaited<ReturnType<typeof getPhoneInvoiceUploadSession>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPhoneInvoiceUploadSession>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPhoneInvoiceUploadSession>>,
+          TError,
+          Awaited<ReturnType<typeof getPhoneInvoiceUploadSession>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Check the state of a temporary phone invoice upload */
+export function useGetPhoneInvoiceUploadSession<TData = Awaited<ReturnType<typeof getPhoneInvoiceUploadSession>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPhoneInvoiceUploadSession>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Check the state of a temporary phone invoice upload */
+export function useGetPhoneInvoiceUploadSession<TData = Awaited<ReturnType<typeof getPhoneInvoiceUploadSession>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPhoneInvoiceUploadSession>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPhoneInvoiceUploadSessionQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUploadInvoiceFromPhoneUrl = () => {
+
+
+
+
+  return `/api/pharmacy/invoice-phone-upload`
+}
+
+/**
+ * @summary Upload one invoice image using a one-time phone token
+ */
+export const uploadInvoiceFromPhone = async (phoneInvoiceUploadInput: PhoneInvoiceUploadInput, options?: Parameters<typeof customFetch>[1]): Promise<UploadInvoiceFromPhone200> => {
+    const formData = new FormData();
+formData.append(`file`, phoneInvoiceUploadInput.file);
+
+  return customFetch<UploadInvoiceFromPhone200>(getUploadInvoiceFromPhoneUrl(),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+
+
+export const getUploadInvoiceFromPhoneMutationKey = () => ['uploadInvoiceFromPhone'] as const;
+
+export const getUploadInvoiceFromPhoneMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadInvoiceFromPhone>>, TError,UploadInvoiceFromPhoneMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof uploadInvoiceFromPhone>>, TError,UploadInvoiceFromPhoneMutationVariables, TContext> => {
+
+const mutationKey = getUploadInvoiceFromPhoneMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof uploadInvoiceFromPhone>>, UploadInvoiceFromPhoneMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  uploadInvoiceFromPhone(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UploadInvoiceFromPhoneMutationResult = NonNullable<Awaited<ReturnType<typeof uploadInvoiceFromPhone>>>
+    export type UploadInvoiceFromPhoneMutationBody = BodyType<PhoneInvoiceUploadInput>
+    export type UploadInvoiceFromPhoneMutationError = ErrorType<void>
+    export type UploadInvoiceFromPhoneMutationVariables = {data: BodyType<PhoneInvoiceUploadInput>}
+
+    /** @summary Upload one invoice image using a one-time phone token */
+export const useUploadInvoiceFromPhone = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadInvoiceFromPhone>>, TError,UploadInvoiceFromPhoneMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof uploadInvoiceFromPhone>>,
+        TError,
+        UploadInvoiceFromPhoneMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUploadInvoiceFromPhoneMutationOptions(options), queryClient);
+    }
 
 export const getExtractPurchaseInvoiceUrl = () => {
 

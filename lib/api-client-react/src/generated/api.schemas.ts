@@ -9,6 +9,43 @@ export interface PurchaseInvoiceUploadInput {
   file: Blob | File;
 }
 
+export interface PhoneInvoiceUploadInput {
+  file: Blob | File;
+}
+
+export interface PhoneInvoiceUploadSessionCreated {
+  id: string;
+  uploadToken: string;
+  expiresAt: string;
+}
+
+export type PhoneInvoiceUploadSessionStatusStatus = typeof PhoneInvoiceUploadSessionStatusStatus[keyof typeof PhoneInvoiceUploadSessionStatusStatus];
+
+
+export const PhoneInvoiceUploadSessionStatusStatus = {
+  waiting: 'waiting',
+  processing: 'processing',
+  ready: 'ready',
+  failed: 'failed',
+  expired: 'expired',
+} as const;
+
+/**
+ * @nullable
+ */
+export type PhoneInvoiceUploadSessionStatusData = { [key: string]: unknown } | null;
+
+export interface PhoneInvoiceUploadSessionStatus {
+  status: PhoneInvoiceUploadSessionStatusStatus;
+  expiresAt: string;
+  /** @nullable */
+  extractionId: string | null;
+  /** @nullable */
+  data: PhoneInvoiceUploadSessionStatusData;
+  /** @nullable */
+  error: string | null;
+}
+
 export type PurchaseInvoiceCommitInputData = { [key: string]: unknown };
 
 export interface PurchaseInvoiceCommitInput {
@@ -615,6 +652,10 @@ export interface ClinicSettingsUpdate {
   services: ClinicService[];
   printPreferences: PrintPreferences;
 }
+
+export type UploadInvoiceFromPhone200 = {
+  received: boolean;
+};
 
 export type CommitPurchaseInvoice201 = {
   id: string;

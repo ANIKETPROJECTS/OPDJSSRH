@@ -25,6 +25,63 @@ tags:
   - name: reports
     description: Dashboard, reports, and data export
 paths:
+  /pharmacy/invoice-phone-sessions:
+    post:
+      operationId: createPhoneInvoiceUploadSession
+      tags: [pharmacy]
+      summary: Create a temporary phone invoice upload session
+      responses:
+        "201":
+          description: Session created with a one-time phone upload token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhoneInvoiceUploadSessionCreated"
+  /pharmacy/invoice-phone-sessions/{id}:
+    get:
+      operationId: getPhoneInvoiceUploadSession
+      tags: [pharmacy]
+      summary: Check the state of a temporary phone invoice upload
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Current upload state and extracted invoice when ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhoneInvoiceUploadSessionStatus"
+  /pharmacy/invoice-phone-upload:
+    post:
+      operationId: uploadInvoiceFromPhone
+      tags: [pharmacy]
+      summary: Upload one invoice image using a one-time phone token
+      parameters:
+        - name: X-Phone-Upload-Token
+          in: header
+          required: true
+          schema: { type: string, minLength: 64, maxLength: 64 }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/PhoneInvoiceUploadInput"
+      responses:
+        "200":
+          description: Image received and extraction completed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received]
+                properties:
+                  received: { type: boolean }
+        "410":
+          description: Upload link expired or was already used
   /pharmacy/invoice-extraction:
     post:
       operationId: extractPurchaseInvoice
@@ -1243,6 +1300,29 @@ components:
       required: [file]
       properties:
         file: { type: string, format: binary }
+    PhoneInvoiceUploadInput:
+      type: object
+      required: [file]
+      properties:
+        file: { type: string, format: binary }
+    PhoneInvoiceUploadSessionCreated:
+      type: object
+      required: [id, uploadToken, expiresAt]
+      properties:
+        id: { type: string }
+        uploadToken: { type: string }
+        expiresAt: { type: string, format: date-time }
+    PhoneInvoiceUploadSessionStatus:
+      type: object
+      required: [status, expiresAt, extractionId, data, error]
+      properties:
+        status:
+          type: string
+          enum: [waiting, processing, ready, failed, expired]
+        expiresAt: { type: string, format: date-time }
+        extractionId: { type: ["string", "null"] }
+        data: { type: ["object", "null"], additionalProperties: true }
+        error: { type: ["string", "null"] }
     PurchaseInvoiceCommitInput:
       type: object
       required: [data, supplierId, medicineIds]

@@ -24,6 +24,7 @@ import { Select } from '@/components/clinic-ui';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
+import PhoneInvoiceUploadPage from '@/pages/phone-invoice-upload-page';
 import skinVedaLogo from '@assets/image_1796997899164.png';
 import deskNavIcon from '@assets/dashboard_1796999572589.png';
 import patientsNavIcon from '@assets/user_(4)_1796999633419.png';
@@ -139,6 +140,7 @@ function AppRoutes() {
       <Switch>
         <Route path="/login" component={LoginPage} />
         <Route path="/receptionist" component={LoginPage} />
+        <Route path="/invoice-phone-upload" component={PhoneInvoiceUploadPage} />
         <Route path="/" component={DeskRoute} />
         <Route path="/settings" component={SettingsRoute} />
         <Route path="/patients" component={PatientsRoute} />

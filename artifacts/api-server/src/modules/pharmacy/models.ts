@@ -115,6 +115,17 @@ const invoiceExtractionSchema = new Schema({
   purchaseId: { type: Schema.Types.ObjectId, default: null },
 }, { timestamps: true });
 
+const phoneInvoiceUploadSessionSchema = new Schema({
+  tokenHash: { type: String, required: true, unique: true },
+  ownerId: { type: Schema.Types.ObjectId, required: true },
+  ownerRole: { type: String, enum: ["admin", "receptionist"], required: true },
+  status: { type: String, enum: ["waiting", "processing", "ready", "failed"], required: true, default: "waiting" },
+  expiresAt: { type: Date, required: true },
+  extractionId: { type: Schema.Types.ObjectId, default: null },
+  error: { type: String, default: null },
+}, { timestamps: true });
+phoneInvoiceUploadSessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
 const stockMovementSchema = new Schema(
   {
     medicineId: { type: Schema.Types.ObjectId, ref: "Medicine", required: true, index: true },
@@ -140,5 +151,8 @@ export const SupplierModel = mongoose.models.Supplier ?? mongoose.model("Supplie
 export const PurchaseModel = mongoose.models.Purchase ?? mongoose.model("Purchase", purchaseSchema);
 export const InvoiceExtractionModel =
   mongoose.models.InvoiceExtraction ?? mongoose.model("InvoiceExtraction", invoiceExtractionSchema);
+export const PhoneInvoiceUploadSessionModel =
+  mongoose.models.PhoneInvoiceUploadSession ??
+  mongoose.model("PhoneInvoiceUploadSession", phoneInvoiceUploadSessionSchema);
 export const StockMovementModel =
   mongoose.models.StockMovement ?? mongoose.model("StockMovement", stockMovementSchema);

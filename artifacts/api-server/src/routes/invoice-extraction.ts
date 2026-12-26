@@ -1,12 +1,21 @@
-import { Router, type IRouter } from "express";
+import { createHash, randomBytes } from "node:crypto";
+import { Router, type IRouter, type RequestHandler } from "express";
 import mongoose from "mongoose";
 import multer from "multer";
 import { z } from "zod";
+import {
+  CreatePhoneInvoiceUploadSessionResponse,
+  GetPhoneInvoiceUploadSessionParams,
+  GetPhoneInvoiceUploadSessionResponse,
+  UploadInvoiceFromPhoneHeader,
+  UploadInvoiceFromPhoneResponse,
+} from "@workspace/api-zod";
 import { extractInvoice, invoiceDataSchema } from "../lib/invoice-extraction";
 import {
   BatchModel,
   InvoiceExtractionModel,
   MedicineModel,
+  PhoneInvoiceUploadSessionModel,
   PurchaseModel,
   StockMovementModel,
   SupplierModel,
@@ -18,6 +27,15 @@ const bad = (message: string, statusCode = 400) => Object.assign(new Error(messa
 const id = (value: string) => {
   if (!mongoose.isValidObjectId(value)) throw bad("Invalid invoice reference.");
   return new mongoose.Types.ObjectId(value);
+};
+const receiveInvoiceFile: RequestHandler = (req, res, next) => {
+  upload.single("file")(req, res, (error: unknown) => {
+    if (error instanceof multer.MulterError) {
+      next(bad(error.code === "LIMIT_FILE_SIZE" ? "Invoice files must be 15 MB or smaller." : "Invalid upload."));
+      return;
+    }
+    next(error);
+  });
 };
 function bucket() {
   const db = mongoose.connection.db;
@@ -41,30 +59,135 @@ async function analyse(doc: InstanceType<typeof InvoiceExtractionModel>) {
   await doc.save();
   return {id: String(doc._id), data};
 }
-
-router.post("/pharmacy/invoice-extraction", (req, res, next) => {
-  upload.single("file")(req, res, (error: unknown) => {
-    if (error instanceof multer.MulterError) return next(bad(error.code === "LIMIT_FILE_SIZE" ? "Invoice files must be 15 MB or smaller." : "Invalid upload."));
-    next(error);
-  });
-}, async (req, res) => {
-  if (!req.file) throw bad("Select a PDF, JPG or PNG invoice.");
-  const mimeType = detect(req.file.buffer);
+async function saveInvoiceFile(file: Express.Multer.File) {
+  const mimeType = detect(file.buffer);
   if (!mimeType) throw bad("Only valid PDF, JPG and PNG files are supported.");
   const stream = bucket().openUploadStream("purchase-invoice", {metadata: {mimeType}});
   await new Promise<void>((resolve, reject) => {
     stream.once("finish", () => resolve());
     stream.once("error", reject);
-    stream.end(req.file!.buffer);
+    stream.end(file.buffer);
   });
-  const doc = await InvoiceExtractionModel.create({
-    fileId: stream.id, mimeType, fileName: req.file.originalname.slice(0, 200),
+  return InvoiceExtractionModel.create({
+    fileId: stream.id,
+    mimeType,
+    fileName: file.originalname.slice(0, 200),
   });
+}
+
+router.post("/pharmacy/invoice-extraction", receiveInvoiceFile, async (req, res) => {
+  if (!req.file) throw bad("Select a PDF, JPG or PNG invoice.");
+  const doc = await saveInvoiceFile(req.file);
   try {
     res.json(await analyse(doc));
   } catch (error) {
     req.log.warn({errorName: error instanceof Error ? error.name : "UnknownError"}, "Invoice extraction failed");
     res.status(422).json({id: String(doc._id), error: "Invoice extraction failed. Check the file and retry."});
+  }
+});
+
+export const phoneInvoiceUploadSessionRouter: IRouter = Router();
+
+phoneInvoiceUploadSessionRouter.post("/pharmacy/invoice-phone-sessions", async (req, res): Promise<void> => {
+  if (!req.admin) throw bad("Sign in to create an invoice upload link.", 401);
+  const uploadToken = randomBytes(32).toString("hex");
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+  const session = await PhoneInvoiceUploadSessionModel.create({
+    tokenHash: createHash("sha256").update(uploadToken).digest("hex"),
+    ownerId: id(req.admin.id),
+    ownerRole: req.admin.role,
+    expiresAt,
+  });
+  res.status(201).json(CreatePhoneInvoiceUploadSessionResponse.parse({
+    id: String(session._id),
+    uploadToken,
+    expiresAt: expiresAt.toISOString(),
+  }));
+});
+
+phoneInvoiceUploadSessionRouter.get("/pharmacy/invoice-phone-sessions/:id", async (req, res): Promise<void> => {
+  const params = GetPhoneInvoiceUploadSessionParams.safeParse(req.params);
+  if (!params.success || !req.admin) throw bad("Invoice upload session not found.", 404);
+  const session = await PhoneInvoiceUploadSessionModel.findOne({
+    _id: id(params.data.id),
+    ownerId: id(req.admin.id),
+    ownerRole: req.admin.role,
+  });
+  if (!session) throw bad("Invoice upload session not found or has expired.", 404);
+
+  let status = session.status;
+  let data: Record<string, unknown> | null = null;
+  let error = session.error;
+  if (status === "waiting" && session.expiresAt.getTime() <= Date.now()) status = "expired";
+  if (status === "ready" && session.extractionId) {
+    const extraction = await InvoiceExtractionModel.findById(session.extractionId).lean();
+    if (extraction && extraction.data && typeof extraction.data === "object") {
+      data = extraction.data as Record<string, unknown>;
+    } else {
+      status = "failed";
+      error = "The uploaded invoice could not be loaded. Create a new phone link and try again.";
+    }
+  }
+  res.json(GetPhoneInvoiceUploadSessionResponse.parse({
+    status,
+    expiresAt: session.expiresAt.toISOString(),
+    extractionId: session.extractionId ? String(session.extractionId) : null,
+    data,
+    error,
+  }));
+});
+
+export const phoneInvoiceUploadPublicRouter: IRouter = Router();
+
+phoneInvoiceUploadPublicRouter.post("/pharmacy/invoice-phone-upload", receiveInvoiceFile, async (req, res): Promise<void> => {
+  if (!req.file) throw bad("Choose a JPG or PNG invoice photo.");
+  const mimeType = detect(req.file.buffer);
+  if (mimeType !== "image/jpeg" && mimeType !== "image/png") {
+    throw bad("Phone uploads support JPG and PNG invoice photos.");
+  }
+  const header = UploadInvoiceFromPhoneHeader.safeParse({
+    "X-Phone-Upload-Token": req.get("X-Phone-Upload-Token") ?? "",
+  });
+  if (!header.success || !/^[a-f0-9]{64}$/.test(header.data["X-Phone-Upload-Token"])) {
+    throw bad("This phone upload link is invalid.", 401);
+  }
+  const now = new Date();
+  const tokenHash = createHash("sha256").update(header.data["X-Phone-Upload-Token"]).digest("hex");
+  const session = await PhoneInvoiceUploadSessionModel.findOneAndUpdate(
+    {tokenHash, status: "waiting", expiresAt: {$gt: now}},
+    {
+      $set: {
+        status: "processing",
+        expiresAt: new Date(now.getTime() + 30 * 60 * 1000),
+      },
+    },
+    {returnDocument: "after"},
+  );
+  if (!session) throw bad("This phone upload link has expired or was already used. Ask staff to create a new link.", 410);
+
+  try {
+    const extraction = await saveInvoiceFile(req.file);
+    try {
+      await analyse(extraction);
+      session.status = "ready";
+      session.extractionId = extraction._id;
+      session.error = null;
+      await session.save();
+      res.json(UploadInvoiceFromPhoneResponse.parse({received: true}));
+    } catch (error) {
+      req.log.warn({errorName: error instanceof Error ? error.name : "UnknownError"}, "Phone invoice extraction failed");
+      session.status = "failed";
+      session.extractionId = extraction._id;
+      session.error = "The photo arrived, but the invoice could not be read. Ask staff to upload it again.";
+      await session.save();
+      res.status(422).json({error: session.error});
+    }
+  } catch (error) {
+    req.log.warn({errorName: error instanceof Error ? error.name : "UnknownError"}, "Phone invoice upload failed");
+    session.status = "failed";
+    session.error = "The photo could not be saved. Ask staff to create a new upload link.";
+    await session.save();
+    res.status(500).json({error: session.error});
   }
 });
 

@@ -9,6 +9,53 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary Create a temporary phone invoice upload session
+ */
+export const CreatePhoneInvoiceUploadSessionResponse = zod.object({
+  "id": zod.string(),
+  "uploadToken": zod.string(),
+  "expiresAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Check the state of a temporary phone invoice upload
+ */
+export const GetPhoneInvoiceUploadSessionParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const GetPhoneInvoiceUploadSessionResponse = zod.object({
+  "status": zod.enum(['waiting', 'processing', 'ready', 'failed', 'expired']),
+  "expiresAt": zod.coerce.date(),
+  "extractionId": zod.string().nullable(),
+  "data": zod.record(zod.string(), zod.unknown()).nullable(),
+  "error": zod.string().nullable()
+})
+
+
+/**
+ * @summary Upload one invoice image using a one-time phone token
+ */
+export const uploadInvoiceFromPhoneHeaderXPhoneUploadTokenMin = 64;
+export const uploadInvoiceFromPhoneHeaderXPhoneUploadTokenMax = 64;
+
+
+
+export const UploadInvoiceFromPhoneHeader = zod.object({
+  "X-Phone-Upload-Token": zod.string().min(uploadInvoiceFromPhoneHeaderXPhoneUploadTokenMin).max(uploadInvoiceFromPhoneHeaderXPhoneUploadTokenMax)
+})
+
+export const UploadInvoiceFromPhoneBody = zod.object({
+  "file": zod.instanceof(Blob)
+})
+
+export const UploadInvoiceFromPhoneResponse = zod.object({
+  "received": zod.boolean()
+})
+
+
+/**
  * @summary Upload and extract a supplier invoice
  */
 export const ExtractPurchaseInvoiceBody = zod.object({
