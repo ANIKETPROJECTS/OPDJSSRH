@@ -561,6 +561,8 @@ export function AppointmentsPage() {
   const [patientPhone, setPatientPhone] = useState("");
   const [patientName, setPatientName] = useState("");
   const [patientGender, setPatientGender] = useState<PatientInput["gender"]>(null);
+  const [patientAge, setPatientAge] = useState<number | null>(null);
+  const [patientAddress, setPatientAddress] = useState("");
   const [form, setForm] = useState<AppointmentInput>({ ...blankAppointment(), isWalkIn: false });
   const [editingId, setEditingId] = useState("");
   const [error, setError] = useState("");
@@ -680,12 +682,14 @@ export function AppointmentsPage() {
     if (!matchedAppointmentPatient) return;
     setPatientName(text(matchedAppointmentPatient.name));
     setPatientGender((text(matchedAppointmentPatient.gender) || null) as PatientInput["gender"]);
+    setPatientAge(typeof matchedAppointmentPatient.age === "number" ? matchedAppointmentPatient.age : null);
+    setPatientAddress(text(matchedAppointmentPatient.address));
     setForm((current) => ({ ...current, patientId: text(matchedAppointmentPatient._id) }));
   }, [matchedAppointmentPatient]);
 
   useEffect(() => {
     const open = () => {
-      setEditingId(""); setError(""); setPatientPhone(""); setPatientName(""); setPatientGender(null);
+      setEditingId(""); setError(""); setPatientPhone(""); setPatientName(""); setPatientGender(null); setPatientAge(null); setPatientAddress("");
       setForm({ ...blankAppointment(), date, isWalkIn: false }); setFormOpen(true);
     };
     window.addEventListener("skinveda:new-appointment", open);
@@ -701,6 +705,8 @@ export function AppointmentsPage() {
     const submittedPhone = patientPhone;
     const submittedName = patientName.trim();
     const submittedGender = patientGender;
+    const submittedAge = patientAge;
+    const submittedAddress = patientAddress.trim();
     if (!form.date || !form.slot) return setError("Choose an appointment date and time.");
     if (!editingId && !/^\d{10}$/.test(submittedPhone)) return setError("Enter a valid 10-digit phone number.");
     if (!editingId && !submittedName) return setError("Enter the patient name.");
@@ -722,13 +728,28 @@ export function AppointmentsPage() {
             name: submittedName,
             phone: storedIndianPhone(submittedPhone),
             gender: submittedGender,
+            age: submittedAge,
+            address: submittedAddress,
           };
-          if (updatedDraft.name !== existingDraft.name || updatedDraft.gender !== existingDraft.gender) {
+          if (
+            updatedDraft.name !== existingDraft.name ||
+            updatedDraft.gender !== existingDraft.gender ||
+            updatedDraft.age !== existingDraft.age ||
+            updatedDraft.address !== existingDraft.address
+          ) {
             await updatePatient.mutateAsync({ id: patientId, data: updatedDraft });
             patientUpdated = true;
           }
         } else {
-          const result = record(await createPatient.mutateAsync({ data: { name: submittedName, phone: storedIndianPhone(submittedPhone), gender: submittedGender } }));
+          const result = record(await createPatient.mutateAsync({
+            data: {
+              name: submittedName,
+              phone: storedIndianPhone(submittedPhone),
+              gender: submittedGender,
+              age: submittedAge,
+              address: submittedAddress,
+            },
+          }));
           const patient = record(result.patient);
           patientId = text(patient._id);
           if (!patientId) throw new Error("Patient was created but could not be selected. Search the directory before trying again.");
@@ -769,6 +790,8 @@ export function AppointmentsPage() {
     setPatientPhone(text(patient.phone).replace(/\D/g, "").slice(-10));
     setPatientName(text(patient.name));
     setPatientGender((text(patient.gender) || null) as PatientInput["gender"]);
+    setPatientAge(typeof patient.age === "number" ? patient.age : null);
+    setPatientAddress(text(patient.address));
     setFormOpen(true);
     setError("");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -836,7 +859,7 @@ export function AppointmentsPage() {
           />
           <form onSubmit={save} className="space-y-6">
             <section className="space-y-4">
-              <div className="grid gap-5 md:grid-cols-2">
+              <div className="patient-editor-fields grid gap-5 md:grid-cols-2">
                 <Field label="Phone number">
                   <div className="patient-phone-input">
                     <span className="patient-phone-prefix">+91</span>
@@ -845,13 +868,17 @@ export function AppointmentsPage() {
                       setPatientPhone(value);
                       setPatientName("");
                       setPatientGender(null);
+                      setPatientAge(null);
+                      setPatientAddress("");
                       setForm((current) => ({ ...current, patientId: "" }));
                       setError("");
                     }} />
                   </div>
                 </Field>
                 <Field label="Patient name"><input className="input-control !rounded-none" required value={patientName} disabled={Boolean(editingId)} onChange={(event) => setPatientName(event.target.value)} /></Field>
+                <Field label="Age"><input className="input-control patient-age-input !rounded-none" type="number" inputMode="numeric" min={0} max={120} step={1} value={patientAge ?? ""} disabled={Boolean(editingId)} onChange={(event) => setPatientAge(event.target.value === "" ? null : Number(event.target.value))} /></Field>
                 <Field label="Gender"><Select className="!rounded-none" value={patientGender ?? ""} disabled={Boolean(editingId)} onChange={(value) => setPatientGender((value || null) as PatientInput["gender"])}><option value="">Not recorded</option><option>Female</option><option>Male</option><option>Other</option></Select></Field>
+                <Field label="Address"><textarea className="input-control !rounded-none" autoComplete="street-address" maxLength={1000} rows={1} value={patientAddress} disabled={Boolean(editingId)} onChange={(event) => setPatientAddress(event.target.value)} /></Field>
               </div>
               {patientsQuery.isError && <div className="space-y-2"><ErrorNotice error={patientsQuery.error} fallback="Patients could not be loaded." /><Button type="button" onClick={() => void patientsQuery.refetch()}>Retry patient lookup</Button></div>}
               {!editingId && patientPhone.length === 10 && !matchedAppointmentPatient && <p className="text-sm text-muted-foreground">New phone number. A patient record will be added when you save this appointment.</p>}
