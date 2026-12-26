@@ -714,7 +714,7 @@ router.put("/prescriptions/:id", async (req, res): Promise<void> => {
   res.json(serialize(version.toObject()));
 });
 
-router.delete("/prescriptions/:id", async (req, res): Promise<void> => {
+router.delete("/prescriptions/:id", requireAdmin, async (req, res): Promise<void> => {
   const prescriptionId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
   if (!validId(prescriptionId)) {
     res.status(404).json({ error: "Prescription not found." });

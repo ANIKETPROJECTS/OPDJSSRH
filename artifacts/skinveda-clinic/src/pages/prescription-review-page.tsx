@@ -9,7 +9,6 @@ import {
 } from "../lib/navigation";
 import {
   getGetClinicSettingsQueryKey,
-  useDeletePrescription,
   getGetPatientQueryKey,
   getGetPrescriptionQueryKey,
   getListBillsQueryKey,
@@ -26,7 +25,6 @@ import {
   Pencil,
   Printer,
   Search,
-  Trash2,
 } from "lucide-react";
 import { PrescriptionBilling } from "../components/prescription-billing";
 import { HandwritingPreview } from "../components/prescription-handwriting";
@@ -34,7 +32,6 @@ import { ReceptionPrescriptionForm } from "../components/reception-prescription-
 import { PrintPortal } from "../components/print-portal";
 import { ReceptionPrescriptionDetail } from "../components/reception-prescription-editor";
 import { Pagination, paginate } from "../components/pagination";
-import { ConfirmationDialog } from "../components/confirmation-dialog";
 import skinVedaLogo from "@assets/image_1796997899164.png";
 import {
   Button,
@@ -194,8 +191,6 @@ export function PrescriptionReviewPage() {
   const [searchDate, setSearchDate] = useState(() => initialParams.get("date") ?? (activeQueue === "today" ? today : ""));
   const [listPage, setListPage] = useState(() => Math.max(1, Number(initialParams.get("page")) || 1));
   const [editingPrescription, setEditingPrescription] = useState(false);
-  const [deletePrescriptionOpen, setDeletePrescriptionOpen] = useState(false);
-  const [deletePrescriptionError, setDeletePrescriptionError] = useState("");
   const filterKey = useRef(`${activeQueue}|${searchDate}|${searchTerm}`);
   const locationPath = location.split("?")[0] || "/prescription-review";
   const legacyQueryId = new URLSearchParams(location.split("?")[1] || "").get("prescriptionId") || "";
@@ -231,7 +226,6 @@ export function PrescriptionReviewPage() {
       refetchOnWindowFocus: true,
     },
   });
-  const deletePrescription = useDeletePrescription();
   const prescription = record(detailQuery.data);
   const populatedPatient = record(prescription.patientId);
   const patientId = readId(prescription.patientId);
@@ -301,8 +295,6 @@ export function PrescriptionReviewPage() {
   }, [legacyQueryId, queueRoute, routePrescriptionId, setLocation]);
   useEffect(() => {
     setEditingPrescription(false);
-    setDeletePrescriptionOpen(false);
-    setDeletePrescriptionError("");
   }, [selectedId]);
   useEffect(() => {
     const key = `${activeQueue}|${searchDate}|${searchTerm}`;
@@ -317,18 +309,6 @@ export function PrescriptionReviewPage() {
   function selectPrescription(id: string) {
     setLocation(routeWithSource(`/prescription-review/${encodeURIComponent(id)}`, queueRoute));
   }
-  function confirmDeletePrescription() {
-    setDeletePrescriptionError("");
-    deletePrescription.mutate({ id: selectedId }, {
-      onSuccess: () => {
-        setDeletePrescriptionOpen(false);
-        void listQuery.refetch();
-        setLocation(queueRoute);
-      },
-      onError: (failure) => setDeletePrescriptionError(failure instanceof Error ? failure.message : "Prescription could not be deleted."),
-    });
-  }
-
   const items = Array.isArray(prescription.items) ? prescription.items.map(record) : [];
   const serviceIds = Array.isArray(prescription.serviceIds) ? prescription.serviceIds.map(String) : [];
   const billingItems = items.map((item) => ({
@@ -455,14 +435,11 @@ export function PrescriptionReviewPage() {
                     <span className="prescription-review-id" data-testid="text-prescription-id">{text(prescription.prescriptionNo, "Prescription ID pending")}</span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    {!prescriptionHasInvoices ? <>
+                    {!prescriptionHasInvoices ? (
                       <Button type="button" variant="secondary" data-testid="button-edit-reception-prescription" onClick={() => setEditingPrescription((current) => !current)}>
                         <Pencil size={15} aria-hidden="true" />{editingPrescription ? "Close editor" : "Edit prescription"}
                       </Button>
-                      <Button type="button" variant="danger" data-testid="button-delete-reception-prescription" onClick={() => { setDeletePrescriptionError(""); setDeletePrescriptionOpen(true); }}>
-                        <Trash2 size={15} aria-hidden="true" />Delete prescription
-                      </Button>
-                    </> : <span className="text-xs font-medium text-muted-foreground">Editing is locked after an invoice is issued.</span>}
+                    ) : <span className="text-xs font-medium text-muted-foreground">Editing is locked after an invoice is issued.</span>}
                   </div>
                 </div>
                 {editingPrescription ? <ReceptionPrescriptionForm
@@ -537,18 +514,6 @@ export function PrescriptionReviewPage() {
           )}
         </main>
       )}
-      {deletePrescriptionOpen && <ConfirmationDialog
-        title="Delete this prescription?"
-        description="This permanently deletes the saved prescription and its handwritten pages. Deletion is only available before any invoice is issued and cannot be undone."
-        confirmLabel={deletePrescription.isPending ? "Deleting…" : "Delete prescription"}
-        cancelLabel="Keep prescription"
-        testId="dialog-delete-reception-prescription"
-        confirmDisabled={deletePrescription.isPending}
-        onCancel={() => { setDeletePrescriptionOpen(false); setDeletePrescriptionError(""); }}
-        onConfirm={confirmDeletePrescription}
-      >
-        {deletePrescriptionError && <ErrorNotice error={deletePrescriptionError} fallback="Prescription could not be deleted." />}
-      </ConfirmationDialog>}
     </div>
   );
 }
