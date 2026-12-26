@@ -8,6 +8,7 @@ import { billInput } from "./clinical-validation";
 export type InvoiceCategory = "consultation" | "procedure" | "medicine" | "mixed";
 
 type BillDraft = ReturnType<typeof billInput.parse>;
+type BillDraftLine = BillDraft["lines"][number];
 
 function categoryForDraft(draft: BillDraft, services: Array<{ id: string; category?: string }>): InvoiceCategory {
   const categories = new Set<InvoiceCategory>();
@@ -28,6 +29,7 @@ export async function createBillInSession(
   invoiceCategory?: InvoiceCategory,
   medicinePriceMode: "selling" | "mrpInclusive" = "selling",
   deferMedicineStock = false,
+  unitPriceOverrides?: ReadonlyMap<BillDraftLine, number>,
 ) {
   const settings = await ClinicSettingsModel.findOne({ key: "primary" }).session(session).lean();
   if (!settings) throw new Error("Clinic settings are not available.");
@@ -49,6 +51,10 @@ export async function createBillInSession(
   let lineDiscountPaise = 0;
   let gstPaise = 0;
   for (const requested of draft.lines) {
+    const unitPriceOverride = unitPriceOverrides?.get(requested);
+    if (unitPriceOverride !== undefined && (!Number.isSafeInteger(unitPriceOverride) || unitPriceOverride < 0)) {
+      throw Object.assign(new Error("Invoice prices must be non-negative whole-paise values."), { statusCode: 400 });
+    }
     if (requested.type === "medicine") {
       if (!requested.medicineId || !mongoose.isValidObjectId(requested.medicineId)) {
         throw Object.assign(new Error("Choose a valid medicine."), { statusCode: 400 });
@@ -79,7 +85,11 @@ export async function createBillInSession(
       );
       if (!decremented) throw Object.assign(new Error("Stock changed while the bill was being saved. Retry the bill."), { statusCode: 409 });
       const priceIncludesGst = medicinePriceMode === "mrpInclusive";
-      const unitPricePaise = priceIncludesGst ? selected.mrpPaise : selected.sellingPricePaise;
+      const catalogPricePaise = priceIncludesGst ? selected.mrpPaise : selected.sellingPricePaise;
+      if (unitPriceOverride !== undefined && priceIncludesGst && unitPriceOverride > selected.mrpPaise) {
+        throw Object.assign(new Error("A medicine invoice price cannot exceed the selected batch MRP."), { statusCode: 400 });
+      }
+      const unitPricePaise = unitPriceOverride ?? catalogPricePaise;
       const gross = unitPricePaise * requested.quantity;
       const lineDiscount = Math.min(gross, requested.discountPaise);
       const tax = priceIncludesGst
@@ -111,16 +121,17 @@ export async function createBillInSession(
         (entry) => entry.id === requested.serviceId && entry.active,
       );
       if (!service) throw Object.assign(new Error("Choose an active clinic service."), { statusCode: 400 });
-      const gross = service.feePaise * requested.quantity;
-      const lineDiscount = Math.min(gross, requested.discountPaise);
-      const totalPaise = gross - lineDiscount;
+      const unitPricePaise = unitPriceOverride ?? service.feePaise;
+      const overriddenGross = unitPricePaise * requested.quantity;
+      const lineDiscount = Math.min(overriddenGross, requested.discountPaise);
+      const totalPaise = overriddenGross - lineDiscount;
       lineDiscountPaise += lineDiscount;
       lines.push({
         type: "service",
         serviceId: service.id,
         name: service.name,
         quantity: requested.quantity,
-        unitPricePaise: service.feePaise,
+        unitPricePaise,
         discountPaise: lineDiscount,
         gstPercent: 0,
         gstPaise: 0,

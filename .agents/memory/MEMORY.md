@@ -2,8 +2,8 @@
 - [Clinic billing categories](clinic-billing-categories.md) — Keep Consultation, Procedure, and Medicines as separate invoices with independent payments; map “Other” services to Procedure.
 - [Issued invoice protection](issued-invoice-protection.md) — Preserve issued bills; unpaid medicine opt-outs are not returns, and stock is deducted at final billing.
 - [Clinic service tax policy](clinic-service-tax-policy.md) — Configured clinic services have no GST on new bills; retain medicine GST and historical bill values.
-- [Admin medicine price basis](prescription-medicine-price-basis.md) — Admin and prescription invoices use selected batch MRP, tax-inclusive; never rewrite paid bills silently.
-- [Reception prescription read-only display](reception-prescription-readonly.md) — Reception can view saved prescriptions but cannot edit them; billing remains a separate workflow.
+- [Prescription medicine prices](prescription-medicine-price-basis.md) — Default medicine invoice price is selected batch MRP; Reception may discount new invoices but cannot exceed MRP or alter issued bills.
+- [Reception prescription and billing permissions](reception-prescription-readonly.md) — Keep clinical prescriptions read-only; Reception can price new invoices and manage medicines with deactivation preserving history.
 - [Tablet use for clinic workflows](tablet-workspace.md) — Doctors and receptionists use SkinVeda on tablets, so every module needs touch-friendly portrait and landscape layouts.
 - [Final prescription fields](prescription-fields.md) — Use the agreed field set throughout; omit vitals, investigations and free-text procedure notes.
 - [Patient age and address](patient-age-policy.md) — Capture and retain patient age and address on patient records.

@@ -476,6 +476,32 @@ export interface BillInput {
   payments?: PaymentLine[];
 }
 
+export interface PrescriptionServicePriceOverrideInput {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  serviceId: string;
+  /**
+     * @minimum 0
+     * @maximum 100000000
+     */
+  unitPricePaise: number;
+}
+
+export interface PrescriptionMedicinePriceOverrideInput {
+  /**
+     * @minimum 0
+     * @maximum 99
+     */
+  itemIndex: number;
+  /**
+     * @minimum 0
+     * @maximum 100000000
+     */
+  unitPricePaise: number;
+}
+
 export interface PrescriptionInvoicesInput {
   includeMedicines: boolean;
   /**
@@ -484,6 +510,10 @@ export interface PrescriptionInvoicesInput {
      * @items.maximum 99
      */
   clinicMedicineItemIndexes?: number[];
+  /** @maxItems 100 */
+  servicePriceOverrides?: PrescriptionServicePriceOverrideInput[];
+  /** @maxItems 100 */
+  medicinePriceOverrides?: PrescriptionMedicinePriceOverrideInput[];
 }
 
 export interface PrescriptionMedicinePurchaseChangeInput {

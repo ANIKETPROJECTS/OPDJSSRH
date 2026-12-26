@@ -5,6 +5,8 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { PrescriptionMedicinePriceOverrideInput } from './prescriptionMedicinePriceOverrideInput';
+import type { PrescriptionServicePriceOverrideInput } from './prescriptionServicePriceOverrideInput';
 
 export interface PrescriptionInvoicesInput {
   includeMedicines: boolean;
@@ -14,4 +16,8 @@ export interface PrescriptionInvoicesInput {
      * @items.maximum 99
      */
   clinicMedicineItemIndexes?: number[];
+  /** @maxItems 100 */
+  servicePriceOverrides?: PrescriptionServicePriceOverrideInput[];
+  /** @maxItems 100 */
+  medicinePriceOverrides?: PrescriptionMedicinePriceOverrideInput[];
 }

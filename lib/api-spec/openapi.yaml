@@ -1646,7 +1646,27 @@ components:
           type: array
           maxItems: 100
           items: { type: integer, minimum: 0, maximum: 99 }
+        servicePriceOverrides:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/PrescriptionServicePriceOverrideInput" }
+        medicinePriceOverrides:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/PrescriptionMedicinePriceOverrideInput" }
       required: [includeMedicines]
+    PrescriptionServicePriceOverrideInput:
+      type: object
+      properties:
+        serviceId: { type: string, minLength: 1, maxLength: 100 }
+        unitPricePaise: { type: integer, minimum: 0, maximum: 100000000 }
+      required: [serviceId, unitPricePaise]
+    PrescriptionMedicinePriceOverrideInput:
+      type: object
+      properties:
+        itemIndex: { type: integer, minimum: 0, maximum: 99 }
+        unitPricePaise: { type: integer, minimum: 0, maximum: 100000000 }
+      required: [itemIndex, unitPricePaise]
     PrescriptionMedicinePurchaseChangeInput:
       type: object
       properties:

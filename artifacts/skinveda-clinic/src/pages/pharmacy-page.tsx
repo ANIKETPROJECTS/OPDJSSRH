@@ -129,6 +129,48 @@ function supplierPhones(supplier: ApiRow): string[] {
   return values.map((value) => text(value)).filter(Boolean);
 }
 
+type MedicineFieldSetter = <K extends keyof MedicineInput>(key: K, value: MedicineInput[K]) => void;
+
+function MedicineMasterFields({
+  draft,
+  knownCategories,
+  setField,
+}: {
+  draft: MedicineInput;
+  knownCategories: string[];
+  setField: MedicineFieldSetter;
+}) {
+  return <>
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <Field label="Medicine name"><input className="input-control" required maxLength={200} value={draft.name} onChange={(event) => setField("name", event.target.value)} /></Field>
+      <Field label="Generic name"><input className="input-control" maxLength={200} value={draft.genericName ?? ""} onChange={(event) => setField("genericName", event.target.value)} /></Field>
+      <Field label="Manufacturer"><input className="input-control" maxLength={200} value={draft.manufacturer ?? ""} onChange={(event) => setField("manufacturer", event.target.value)} /></Field>
+      <Field label="Category">
+        <Select value={knownCategories.includes(draft.category) ? draft.category : "__custom__"} onChange={(value) => setField("category", (value === "__custom__" ? "" : value) as MedicineInput["category"])}>
+          {knownCategories.map((value) => <option key={value} value={value}>{value.toUpperCase()}</option>)}
+          <option value="__custom__">Add new type…</option>
+        </Select>
+      </Field>
+      {!knownCategories.includes(draft.category) && <Field label="New medicine type"><input className="input-control uppercase" required maxLength={80} placeholder="Enter category" value={draft.category} onChange={(event) => setField("category", event.target.value.toUpperCase() as MedicineInput["category"])} /></Field>}
+      <Field label="Unit"><input className="input-control" required maxLength={40} value={draft.unit} onChange={(event) => setField("unit", event.target.value)} /></Field>
+      <Field label="Pack size"><input className="input-control" type="number" min={1} max={100000} step={1} required value={draft.packSize} onChange={(event) => setField("packSize", Number(event.target.value))} /></Field>
+      <Field label="HSN"><input className="input-control" maxLength={20} value={draft.hsn ?? ""} onChange={(event) => setField("hsn", event.target.value)} /></Field>
+      <Field label="GST (%)"><input className="input-control" type="number" min={0} max={100} step={0.01} value={draft.gstPercent ?? 0} onChange={(event) => setField("gstPercent", Number(event.target.value))} /></Field>
+      <Field label="Schedule">
+        <Select value={draft.schedule ?? "none"} onChange={(value) => setField("schedule", value as MedicineInput["schedule"])}>
+          <option value="none">None</option><option value="H">Schedule H</option><option value="H1">Schedule H1</option>
+        </Select>
+      </Field>
+      <Field label="Rack / shelf"><input className="input-control" maxLength={80} value={draft.rack ?? ""} onChange={(event) => setField("rack", event.target.value)} /></Field>
+      <Field label="Reorder level"><input className="input-control" type="number" min={0} step={1} value={draft.reorderLevel ?? 0} onChange={(event) => setField("reorderLevel", Number(event.target.value))} /></Field>
+    </div>
+    <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+      <input type="checkbox" checked={draft.active !== false} onChange={(event) => setField("active", event.target.checked)} />
+      Active in the medicine catalog
+    </label>
+  </>;
+}
+
 export function PharmacyPage() {
   const queryClient = useQueryClient();
   const medicineDialogRef = useRef<HTMLDivElement>(null);
@@ -159,6 +201,7 @@ export function PharmacyPage() {
   const [medicineDraft, setMedicineDraft] = useState<MedicineInput>(emptyMedicine());
   const [editingMedicineId, setEditingMedicineId] = useState("");
   const [medicineEditOpen, setMedicineEditOpen] = useState(false);
+  const [medicineToDeactivate, setMedicineToDeactivate] = useState<ApiRow | null>(null);
   const [medicineReturnTarget, setMedicineReturnTarget] = useState<MedicineReturnTarget | null>(null);
   const [supplierDraft, setSupplierDraft] = useState<SupplierInput>(emptySupplier());
   const [editingSupplierId, setEditingSupplierId] = useState("");
@@ -320,6 +363,18 @@ export function PharmacyPage() {
     setFormError("");
     setSuccess("");
   }
+  function openNewMedicine() {
+    setMedicineDraft(emptyMedicine());
+    setEditingMedicineId("");
+    setMedicineReturnTarget({ tab: "medicines", screen: "list" });
+    setReturnToPurchaseLine(null);
+    setTab("medicines");
+    setScreen("medicine");
+    setFormError("");
+  }
+  function setMedicineField<K extends keyof MedicineInput>(key: K, value: MedicineInput[K]) {
+    setMedicineDraft((current) => ({ ...current, [key]: value }));
+  }
   function saveMedicine(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError("");
@@ -369,6 +424,32 @@ export function PharmacyPage() {
     });
     setMedicineEditOpen(true);
     setFormError("");
+  }
+  function setMedicineActive(medicine: ApiRow, active: boolean) {
+    const id = text(medicine._id);
+    if (!id) return setFormError("Medicine record could not be found.");
+    const data: MedicineInput = {
+      name: text(medicine.name),
+      genericName: text(medicine.genericName),
+      manufacturer: text(medicine.manufacturer),
+      category: text(medicine.category, "other") as MedicineInput["category"],
+      unit: text(medicine.unit, "unit"),
+      packSize: number(medicine.packSize, 1),
+      hsn: text(medicine.hsn),
+      gstPercent: number(medicine.gstPercent),
+      schedule: text(medicine.schedule, "none") as MedicineInput["schedule"],
+      rack: text(medicine.rack),
+      reorderLevel: number(medicine.reorderLevel),
+      active,
+    };
+    updateMedicine.mutate({ id, data }, {
+      onSuccess: () => {
+        setMedicineToDeactivate(null);
+        setSuccess(active ? "Medicine restored to the active catalog." : "Medicine removed from the active catalog.");
+        refresh();
+      },
+      onError: (error) => setFormError(errorMessage(error, "Medicine status could not be changed.")),
+    });
   }
   function returnFromMedicineEditor() {
     setEditingMedicineId("");
@@ -987,17 +1068,14 @@ export function PharmacyPage() {
         <div>
           {screen === "medicine" && <Panel action={<BackButton fallback="/pharmacy" label={medicineBackLabel} onClick={returnFromMedicineEditor} />}>
             <form onSubmit={saveMedicine} className="space-y-4">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field label="Medicine name"><input className="input-control" required value={medicineDraft.name} onChange={(event) => setMedicineDraft((current) => ({ ...current, name: event.target.value }))} /></Field>
-                <Field label="Category"><Select value={knownMedicineCategories.includes(medicineDraft.category) ? medicineDraft.category : "__custom__"} onChange={(value) => setMedicineDraft((current) => ({ ...current, category: value === "__custom__" ? "" : value as MedicineInput["category"] }))}>{knownMedicineCategories.map((value) => <option key={value} value={value}>{value.toUpperCase()}</option>)}<option value="__custom__">Add new type…</option></Select></Field>
-                {!knownMedicineCategories.includes(medicineDraft.category) && <Field label="New medicine type"><input className="input-control uppercase" required maxLength={80} placeholder="Enter category" value={medicineDraft.category} onChange={(event) => setMedicineDraft((current) => ({ ...current, category: event.target.value.toUpperCase() as MedicineInput["category"] }))} /></Field>}
-              </div>
+              <h1 className="text-xl font-semibold">{editingMedicineId ? "Edit medicine" : "Add medicine"}</h1>
+              <MedicineMasterFields draft={medicineDraft} knownCategories={knownMedicineCategories} setField={setMedicineField} />
               <div className="flex gap-2"><Button type="submit" variant="primary" disabled={createMedicine.isPending || updateMedicine.isPending}><PackagePlus size={15} />{editingMedicineId ? "Save medicine" : "Add medicine"}</Button>{editingMedicineId && <Button type="button" onClick={returnFromMedicineEditor}>Cancel</Button>}</div>
             </form>
           </Panel>}
-          {screen === "list" && <Panel className="pharmacy-list-panel">
-            {medicinesQuery.isLoading ? <LoadingBlock /> : medicinesQuery.isError ? <ErrorNotice error={medicinesQuery.error} fallback="Medicines could not be loaded." /> : filteredMedicines.length === 0 ? <EmptyState title="No matching medicines" detail="New medicines are added when recording a purchase." /> : <>
-              <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine name</th><th>Category</th><th>Actions</th></tr></thead><tbody>{medicinePageData.items.map((medicine) => <tr key={text(medicine._id)}><td><strong>{text(medicine.name)}</strong> <DemoTag value={medicine.isDemo} /></td><td className="uppercase">{text(medicine.category)}</td><td><Button type="button" className="pharmacy-icon-action" aria-label={`Edit ${text(medicine.name)}`} title="Edit medicine" onClick={() => editMedicine(medicine)}><Pencil size={18} aria-hidden="true" /></Button></td></tr>)}</tbody></table></div>
+          {screen === "list" && <Panel className="pharmacy-list-panel" action={<Button type="button" variant="primary" onClick={openNewMedicine}><Plus size={15} />Add medicine</Button>}>
+            {medicinesQuery.isLoading ? <LoadingBlock /> : medicinesQuery.isError ? <ErrorNotice error={medicinesQuery.error} fallback="Medicines could not be loaded." /> : filteredMedicines.length === 0 ? <EmptyState title="No matching medicines" detail="Add a medicine or adjust the search and filters." /> : <>
+              <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine name</th><th>Category</th><th>Status</th><th>Actions</th></tr></thead><tbody>{medicinePageData.items.map((medicine) => <tr key={text(medicine._id)}><td><strong>{text(medicine.name)}</strong> <DemoTag value={medicine.isDemo} /></td><td className="uppercase">{text(medicine.category)}</td><td>{medicine.active === false ? "Inactive" : "Active"}</td><td><div className="flex flex-wrap items-center gap-2"><Button type="button" className="pharmacy-icon-action" aria-label={`Edit ${text(medicine.name)}`} title="Edit medicine" onClick={() => editMedicine(medicine)}><Pencil size={18} aria-hidden="true" /></Button><Button type="button" variant={medicine.active === false ? "secondary" : "danger"} onClick={() => medicine.active === false ? setMedicineActive(medicine, true) : setMedicineToDeactivate(medicine)}>{medicine.active === false ? "Reactivate" : "Remove"}</Button></div></td></tr>)}</tbody></table></div>
               <Pagination total={filteredMedicines.length} page={medicinePageData.page} onPageChange={setListPage} id="pharmacy-medicines" label="Medicine catalog" />
             </>}
           </Panel>}
@@ -1235,11 +1313,7 @@ export function PharmacyPage() {
             <DialogDescription>Update the medicine master record.</DialogDescription>
           </DialogHeader>
           <form onSubmit={saveMedicine} className="space-y-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Medicine name"><input className="input-control" required value={medicineDraft.name} onChange={(event) => setMedicineDraft((current) => ({ ...current, name: event.target.value }))} /></Field>
-              <Field label="Category"><Select value={knownMedicineCategories.includes(medicineDraft.category) ? medicineDraft.category : "__custom__"} onChange={(value) => setMedicineDraft((current) => ({ ...current, category: value === "__custom__" ? "" : value as MedicineInput["category"] }))}>{knownMedicineCategories.map((value) => <option key={value} value={value}>{value.toUpperCase()}</option>)}<option value="__custom__">Add new type…</option></Select></Field>
-              {!knownMedicineCategories.includes(medicineDraft.category) && <Field label="New medicine type"><input className="input-control uppercase" required maxLength={80} placeholder="Enter category" value={medicineDraft.category} onChange={(event) => setMedicineDraft((current) => ({ ...current, category: event.target.value.toUpperCase() as MedicineInput["category"] }))} /></Field>}
-            </div>
+            <MedicineMasterFields draft={medicineDraft} knownCategories={knownMedicineCategories} setField={setMedicineField} />
             {formError && <ErrorNotice error={formError} fallback="Medicine could not be saved." />}
             <DialogFooter className="gap-2">
               <Button type="button" onClick={returnFromMedicineEditor}>Cancel</Button>
@@ -1248,6 +1322,16 @@ export function PharmacyPage() {
           </form>
         </DialogContent>
       </Dialog>
+      {medicineToDeactivate && <ConfirmationDialog
+        title={`Remove ${text(medicineToDeactivate.name, "this medicine")} from the active catalog?`}
+        description="This deactivates the medicine so it cannot be selected for new prescriptions or invoices. Existing stock, purchase records, and issued bills remain unchanged. You can reactivate it later."
+        confirmLabel={updateMedicine.isPending ? "Removing…" : "Remove medicine"}
+        cancelLabel="Keep active"
+        testId="dialog-deactivate-medicine"
+        confirmDisabled={updateMedicine.isPending}
+        onCancel={() => setMedicineToDeactivate(null)}
+        onConfirm={() => setMedicineActive(medicineToDeactivate, false)}
+      />}
     </div>,
   );
 }

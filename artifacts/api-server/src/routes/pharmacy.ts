@@ -867,18 +867,29 @@ router.post("/prescriptions/:id/invoices", async (req, res): Promise<void> => {
     if (selectedServices.some((service) => !service || !service.active)) {
       throw Object.assign(new Error("A selected clinic service is no longer active. Update the prescription before invoicing."), { statusCode: 400 });
     }
+    const requestedServicePriceOverrides = parsed.data.servicePriceOverrides ?? [];
+    const servicePriceOverrides = new Map(requestedServicePriceOverrides.map((entry) => [entry.serviceId, entry.unitPricePaise]));
+    if (servicePriceOverrides.size !== requestedServicePriceOverrides.length || requestedServicePriceOverrides.some((entry) => !serviceIds.includes(entry.serviceId))) {
+      throw Object.assign(new Error("Choose a selected clinic service for each price override."), { statusCode: 400 });
+    }
 
     type BillLine = ReturnType<typeof billInput.parse>["lines"][number];
     const groups = new Map<InvoiceCategory, BillLine[]>();
-    const addLine = (category: InvoiceCategory, line: BillLine) => {
+    const unitPriceOverrides = new Map<BillLine, number>();
+    const addLine = (category: InvoiceCategory, line: BillLine, unitPriceOverride?: number) => {
       const categoryLines = groups.get(category) ?? [];
       categoryLines.push(line);
       groups.set(category, categoryLines);
+      if (unitPriceOverride !== undefined) unitPriceOverrides.set(line, unitPriceOverride);
     };
     for (const service of selectedServices) {
       if (!service) continue;
       const category: InvoiceCategory = service.category === "consultation" ? "consultation" : "procedure";
-      addLine(category, { type: "service", serviceId: service.id, quantity: 1, discountPaise: 0 });
+      addLine(
+        category,
+        { type: "service", serviceId: service.id, quantity: 1, discountPaise: 0 },
+        servicePriceOverrides.get(service.id),
+      );
     }
     const items = Array.isArray(prescription.items)
       ? prescription.items as unknown as Array<{ medicineId?: unknown; medicineName?: unknown; quantity?: unknown; purchaseSource?: string }>
@@ -899,6 +910,14 @@ router.post("/prescriptions/:id/invoices", async (req, res): Promise<void> => {
     }
 
     const medicineIndexesToInvoice = requestedClinicIndexes ?? (parsed.data.includeMedicines ? items.map((_, index) => index) : []);
+    const requestedMedicinePriceOverrides = parsed.data.medicinePriceOverrides ?? [];
+    const medicinePriceOverrides = new Map(requestedMedicinePriceOverrides.map((entry) => [entry.itemIndex, entry.unitPricePaise]));
+    if (
+      medicinePriceOverrides.size !== requestedMedicinePriceOverrides.length ||
+      requestedMedicinePriceOverrides.some((entry) => !medicineIndexesToInvoice.includes(entry.itemIndex))
+    ) {
+      throw Object.assign(new Error("Choose a clinic-billed prescription medicine for each price override."), { statusCode: 400 });
+    }
     for (const index of medicineIndexesToInvoice) {
       const item = items[index];
       if (!item || !String(item.medicineName ?? "").trim()) continue;
@@ -907,7 +926,11 @@ router.post("/prescriptions/:id/invoices", async (req, res): Promise<void> => {
         throw Object.assign(new Error(`Select a pharmacy catalog item for ${String(item.medicineName)} before billing it through the clinic.`), { statusCode: 400 });
       }
       const quantity = Math.max(1, Math.ceil(Number(item.quantity) || 1));
-      addLine("medicine", { type: "medicine", medicineId, quantity, discountPaise: 0 });
+      addLine(
+        "medicine",
+        { type: "medicine", medicineId, quantity, discountPaise: 0 },
+        medicinePriceOverrides.get(index),
+      );
     }
     if (groups.size === 0 && requestedClinicIndexes === undefined) {
       throw Object.assign(new Error("This prescription has no services or medicines to invoice."), { statusCode: 400 });
@@ -928,7 +951,7 @@ router.post("/prescriptions/:id/invoices", async (req, res): Promise<void> => {
         discountPaise: 0,
         lines,
         payments: [],
-      }, session, category, category === "medicine" ? "mrpInclusive" : "selling", category === "medicine"));
+      }, session, category, category === "medicine" ? "mrpInclusive" : "selling", category === "medicine", unitPriceOverrides));
     }
     return invoices;
   });

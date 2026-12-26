@@ -3129,7 +3129,7 @@ select.input-control {
 }
 .receptionist-review-page .prescription-medicine-purchase-choice {
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 180px) auto;
   align-items: center;
   gap: 10px;
   border-top: 1px solid #e4e9e4;
@@ -3137,12 +3137,60 @@ select.input-control {
   color: #111827;
   font-size: 15px;
 }
-.receptionist-review-page .prescription-medicine-purchase-choice input,
+.receptionist-review-page .prescription-medicine-purchase-name {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.receptionist-review-page .prescription-medicine-purchase-choice input[type="checkbox"],
 .receptionist-review-page .prescription-invoice-line-name input {
   width: 18px;
   height: 18px;
   margin: 0;
   accent-color: #176c5d;
+}
+.receptionist-review-page .prescription-billing-price-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid #eef1ee;
+  padding: 8px 0;
+  color: #4b5563;
+  font-size: 14px;
+}
+.receptionist-review-page .prescription-billing-price-field {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  color: #374151;
+  font-size: 14px;
+  font-weight: 600;
+}
+.receptionist-review-page .prescription-billing-price-field input {
+  width: 124px;
+  min-width: 0;
+  min-height: 40px;
+  border: 1px solid #cfd7d1;
+  border-radius: 0;
+  background: #fff;
+  padding: 0 9px;
+  color: #111827;
+  font: inherit;
+  font-weight: 500;
+  text-align: right;
+}
+.receptionist-review-page .prescription-billing-price-field input:focus {
+  border-color: #176c5d;
+  outline: 2px solid rgb(23 108 93 / 16%);
+  outline-offset: 1px;
+}
+.receptionist-review-page .prescription-billing-price-field input:disabled {
+  background: #f3f5f3;
+  color: #6b7280;
 }
 .receptionist-review-page .prescription-medicine-purchase-choice strong {
   color: #374151;
@@ -3152,6 +3200,15 @@ select.input-control {
 }
 .receptionist-review-page .prescription-medicine-purchase-list.is-locked .prescription-medicine-purchase-choice {
   color: #374151;
+}
+@media (max-width: 640px) {
+  .receptionist-review-page .prescription-medicine-purchase-choice {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .receptionist-review-page .prescription-medicine-purchase-name {
+    grid-column: 1 / -1;
+  }
+  .receptionist-review-page .prescription-billing-price-field input { width: 116px; }
 }
 .receptionist-review-page .prescription-medicine-purchase-warning {
   margin: 6px 0 0;

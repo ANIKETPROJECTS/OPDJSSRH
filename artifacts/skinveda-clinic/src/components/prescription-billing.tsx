@@ -7,6 +7,21 @@ type Item = { medicineId: string | null; medicineName: string; quantity: number;
 type CreatedInvoices = { prescriptionId: string; items: ApiRow[] };
 type PurchaseSource = "clinic" | "outside";
 
+function parsePriceInputToPaise(value: string): number | null {
+  const amount = Number(value);
+  const paise = amount * 100;
+  if (!Number.isFinite(amount) || amount < 0 || paise > 100000000 || !Number.isSafeInteger(Math.round(paise)) || Math.abs(paise - Math.round(paise)) > 0.0001) {
+    return null;
+  }
+  return Math.round(paise);
+}
+
+function inputPricePaise(value: string | undefined, fallback: number): number {
+  if (value === undefined || value.trim() === "") return fallback;
+  const parsed = parsePriceInputToPaise(value);
+  return parsed === null ? fallback : parsed;
+}
+
 function invoiceCategoryLabel(invoice: ApiRow): string {
   const category = text(invoice.invoiceCategory, "mixed");
   return category === "consultation" ? "Consultation" : category === "medicine" ? "Medicines" : category === "procedure" || category === "other" ? "Procedure" : "Mixed / legacy invoice";
@@ -24,6 +39,8 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
 }) {
   const queryClient = useQueryClient();
   const [includeMedicines, setIncludeMedicines] = useState(true);
+  const [servicePriceInputs, setServicePriceInputs] = useState<Record<string, string>>({});
+  const [medicinePriceInputs, setMedicinePriceInputs] = useState<Record<number, string>>({});
   const [medicineSources, setMedicineSources] = useState<Record<number, PurchaseSource>>(() => Object.fromEntries(
     items.map((item, index) => [index, item.purchaseSource === "outside" ? "outside" : "clinic"]),
   ));
@@ -98,7 +115,8 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
     const batch = medicineBatches.find((row) => number(row.quantity) >= item.quantity);
     const mrpBatch = batch ?? medicineBatches.find((row) => number(row.quantity) > 0) ?? medicineBatches[0];
     const mrpPaise = number(mrpBatch?.mrpPaise);
-    return { item, index, batch, availableQuantity, mrpPaise, total: number(mrpBatch?.mrpPaise) * item.quantity };
+    const unitPricePaise = inputPricePaise(medicinePriceInputs[index], mrpPaise);
+    return { item, index, batch, availableQuantity, mrpPaise, unitPricePaise, total: unitPricePaise * item.quantity };
   });
   const serviceGroups = [
     { label: "Consultation", services: selectedServices.filter((service) => text(service.category) === "consultation") },
@@ -106,7 +124,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
   ].filter((group) => group.services.length > 0);
   const medicineEstimate = estimates.reduce((sum, entry) => sum + entry.total, 0);
   const serviceTotal = selectedServices.reduce((sum, service) => {
-    return sum + number(service.feePaise);
+    return sum + inputPricePaise(servicePriceInputs[text(service.id)], number(service.feePaise));
   }, 0);
   const total = serviceTotal + medicineEstimate;
   const noClinicCharges = mode === "receptionist" && selectedServices.length === 0 && clinicMedicineItems.length === 0;
@@ -126,11 +144,32 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
     if (!selectedServices.length && clinicMedicineItems.length === 0 && !clinicPurchaseChoicesDirty) {
       return setError("Choose a clinic service or mark the medicines the patient will buy from the clinic.");
     }
+    const servicePriceOverrides: Array<{ serviceId: string; unitPricePaise: number }> = [];
+    for (const service of selectedServices) {
+      const serviceId = text(service.id);
+      const rawPrice = servicePriceInputs[serviceId];
+      if (rawPrice === undefined || rawPrice.trim() === "") continue;
+      const unitPricePaise = parsePriceInputToPaise(rawPrice);
+      if (unitPricePaise === null) return setError(`Enter a valid price for ${text(service.name, "the clinic service")}.`);
+      if (unitPricePaise !== number(service.feePaise)) servicePriceOverrides.push({ serviceId, unitPricePaise });
+    }
+    const medicinePriceOverrides: Array<{ itemIndex: number; unitPricePaise: number }> = [];
+    for (const { item, index } of clinicMedicineItems) {
+      const rawPrice = medicinePriceInputs[index];
+      if (rawPrice === undefined || rawPrice.trim() === "") continue;
+      const unitPricePaise = parsePriceInputToPaise(rawPrice);
+      if (unitPricePaise === null) return setError(`Enter a valid price for ${item.medicineName}.`);
+      const estimate = estimates.find((entry) => entry.index === index);
+      if (estimate && unitPricePaise > estimate.mrpPaise) return setError(`The price for ${item.medicineName} cannot exceed its selected batch MRP.`);
+      if (estimate && unitPricePaise !== estimate.mrpPaise) medicinePriceOverrides.push({ itemIndex: index, unitPricePaise });
+    }
     createInvoices.mutate({
       id: prescriptionId,
       data: {
         includeMedicines: mode === "doctor" ? includeMedicines : clinicMedicineItemIndexes.length > 0,
         ...(mode === "receptionist" ? { clinicMedicineItemIndexes } : {}),
+        ...(servicePriceOverrides.length ? { servicePriceOverrides } : {}),
+        ...(medicinePriceOverrides.length ? { medicinePriceOverrides } : {}),
       },
     }, {
       onSuccess: (result) => {
@@ -240,6 +279,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
   return <section className={mode === "receptionist" ? "mt-0 border-t-0 pt-0" : "mt-8 border-t pt-6"} aria-labelledby="prescription-billing-title">
     <h3 id="prescription-billing-title" className="text-lg font-semibold">Invoices</h3>
     {!prescriptionId && <p className="mt-3 text-sm">Save the current prescription to enable invoicing.</p>}
+    {mode === "receptionist" && invoices.length === 0 && <p className="mt-2 text-sm text-muted-foreground">Adjust service and medicine prices before creating invoices. Medicine prices cannot exceed the selected batch MRP. Changes apply to these new invoices only; catalog prices stay unchanged.</p>}
 
     {mode === "receptionist" && outstandingInvoices.length > 1 && <div className="prescription-bulk-payment-bar" data-testid="panel-prescription-bulk-payment">
       <div>
@@ -327,12 +367,41 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
       })}
     </div> : <>
       {(serviceGroups.length > 0 || prescribed.length > 0) && <div className="mt-4 divide-y divide-[#e4e9e4]" data-testid="list-prescription-estimate">
-        {serviceGroups.map((group) => <div key={group.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4 py-3" data-testid={`row-prescription-estimate-${group.label.toLowerCase()}`}>
-          <div className="min-w-0">
-            <p className="text-base font-semibold text-[#30483d]">{group.label}</p>
-            <p className="mt-1 text-sm text-muted-foreground">{group.services.map((service) => text(service.name)).filter(Boolean).join(" · ")}</p>
+        {serviceGroups.map((group) => <div key={group.label} className="py-3" data-testid={`row-prescription-estimate-${group.label.toLowerCase()}`}>
+          <p className="mb-2 text-base font-semibold text-[#30483d]">{group.label}</p>
+          <div className="space-y-2">
+            {group.services.map((service) => {
+              const serviceId = text(service.id);
+              const basePrice = number(service.feePaise);
+              const inputValue = servicePriceInputs[serviceId] ?? (basePrice / 100).toFixed(2);
+              return <div key={serviceId} className="prescription-billing-price-row">
+                <span>{text(service.name)}</span>
+                {mode === "receptionist" ? <label className="prescription-billing-price-field">
+                  <span className="sr-only">Price for {text(service.name)} in rupees</span>
+                  <span aria-hidden="true">₹</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={1000000}
+                    step="0.01"
+                    value={inputValue}
+                    aria-label={`Price for ${text(service.name)} in rupees`}
+                    data-testid={`input-service-price-${serviceId}`}
+                    disabled={purchaseChoicesLocked || createInvoices.isPending}
+                    onChange={(event) => setServicePriceInputs((current) => ({ ...current, [serviceId]: event.target.value }))}
+                    onBlur={(event) => {
+                      if (event.target.value.trim() !== "") return;
+                      setServicePriceInputs((current) => {
+                        const next = { ...current };
+                        delete next[serviceId];
+                        return next;
+                      });
+                    }}
+                  />
+                </label> : <strong>{money(basePrice)}</strong>}
+              </div>;
+            })}
           </div>
-          <strong className="text-base font-semibold">{money(group.services.reduce((sum, service) => sum + number(service.feePaise), 0))}</strong>
         </div>)}
         {mode === "receptionist" && prescribed.length > 0 && <div className="prescription-medicine-purchase-list" data-testid="list-prescription-medicine-purchase-sources">
           <div className="prescription-medicine-purchase-heading">
@@ -343,24 +412,50 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
             const source = sourceFor(entry);
             const estimate = estimates.find((candidate) => candidate.index === entry.index);
             const catalogLabel = !entry.item.medicineId ? "Catalog needed" : estimate?.batch ? money(estimate.total) : "Stock unavailable";
-            return <label key={`${entry.index}-${entry.item.medicineName}`} className="prescription-medicine-purchase-choice" data-testid={`row-medicine-purchase-source-${entry.index}`}>
-              <input
-                type="checkbox"
-                checked={source === "clinic"}
-                aria-label={`Include ${entry.item.medicineName} in the clinic medicine invoice`}
-                data-testid={`checkbox-medicine-purchase-source-${entry.index}`}
-                onChange={() => {
-                  setMedicineSources((current) => ({
-                    ...current,
-                    [entry.index]: source === "clinic" ? "outside" : "clinic",
-                  }));
-                  setError("");
-                }}
-                disabled={purchaseChoicesLocked || billsQuery.isLoading || billsQuery.isError || createInvoices.isPending}
-              />
-              <span>{entry.item.medicineName}</span>
+            const priceInputValue = estimate ? medicinePriceInputs[entry.index] ?? (estimate.mrpPaise / 100).toFixed(2) : "";
+            return <div key={`${entry.index}-${entry.item.medicineName}`} className="prescription-medicine-purchase-choice" data-testid={`row-medicine-purchase-source-${entry.index}`}>
+              <label className="prescription-medicine-purchase-name">
+                <input
+                  type="checkbox"
+                  checked={source === "clinic"}
+                  aria-label={`Include ${entry.item.medicineName} in the clinic medicine invoice`}
+                  data-testid={`checkbox-medicine-purchase-source-${entry.index}`}
+                  onChange={() => {
+                    setMedicineSources((current) => ({
+                      ...current,
+                      [entry.index]: source === "clinic" ? "outside" : "clinic",
+                    }));
+                    setError("");
+                  }}
+                  disabled={purchaseChoicesLocked || billsQuery.isLoading || billsQuery.isError || createInvoices.isPending}
+                />
+                <span>{entry.item.medicineName}</span>
+              </label>
+              {source === "clinic" && estimate?.batch && <label className="prescription-billing-price-field">
+                <span className="sr-only">Unit price for {entry.item.medicineName} in rupees</span>
+                <span aria-hidden="true">₹</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={estimate.mrpPaise / 100}
+                  step="0.01"
+                  value={priceInputValue}
+                  aria-label={`Unit price for ${entry.item.medicineName} in rupees`}
+                  data-testid={`input-medicine-price-${entry.index}`}
+                  disabled={purchaseChoicesLocked || createInvoices.isPending}
+                  onChange={(event) => setMedicinePriceInputs((current) => ({ ...current, [entry.index]: event.target.value }))}
+                  onBlur={(event) => {
+                    if (event.target.value.trim() !== "") return;
+                    setMedicinePriceInputs((current) => {
+                      const next = { ...current };
+                      delete next[entry.index];
+                      return next;
+                    });
+                  }}
+                />
+              </label>}
               <strong>{source === "outside" ? "Outside" : catalogLabel}</strong>
-            </label>;
+            </div>;
           })}
           {missingCatalog.length > 0 && <p className="prescription-medicine-purchase-warning">Select a pharmacy catalog item for: {missingCatalog.map(({ item }) => item.medicineName).join(", ")}</p>}
           {estimates.filter((entry) => !entry.batch).length > 0 && <ul className="prescription-medicine-purchase-warning">

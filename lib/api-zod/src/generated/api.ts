@@ -1456,11 +1456,35 @@ export const createPrescriptionInvoicesBodyClinicMedicineItemIndexesItemMax = 99
 
 export const createPrescriptionInvoicesBodyClinicMedicineItemIndexesMax = 100;
 
+export const createPrescriptionInvoicesBodyServicePriceOverridesItemServiceIdMin = 1;
+export const createPrescriptionInvoicesBodyServicePriceOverridesItemServiceIdMax = 100;
+
+export const createPrescriptionInvoicesBodyServicePriceOverridesItemUnitPricePaiseMin = 0;
+export const createPrescriptionInvoicesBodyServicePriceOverridesItemUnitPricePaiseMax = 100000000;
+
+export const createPrescriptionInvoicesBodyServicePriceOverridesMax = 100;
+
+export const createPrescriptionInvoicesBodyMedicinePriceOverridesItemItemIndexMin = 0;
+export const createPrescriptionInvoicesBodyMedicinePriceOverridesItemItemIndexMax = 99;
+
+export const createPrescriptionInvoicesBodyMedicinePriceOverridesItemUnitPricePaiseMin = 0;
+export const createPrescriptionInvoicesBodyMedicinePriceOverridesItemUnitPricePaiseMax = 100000000;
+
+export const createPrescriptionInvoicesBodyMedicinePriceOverridesMax = 100;
+
 
 
 export const CreatePrescriptionInvoicesBody = zod.object({
   "includeMedicines": zod.boolean(),
-  "clinicMedicineItemIndexes": zod.array(zod.int().min(createPrescriptionInvoicesBodyClinicMedicineItemIndexesItemMin).max(createPrescriptionInvoicesBodyClinicMedicineItemIndexesItemMax)).max(createPrescriptionInvoicesBodyClinicMedicineItemIndexesMax).optional()
+  "clinicMedicineItemIndexes": zod.array(zod.int().min(createPrescriptionInvoicesBodyClinicMedicineItemIndexesItemMin).max(createPrescriptionInvoicesBodyClinicMedicineItemIndexesItemMax)).max(createPrescriptionInvoicesBodyClinicMedicineItemIndexesMax).optional(),
+  "servicePriceOverrides": zod.array(zod.object({
+  "serviceId": zod.string().min(createPrescriptionInvoicesBodyServicePriceOverridesItemServiceIdMin).max(createPrescriptionInvoicesBodyServicePriceOverridesItemServiceIdMax),
+  "unitPricePaise": zod.int().min(createPrescriptionInvoicesBodyServicePriceOverridesItemUnitPricePaiseMin).max(createPrescriptionInvoicesBodyServicePriceOverridesItemUnitPricePaiseMax)
+})).max(createPrescriptionInvoicesBodyServicePriceOverridesMax).optional(),
+  "medicinePriceOverrides": zod.array(zod.object({
+  "itemIndex": zod.int().min(createPrescriptionInvoicesBodyMedicinePriceOverridesItemItemIndexMin).max(createPrescriptionInvoicesBodyMedicinePriceOverridesItemItemIndexMax),
+  "unitPricePaise": zod.int().min(createPrescriptionInvoicesBodyMedicinePriceOverridesItemUnitPricePaiseMin).max(createPrescriptionInvoicesBodyMedicinePriceOverridesItemUnitPricePaiseMax)
+})).max(createPrescriptionInvoicesBodyMedicinePriceOverridesMax).optional()
 })
 
 export const CreatePrescriptionInvoicesResponse = zod.object({

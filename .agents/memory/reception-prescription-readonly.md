@@ -3,8 +3,8 @@ name: Reception prescription read-only display
 description: Receptionist viewing permissions for saved patient and prescription data.
 ---
 
-Receptionists can view saved patient and prescription details in prescription review but cannot edit or update them. Keep the doctor's handwritten sheet as a separate read-only preview, and keep billing/payment actions separate.
+Receptionists can view saved clinical prescription details but cannot edit or update them. Before new invoices are created, Reception can adjust service and medicine prices and manage the medicine catalog. Removing a medicine means deactivating it so stock, purchase history, and issued bills remain intact. Keep the doctor's handwritten sheet read-only.
 
-**Why:** The user requested read-only prescription review for reception, without edit or update controls.
+**Why:** The user wants clinical prescription records protected while giving Reception the necessary pre-issuance billing and catalog controls.
 
-**How to apply:** Remove edit controls from the receptionist review UI and enforce administrator-only prescription writes in the API. Keep invoice, payment, medicine fulfilment, and print workflows available where their own permissions allow them.
+**How to apply:** Enforce role restrictions on clinical prescription writes. Allow service-price overrides and medicine price overrides only when creating new invoices, cap medicine price at the selected batch MRP, and keep issued invoices unchanged. Allow Reception to add/edit medicines and deactivate/reactivate them; do not hard-delete catalog history.
