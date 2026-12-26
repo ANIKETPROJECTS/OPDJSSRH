@@ -750,7 +750,7 @@ export const GetPrescriptionResponse = zod.record(zod.string(), zod.unknown())
 
 
 /**
- * @summary Edit a same-day prescription or create a new version
+ * @summary Edit an unbilled prescription or create an administrator version
  */
 export const UpdatePrescriptionParams = zod.object({
   "id": zod.coerce.string()
@@ -827,6 +827,19 @@ export const UpdatePrescriptionBody = zod.looseObject({
 })
 
 export const UpdatePrescriptionResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Delete an unbilled prescription
+ */
+export const DeletePrescriptionParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const DeletePrescriptionResponse = zod.object({
+  "success": zod.boolean(),
+  "message": zod.string()
+})
 
 
 /**

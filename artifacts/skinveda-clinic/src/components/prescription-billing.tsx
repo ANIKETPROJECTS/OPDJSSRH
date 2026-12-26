@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetStockQueryKey, getListBillsQueryKey, getListMedicinesQueryKey, useAddBillPayment, useAdjustPrescriptionMedicinePurchases, useCreatePrescriptionInvoices, useGetStock, useListBills, useListMedicines, useRecordPrescriptionPayments } from "@workspace/api-client-react";
 import { PackagePlus } from "lucide-react";
@@ -50,6 +50,8 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
   const [savedMedicineSources, setSavedMedicineSources] = useState<Record<number, PurchaseSource>>(() => Object.fromEntries(
     items.map((item, index) => [index, item.purchaseSource === "outside" ? "outside" : "clinic"]),
   ));
+  const itemSourceKey = items.map((item) => `${item.medicineId ?? ""}:${item.medicineName}:${item.quantity}:${item.purchaseSource ?? "clinic"}`).join("|");
+  const previousItemSourceKey = useRef(itemSourceKey);
   const [paymentMode, setPaymentMode] = useState<"Cash" | "UPI" | "Card">("Cash");
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentDate, setPaymentDate] = useState(todayString());
@@ -73,6 +75,14 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
   const totalOutstandingPaise = outstandingInvoices.reduce((total, invoice) => total + number(invoice.duePaise), 0);
   const paymentBill = invoices.find((bill) => text(bill._id) === paymentBillId);
   const prescribed = items.map((item, index) => ({ item, index })).filter(({ item }) => item.medicineName.trim());
+  useEffect(() => {
+    if (previousItemSourceKey.current === itemSourceKey) return;
+    previousItemSourceKey.current = itemSourceKey;
+    const nextSources = Object.fromEntries(items.map((item, index) => [index, item.purchaseSource === "outside" ? "outside" : "clinic"])) as Record<number, PurchaseSource>;
+    setMedicineSources(nextSources);
+    setSavedMedicineSources(nextSources);
+    setMedicinePriceInputs({});
+  }, [itemSourceKey, items]);
   const sourceFor = ({ item, index }: { item: Item; index: number }): PurchaseSource =>
     medicineSources[index] ?? (item.purchaseSource === "outside" ? "outside" : "clinic");
   const savedSourceFor = ({ item, index }: { item: Item; index: number }): PurchaseSource =>

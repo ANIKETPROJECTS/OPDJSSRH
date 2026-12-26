@@ -3115,7 +3115,7 @@ export const getUpdatePrescriptionUrl = (id: string,) => {
 }
 
 /**
- * @summary Edit a same-day prescription or create a new version
+ * @summary Edit an unbilled prescription or create an administrator version
  */
 export const updatePrescription = async (id: string,
     prescriptionInput: PrescriptionInput, options?: Parameters<typeof customFetch>[1]): Promise<RecordResponse> => {
@@ -3167,7 +3167,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdatePrescriptionMutationError = ErrorType<void>
     export type UpdatePrescriptionMutationVariables = {id: string;data: BodyType<PrescriptionInput>}
 
-    /** @summary Edit a same-day prescription or create a new version */
+    /** @summary Edit an unbilled prescription or create an administrator version */
 export const useUpdatePrescription = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePrescription>>, TError,UpdatePrescriptionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -3177,6 +3177,78 @@ export const useUpdatePrescription = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getUpdatePrescriptionMutationOptions(options), queryClient);
+    }
+
+export const getDeletePrescriptionUrl = (id: string,) => {
+
+
+
+
+  return `/api/prescriptions/${id}`
+}
+
+/**
+ * @summary Delete an unbilled prescription
+ */
+export const deletePrescription = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<SuccessMessage> => {
+
+  return customFetch<SuccessMessage>(getDeletePrescriptionUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeletePrescriptionMutationKey = () => ['deletePrescription'] as const;
+
+export const getDeletePrescriptionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePrescription>>, TError,DeletePrescriptionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deletePrescription>>, TError,DeletePrescriptionMutationVariables, TContext> => {
+
+const mutationKey = getDeletePrescriptionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deletePrescription>>, DeletePrescriptionMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deletePrescription(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeletePrescriptionMutationResult = NonNullable<Awaited<ReturnType<typeof deletePrescription>>>
+
+    export type DeletePrescriptionMutationError = ErrorType<void>
+    export type DeletePrescriptionMutationVariables = {id: string}
+
+    /** @summary Delete an unbilled prescription */
+export const useDeletePrescription = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePrescription>>, TError,DeletePrescriptionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deletePrescription>>,
+        TError,
+        DeletePrescriptionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeletePrescriptionMutationOptions(options), queryClient);
     }
 
 export const getRecordPrescriptionPaymentsUrl = (id: string,) => {

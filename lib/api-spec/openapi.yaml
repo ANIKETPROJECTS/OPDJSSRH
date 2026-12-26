@@ -670,7 +670,7 @@ paths:
     put:
       operationId: updatePrescription
       tags: [prescriptions]
-      summary: Edit a same-day prescription or create a new version
+      summary: Edit an unbilled prescription or create an administrator version
       requestBody:
         required: true
         content:
@@ -684,6 +684,20 @@ paths:
               schema: { $ref: "#/components/schemas/RecordResponse" }
         "409":
           description: The prescription has already been billed and is read-only
+    delete:
+      operationId: deletePrescription
+      tags: [prescriptions]
+      summary: Delete an unbilled prescription
+      responses:
+        "200":
+          description: Prescription deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SuccessMessage" }
+        "404":
+          description: Prescription not found
+        "409":
+          description: The prescription already has invoice history
   /prescriptions/{id}/payments:
     parameters:
       - in: path

@@ -14,6 +14,7 @@ export type RxItemDraft = {
   duration: string;
   quantity: number;
   instructions: string;
+  purchaseSource?: "clinic" | "outside";
 };
 
 export const emptyRxItem = (): RxItemDraft => ({
@@ -25,6 +26,7 @@ export const emptyRxItem = (): RxItemDraft => ({
   duration: "7 days",
   quantity: 7,
   instructions: "",
+  purchaseSource: "clinic",
 });
 
 const FAVORITES_KEY = "skinveda:prescription:favorite-medicines:v1";

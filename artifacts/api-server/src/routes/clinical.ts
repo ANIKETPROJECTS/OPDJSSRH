@@ -69,7 +69,7 @@ async function prescriptionIsBilled(id: mongoose.Types.ObjectId, billingRevision
 async function markAppointmentComplete(appointmentId?: string | null): Promise<void> {
   if (!appointmentId || !validId(appointmentId)) return;
   await AppointmentModel.updateOne(
-    { _id: appointmentId, status: { $nin: ["Cancelled", "No-show"] } },
+    { _id: appointmentId, status: { $nin: ["Completed", "Cancelled", "No-show"] } },
     { $set: { status: "Completed" }, $push: { history: { action: "Status changed", status: "Completed", at: new Date() } } },
   );
 }
@@ -643,7 +643,7 @@ router.get("/prescriptions/:id", async (req, res): Promise<void> => {
   }));
 });
 
-router.put("/prescriptions/:id", requireAdmin, async (req, res): Promise<void> => {
+router.put("/prescriptions/:id", async (req, res): Promise<void> => {
   const prescriptionId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
   const parsed = prescriptionInput.safeParse(req.body);
   if (!validId(prescriptionId) || !parsed.success) {
@@ -692,7 +692,7 @@ router.put("/prescriptions/:id", requireAdmin, async (req, res): Promise<void> =
     items: parsed.data.items.map((item) => ({ ...item, quantity: calculatedQuantity(item) })),
   };
   const sameDay = existing.createdLocalDate === clinicDate();
-  if (sameDay) {
+  if (sameDay || req.admin?.role === "receptionist") {
     existing.set(prescriptionData);
     await existing.save();
     await markAppointmentComplete(parsed.data.appointmentId);
@@ -712,6 +712,42 @@ router.put("/prescriptions/:id", requireAdmin, async (req, res): Promise<void> =
   });
   await markAppointmentComplete(parsed.data.appointmentId);
   res.json(serialize(version.toObject()));
+});
+
+router.delete("/prescriptions/:id", async (req, res): Promise<void> => {
+  const prescriptionId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
+  if (!validId(prescriptionId)) {
+    res.status(404).json({ error: "Prescription not found." });
+    return;
+  }
+
+  const session = await mongoose.startSession();
+  try {
+    let outcome: "deleted" | "missing" | "billed" = "missing";
+    await session.withTransaction(async () => {
+      outcome = "missing";
+      const prescription = await PrescriptionModel.findById(prescriptionId).session(session);
+      if (!prescription) return;
+      if (prescription.billingRevision > 0 || await BillModel.exists({ prescriptionId: prescription._id }).session(session)) {
+        outcome = "billed";
+        return;
+      }
+      const deletion = await PrescriptionModel.deleteOne({ _id: prescription._id }, { session });
+      outcome = deletion.deletedCount ? "deleted" : "missing";
+    });
+
+    if (outcome === "missing") {
+      res.status(404).json({ error: "Prescription not found." });
+      return;
+    }
+    if (outcome === "billed") {
+      res.status(409).json({ error: "This prescription has invoice history and cannot be deleted." });
+      return;
+    }
+    res.json({ success: true, message: "Unbilled prescription permanently deleted." });
+  } finally {
+    await session.endSession();
+  }
 });
 
 router.put("/prescriptions/:id/handwriting", requireAdmin, async (req, res): Promise<void> => {

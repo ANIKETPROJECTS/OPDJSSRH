@@ -1219,6 +1219,7 @@ export function PrescriptionsPage() {
       duration: text(item.duration),
       quantity: number(item.quantity, 1),
       instructions: text(item.instructions),
+      purchaseSource: text(item.purchaseSource) === "outside" ? "outside" : "clinic",
     })) : [emptyRxItem()]);
     setViewedPrescription(null);
     setFormOpen(true);
@@ -1256,6 +1257,7 @@ export function PrescriptionsPage() {
       duration: item.duration.trim(),
       quantity: item.quantity,
       instructions: item.instructions.trim(),
+      purchaseSource: item.purchaseSource ?? "clinic",
     }));
     if (!patientId) return setError("Choose a patient.");
     if (items.some((item) => !item.medicineName.trim() && (item.dose.trim() || item.timing.trim() || item.instructions.trim() || item.quantity !== 7 || item.frequency !== "1-0-0" || item.duration !== "7 days"))) return setError("Choose a medicine for each started medicine row.");
