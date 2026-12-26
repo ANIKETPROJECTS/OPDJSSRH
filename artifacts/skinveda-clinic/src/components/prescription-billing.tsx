@@ -385,7 +385,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
               const serviceId = text(service.id);
               const basePrice = number(service.feePaise);
               const inputValue = servicePriceInputs[serviceId] ?? (basePrice / 100).toFixed(2);
-              return <div key={serviceId} className="prescription-billing-price-row">
+              return <div key={serviceId} className={`prescription-billing-price-row${mode === "receptionist" ? " is-editable" : ""}`}>
                 <span>{text(service.name)}</span>
                 {mode === "receptionist" ? <label className="prescription-billing-price-field">
                   <span className="sr-only">Price for {text(service.name)} in rupees</span>
@@ -410,6 +410,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
                     }}
                   />
                 </label> : <strong>{money(basePrice)}</strong>}
+                {mode === "receptionist" && <span className="prescription-billing-price-spacer" aria-hidden="true" />}
               </div>;
             })}
           </div>
@@ -423,7 +424,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
             const estimate = estimates.find((candidate) => candidate.index === entry.index);
             const catalogLabel = !entry.item.medicineId ? "Catalog needed" : estimate?.batch ? money(estimate.total) : "Stock unavailable";
             const priceInputValue = estimate ? medicinePriceInputs[entry.index] ?? (estimate.mrpPaise / 100).toFixed(2) : "";
-            return <div key={`${entry.index}-${entry.item.medicineName}`} className="prescription-medicine-purchase-choice" data-testid={`row-medicine-purchase-source-${entry.index}`}>
+            return <div key={`${entry.index}-${entry.item.medicineName}`} className={`prescription-medicine-purchase-choice${source === "clinic" && estimate?.batch ? " has-price" : ""}`} data-testid={`row-medicine-purchase-source-${entry.index}`}>
               <label className="prescription-medicine-purchase-name">
                 <input
                   type="checkbox"
@@ -487,7 +488,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
       {mode === "doctor" && <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={includeMedicines} onChange={(event) => setIncludeMedicines(event.target.checked)} /> Create a separate medicine invoice</label>}
       {noClinicCharges && <p className="mt-4 text-sm text-muted-foreground">All prescribed medicines are marked as purchased outside. No clinic invoice or stock deduction is needed.</p>}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-        <div><span className="text-sm text-muted-foreground">Estimated clinic total</span><p className="text-xl font-semibold">{money(total)}</p></div>
+        <div className="prescription-clinic-estimate-total"><span className="text-sm text-muted-foreground">Estimated clinic total</span><p className="text-xl font-semibold">{money(total)}</p></div>
         {mode === "receptionist" && draftDirty && <p className="text-xs text-amber-800" data-testid="status-save-prescription-before-invoicing">This estimate reflects your current edits. Save the prescription before creating invoices.</p>}
         <Button type="button" variant="primary" data-testid="button-create-prescription-invoices" onClick={issueInvoices} disabled={draftDirty || !prescriptionId || purchaseChoicesLocked || billsQuery.isLoading || billsQuery.isError || (needsMedicineData && (medicinesQuery.isLoading || medicinesQuery.isError || stockQuery.isLoading || stockQuery.isError)) || createInvoices.isPending || nothingToSubmit}>
           {createInvoices.isPending ? "Saving…" : purchaseChoicesLocked ? "Billing already issued" : noClinicCharges && clinicPurchaseChoicesDirty ? "Save purchase choices" : noClinicCharges ? "No clinic invoice needed" : "Create category invoices"}

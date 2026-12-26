@@ -3137,13 +3137,13 @@ select.input-control {
 }
 .receptionist-review-page .prescription-medicine-purchase-choice {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(140px, 180px) auto;
+  grid-template-columns: minmax(0, 1fr) 190px 136px;
   align-items: center;
   gap: 10px;
   border-top: 1px solid #e4e9e4;
   padding: 11px 0;
   color: #111827;
-  font-size: 15px;
+  font-size: 16px;
 }
 .receptionist-review-page .prescription-medicine-purchase-name {
   display: flex;
@@ -3151,6 +3151,12 @@ select.input-control {
   align-items: center;
   gap: 10px;
   cursor: pointer;
+}
+.receptionist-review-page .prescription-medicine-purchase-name > span {
+  color: #111827;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
 }
 .receptionist-review-page .prescription-medicine-purchase-choice input[type="checkbox"],
 .receptionist-review-page .prescription-invoice-line-name input {
@@ -3165,29 +3171,49 @@ select.input-control {
   align-items: center;
   gap: 12px;
   border-top: 1px solid #eef1ee;
-  padding: 8px 0;
-  color: #4b5563;
-  font-size: 14px;
+  padding: 10px 0;
+  color: #1f2937;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.receptionist-review-page .prescription-billing-price-row > span:first-child {
+  min-width: 0;
+  color: #111827;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.receptionist-review-page .prescription-billing-price-row.is-editable {
+  grid-template-columns: minmax(0, 1fr) 190px 136px;
+}
+.receptionist-review-page .prescription-billing-price-spacer {
+  display: block;
 }
 .receptionist-review-page .prescription-billing-price-field {
   display: flex;
+  width: 100%;
   min-width: 0;
   align-items: center;
+  justify-content: flex-end;
   gap: 7px;
-  color: #374151;
-  font-size: 14px;
+  color: #111827;
+  font-size: 16px;
   font-weight: 600;
 }
 .receptionist-review-page .prescription-billing-price-field input {
-  width: 124px;
+  width: 132px;
   min-width: 0;
-  min-height: 40px;
+  height: 44px;
+  min-height: 44px;
+  box-sizing: border-box;
+  flex: 0 0 132px;
   border: 1px solid #cfd7d1;
   border-radius: 0;
   background: #fff;
   padding: 0 9px;
   color: #111827;
-  font: inherit;
+  font-family: inherit;
+  font-size: 16px;
   font-weight: 500;
   text-align: right;
 }
@@ -3210,22 +3236,51 @@ select.input-control {
   color: #6b7280;
 }
 .receptionist-review-page .prescription-medicine-purchase-choice strong {
-  color: #374151;
-  font-size: 14px;
-  font-weight: 500;
+  min-width: 0;
+  color: #111827;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: right;
   white-space: nowrap;
+}
+.receptionist-review-page .prescription-medicine-purchase-choice:not(.has-price) > strong {
+  grid-column: 3;
+}
+.receptionist-review-page .prescription-clinic-estimate-total > span {
+  color: #374151;
+  font-size: 15px;
+  font-weight: 500;
+}
+.receptionist-review-page .prescription-clinic-estimate-total > p {
+  margin-top: 2px;
+  color: #111827;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
 }
 .receptionist-review-page .prescription-medicine-purchase-list.is-locked .prescription-medicine-purchase-choice {
   color: #374151;
 }
 @media (max-width: 640px) {
+  .receptionist-review-page .prescription-billing-price-row.is-editable {
+    grid-template-columns: minmax(0, 1fr) 160px;
+  }
+  .receptionist-review-page .prescription-billing-price-spacer {
+    display: none;
+  }
   .receptionist-review-page .prescription-medicine-purchase-choice {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) 160px;
   }
   .receptionist-review-page .prescription-medicine-purchase-name {
     grid-column: 1 / -1;
   }
-  .receptionist-review-page .prescription-billing-price-field input { width: 116px; }
+  .receptionist-review-page .prescription-medicine-purchase-choice:not(.has-price) > strong {
+    grid-column: 2;
+  }
+  .receptionist-review-page .prescription-billing-price-field input {
+    width: 118px;
+    flex-basis: 118px;
+  }
 }
 .receptionist-review-page .prescription-medicine-purchase-warning {
   margin: 6px 0 0;
