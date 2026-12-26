@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetStockQueryKey, getListBillsQueryKey, getListMedicinesQueryKey, useAddBillPayment, useAdjustPrescriptionMedicinePurchases, useCreatePrescriptionInvoices, useGetStock, useListBills, useListMedicines, useRecordPrescriptionPayments } from "@workspace/api-client-react";
+import { PackagePlus } from "lucide-react";
+import { useLocation } from "wouter";
 import { Button, ErrorNotice, Field, Select, money, number, record, rows, text, todayString, type ApiRow } from "./clinic-ui";
 
 type Item = { medicineId: string | null; medicineName: string; quantity: number; purchaseSource?: "clinic" | "outside" };
@@ -38,6 +40,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
   draftDirty?: boolean;
 }) {
   const queryClient = useQueryClient();
+  const [, setLocation] = useLocation();
   const [includeMedicines, setIncludeMedicines] = useState(true);
   const [servicePriceInputs, setServicePriceInputs] = useState<Record<string, string>>({});
   const [medicinePriceInputs, setMedicinePriceInputs] = useState<Record<number, string>>({});
@@ -277,9 +280,16 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
   const remainingAfterPaymentPaise = Math.max(0, currentDuePaise - (Number.isFinite(enteredPaymentPaise) ? enteredPaymentPaise : 0));
 
   return <section className={mode === "receptionist" ? "mt-0 border-t-0 pt-0" : "mt-8 border-t pt-6"} aria-labelledby="prescription-billing-title">
-    <h3 id="prescription-billing-title" className="text-lg font-semibold">Invoices</h3>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h3 id="prescription-billing-title" className="text-lg font-semibold">Invoices</h3>
+      {mode === "receptionist" && <Button
+        type="button"
+        variant="secondary"
+        data-testid="button-manage-prescription-medicines"
+        onClick={() => setLocation("/pharmacy?tab=medicines")}
+      ><PackagePlus size={16} aria-hidden="true" />Manage medicines</Button>}
+    </div>
     {!prescriptionId && <p className="mt-3 text-sm">Save the current prescription to enable invoicing.</p>}
-    {mode === "receptionist" && invoices.length === 0 && <p className="mt-2 text-sm text-muted-foreground">Adjust service and medicine prices before creating invoices. Medicine prices cannot exceed the selected batch MRP. Changes apply to these new invoices only; catalog prices stay unchanged.</p>}
 
     {mode === "receptionist" && outstandingInvoices.length > 1 && <div className="prescription-bulk-payment-bar" data-testid="panel-prescription-bulk-payment">
       <div>
@@ -406,7 +416,6 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
         {mode === "receptionist" && prescribed.length > 0 && <div className="prescription-medicine-purchase-list" data-testid="list-prescription-medicine-purchase-sources">
           <div className="prescription-medicine-purchase-heading">
             <strong>Medicine purchases</strong>
-            <span>Checked = clinic invoice · Unchecked = purchased outside</span>
           </div>
           {prescribed.map((entry) => {
             const source = sourceFor(entry);

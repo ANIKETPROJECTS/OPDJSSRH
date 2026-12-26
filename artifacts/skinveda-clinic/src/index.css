@@ -3183,6 +3183,15 @@ select.input-control {
   font-weight: 500;
   text-align: right;
 }
+.receptionist-review-page .prescription-billing-price-field input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.receptionist-review-page .prescription-billing-price-field input[type="number"]::-webkit-inner-spin-button,
+.receptionist-review-page .prescription-billing-price-field input[type="number"]::-webkit-outer-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
 .receptionist-review-page .prescription-billing-price-field input:focus {
   border-color: #176c5d;
   outline: 2px solid rgb(23 108 93 / 16%);
