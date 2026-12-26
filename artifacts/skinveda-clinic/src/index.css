@@ -1075,7 +1075,27 @@ select.input-control {
 .patient-editor-form { width: 100%; max-width: none; }
 .patient-editor-fields { align-items: start; gap: 22px; }
 .patient-editor-fields :is(.input-control, .clinic-select-trigger, .patient-phone-input) { box-sizing: border-box; height: 46px !important; min-height: 46px !important; }
-.patient-editor-fields textarea.input-control { max-height: 46px; resize: none; overflow-y: auto; }
+.patient-editor-fields textarea.address-textarea,
+.patient-editor-fields textarea.patient-notes-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  height: 84px !important;
+  min-height: 84px !important;
+  resize: vertical;
+  overflow-y: auto;
+  padding: 12px 14px !important;
+}
+.address-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  height: 84px !important;
+  min-height: 84px !important;
+  resize: vertical;
+  overflow-y: auto;
+  padding: 12px 14px !important;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .patient-phone-input-control { min-height: 44px !important; }
 .patient-age-input { appearance: textfield; -moz-appearance: textfield; }
 .patient-age-input::-webkit-inner-spin-button,

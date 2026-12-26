@@ -1034,7 +1034,7 @@ export function PharmacyPage() {
                 <Field label="FSSAI licence"><input className="input-control" value={supplierDraft.fssaiLicence ?? ""} onChange={(event) => setSupplierDraft((current) => ({ ...current, fssaiLicence: event.target.value }))} /></Field>
                 <Field label="Email"><input className="input-control" type="email" value={supplierDraft.email ?? ""} onChange={(event) => setSupplierDraft((current) => ({ ...current, email: event.target.value }))} /></Field>
               </div>
-              <Field label="Address"><textarea className="input-control min-h-[72px] resize-y py-3" value={supplierDraft.address} onChange={(event) => setSupplierDraft((current) => ({ ...current, address: event.target.value }))} /></Field>
+              <Field label="Address"><textarea className="input-control address-textarea" value={supplierDraft.address} onChange={(event) => setSupplierDraft((current) => ({ ...current, address: event.target.value }))} /></Field>
               <div className="flex gap-2"><Button type="submit" variant="primary" disabled={createSupplier.isPending || updateSupplier.isPending}><Truck size={15} />{editingSupplierId ? "Save supplier" : "Add supplier"}</Button><Button type="button" onClick={cancelSupplierForm}>Cancel</Button></div>
             </form>
           </section>}
