@@ -1098,7 +1098,7 @@ export function PharmacyPage() {
       )}
       {tab === "purchases" && (
         <div className="space-y-5">
-          {screen === "purchase" && <Panel action={<BackButton fallback="/pharmacy" label="Back to purchases" onClick={() => setScreen("list")} />}>
+          {screen === "purchase" && <div className="space-y-4 py-2">
             <form onSubmit={savePurchase} className="space-y-4">
               {extractionId && <div className="rounded-lg border border-primary/30 bg-primary/5 p-4 text-sm"><strong>Invoice details are ready to review.</strong> Matching suppliers and medicines were selected automatically. New entries are created when you save the purchase. Check all amounts against the invoice. <button type="button" className="font-semibold text-primary underline" onClick={() => void openInvoiceFile(extractionId)}>View uploaded invoice</button>{extractionWarnings.length > 0 && <ul className="mt-2 list-disc pl-5">{extractionWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}</div>}
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -1159,7 +1159,7 @@ export function PharmacyPage() {
               {formError && <div id="purchase-form-error" role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{formError}</div>}
               <Button type="submit" variant="primary" disabled={createPurchase.isPending}><PackagePlus size={15} />Save purchase and update stock</Button>
             </form>
-          </Panel>}
+          </div>}
           {screen === "list" && <Panel className="pharmacy-list-panel">
             {purchasesQuery.isLoading ? <LoadingBlock /> : purchasesQuery.isError ? <ErrorNotice error={purchasesQuery.error} fallback="Purchases could not be loaded." /> : filteredPurchases.length === 0 ? <EmptyState title="No matching purchases" detail="Change the search or record a supplier invoice." /> : <>
               <div className="table-scroll"><table className="data-table min-w-[850px]"><thead><tr>
