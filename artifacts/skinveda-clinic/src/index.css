@@ -721,6 +721,17 @@ select.input-control {
 .appointment-module .text-sm { font-size: 15px !important; line-height: 1.5 !important; }
 .appointment-module label > span { color: #111827; font-size: 15px !important; font-weight: 600; }
 .appointment-module .input-control { min-height: 52px; color: #111827; background: #fff; font-family: 'Poppins', sans-serif; font-size: 16px; }
+.appointment-module textarea.appointment-note-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  height: 84px !important;
+  min-height: 84px !important;
+  resize: vertical;
+  overflow-y: auto;
+  padding: 12px 14px !important;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .appointment-module .clinic-dropdown-trigger { min-height: 52px; color: #111827; background: #fff; font-family: 'Poppins', sans-serif; font-size: 16px; }
 .appointment-module .button-primary,
 .appointment-module .button-secondary,

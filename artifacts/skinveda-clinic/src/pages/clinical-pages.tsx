@@ -903,7 +903,7 @@ export function AppointmentsPage() {
                   <Field label="Time"><input className="input-control !rounded-none" type="time" required value={form.slot ?? ""} onChange={(event) => setForm((current) => ({ ...current, slot: event.target.value || null }))} /></Field>
                 </div>
                 <div className="md:col-span-2">
-                  <Field label="Appointment note"><textarea className="input-control min-h-10 !rounded-none py-2" rows={2} value={form.note} onChange={(event) => setForm((current) => ({ ...current, note: event.target.value }))} /></Field>
+                  <Field label="Appointment note"><textarea className="input-control appointment-note-textarea !rounded-none" rows={3} value={form.note} onChange={(event) => setForm((current) => ({ ...current, note: event.target.value }))} /></Field>
                 </div>
               </div>
             </section>
