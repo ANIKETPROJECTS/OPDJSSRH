@@ -1074,6 +1074,12 @@ select.input-control {
 .patient-phone-input-control { min-height: 50px !important; height: auto !important; flex: 1 1 auto; border: 0 !important; border-radius: 0 !important; background: transparent !important; padding: 0 14px !important; color: #111827 !important; font-family: 'Poppins', sans-serif !important; font-size: 16px !important; outline: 0 !important; box-shadow: none !important; }
 .patient-editor-form { width: 100%; max-width: none; }
 .patient-editor-fields { align-items: start; gap: 22px; }
+.patient-editor-fields :is(.input-control, .clinic-select-trigger, .patient-phone-input) { box-sizing: border-box; height: 46px !important; min-height: 46px !important; }
+.patient-editor-fields textarea.input-control { max-height: 46px; resize: none; overflow-y: auto; }
+.patient-phone-input-control { min-height: 44px !important; }
+.patient-age-input { appearance: textfield; -moz-appearance: textfield; }
+.patient-age-input::-webkit-inner-spin-button,
+.patient-age-input::-webkit-outer-spin-button { margin: 0; -webkit-appearance: none; }
 .patient-editor-actions { margin-top: 4px; border-top: 1px solid #e3e7eb; padding-top: 18px; }
 @media (min-width: 768px) {
   .patient-directory-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: flex-end; gap: 10px; padding: 0; }

@@ -83,6 +83,7 @@ const blankPatient = (): PatientInput => ({
   name: "",
   phone: "",
   gender: null,
+  age: null,
   dob: "",
   address: "",
   email: "",
@@ -232,6 +233,7 @@ function patientDraftFrom(patient: Record<string, unknown>): PatientInput {
     name: text(patient.name),
     phone: localIndianPhone(patient.phone),
     gender: (text(patient.gender) || null) as PatientInput["gender"],
+    age: typeof patient.age === "number" ? patient.age : null,
     dob: text(patient.dob),
     address: text(patient.address),
     email: text(patient.email),
@@ -420,6 +422,8 @@ export function PatientFormPage({ id }: { id?: string }) {
       name: text(matchedPatient.name),
       phone: current.phone,
       gender: (text(matchedPatient.gender) || null) as PatientInput["gender"],
+      age: typeof matchedPatient.age === "number" ? matchedPatient.age : null,
+      address: text(matchedPatient.address),
       notes: text(matchedPatient.notes),
     }));
   }, [matchedPatient]);
@@ -440,7 +444,14 @@ export function PatientFormPage({ id }: { id?: string }) {
     const mutation = id ? updatePatient : createPatient;
     const patientData: PatientInput = id
       ? { ...draft, phone: storedIndianPhone(draft.phone), dob: draft.dob || null }
-      : { name: draft.name.trim(), phone: storedIndianPhone(draft.phone), gender: draft.gender, notes: draft.notes };
+      : {
+          name: draft.name.trim(),
+          phone: storedIndianPhone(draft.phone),
+          gender: draft.gender,
+          age: draft.age ?? null,
+          address: draft.address?.trim() ?? "",
+          notes: draft.notes,
+        };
     const variables = id ? { id, data: patientData } : { data: patientData };
     mutation.mutate(variables as never, {
       onSuccess: (result) => {
@@ -469,12 +480,14 @@ export function PatientFormPage({ id }: { id?: string }) {
                 <input className="input-control patient-phone-input-control" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} pattern="[0-9]{10}" placeholder="98765 43210" aria-label="10-digit phone number" value={draft.phone} onChange={(event) => setField("phone", event.target.value.replace(/\D/g, "").slice(0, 10))} required />
               </div>
             </Field>
+            <Field label="Age"><input className="input-control patient-age-input !rounded-none" type="number" inputMode="numeric" min={0} max={120} step={1} value={draft.age ?? ""} onChange={(event) => setField("age", event.target.value === "" ? null : Number(event.target.value))} /></Field>
             <Field label="Gender"><Select value={draft.gender ?? ""} onChange={(value) => setField("gender", (value || null) as PatientInput["gender"])}><option value="">Not recorded</option><option>Female</option><option>Male</option><option>Other</option></Select></Field>
-            <Field label="Notes"><textarea className="input-control min-h-10 !rounded-none py-2" value={draft.notes} onChange={(event) => setField("notes", event.target.value)} rows={2} /></Field>
+            <Field label="Address"><textarea className="input-control !rounded-none" autoComplete="street-address" maxLength={1000} value={draft.address ?? ""} onChange={(event) => setField("address", event.target.value)} rows={1} /></Field>
+            <Field label="Notes"><textarea className="input-control !rounded-none" value={draft.notes} onChange={(event) => setField("notes", event.target.value)} rows={1} /></Field>
           </div>
           {!id && phoneLookupQuery.isFetching && <p role="status" className="text-sm text-muted-foreground">Checking for an existing patient…</p>}
           {!id && phoneLookupQuery.isError && <div className="space-y-2"><ErrorNotice error={phoneLookupQuery.error} fallback="Could not check for an existing patient. Try again before registering." /><Button type="button" onClick={() => void phoneLookupQuery.refetch()}>Retry phone check</Button></div>}
-          {!id && matchedPatient && <Notice type="warning">Existing patient found. Their name, gender, and notes were filled in. Open their record to make changes.</Notice>}
+          {!id && matchedPatient && <Notice type="warning">Existing patient found. Their saved details were filled in. Open their record to make changes.</Notice>}
           {formError && <ErrorNotice error={formError} fallback="Review the patient details." />}
           <div className="patient-editor-actions flex flex-wrap gap-3 pt-2">
             <Button type="submit" variant="primary" disabled={createPatient.isPending || updatePatient.isPending || (!id && phoneLookupQuery.isError)}><UserPlus size={18} />{id ? "Save patient" : matchedPatient ? "Open existing patient" : "Register patient"}</Button>
@@ -503,7 +516,9 @@ export function PatientRecordPage({ id }: { id: string }) {
             </div>
             <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <div className="rounded-lg border border-border bg-slate-50/70 p-4"><dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Phone number</dt><dd className="mt-2 break-all text-sm font-medium">{displayIndianPhone(activePatient.phone) || "Not recorded"}</dd></div>
+              <div className="rounded-lg border border-border bg-slate-50/70 p-4"><dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Age</dt><dd className="mt-2 text-sm font-medium">{activePatient.age === 0 || typeof activePatient.age === "number" ? `${activePatient.age} years` : "Not recorded"}</dd></div>
               <div className="rounded-lg border border-border bg-slate-50/70 p-4"><dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Gender</dt><dd className="mt-2 text-sm font-medium">{text(activePatient.gender, "Not recorded")}</dd></div>
+              <div className="rounded-lg border border-border bg-slate-50/70 p-4 sm:col-span-2"><dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Address</dt><dd className="mt-2 whitespace-pre-wrap break-words text-sm font-medium">{text(activePatient.address) || "Not recorded"}</dd></div>
               <div className="rounded-lg border border-border bg-slate-50/70 p-4 sm:col-span-2"><dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Registered on</dt><dd className="mt-2 text-sm font-medium">{text(activePatient.createdAt) ? new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }).format(new Date(text(activePatient.createdAt))) : "Not available"}</dd></div>
             </dl>
             <div className="mt-4 rounded-lg border border-border p-4">

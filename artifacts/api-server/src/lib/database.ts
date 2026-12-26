@@ -22,13 +22,6 @@ export async function connectDatabase(): Promise<void> {
 
 export async function runDatabaseMaintenance(): Promise<void> {
   await removeObsoletePatientIdentityIndex();
-  const patientAgeCleanup = await PatientModel.collection.updateMany(
-    { age: { $exists: true } },
-    { $unset: { age: "" } },
-  );
-  if (patientAgeCleanup.modifiedCount > 0) {
-    logger.info({ count: patientAgeCleanup.modifiedCount }, "Removed legacy patient age fields");
-  }
 }
 
 async function removeObsoletePatientIdentityIndex(): Promise<void> {

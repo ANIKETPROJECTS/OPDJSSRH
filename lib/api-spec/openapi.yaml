@@ -1374,8 +1374,9 @@ components:
         name: { type: string, minLength: 1 }
         phone: { type: string, minLength: 1 }
         gender: { type: [string, "null"], enum: [Female, Male, Other, null] }
+        age: { type: ["integer", "null"], minimum: 0, maximum: 120 }
         dob: { type: ["string", "null"], format: date }
-        address: { type: string }
+        address: { type: string, maxLength: 1000 }
         email: { type: string }
         bloodGroup: { type: string }
         allergies: { type: array, items: { type: string } }

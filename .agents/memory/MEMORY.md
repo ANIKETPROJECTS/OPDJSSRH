@@ -6,7 +6,7 @@
 - [Reception prescription read-only display](reception-prescription-readonly.md) — Reception can view saved prescriptions but cannot edit them; billing remains a separate workflow.
 - [Tablet use for clinic workflows](tablet-workspace.md) — Doctors and receptionists use SkinVeda on tablets, so every module needs touch-friendly portrait and landscape layouts.
 - [Final prescription fields](prescription-fields.md) — Use the agreed field set throughout; omit vitals, investigations and free-text procedure notes.
-- [Patient age policy](patient-age-policy.md) — Do not collect, store, display, or retain patient age in SkinVeda.
+- [Patient age and address](patient-age-policy.md) — Capture and retain patient age and address on patient records.
 - [Patient phone country code](patient-phone-country-code.md) — Patient phone entry defaults to India’s +91 country code.
 - [Square-corner interface](square-corner-interface.md) — Use sharp square corners throughout SkinVeda; avoid rounded cards and controls.
 - [Clinic dropdowns](clinic-dropdowns.md) — Use app-styled dropdown menus throughout SkinVeda instead of browser-native select menus.

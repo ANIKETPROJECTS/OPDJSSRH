@@ -4,7 +4,15 @@ import { patientInput } from "./clinical-validation.ts";
 
 const patient = { name: "Test Patient", phone: "9876543210" };
 
-test("legacy patient age is stripped from incoming patient data", () => {
-  const parsed = patientInput.parse({ ...patient, age: 42 });
-  assert.equal("age" in parsed, false);
+test("patient age and address are accepted and preserved", () => {
+  const parsed = patientInput.parse({ ...patient, age: 42, address: "12 Clinic Road" });
+  assert.equal(parsed.age, 42);
+  assert.equal(parsed.address, "12 Clinic Road");
+});
+
+test("patient age is an integer between zero and 120", () => {
+  assert.equal(patientInput.safeParse({ ...patient, age: 0 }).success, true);
+  assert.equal(patientInput.safeParse({ ...patient, age: 120 }).success, true);
+  assert.equal(patientInput.safeParse({ ...patient, age: 121 }).success, false);
+  assert.equal(patientInput.safeParse({ ...patient, age: 42.5 }).success, false);
 });

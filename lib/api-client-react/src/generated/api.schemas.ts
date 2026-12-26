@@ -99,8 +99,15 @@ export interface PatientInput {
   phone: string;
   /** @nullable */
   gender?: PatientInputGender;
+  /**
+     * @minimum 0
+     * @maximum 120
+     * @nullable
+     */
+  age?: number | null;
   /** @nullable */
   dob?: string | null;
+  /** @maxLength 1000 */
   address?: string;
   email?: string;
   bloodGroup?: string;

@@ -431,14 +431,20 @@ export const createPatientBodyNameMin = 1;
 
 export const createPatientBodyPhoneMin = 1;
 
+export const createPatientBodyAgeMin = 0;
+export const createPatientBodyAgeMax = 120;
+
+export const createPatientBodyAddressMax = 1000;
+
 
 
 export const CreatePatientBody = zod.object({
   "name": zod.string().min(createPatientBodyNameMin),
   "phone": zod.string().min(createPatientBodyPhoneMin),
   "gender": zod.union([zod.literal('Female'),zod.literal('Male'),zod.literal('Other'),zod.literal(null)]).nullish(),
+  "age": zod.int().min(createPatientBodyAgeMin).max(createPatientBodyAgeMax).nullish(),
   "dob": zod.coerce.date().nullish(),
-  "address": zod.string().optional(),
+  "address": zod.string().max(createPatientBodyAddressMax).optional(),
   "email": zod.string().optional(),
   "bloodGroup": zod.string().optional(),
   "allergies": zod.array(zod.string()).optional(),
@@ -473,14 +479,20 @@ export const updatePatientBodyNameMin = 1;
 
 export const updatePatientBodyPhoneMin = 1;
 
+export const updatePatientBodyAgeMin = 0;
+export const updatePatientBodyAgeMax = 120;
+
+export const updatePatientBodyAddressMax = 1000;
+
 
 
 export const UpdatePatientBody = zod.object({
   "name": zod.string().min(updatePatientBodyNameMin),
   "phone": zod.string().min(updatePatientBodyPhoneMin),
   "gender": zod.union([zod.literal('Female'),zod.literal('Male'),zod.literal('Other'),zod.literal(null)]).nullish(),
+  "age": zod.int().min(updatePatientBodyAgeMin).max(updatePatientBodyAgeMax).nullish(),
   "dob": zod.coerce.date().nullish(),
-  "address": zod.string().optional(),
+  "address": zod.string().max(updatePatientBodyAddressMax).optional(),
   "email": zod.string().optional(),
   "bloodGroup": zod.string().optional(),
   "allergies": zod.array(zod.string()).optional(),
