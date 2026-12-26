@@ -1849,7 +1849,7 @@ select.input-control {
   display: grid;
   min-width: 0;
   width: 100%;
-  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, .9fr) minmax(0, .9fr) minmax(0, .9fr) minmax(0, .6fr) 88px;
+  grid-template-columns: repeat(6, minmax(0, 1fr)) 88px;
   align-items: end;
   gap: clamp(4px, .8vw, 10px);
 }
@@ -1880,6 +1880,13 @@ select.input-control {
 .prescription-medicine-row .clinic-dropdown-trigger { min-width: 0; }
 .prescription-medicine-row .relative { min-width: 0; }
 .prescription-medicine-row .input-control { min-width: 0; }
+.prescription-medicine-row .input-control:not(textarea),
+.prescription-medicine-row .clinic-dropdown-trigger {
+  width: 100%;
+  height: 46px;
+  min-height: 46px;
+  box-sizing: border-box;
+}
 .prescription-medicine-row [data-testid^="select-prescription-"] { min-width: 0; }
 .prescription-medicine-row .prescription-medicine-primary-grid > .relative {
   grid-column: 1;
@@ -1969,13 +1976,14 @@ select.input-control {
 }
 @media (min-width: 768px) and (max-width: 900px) {
   .prescription-medicine-row {
-    grid-template-columns: minmax(0, 1.5fr) minmax(0, .95fr) minmax(0, .85fr) minmax(0, .85fr) minmax(0, .85fr) minmax(0, .55fr) 88px;
-    gap: 6px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
   }
   .prescription-medicine-row label > span { font-size: 12px !important; white-space: nowrap; }
   .prescription-medicine-row .input-control,
   .prescription-medicine-row .clinic-dropdown-trigger { font-size: 13px; }
   .prescription-medicine-row .clinic-dropdown-trigger { padding-right: 6px; padding-left: 6px; }
+  .prescription-medicine-row-actions { grid-column: 3; justify-content: flex-end; }
 }
 
 .app-frame { display: flex; min-height: 100dvh; flex-direction: column; }

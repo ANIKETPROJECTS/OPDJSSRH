@@ -123,16 +123,11 @@ export function ReceptionPrescriptionForm({
     });
   }
 
-  return <section aria-labelledby="reception-prescription-edit-title" data-testid="panel-reception-prescription-edit">
-    <div className="mb-4">
-      <h2 id="reception-prescription-edit-title" className="text-lg font-semibold">Edit prescription</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Reception changes are available before invoices are created. The doctor’s handwritten page stays unchanged.</p>
-    </div>
+  return <section aria-label="Prescription editor" data-testid="panel-reception-prescription-edit">
     <form onSubmit={submit} className="space-y-5">
       <section className="space-y-3" aria-labelledby="reception-prescription-services-title">
         <div>
           <h3 id="reception-prescription-services-title" className="text-base font-semibold">Consultation and procedures</h3>
-          <p className="text-sm text-muted-foreground">Select the clinic services to add to this prescription.</p>
         </div>
         <ClinicServiceSelector
           services={activeServices}
