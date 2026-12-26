@@ -20,11 +20,12 @@ import {
 } from "@workspace/api-client-react";
 import {
   CreditCard, Eye, FileText, FileUp, History, Minus, PackagePlus, Pencil,
-  Plus, Truck,
+  Plus, QrCode, Truck,
 } from "lucide-react";
 import { ConfirmationDialog } from "../components/confirmation-dialog";
 import { Pagination, paginate } from "../components/pagination";
-import { InvoiceImport, type InvoiceData } from "../components/invoice-import";
+import { InvoiceImport, type InvoiceData, type InvoiceImportHandle } from "../components/invoice-import";
+import { PhoneInvoiceUploadDialog } from "../components/phone-invoice-upload-dialog";
 import { BackButton } from "../components/back-button";
 import { replaceCurrentQueryState } from "../lib/navigation";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
@@ -131,11 +132,13 @@ function supplierPhones(supplier: ApiRow): string[] {
 export function PharmacyPage() {
   const queryClient = useQueryClient();
   const medicineDialogRef = useRef<HTMLDivElement>(null);
+  const invoiceImportRef = useRef<InvoiceImportHandle>(null);
   const [tab, setTab] = useState<Tab>(() => {
     const value = new URLSearchParams(window.location.search).get("tab");
     return ["inventory", "medicines", "suppliers", "purchases", "expired"].includes(value ?? "") ? value as Tab : "inventory";
   });
   const [screen, setScreen] = useState<PharmacyScreen>("list");
+  const [phoneInvoiceDialogOpen, setPhoneInvoiceDialogOpen] = useState(false);
   const [viewPurchase, setViewPurchase] = useState<ApiRow | null>(null);
   const [action, setAction] = useState<{
     type: "add" | "remove" | "payment";
@@ -714,7 +717,20 @@ export function PharmacyPage() {
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3"><nav aria-label="Pharmacy sections" className="flex flex-wrap gap-2">{tabs.map((item) => <button type="button" key={item.id} data-testid={`tab-pharmacy-${item.id}`} onClick={() => { setTab(item.id); setScreen("list"); setSearch(""); setSupplierReturnId(""); setFormError(""); setSuccess(""); }} className={`tab-button ${(tab === item.id && screen === "list") || (item.id === "inventory" && (screen === "inventory-detail" || screen === "inventory-ledger")) || (item.id === "suppliers" && (screen === "supplier" || screen === "supplier-detail")) ? "tab-button-active" : ""}`}>{item.label}{item.id === "expired" && expiredBatchRows.length > 0 ? ` (${expiredBatchRows.length})` : ""}</button>)}</nav></div>
       {formError && <div className="mb-4"><ErrorNotice error={formError} fallback="The request could not be completed." /></div>}
       {success && <div className="mb-4"><Notice type="success">{success}</Notice></div>}
-      {tab === "purchases" && screen === "invoice-import" && <InvoiceImport onClose={() => setScreen("list")} onExtracted={loadExtractedInvoice} />}
+      {tab === "purchases" && <>
+        <InvoiceImport
+          ref={invoiceImportRef}
+          visible={screen === "invoice-import"}
+          onStart={() => setScreen("invoice-import")}
+          onClose={() => setScreen("list")}
+          onExtracted={loadExtractedInvoice}
+        />
+        <PhoneInvoiceUploadDialog
+          open={phoneInvoiceDialogOpen}
+          onOpenChange={setPhoneInvoiceDialogOpen}
+          onExtracted={loadExtractedInvoice}
+        />
+      </>}
       {tab === "purchases" && screen === "invoice-detail" && viewPurchase && <Panel className="pharmacy-detail-panel">
         <div className="space-y-5">
           <header className="pharmacy-detail-header">
@@ -829,7 +845,11 @@ export function PharmacyPage() {
               <option value="all">All statuses</option><option value="paid">Paid</option><option value="partial">Partial</option><option value="unpaid">Unpaid</option>
             </Select>
           </Field>
-          <div className="pharmacy-list-actions"><Button type="button" variant="primary" onClick={() => setScreen("invoice-import")}><FileUp size={15} />Upload invoice</Button><Button type="button" onClick={newManualPurchase}>Record purchase</Button></div>
+          <div className="pharmacy-list-actions">
+            <Button type="button" variant="primary" onClick={() => invoiceImportRef.current?.openFilePicker()}><FileUp size={15} />Upload invoice</Button>
+            <Button type="button" onClick={newManualPurchase}>Record purchase</Button>
+            <Button type="button" className="pharmacy-icon-action" aria-label="Upload invoice from phone" title="Upload invoice from phone" onClick={() => setPhoneInvoiceDialogOpen(true)}><QrCode size={19} aria-hidden="true" /></Button>
+          </div>
         </>}
         {tab === "suppliers" && <Button type="button" variant="primary" onClick={() => { setEditingSupplierId(""); setSupplierDraft(emptySupplier()); setScreen("supplier"); }}>Add supplier</Button>}
       </div>}
