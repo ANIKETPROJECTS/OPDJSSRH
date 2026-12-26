@@ -855,7 +855,6 @@ export function AppointmentsPage() {
         <section className="space-y-5" data-testid="appointment-form-page">
           <PageTitle
             title={editingId ? "Reschedule appointment" : "New appointment"}
-            detail="Patient and appointment details"
           />
           <form onSubmit={save} className="space-y-6">
             <section className="space-y-4">
