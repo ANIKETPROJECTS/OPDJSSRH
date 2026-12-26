@@ -7,39 +7,67 @@ type UploadState = "checking" | "ready" | "uploading" | "uploaded" | "error";
 
 export default function PhoneInvoiceUploadPage() {
   const cameraInput = useRef<HTMLInputElement>(null);
+  const activeToken = useRef("");
+  const consumedToken = useRef("");
+  const currentState = useRef<UploadState>("checking");
   const [token, setToken] = useState("");
   const [state, setState] = useState<UploadState>("checking");
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const candidate = window.location.hash.slice(1);
-    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
-    if (/^[a-f0-9]{64}$/.test(candidate)) {
+    function handleQrScan() {
+      const candidate = window.location.hash.slice(1);
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+
+      if (!/^[a-f0-9]{64}$/.test(candidate)) {
+        setError("Invalid upload link. Ask the pharmacy desk for a new QR code.");
+        currentState.current = "error";
+        setState("error");
+        return;
+      }
+
+      if (candidate === consumedToken.current) {
+        if (currentState.current === "uploading") return;
+        setError("This QR code was already used. Ask the pharmacy desk for a new one.");
+        currentState.current = "error";
+        setState("error");
+        return;
+      }
+
+      activeToken.current = candidate;
       setToken(candidate);
+      setError("");
+      currentState.current = "ready";
       setState("ready");
-    } else {
-      setError("Invalid upload link. Ask the pharmacy desk for a new QR code.");
-      setState("error");
     }
+
+    handleQrScan();
+    window.addEventListener("hashchange", handleQrScan);
+    return () => window.removeEventListener("hashchange", handleQrScan);
   }, []);
 
   async function sendPhoto(file?: File) {
     if (!file || !token) return;
     if (!["image/jpeg", "image/png"].includes(file.type)) {
       setError("Use the camera to take a JPG or PNG photo.");
+      currentState.current = "error";
       setState("error");
       return;
     }
     setError("");
+    consumedToken.current = token;
+    currentState.current = "uploading";
     setState("uploading");
     try {
       await uploadInvoiceFromPhone(
         { file },
         { headers: { "X-Phone-Upload-Token": token } },
       );
+      currentState.current = "uploaded";
       setState("uploaded");
     } catch (uploadError) {
       setError(errorMessage(uploadError, "Photo could not be sent. Ask the pharmacy desk for a new QR code."));
+      currentState.current = "error";
       setState("error");
     }
   }
