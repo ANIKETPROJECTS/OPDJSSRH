@@ -2788,13 +2788,6 @@ select.input-control {
 .receptionist-review-page .prescription-review-details {
   padding: 0;
 }
-.receptionist-review-page .prescription-reception-edit-panel {
-  margin: 14px 0;
-  border: 1px solid #dce5df;
-  border-radius: 0;
-  background: #fff;
-  padding: 16px;
-}
 .receptionist-review-page .prescription-review-section {
   min-width: 0;
   border-bottom: 1px solid #dce5df;

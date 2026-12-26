@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useListMedicines, useUpdatePrescription, type PrescriptionInput } from "@workspace/api-client-react";
 import { ClinicServiceSelector } from "./clinic-service-selector";
-import { Button, ErrorNotice, Field, LoadingBlock, Notice, errorMessage, number, record, rows, text, type ApiRow } from "./clinic-ui";
+import { Button, ErrorNotice, LoadingBlock, Notice, errorMessage, number, record, rows, text, type ApiRow } from "./clinic-ui";
 import { emptyRxItem, PrescriptionMedicineEditor, type RxItemDraft } from "./prescription-medicine-editor";
 
 function prescriptionItems(prescription: ApiRow): RxItemDraft[] {
@@ -44,11 +44,6 @@ export function ReceptionPrescriptionForm({
 }) {
   const queryClient = useQueryClient();
   const prescriptionId = text(prescription._id);
-  const [complaints, setComplaints] = useState(text(prescription.complaints));
-  const [findings, setFindings] = useState(text(prescription.findings));
-  const [diagnosis, setDiagnosis] = useState(text(prescription.diagnosis));
-  const [advice, setAdvice] = useState(text(prescription.advice));
-  const [followUpDate, setFollowUpDate] = useState(text(prescription.followUpDate));
   const [serviceIds, setServiceIds] = useState<string[]>(Array.isArray(prescription.serviceIds) ? prescription.serviceIds.map(String) : []);
   const [items, setItems] = useState<RxItemDraft[]>(() => prescriptionItems(prescription));
   const [formError, setFormError] = useState("");
@@ -101,11 +96,11 @@ export function ReceptionPrescriptionForm({
     const data: PrescriptionInput = {
       patientId: prescriptionPatientId(prescription),
       appointmentId: prescriptionAppointmentId(prescription),
-      complaints: complaints.trim(),
-      findings: findings.trim(),
-      diagnosis: diagnosis.trim(),
-      advice: advice.trim(),
-      followUpDate: followUpDate || null,
+      complaints: text(prescription.complaints),
+      findings: text(prescription.findings),
+      diagnosis: text(prescription.diagnosis),
+      advice: text(prescription.advice),
+      followUpDate: text(prescription.followUpDate) || null,
       serviceIds,
       items: completedItems.map((item) => ({
         medicineId: item.medicineId,
@@ -128,20 +123,12 @@ export function ReceptionPrescriptionForm({
     });
   }
 
-  return <section className="prescription-reception-edit-panel" aria-labelledby="reception-prescription-edit-title" data-testid="panel-reception-prescription-edit">
+  return <section aria-labelledby="reception-prescription-edit-title" data-testid="panel-reception-prescription-edit">
     <div className="mb-4">
       <h2 id="reception-prescription-edit-title" className="text-lg font-semibold">Edit prescription</h2>
       <p className="mt-1 text-sm text-muted-foreground">Reception changes are available before invoices are created. The doctor’s handwritten page stays unchanged.</p>
     </div>
     <form onSubmit={submit} className="space-y-5">
-      <div className="grid gap-4 md:grid-cols-2">
-        <Field label="Complaints"><textarea className="input-control min-h-24 resize-y" maxLength={4000} value={complaints} onChange={(event) => setComplaints(event.target.value)} /></Field>
-        <Field label="Findings"><textarea className="input-control min-h-24 resize-y" maxLength={4000} value={findings} onChange={(event) => setFindings(event.target.value)} /></Field>
-        <Field label="Diagnosis"><textarea className="input-control min-h-24 resize-y" maxLength={4000} value={diagnosis} onChange={(event) => setDiagnosis(event.target.value)} /></Field>
-        <Field label="Advice"><textarea className="input-control min-h-24 resize-y" maxLength={4000} value={advice} onChange={(event) => setAdvice(event.target.value)} /></Field>
-        <Field label="Follow-up date"><input className="input-control" type="date" value={followUpDate} onChange={(event) => setFollowUpDate(event.target.value)} /></Field>
-      </div>
-
       <section className="space-y-3" aria-labelledby="reception-prescription-services-title">
         <div>
           <h3 id="reception-prescription-services-title" className="text-base font-semibold">Consultation and procedures</h3>
