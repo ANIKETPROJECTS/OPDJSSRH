@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   isPrescriptionMedicineLookup,
+  isPrescriptionPatientListRequest,
   isSharedSettingsRead,
   moduleForApiRequest,
 } from "./module-access.mjs";
@@ -27,6 +28,8 @@ test("keeps shared settings reads and prescription medicine lookup explicit", ()
   assert.equal(isSharedSettingsRead("PUT", "/settings"), false);
   assert.equal(isPrescriptionMedicineLookup("GET", "/medicines"), true);
   assert.equal(isPrescriptionMedicineLookup("POST", "/medicines"), false);
+  assert.equal(isPrescriptionPatientListRequest("GET", "/patients"), true);
+  assert.equal(isPrescriptionPatientListRequest("POST", "/patients"), false);
 });
 
 test("leaves public and authentication endpoints outside module gates", () => {

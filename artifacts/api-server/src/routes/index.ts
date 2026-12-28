@@ -12,6 +12,7 @@ import reportsRouter from "./reports";
 import { requireAnyModuleAccess, requireModuleAccess, requireSession } from "../lib/auth";
 import {
   isPrescriptionMedicineLookup,
+  isPrescriptionPatientListRequest,
   isSharedSettingsRead,
   moduleForApiRequest,
 } from "../lib/module-access.mjs";
@@ -28,6 +29,14 @@ router.use((req, res, next) => {
   if (module) {
     if (isSharedSettingsRead(req.method, path)) {
       requireAnyModuleAccess("settings", "prescriptions", "prescriptionReview", "billing", "appointments")(req, res, next);
+      return;
+    }
+    if (isPrescriptionPatientListRequest(req.method, path)) {
+      requireAnyModuleAccess("patients", "prescriptions", "prescriptionReview")(req, res, next);
+      return;
+    }
+    if (req.admin?.profile === "receptionist" && module === "prescriptionReview") {
+      requireAnyModuleAccess("prescriptions", "prescriptionReview")(req, res, next);
       return;
     }
     if (isPrescriptionMedicineLookup(req.method, path)) {

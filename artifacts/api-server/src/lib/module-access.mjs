@@ -31,3 +31,7 @@ export function isSharedSettingsRead(method, path) {
 export function isPrescriptionMedicineLookup(method, path) {
   return String(method ?? "GET").toUpperCase() === "GET" && path.startsWith("/medicines");
 }
+
+export function isPrescriptionPatientListRequest(method, path) {
+  return String(method ?? "GET").toUpperCase() === "GET" && path === "/patients";
+}

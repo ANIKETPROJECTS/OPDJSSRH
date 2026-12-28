@@ -38,7 +38,7 @@ A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic, built in phas
 - Administrator, legacy receptionist, and managed staff sessions use separate cookies and a per-tab active role, so signing into or out of one account type does not replace another role's session.
 - The administrator can change the display name and login username in Settings after confirming the current password; the original `ADMIN_EMAIL` remains a valid sign-in identifier and bootstrap does not overwrite saved profile edits.
 - Staff module grants and account status are loaded from MongoDB on every request; editing access, resetting a password, or disabling an account revokes existing sessions. The administrator remains the master account and cannot be restricted by module grants.
-- Reception's Prescription review permission is separate from the Doctor's prescription-authoring permission; retain equivalent existing Reception access during the one-time module migration.
+- Prescription review and prescription authoring are separate grants; Admin may assign either or both to Reception, but prescription deletion remains Admin-only.
 - Keep protected session checks role-specific and compare each token's session version with its account record; do not cache this check in a way that delays logout or password-change revocation.
 - State-changing `/api` requests must have an Origin matching the request host. Keep the web app and API same-origin unless an equivalent CSRF defense is added.
 - Product persistence uses the user-required MongoDB Atlas connection; the generated PostgreSQL template library is unused.

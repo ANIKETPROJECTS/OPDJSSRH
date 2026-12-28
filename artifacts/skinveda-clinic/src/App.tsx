@@ -300,7 +300,7 @@ function ProtectedRoute({ children, requiredModule, profile }: { children: React
 function PatientNewRoute() { return <ProtectedRoute requiredModule="patients"><PatientFormPage /></ProtectedRoute>; }
 function PatientsRoute() { return <ProtectedRoute requiredModule="patients"><PatientsPage /></ProtectedRoute>; }
 function AppointmentsRoute() { return <ProtectedRoute requiredModule="appointments"><AppointmentsPage /></ProtectedRoute>; }
-function PrescriptionsRoute() { return <ProtectedRoute requiredModule="prescriptions" profile="doctor"><PrescriptionsPage /></ProtectedRoute>; }
+function PrescriptionsRoute() { return <ProtectedRoute requiredModule="prescriptions"><PrescriptionsPage /></ProtectedRoute>; }
 function PrescriptionReviewRoute() { return <ProtectedRoute requiredModule="prescriptionReview" profile="receptionist"><PrescriptionReviewPage /></ProtectedRoute>; }
 function HandwrittenPrescriptionsRoute() { return <ProtectedRoute requiredModule="prescriptions" profile="doctor"><HandwrittenPrescriptionsPage /></ProtectedRoute>; }
 function PharmacyRoute() { return <ProtectedRoute requiredModule="pharmacy"><PharmacyPage /></ProtectedRoute>; }
@@ -321,7 +321,10 @@ function firstAllowedRoute(session: AdminSession): string {
     ['patients', '/patients'],
     ['appointments', '/appointments'],
     ...(session.profile === 'receptionist'
-      ? [['prescriptionReview', '/prescription-review'] as [ClinicModule, string]]
+      ? [
+          ['prescriptionReview', '/prescription-review'] as [ClinicModule, string],
+          ['prescriptions', '/prescriptions'] as [ClinicModule, string],
+        ]
       : [['prescriptions', '/prescriptions'] as [ClinicModule, string]]),
     ['pharmacy', '/pharmacy'],
     ['billing', '/billing'],
@@ -361,7 +364,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
   const links = allLinks.filter((item) => {
     if (session.role === 'admin') return item.href !== '/prescription-review';
     if (item.href === '/settings') return true;
-    if (session.profile === 'receptionist' && ['/prescriptions', '/handwritten-prescriptions'].includes(item.href)) return false;
+    if (session.profile === 'receptionist' && item.href === '/handwritten-prescriptions') return false;
     if (session.profile === 'doctor' && item.href === '/prescription-review') return false;
     const required = moduleByRoute[item.href];
     return !required || hasModule(session, required);

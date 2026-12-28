@@ -1,7 +1,7 @@
 import type { RequestHandler } from "express";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 import { AdminModel, ReceptionistAccountModel, StaffAccountModel } from "../modules/accounts/models";
-import { isAdministratorRole } from "./auth-role.mjs";
+import { canAccessPrescriptionAuthoring, isAdministratorRole } from "./auth-role.mjs";
 import { sameOriginMutationAllowed } from "./same-origin-request.mjs";
 import {
   clearSessionCookieOptions,
@@ -184,6 +184,14 @@ export const requireDoctorOrAdmin: RequestHandler = (req, res, next) => {
     return;
   }
   res.status(403).json({ error: "Doctor access is required." });
+};
+
+export const requirePrescriptionAuthoringAccess: RequestHandler = (req, res, next) => {
+  if (canAccessPrescriptionAuthoring(req.admin?.role, req.admin?.profile, req.admin?.modules)) {
+    next();
+    return;
+  }
+  res.status(403).json({ error: "Prescriptions module access is required." });
 };
 
 export function allClinicModules(): ClinicModule[] {

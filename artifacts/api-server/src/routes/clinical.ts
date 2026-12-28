@@ -17,7 +17,7 @@ import {
   templateInput,
 } from "../lib/clinical-validation";
 import { addDays, clinicDate, nextPrescriptionNumber, nextSequence, serialize } from "../lib/clinic-utils";
-import { requireAdmin, requireDoctorOrAdmin } from "../lib/auth";
+import { requireAdmin, requireDoctorOrAdmin, requirePrescriptionAuthoringAccess } from "../lib/auth";
 const router: IRouter = Router();
 const appointmentStatuses = ["Booked", "Waiting", "In consultation", "Completed", "Cancelled", "No-show"];
 
@@ -573,7 +573,7 @@ router.get("/prescriptions", async (req, res): Promise<void> => {
   res.json({ items: serialize(items), total: items.length });
 });
 
-router.post("/prescriptions", requireDoctorOrAdmin, async (req, res): Promise<void> => {
+router.post("/prescriptions", requirePrescriptionAuthoringAccess, async (req, res): Promise<void> => {
   const parsed = prescriptionInput.safeParse(req.body);
   if (!parsed.success) {
     invalid(res, parsed.error.issues[0]?.message ?? "Review the prescription.");

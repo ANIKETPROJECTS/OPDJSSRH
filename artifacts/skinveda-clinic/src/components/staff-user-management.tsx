@@ -36,9 +36,7 @@ export function ModuleAccessFields({
     {STAFF_MODULE_OPTIONS.filter((module) =>
       module.value === "prescriptionReview"
         ? profile === "receptionist"
-        : module.value === "prescriptions"
-          ? profile !== "receptionist"
-          : true,
+        : true,
     ).map((module) => (
       <label key={module.value} className="flex min-h-10 cursor-pointer items-center gap-2 border border-border px-3 py-2 text-sm font-medium">
         <input
