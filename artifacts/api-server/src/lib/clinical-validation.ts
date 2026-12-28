@@ -69,6 +69,12 @@ export const prescriptionInput = z.object({
   diagnosis: optionalText,
   advice: optionalText,
   followUpDate: dateString.nullable().optional(),
+  treatmentSchedule: z.object({
+    firstDate: dateString,
+    durationDays: z.number().int().min(1).max(90),
+    frequency: z.enum(["daily", "alternateDays"]),
+    slot: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  }).optional(),
   serviceIds: z.array(z.string().min(1).max(100)).max(100).optional(),
   handwriting: z.array(handwritingStrokeInput).max(600).refine((strokes) => strokes.reduce((sum, stroke) => sum + stroke.points.length, 0) <= 8000, "Handwriting exceeds the page limit.").optional(),
   handwritingPages: z.array(handwritingPageInput).max(10).optional(),

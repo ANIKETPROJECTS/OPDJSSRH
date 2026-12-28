@@ -8,6 +8,7 @@
 import type { HandwritingPage } from './handwritingPage';
 import type { HandwritingStroke } from './handwritingStroke';
 import type { JsonRecord } from './jsonRecord';
+import type { TreatmentScheduleInput } from './treatmentScheduleInput';
 
 export interface PrescriptionInput {
   patientId: string;
@@ -19,6 +20,7 @@ export interface PrescriptionInput {
   advice?: string;
   /** @nullable */
   followUpDate?: Date | null;
+  treatmentSchedule?: TreatmentScheduleInput;
   /** @maxItems 100 */
   serviceIds?: string[];
   /** @maxItems 600 */

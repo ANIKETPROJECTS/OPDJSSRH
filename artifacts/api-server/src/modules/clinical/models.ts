@@ -27,6 +27,10 @@ patientSchema.index({ name: "text", phone: "text", patientId: "text" });
 const appointmentSchema = new Schema(
   {
     patientId: { type: Schema.Types.ObjectId, ref: "Patient", required: true },
+    treatmentPrescriptionId: { type: Schema.Types.ObjectId, ref: "Prescription", default: null, index: true },
+    treatmentPlanId: { type: String, default: "" },
+    sessionNumber: { type: Number, default: null },
+    sessionCount: { type: Number, default: null },
     date: { type: String, required: true, index: true },
     slot: { type: String, default: null },
     scheduledSlot: { type: String, default: null },
@@ -80,6 +84,18 @@ const prescriptionItemSchema = new Schema(
   { _id: false },
 );
 
+const treatmentScheduleSchema = new Schema(
+  {
+    planId: { type: String, required: true },
+    firstDate: { type: String, required: true },
+    durationDays: { type: Number, required: true, min: 1, max: 90 },
+    frequency: { type: String, enum: ["daily", "alternateDays"], required: true },
+    slot: { type: String, required: true },
+    sessionCount: { type: Number, required: true, min: 1, max: 90 },
+  },
+  { _id: false },
+);
+
 const prescriptionSchema = new Schema(
   {
     prescriptionNo: { type: String, default: "" },
@@ -92,6 +108,7 @@ const prescriptionSchema = new Schema(
     handwritingPages: { type: [[Schema.Types.Mixed]], default: [] },
     advice: { type: String, default: "" },
     followUpDate: { type: String, default: null, index: true },
+    treatmentSchedule: { type: treatmentScheduleSchema, default: null },
     serviceIds: { type: [String], default: [] },
     items: { type: [prescriptionItemSchema], default: [] },
     version: { type: Number, required: true, default: 1 },

@@ -229,6 +229,27 @@ function handwritingPagesFrom(prescription: ApiRow): HandwritingStroke[][] {
     : [];
 }
 
+function dateAfterDays(days: number): string {
+  const [year, month, day] = todayString().split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+}
+
+type TreatmentFrequency = "daily" | "alternateDays";
+
+function treatmentDatesForPreview(firstDate: string, durationDays: number, frequency: TreatmentFrequency): string[] {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(firstDate) || !Number.isInteger(durationDays) || durationDays < 1 || durationDays > 90) return [];
+  const start = new Date(`${firstDate}T00:00:00.000Z`);
+  if (!Number.isFinite(start.getTime()) || start.toISOString().slice(0, 10) !== firstDate) return [];
+  const dates: string[] = [];
+  const interval = frequency === "daily" ? 1 : 2;
+  for (let offset = 0; offset < durationDays; offset += interval) {
+    const date = new Date(start);
+    date.setUTCDate(date.getUTCDate() + offset);
+    dates.push(date.toISOString().slice(0, 10));
+  }
+  return dates;
+}
+
 function patientDraftFrom(patient: Record<string, unknown>): PatientInput {
   return {
     name: text(patient.name),
@@ -942,7 +963,7 @@ export function AppointmentsPage() {
             const day = new Date(`${range.from}T12:00:00Z`); day.setUTCDate(day.getUTCDate() + index);
             const dayKey = day.toISOString().slice(0, 10);
             const dayAppointments = appointmentFilteredRows.filter((item) => text(item.date) === dayKey);
-            return <button key={dayKey} type="button" aria-label={`${displayDate(dayKey)}, ${dayAppointments.length} appointments`} onClick={() => { setDate(dayKey); setView("day"); }} className={`appointment-calendar-day${dayKey === date ? " is-selected" : ""}${view === "month" && dayKey.slice(0, 7) !== date.slice(0, 7) ? " is-outside-month" : ""}`}><span className="appointment-calendar-day-number">{day.getUTCDate()}</span>{dayAppointments.slice(0, 2).map((item) => <span key={text(item._id)} className="appointment-calendar-day-event">{text(item.slot) || text(item.token, "Walk-in")} · {text(record(item.patientId).name, "Patient")}</span>)}{dayAppointments.length > 2 && <span className="appointment-calendar-day-more">+{dayAppointments.length - 2} more</span>}</button>;
+            return <button key={dayKey} type="button" aria-label={`${displayDate(dayKey)}, ${dayAppointments.length} appointments`} onClick={() => { setDate(dayKey); setView("day"); }} className={`appointment-calendar-day${dayKey === date ? " is-selected" : ""}${view === "month" && dayKey.slice(0, 7) !== date.slice(0, 7) ? " is-outside-month" : ""}`}><span className="appointment-calendar-day-number">{day.getUTCDate()}</span>{dayAppointments.slice(0, 2).map((item) => <span key={text(item._id)} className="appointment-calendar-day-event">{text(item.slot) || text(item.token, "Walk-in")} · {text(record(item.patientId).name, "Patient")}{number(item.sessionNumber) > 0 ? ` · ${number(item.sessionNumber)}/${number(item.sessionCount)}` : ""}</span>)}{dayAppointments.length > 2 && <span className="appointment-calendar-day-more">+{dayAppointments.length - 2} more</span>}</button>;
           })}</div>
         </div></div>}
         {appointmentsQuery.isLoading ? <LoadingBlock /> : appointmentsQuery.isError ? <ErrorNotice error={appointmentsQuery.error} fallback="Appointments could not be loaded." /> : appointmentFilteredRows.length === 0 ? <EmptyState title={appointmentSearch ? "No matching appointments" : "No appointments in this range"} detail={appointmentSearch ? "Try a different patient name, phone, visit type, or note." : "Select New appointment to book a visit or add a walk-in."} /> : <>
@@ -953,7 +974,7 @@ export function AppointmentsPage() {
               <td>{displayDate(appointment.date)}</td>
               <td>{text(appointment.slot) || text(appointment.scheduledSlot) || (appointment.isWalkIn ? text(appointment.token, "Walk-in") : "—")}</td>
               <td><Link href={routeWithSource(`/patients/${text(patient._id)}`, appointmentSourceRoute)} className="font-semibold hover:text-primary">{text(patient.name, "Unknown patient")}</Link> <DemoTag value={patient.isDemo || appointment.isDemo} />{Array.isArray(patient.allergies) && patient.allergies.length > 0 && <div className="mt-1 text-sm font-semibold text-destructive">Allergies: {(patient.allergies as string[]).join(", ")}</div>}</td>
-              <td>{text(appointment.type)}</td>
+              <td>{text(appointment.type)}{number(appointment.sessionNumber) > 0 && <span className="mt-1 block text-xs font-semibold text-primary" data-testid={`text-treatment-session-${text(appointment._id)}`}>Session {number(appointment.sessionNumber)} of {number(appointment.sessionCount)}</span>}</td>
               <td>{text(appointment.note) || "—"}</td>
               <td><Select aria-label={`Status for ${text(patient.name, "patient")}`} className="appointment-status-select" value={text(appointment.status)} onChange={(value) => changeStatus(text(appointment._id), value as AppointmentStatusInput["status"])} disabled={updateStatus.isPending}><option>Booked</option><option>Waiting</option><option>In consultation</option><option>Completed</option><option>Cancelled</option><option>No-show</option></Select></td>
               <td><div className="appointment-row-actions"><Button type="button" onClick={() => reschedule(appointment)} disabled={["Completed", "Cancelled"].includes(text(appointment.status))}>Reschedule</Button><button type="button" className="icon-button" aria-label={`Delete appointment for ${text(patient.name, "patient")}`} title="Delete appointment" disabled={deleteAppointment.isPending} onClick={() => requestAppointmentDelete(appointment)}><img src={`${import.meta.env.BASE_URL}icons/patient-delete.png`} className="h-5 w-5 object-contain" alt="" /></button></div></td>
@@ -1089,6 +1110,11 @@ export function PrescriptionsPage() {
   const [diagnosis, setDiagnosis] = useState("");
   const [advice, setAdvice] = useState("");
   const [followUpDate, setFollowUpDate] = useState("");
+  const [treatmentScheduleEnabled, setTreatmentScheduleEnabled] = useState(false);
+  const [treatmentFirstDate, setTreatmentFirstDate] = useState(() => dateAfterDays(1));
+  const [treatmentDurationDays, setTreatmentDurationDays] = useState(7);
+  const [treatmentFrequency, setTreatmentFrequency] = useState<TreatmentFrequency>("daily");
+  const [treatmentSlot, setTreatmentSlot] = useState("");
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   const patientsQuery = useListPatients({});
@@ -1132,6 +1158,10 @@ export function PrescriptionsPage() {
     ? (record(settingsQuery.data).services as unknown[]).map(record)
     : [];
   const selectedClinicServices = clinicServices.filter((service) => serviceIds.includes(text(service.id)));
+  const treatmentDates = treatmentDatesForPreview(treatmentFirstDate, treatmentDurationDays, treatmentFrequency);
+  const treatmentProcedureNames = selectedClinicServices
+    .filter((service) => text(service.category) !== "consultation")
+    .map((service) => displayServiceName(service.name));
   const previousPrescriptions = rows(patientPrescriptionsQuery.data).filter((prescription) => text(prescription._id) !== editingId);
   const viewedHandwritingPages = viewedPrescription ? handwritingPagesFrom(viewedPrescription) : [];
   const selectedHandwritingPages = selectedPrescription ? handwritingPagesFrom(selectedPrescription) : [];
@@ -1191,6 +1221,11 @@ export function PrescriptionsPage() {
     setDiagnosis("");
     setAdvice("");
     setFollowUpDate("");
+    setTreatmentScheduleEnabled(false);
+    setTreatmentFirstDate(dateAfterDays(1));
+    setTreatmentDurationDays(7);
+    setTreatmentFrequency("daily");
+    setTreatmentSlot("");
     setItems([emptyRxItem()]);
     setServiceIds([]);
     setHandwriting([]);
@@ -1209,6 +1244,11 @@ export function PrescriptionsPage() {
     setDiagnosis(normalizeBulletPoints(text(source.diagnosis)));
     setAdvice(normalizeBulletPoints(text(source.advice)));
     setFollowUpDate(text(source.followUpDate));
+    setTreatmentScheduleEnabled(false);
+    setTreatmentFirstDate(dateAfterDays(1));
+    setTreatmentDurationDays(7);
+    setTreatmentFrequency("daily");
+    setTreatmentSlot("");
     setServiceIds(Array.isArray(source.serviceIds) ? source.serviceIds.map((id) => text(id)).filter(Boolean) : []);
     const oldItems: ApiRow[] = Array.isArray(source.items) ? (source.items as unknown[]).map((value) => record(value)) : [];
     setItems(oldItems.length ? oldItems.map((item) => ({
@@ -1261,6 +1301,8 @@ export function PrescriptionsPage() {
       purchaseSource: item.purchaseSource ?? "clinic",
     }));
     if (!patientId) return setError("Choose a patient.");
+    if (treatmentScheduleEnabled && !editingId && treatmentProcedureNames.length === 0) return setError("Select at least one procedure before scheduling treatment sessions.");
+    if (treatmentScheduleEnabled && !editingId && (!treatmentSlot || treatmentDates.length === 0)) return setError("Choose a valid first session date, duration and time.");
     if (items.some((item) => !item.medicineName.trim() && (item.dose.trim() || item.timing.trim() || item.instructions.trim() || item.quantity !== 7 || item.frequency !== "1-0-0" || item.duration !== "7 days"))) return setError("Choose a medicine for each started medicine row.");
     if (!cleanDiagnosis && !cleanComplaints && !cleanFindings && !cleanAdvice && cleanItems.length === 0 && !handwritingPages.some((page) => page.length > 0) && handwriting.length === 0 && serviceIds.length === 0) return setError("Add a clinical note, service, medicine or handwriting.");
     const data: PrescriptionInput = {
@@ -1273,12 +1315,25 @@ export function PrescriptionsPage() {
       ...(handwritingPages.length > 0 ? { handwritingPages } : {}),
       advice: cleanAdvice,
       followUpDate: followUpDate || null,
+      ...(!editingId && treatmentScheduleEnabled ? {
+        treatmentSchedule: {
+          firstDate: treatmentFirstDate,
+          durationDays: treatmentDurationDays,
+          frequency: treatmentFrequency,
+          slot: treatmentSlot,
+        },
+      } : {}),
       serviceIds,
       items: cleanItems,
     };
     const mutation = editingId ? updatePrescription : createPrescription;
     mutation.mutate((editingId ? { id: editingId, data } : { data }) as never, {
       onSuccess: (result) => {
+        const treatmentAppointments = record(result).treatmentAppointments;
+        const sessionCount = Array.isArray(treatmentAppointments) ? treatmentAppointments.length : 0;
+        setSaved(sessionCount
+          ? `Prescription saved. ${sessionCount} treatment session appointments booked.`
+          : "Prescription saved.");
         void queryClient.invalidateQueries();
          setLocation(getPrescriptionEditorReturnRoute(window.location.search, prescriptionHomeRoute));
       },
@@ -1458,8 +1513,104 @@ export function PrescriptionsPage() {
             </div>
           </section>
           <section className="prescription-form-section prescription-follow-up-section" aria-label="Prescription follow-up">
-            <Field label="Follow-up date"><input className="input-control" type="date" value={followUpDate} onChange={(event) => setFollowUpDate(event.target.value)} /></Field>
+            <Field label="Follow-up date">
+              <div className="space-y-2">
+                <input className="input-control" type="date" value={followUpDate} onChange={(event) => setFollowUpDate(event.target.value)} />
+                <div className="flex flex-wrap gap-2" aria-label="Quick follow-up dates">
+                  {[15, 30].map((days) => {
+                    const date = dateAfterDays(days);
+                    return <Button
+                      key={days}
+                      type="button"
+                      aria-pressed={followUpDate === date}
+                      aria-label={`Set follow-up date ${days} days from today`}
+                      data-testid={`button-follow-up-${days}-days`}
+                      className={followUpDate === date ? "border-primary bg-[#eaf2ed] text-primary" : ""}
+                      onClick={() => setFollowUpDate(date)}
+                    >{days} days</Button>;
+                  })}
+                </div>
+              </div>
+            </Field>
           </section>
+          {!editingId && <section className="prescription-form-section" aria-labelledby="treatment-sessions-title">
+            <div className="prescription-section-heading">
+              <div>
+                <h2 id="treatment-sessions-title">Treatment session bookings</h2>
+                <p>Optionally book a repeating series of procedure appointments.</p>
+              </div>
+            </div>
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-semibold">
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-[#28675c]"
+                checked={treatmentScheduleEnabled}
+                data-testid="checkbox-schedule-treatment-sessions"
+                onChange={(event) => setTreatmentScheduleEnabled(event.target.checked)}
+              />
+              Schedule treatment sessions
+            </label>
+            {treatmentScheduleEnabled && <>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <Field label="First session date">
+                  <input
+                    className="input-control"
+                    type="date"
+                    min={todayString()}
+                    required
+                    value={treatmentFirstDate}
+                    onChange={(event) => setTreatmentFirstDate(event.target.value)}
+                    data-testid="input-treatment-first-date"
+                  />
+                </Field>
+                <Field label="Course length (days)">
+                  <input
+                    className="input-control"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    minLength={1}
+                    maxLength={2}
+                    required
+                    value={treatmentDurationDays}
+                    onChange={(event) => setTreatmentDurationDays(Number(event.target.value))}
+                    data-testid="input-treatment-duration"
+                  />
+                </Field>
+                <Field label="Session frequency">
+                  <Select
+                    value={treatmentFrequency}
+                    onChange={(value) => setTreatmentFrequency(value as TreatmentFrequency)}
+                    data-testid="select-treatment-frequency"
+                  >
+                    <option value="daily">Daily</option>
+                    <option value="alternateDays">Every other day</option>
+                  </Select>
+                </Field>
+                <Field label="Time for each session">
+                  <input
+                    className="input-control"
+                    type="time"
+                    required
+                    value={treatmentSlot}
+                    onChange={(event) => setTreatmentSlot(event.target.value)}
+                    data-testid="input-treatment-time"
+                  />
+                </Field>
+              </div>
+              <p className="mt-3 text-sm text-muted-foreground">
+                {treatmentProcedureNames.length
+                  ? `Appointments will be created for ${treatmentProcedureNames.join(", ")} at the selected time.`
+                  : "Select at least one procedure in Visit type before saving this schedule."}
+                {" "}If a date is closed or the time is booked, the entire save is stopped without creating partial appointments.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2" aria-label="Generated treatment session dates" data-testid="treatment-session-preview">
+                {treatmentDates.map((date, index) => <span key={date} className="inline-flex min-h-9 items-center border border-border bg-[#f8faf7] px-3 text-sm">
+                  Session {index + 1}: {displayDate(date)}
+                </span>)}
+              </div>
+            </>}
+          </section>}
           <section className="prescription-form-section prescription-medicines-section" aria-label="Prescribed medicines">
             <PrescriptionMedicineEditor
               items={items}

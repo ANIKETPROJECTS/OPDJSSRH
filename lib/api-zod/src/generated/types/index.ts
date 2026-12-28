@@ -91,4 +91,6 @@ export * from './stockAdjustmentInput';
 export * from './successMessage';
 export * from './supplierInput';
 export * from './templateInput';
+export * from './treatmentScheduleInput';
+export * from './treatmentScheduleInputFrequency';
 export * from './uploadInvoiceFromPhone200';

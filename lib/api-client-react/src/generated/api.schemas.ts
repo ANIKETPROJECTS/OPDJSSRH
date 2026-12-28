@@ -204,6 +204,26 @@ export interface HandwritingStroke {
  */
 export type HandwritingPage = HandwritingStroke[];
 
+export type TreatmentScheduleInputFrequency = typeof TreatmentScheduleInputFrequency[keyof typeof TreatmentScheduleInputFrequency];
+
+
+export const TreatmentScheduleInputFrequency = {
+  daily: 'daily',
+  alternateDays: 'alternateDays',
+} as const;
+
+export interface TreatmentScheduleInput {
+  firstDate: string;
+  /**
+     * @minimum 1
+     * @maximum 90
+     */
+  durationDays: number;
+  frequency: TreatmentScheduleInputFrequency;
+  /** @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$ */
+  slot: string;
+}
+
 export interface HandwritingUpdate {
   /** @maxItems 600 */
   handwriting: HandwritingStroke[];
@@ -223,6 +243,7 @@ export interface PrescriptionInput {
   advice?: string;
   /** @nullable */
   followUpDate?: string | null;
+  treatmentSchedule?: TreatmentScheduleInput;
   /** @maxItems 100 */
   serviceIds?: string[];
   /** @maxItems 600 */

@@ -15,3 +15,30 @@ test("older clients may omit service IDs without clearing them", () => {
 test("invalid service selections are rejected", () => {
   assert.equal(prescriptionInput.safeParse({ patientId: "patient", items: [], serviceIds: [""] }).success, false);
 });
+
+test("prescriptions accept daily and alternate-day treatment schedule input", () => {
+  const result = prescriptionInput.parse({
+    patientId: "patient",
+    items: [],
+    serviceIds: ["procedure-1"],
+    treatmentSchedule: {
+      firstDate: "2026-12-30",
+      durationDays: 7,
+      frequency: "alternateDays",
+      slot: "10:15",
+    },
+  });
+  assert.deepEqual(result.treatmentSchedule, {
+    firstDate: "2026-12-30",
+    durationDays: 7,
+    frequency: "alternateDays",
+    slot: "10:15",
+  });
+});
+
+test("treatment schedule input rejects invalid duration, frequency, and time", () => {
+  const base = { patientId: "patient", items: [], treatmentSchedule: { firstDate: "2026-12-30", durationDays: 7, frequency: "daily", slot: "10:15" } };
+  assert.equal(prescriptionInput.safeParse({ ...base, treatmentSchedule: { ...base.treatmentSchedule, durationDays: 0 } }).success, false);
+  assert.equal(prescriptionInput.safeParse({ ...base, treatmentSchedule: { ...base.treatmentSchedule, frequency: "weekly" } }).success, false);
+  assert.equal(prescriptionInput.safeParse({ ...base, treatmentSchedule: { ...base.treatmentSchedule, slot: "25:15" } }).success, false);
+});

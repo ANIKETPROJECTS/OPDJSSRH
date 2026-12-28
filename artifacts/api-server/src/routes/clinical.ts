@@ -1,4 +1,5 @@
 import { Router, type IRouter, type Response } from "express";
+import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 import {
   AppointmentModel,
@@ -18,6 +19,7 @@ import {
 } from "../lib/clinical-validation";
 import { addDays, clinicDate, nextPrescriptionNumber, nextSequence, serialize } from "../lib/clinic-utils";
 import { requireAdmin, requireDoctorOrAdmin, requirePrescriptionAuthoringAccess } from "../lib/auth";
+import { treatmentSessionDates } from "../lib/treatment-sessions.mjs";
 const router: IRouter = Router();
 const appointmentStatuses = ["Booked", "Waiting", "In consultation", "Completed", "Cancelled", "No-show"];
 
@@ -401,6 +403,10 @@ router.put("/appointments/:id", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Appointment not found." });
     return;
   }
+  if (existing.treatmentPrescriptionId && String(existing.patientId) !== parsed.data.patientId) {
+    res.status(409).json({ error: "A treatment session must stay with the patient whose prescription created it." });
+    return;
+  }
   if (existing.status === "Cancelled" || existing.status === "Completed") {
     res.status(409).json({ error: "Completed or cancelled appointments cannot be rescheduled." });
     return;
@@ -451,10 +457,11 @@ router.delete("/appointments/:id", async (req, res): Promise<void> => {
     let outcome: "deleted" | "missing" | "has-prescription" = "missing";
     await session.withTransaction(async () => {
       outcome = "missing";
-      const appointment = await AppointmentModel.findById(req.params.id).select("_id").session(session).lean();
+      const appointment = await AppointmentModel.findById(req.params.id).select("_id treatmentPrescriptionId").session(session).lean();
       if (!appointment) return;
 
-      const linkedPrescription = await PrescriptionModel.exists({ appointmentId: appointment._id }).session(session);
+      const linkedPrescription = appointment.treatmentPrescriptionId
+        || await PrescriptionModel.exists({ appointmentId: appointment._id }).session(session);
       if (linkedPrescription) {
         outcome = "has-prescription";
         return;
@@ -600,6 +607,63 @@ router.post("/prescriptions", requirePrescriptionAuthoringAccess, async (req, re
       return;
     }
   }
+  const treatmentSchedule = parsed.data.treatmentSchedule;
+  let sessionDates: string[] = [];
+  let treatmentServiceNames: string[] = [];
+  let treatmentPlanId = "";
+  if (treatmentSchedule) {
+    if (req.admin?.role !== "admin" && !req.admin?.modules.includes("appointments")) {
+      res.status(403).json({ error: "Appointment access is required to book treatment sessions." });
+      return;
+    }
+    try {
+      sessionDates = treatmentSessionDates(treatmentSchedule);
+    } catch (error) {
+      invalid(res, error instanceof Error ? error.message : "Review the treatment session schedule.");
+      return;
+    }
+    if (treatmentSchedule.firstDate < clinicDate()) {
+      invalid(res, "The first treatment session cannot be in the past.");
+      return;
+    }
+    const clinicSettings = await ClinicSettingsModel.findOne({ key: "primary" }).select("services weeklyOff holidays hours").lean();
+    if (!clinicSettings) {
+      res.status(503).json({ error: "Clinic settings are not available for treatment scheduling." });
+      return;
+    }
+    const selectedServices = (clinicSettings.services as Array<{ id: string; name: string; category?: string; active: boolean }>)
+      .filter((service) => parsed.data.serviceIds?.includes(service.id) && service.active);
+    const treatmentServices = selectedServices.filter((service) => service.category !== "consultation");
+    if (treatmentServices.length === 0) {
+      invalid(res, "Select at least one procedure before scheduling treatment sessions.");
+      return;
+    }
+    treatmentServiceNames = treatmentServices.map((service) => service.name);
+    const [open, close] = [clinicSettings.hours?.open, clinicSettings.hours?.close];
+    if (open && close && (treatmentSchedule.slot < open || treatmentSchedule.slot >= close)) {
+      res.status(409).json({ error: "The treatment time is outside the clinic's configured hours." });
+      return;
+    }
+    const closedDates = sessionDates.filter((date) => {
+      const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
+      return clinicSettings.weeklyOff.includes(weekday) || clinicSettings.holidays.includes(date);
+    });
+    if (closedDates.length) {
+      res.status(409).json({ error: `The clinic is closed on: ${closedDates.join(", ")}. Change the course dates before saving.` });
+      return;
+    }
+    const conflicts = await AppointmentModel.find({
+      date: { $in: sessionDates },
+      slot: treatmentSchedule.slot,
+      status: { $ne: "Cancelled" },
+    }).select("date").lean();
+    if (conflicts.length) {
+      const conflictDates = [...new Set(conflicts.map((appointment) => appointment.date))];
+      res.status(409).json({ error: `That time is already booked on: ${conflictDates.join(", ")}. Choose another time before saving.` });
+      return;
+    }
+    treatmentPlanId = randomUUID();
+  }
   const prescriptionData = {
     ...parsed.data,
     handwriting: parsed.data.handwritingPages
@@ -611,15 +675,73 @@ router.post("/prescriptions", requirePrescriptionAuthoringAccess, async (req, re
   };
   const createdAt = new Date();
   const createdLocalDate = clinicDate(createdAt);
-  const prescription = await PrescriptionModel.create({
-    ...prescriptionData,
-    prescriptionNo: await nextPrescriptionNumber(createdLocalDate, createdAt),
-    createdLocalDate,
-    createdAt,
-    version: 1,
-  });
+  const prescriptionNo = await nextPrescriptionNumber(createdLocalDate, createdAt);
+  let prescription: Record<string, unknown> = {};
+  let treatmentAppointments: Array<Record<string, unknown>> = [];
+  if (treatmentSchedule) {
+    const databaseSession = await mongoose.startSession();
+    try {
+      await databaseSession.withTransaction(async () => {
+        const scheduleForStorage = {
+          planId: treatmentPlanId,
+          ...treatmentSchedule,
+          sessionCount: sessionDates.length,
+        };
+        const [createdPrescription] = await PrescriptionModel.create([{
+          ...prescriptionData,
+          treatmentSchedule: scheduleForStorage,
+          prescriptionNo,
+          createdLocalDate,
+          createdAt,
+          version: 1,
+        }], { session: databaseSession });
+        if (!createdPrescription) throw new Error("Prescription could not be created.");
+        prescription = createdPrescription.toObject();
+        const appointmentDrafts = sessionDates.map((date, index) => ({
+          patientId: parsed.data.patientId,
+          treatmentPrescriptionId: createdPrescription._id,
+          treatmentPlanId,
+          sessionNumber: index + 1,
+          sessionCount: sessionDates.length,
+          date,
+          slot: treatmentSchedule.slot,
+          scheduledSlot: treatmentSchedule.slot,
+          type: "Procedure" as const,
+          status: "Booked" as const,
+          note: `Treatment session ${index + 1} of ${sessionDates.length}: ${treatmentServiceNames.slice(0, 5).join(", ")}${treatmentServiceNames.length > 5 ? ` +${treatmentServiceNames.length - 5} more` : ""}`,
+          token: "",
+          isWalkIn: false,
+          history: [{ action: "Treatment session booked", status: "Booked", date, slot: treatmentSchedule.slot, at: createdAt }],
+          isDemo: false,
+        }));
+        const createdAppointments = await AppointmentModel.create(appointmentDrafts, { session: databaseSession, ordered: true });
+        treatmentAppointments = createdAppointments.map((appointment) => appointment.toObject());
+      });
+    } catch (error) {
+      if (error && typeof error === "object" && "code" in error && error.code === 11000) {
+        res.status(409).json({ error: "A treatment session time was booked at the same time. Choose another time and retry; no sessions were saved." });
+        return;
+      }
+      throw error;
+    } finally {
+      await databaseSession.endSession();
+    }
+  } else {
+    const [createdPrescription] = await PrescriptionModel.create([{
+      ...prescriptionData,
+      prescriptionNo,
+      createdLocalDate,
+      createdAt,
+      version: 1,
+    }]);
+    if (!createdPrescription) throw new Error("Prescription could not be created.");
+    prescription = createdPrescription.toObject();
+  }
   await markAppointmentComplete(parsed.data.appointmentId);
-  res.status(201).json(serialize(prescription.toObject()));
+  res.status(201).json(serialize({
+    ...prescription,
+    treatmentAppointments,
+  }));
 });
 
 router.get("/prescriptions/:id", async (req, res): Promise<void> => {
@@ -701,6 +823,7 @@ router.put("/prescriptions/:id", async (req, res): Promise<void> => {
   const versionLocalDate = clinicDate(versionCreatedAt);
   const version = await PrescriptionModel.create({
     ...prescriptionData,
+    ...(existing.treatmentSchedule ? { treatmentSchedule: existing.treatmentSchedule } : {}),
     prescriptionNo: existing.prescriptionNo || await nextPrescriptionNumber(versionLocalDate, versionCreatedAt),
     createdLocalDate: versionLocalDate,
     createdAt: versionCreatedAt,
