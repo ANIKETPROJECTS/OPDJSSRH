@@ -261,7 +261,10 @@ router.put("/receptionist", requireAdmin, async (req, res): Promise<void> => {
     username.length > 120 ||
     /[\u0000-\u001f\u007f]/.test(username) ||
     (parsed.data.password !== undefined && parsed.data.password.length < 12) ||
-    (parsed.data.modules !== undefined && parsed.data.modules.length === 0)
+    (parsed.data.modules !== undefined && (
+      parsed.data.modules.length === 0 ||
+      parsed.data.modules.includes("prescriptions")
+    ))
   ) {
     res.status(400).json({ error: "Use a 3–120 character username without control characters and, if changing the password, at least 12 characters." });
     return;
@@ -369,6 +372,13 @@ router.post("/users", requireAdmin, async (req, res): Promise<void> => {
     res.status(400).json({ error: "Select at least one module." });
     return;
   }
+  if (
+    (parsed.data.profile === "doctor" && parsed.data.modules.includes("prescriptionReview")) ||
+    (parsed.data.profile === "receptionist" && parsed.data.modules.includes("prescriptions"))
+  ) {
+    res.status(400).json({ error: "Reception uses Prescription review; Doctor uses Prescriptions." });
+    return;
+  }
   if (await staffUsernameIsInUse(username)) {
     res.status(409).json({ error: "That username is already in use." });
     return;
@@ -412,6 +422,15 @@ router.put("/users/:id", requireAdmin, async (req, res): Promise<void> => {
   }
   if (parsed.data.modules && parsed.data.modules.length === 0) {
     res.status(400).json({ error: "Select at least one module." });
+    return;
+  }
+  const updatedProfile = parsed.data.profile ?? user.profile;
+  const updatedModules = parsed.data.modules ?? user.modules;
+  if (
+    (updatedProfile === "doctor" && updatedModules.includes("prescriptionReview")) ||
+    (updatedProfile === "receptionist" && updatedModules.includes("prescriptions"))
+  ) {
+    res.status(400).json({ error: "Reception uses Prescription review; Doctor uses Prescriptions." });
     return;
   }
   if (username !== user.username && await staffUsernameIsInUse(username, id)) {

@@ -301,7 +301,7 @@ function PatientNewRoute() { return <ProtectedRoute requiredModule="patients"><P
 function PatientsRoute() { return <ProtectedRoute requiredModule="patients"><PatientsPage /></ProtectedRoute>; }
 function AppointmentsRoute() { return <ProtectedRoute requiredModule="appointments"><AppointmentsPage /></ProtectedRoute>; }
 function PrescriptionsRoute() { return <ProtectedRoute requiredModule="prescriptions" profile="doctor"><PrescriptionsPage /></ProtectedRoute>; }
-function PrescriptionReviewRoute() { return <ProtectedRoute requiredModule="prescriptions" profile="receptionist"><PrescriptionReviewPage /></ProtectedRoute>; }
+function PrescriptionReviewRoute() { return <ProtectedRoute requiredModule="prescriptionReview" profile="receptionist"><PrescriptionReviewPage /></ProtectedRoute>; }
 function HandwrittenPrescriptionsRoute() { return <ProtectedRoute requiredModule="prescriptions" profile="doctor"><HandwrittenPrescriptionsPage /></ProtectedRoute>; }
 function PharmacyRoute() { return <ProtectedRoute requiredModule="pharmacy"><PharmacyPage /></ProtectedRoute>; }
 function BillingRoute() { return <ProtectedRoute requiredModule="billing"><BillingPage /></ProtectedRoute>; }
@@ -317,15 +317,17 @@ function matchesProfile(session: AdminSession, profile: 'receptionist' | 'doctor
 
 function firstAllowedRoute(session: AdminSession): string {
   if (hasModule(session, 'dashboard')) return '/';
-  if (session.profile === 'receptionist' && hasModule(session, 'prescriptions')) return '/prescription-review';
-  return [
+  const routes: [ClinicModule, string][] = [
     ['patients', '/patients'],
     ['appointments', '/appointments'],
-    ['prescriptions', session.profile === 'receptionist' ? '/prescription-review' : '/prescriptions'],
+    ...(session.profile === 'receptionist'
+      ? [['prescriptionReview', '/prescription-review'] as [ClinicModule, string]]
+      : [['prescriptions', '/prescriptions'] as [ClinicModule, string]]),
     ['pharmacy', '/pharmacy'],
     ['billing', '/billing'],
     ['reports', '/reports'],
-  ].find(([module]) => hasModule(session, module as ClinicModule))?.[1] ?? '/settings';
+  ];
+  return routes.find(([module]) => hasModule(session, module))?.[1] ?? '/settings';
 }
 
 function AppShell({ session, children }: { session: AdminSession; children: ReactNode }) {
@@ -350,7 +352,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
     '/patients': 'patients',
     '/appointments': 'appointments',
     '/prescriptions': 'prescriptions',
-    '/prescription-review': 'prescriptions',
+    '/prescription-review': 'prescriptionReview',
     '/handwritten-prescriptions': 'prescriptions',
     '/pharmacy': 'pharmacy',
     '/billing': 'billing',
@@ -838,7 +840,7 @@ function ReceptionistAccountPanel() {
       </div>
       <fieldset className="mt-5">
         <legend className="mb-2 text-xs font-semibold text-foreground">Allowed modules</legend>
-        <ModuleAccessFields modules={modules} testPrefix="receptionist-module" onChange={setModules} />
+        <ModuleAccessFields modules={modules} testPrefix="receptionist-module" profile="receptionist" onChange={setModules} />
       </fieldset>
       {error && <p role="alert" data-testid="status-receptionist-account-error" className="mt-4 text-xs text-destructive">{error}</p>}
       {success && <p role="status" data-testid="status-receptionist-account-saved" className="mt-4 text-xs font-medium text-primary">The Reception account was updated. Existing sessions were signed out.</p>}

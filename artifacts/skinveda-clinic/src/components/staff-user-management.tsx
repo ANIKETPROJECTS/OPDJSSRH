@@ -14,6 +14,7 @@ const STAFF_MODULE_OPTIONS: { value: ClinicModule; label: string }[] = [
   { value: "patients", label: "Patients" },
   { value: "appointments", label: "Appointments" },
   { value: "prescriptions", label: "Prescriptions" },
+  { value: "prescriptionReview", label: "Prescription review" },
   { value: "pharmacy", label: "Pharmacy" },
   { value: "billing", label: "Billing" },
   { value: "reports", label: "Reports" },
@@ -24,13 +25,21 @@ export function ModuleAccessFields({
   modules,
   onChange,
   testPrefix = "staff-module",
+  profile,
 }: {
   modules: ClinicModule[];
   onChange: (modules: ClinicModule[]) => void;
   testPrefix?: string;
+  profile?: "receptionist" | "doctor";
 }) {
   return <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-    {STAFF_MODULE_OPTIONS.map((module) => (
+    {STAFF_MODULE_OPTIONS.filter((module) =>
+      module.value === "prescriptionReview"
+        ? profile === "receptionist"
+        : module.value === "prescriptions"
+          ? profile !== "receptionist"
+          : true,
+    ).map((module) => (
       <label key={module.value} className="flex min-h-10 cursor-pointer items-center gap-2 border border-border px-3 py-2 text-sm font-medium">
         <input
           type="checkbox"
@@ -62,12 +71,12 @@ const EMPTY_DRAFT: StaffDraft = {
   username: "",
   password: "",
   profile: "receptionist",
-  modules: ["dashboard", "patients", "appointments", "prescriptions", "pharmacy", "billing", "settings"],
+  modules: ["dashboard", "patients", "appointments", "prescriptionReview", "pharmacy", "billing", "settings"],
   active: true,
 };
 
 const PROFILE_MODULE_DEFAULTS: Record<StaffDraft["profile"], ClinicModule[]> = {
-  receptionist: ["dashboard", "patients", "appointments", "prescriptions", "pharmacy", "billing", "settings"],
+  receptionist: ["dashboard", "patients", "appointments", "prescriptionReview", "pharmacy", "billing", "settings"],
   doctor: ["dashboard", "patients", "appointments", "prescriptions", "pharmacy"],
 };
 
@@ -190,7 +199,11 @@ export function StaffUserManagement() {
               setDraft((current) => ({
                 ...current,
                 profile,
-                modules: editingId ? current.modules : PROFILE_MODULE_DEFAULTS[profile],
+                modules: editingId
+                  ? profile === "doctor"
+                    ? current.modules.filter((module) => module !== "prescriptionReview")
+                    : current.modules
+                  : PROFILE_MODULE_DEFAULTS[profile],
               }));
             }}>
               <option value="receptionist">Reception</option>
@@ -208,6 +221,7 @@ export function StaffUserManagement() {
           <ModuleAccessFields
             modules={draft.modules}
             testPrefix="staff-module"
+            profile={draft.profile}
             onChange={(modules) => setDraft((current) => ({ ...current, modules }))}
           />
         </fieldset>

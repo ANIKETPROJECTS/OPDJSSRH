@@ -25,6 +25,7 @@ export type ClinicModule =
   | "patients"
   | "appointments"
   | "prescriptions"
+  | "prescriptionReview"
   | "pharmacy"
   | "billing"
   | "reports"
@@ -185,7 +186,7 @@ export const requireDoctorOrAdmin: RequestHandler = (req, res, next) => {
 };
 
 export function allClinicModules(): ClinicModule[] {
-  return ["dashboard", "patients", "appointments", "prescriptions", "pharmacy", "billing", "reports", "settings"];
+  return ["dashboard", "patients", "appointments", "prescriptions", "prescriptionReview", "pharmacy", "billing", "reports", "settings"];
 }
 
 declare global {

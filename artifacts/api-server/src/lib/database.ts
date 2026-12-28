@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import { logger } from "./logger";
-import { AdminModel, ReceptionistAccountModel } from "../modules/accounts/models";
+import { AdminModel, ReceptionistAccountModel, StaffAccountModel } from "../modules/accounts/models";
 import { PatientModel } from "../modules/clinical/models";
 import { ClinicSettingsModel } from "../modules/settings/models";
 
@@ -77,6 +77,7 @@ export async function initializeAdmin(): Promise<void> {
   }
 
   await initializeReceptionistAccount();
+  await migrateReceptionPrescriptionReviewAccess();
 
   await ClinicSettingsModel.updateOne(
     { key: "primary" },
@@ -87,7 +88,7 @@ export async function initializeAdmin(): Promise<void> {
 
 async function initializeReceptionistAccount(): Promise<void> {
   const existing = await ReceptionistAccountModel.findOne({ singleton: "tanya" })
-    .select("_id username displayName displayIdentifier modules passwordSecretSyncVersion sessionVersion")
+    .select("_id username displayName displayIdentifier modules moduleAccessVersion passwordSecretSyncVersion sessionVersion")
     .lean();
   if (existing) {
     const updates: Record<string, unknown> = {};
@@ -100,8 +101,17 @@ async function initializeReceptionistAccount(): Promise<void> {
     if (!existing.displayIdentifier) {
       updates.displayIdentifier = "madhuri@gmail.com";
     }
-    if (!Array.isArray(existing.modules) || existing.modules.length === 0) {
-      updates.modules = ["dashboard", "patients", "appointments", "prescriptions", "pharmacy", "billing", "settings"];
+    if (existing.moduleAccessVersion !== 3) {
+      const existingModules: string[] = Array.isArray(existing.modules) && existing.modules.length
+        ? existing.modules as string[]
+        : ["dashboard", "patients", "appointments", "prescriptions", "pharmacy", "billing", "settings"];
+      const hadPrescriptionAccess = existingModules.includes("prescriptions");
+      updates.modules = [...new Set([
+        ...existingModules.filter((module) => module !== "prescriptions"),
+        ...(hadPrescriptionAccess ? ["prescriptionReview"] : []),
+      ])];
+      updates.moduleAccessVersion = 3;
+      updates.sessionVersion = (existing.sessionVersion ?? 0) + 1;
     }
     const password = process.env.RECEPTIONIST_PASSWORD;
     if (
@@ -151,6 +161,7 @@ async function initializeReceptionistAccount(): Promise<void> {
       displayIdentifier: "madhuri@gmail.com",
       passwordHash,
       passwordSecretSyncVersion: RECEPTIONIST_PASSWORD_SECRET_SYNC_VERSION,
+      moduleAccessVersion: 3,
     });
     logger.info("Initialized the receptionist account");
   } catch (error) {
@@ -164,5 +175,29 @@ async function initializeReceptionistAccount(): Promise<void> {
     } else {
       throw error;
     }
+  }
+}
+
+async function migrateReceptionPrescriptionReviewAccess(): Promise<void> {
+  const accounts = await StaffAccountModel.find({ moduleAccessVersion: { $ne: 3 } })
+    .select("_id profile modules")
+    .lean();
+  for (const account of accounts) {
+    const modules: string[] = Array.isArray(account.modules) ? account.modules as string[] : [];
+    const wasReceptionPrescriptionAccess =
+      account.profile === "receptionist" && modules.includes("prescriptions");
+    const migratedModules = account.profile === "receptionist"
+      ? [...new Set([
+          ...modules.filter((module) => module !== "prescriptions"),
+          ...(wasReceptionPrescriptionAccess ? ["prescriptionReview"] : []),
+        ])]
+      : [...new Set(modules)];
+    await StaffAccountModel.updateOne(
+      { _id: account._id, moduleAccessVersion: { $ne: 3 } },
+      {
+        $set: { modules: migratedModules, moduleAccessVersion: 3 },
+        $inc: { sessionVersion: 1 },
+      },
+    );
   }
 }

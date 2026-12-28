@@ -1807,7 +1807,7 @@ components:
       required: [username]
     ClinicModule:
       type: string
-      enum: [dashboard, patients, appointments, prescriptions, pharmacy, billing, reports, settings]
+      enum: [dashboard, patients, appointments, prescriptions, prescriptionReview, pharmacy, billing, reports, settings]
     StaffProfile:
       type: string
       enum: [receptionist, doctor]

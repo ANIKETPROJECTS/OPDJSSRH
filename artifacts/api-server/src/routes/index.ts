@@ -24,14 +24,14 @@ router.use(phoneInvoiceUploadPublicRouter);
 router.use(requireSession);
 router.use((req, res, next) => {
   const path = req.path;
-  const module = moduleForApiRequest(req.method, path);
+  const module = moduleForApiRequest(req.method, path, req.admin?.profile);
   if (module) {
     if (isSharedSettingsRead(req.method, path)) {
-      requireAnyModuleAccess("settings", "prescriptions", "billing", "appointments")(req, res, next);
+      requireAnyModuleAccess("settings", "prescriptions", "prescriptionReview", "billing", "appointments")(req, res, next);
       return;
     }
     if (isPrescriptionMedicineLookup(req.method, path)) {
-      requireAnyModuleAccess("pharmacy", "prescriptions")(req, res, next);
+      requireAnyModuleAccess("pharmacy", "prescriptions", "prescriptionReview")(req, res, next);
     } else {
       requireModuleAccess(module)(req, res, next);
     }

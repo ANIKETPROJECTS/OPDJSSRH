@@ -37,6 +37,7 @@ A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic, built in phas
 - Madhuri Receptionist’s account is initialized once from its Secrets; later username/password changes are stored as a password hash in Atlas and are not reset on restart.
 - Administrator, legacy receptionist, and managed staff sessions use separate cookies and a per-tab active role, so signing into or out of one account type does not replace another role's session.
 - Staff module grants and account status are loaded from MongoDB on every request; editing access, resetting a password, or disabling an account revokes existing sessions. The administrator remains the master account and cannot be restricted by module grants.
+- Reception's Prescription review permission is separate from the Doctor's prescription-authoring permission; retain equivalent existing Reception access during the one-time module migration.
 - Keep protected session checks role-specific and compare each token's session version with its account record; do not cache this check in a way that delays logout or password-change revocation.
 - State-changing `/api` requests must have an Origin matching the request host. Keep the web app and API same-origin unless an equivalent CSRF defense is added.
 - Product persistence uses the user-required MongoDB Atlas connection; the generated PostgreSQL template library is unused.

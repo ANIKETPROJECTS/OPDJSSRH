@@ -10,7 +10,11 @@ test("maps route groups to the module permissions that own them", () => {
   assert.equal(moduleForApiRequest("GET", "/dashboard"), "dashboard");
   assert.equal(moduleForApiRequest("POST", "/patients"), "patients");
   assert.equal(moduleForApiRequest("GET", "/appointments/slots"), "appointments");
-  assert.equal(moduleForApiRequest("PUT", "/prescriptions/abc"), "prescriptions");
+  assert.equal(moduleForApiRequest("PUT", "/prescriptions/abc", "doctor"), "prescriptions");
+  assert.equal(moduleForApiRequest("GET", "/prescriptions/abc", "receptionist"), "prescriptionReview");
+  assert.equal(moduleForApiRequest("PUT", "/prescriptions/abc", "receptionist"), "prescriptionReview");
+  assert.equal(moduleForApiRequest("POST", "/prescriptions", "receptionist"), "prescriptions");
+  assert.equal(moduleForApiRequest("DELETE", "/prescriptions/abc", "receptionist"), "prescriptions");
   assert.equal(moduleForApiRequest("POST", "/prescriptions/abc/invoices"), "billing");
   assert.equal(moduleForApiRequest("POST", "/prescriptions/abc/payments"), "billing");
   assert.equal(moduleForApiRequest("GET", "/pharmacy/invoice-extraction/abc/file"), "pharmacy");
