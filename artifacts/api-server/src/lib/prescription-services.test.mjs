@@ -16,7 +16,7 @@ test("invalid service selections are rejected", () => {
   assert.equal(prescriptionInput.safeParse({ patientId: "patient", items: [], serviceIds: [""] }).success, false);
 });
 
-test("prescriptions accept daily and alternate-day treatment schedule input", () => {
+test("prescriptions accept daily, alternate-day, and weekday treatment schedules", () => {
   const result = prescriptionInput.parse({
     patientId: "patient",
     items: [],
@@ -34,6 +34,23 @@ test("prescriptions accept daily and alternate-day treatment schedule input", ()
     frequency: "alternateDays",
     slot: "10:15",
   });
+  assert.deepEqual(prescriptionInput.parse({
+    patientId: "patient",
+    items: [],
+    treatmentSchedule: {
+      firstDate: "2026-12-30",
+      durationDays: 14,
+      frequency: "selectedWeekdays",
+      weekdays: [0, 3],
+      slot: "10:15",
+    },
+  }).treatmentSchedule, {
+    firstDate: "2026-12-30",
+    durationDays: 14,
+    frequency: "selectedWeekdays",
+    weekdays: [0, 3],
+    slot: "10:15",
+  });
 });
 
 test("treatment schedule input rejects invalid duration, frequency, and time", () => {
@@ -41,4 +58,6 @@ test("treatment schedule input rejects invalid duration, frequency, and time", (
   assert.equal(prescriptionInput.safeParse({ ...base, treatmentSchedule: { ...base.treatmentSchedule, durationDays: 0 } }).success, false);
   assert.equal(prescriptionInput.safeParse({ ...base, treatmentSchedule: { ...base.treatmentSchedule, frequency: "weekly" } }).success, false);
   assert.equal(prescriptionInput.safeParse({ ...base, treatmentSchedule: { ...base.treatmentSchedule, slot: "25:15" } }).success, false);
+  assert.equal(prescriptionInput.safeParse({ ...base, treatmentSchedule: { ...base.treatmentSchedule, frequency: "selectedWeekdays", weekdays: [] } }).success, false);
+  assert.equal(prescriptionInput.safeParse({ ...base, treatmentSchedule: { ...base.treatmentSchedule, frequency: "selectedWeekdays", weekdays: [0, 0] } }).success, false);
 });

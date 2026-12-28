@@ -15,6 +15,12 @@ export interface TreatmentScheduleInput {
      */
   durationDays: number;
   frequency: TreatmentScheduleInputFrequency;
+  /**
+     * @maxItems 7
+     * @items.minimum 0
+     * @items.maximum 6
+     */
+  weekdays?: number[];
   /** @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$ */
   slot: string;
 }

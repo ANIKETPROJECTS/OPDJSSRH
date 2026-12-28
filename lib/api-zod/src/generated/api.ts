@@ -796,6 +796,11 @@ export const ListPrescriptionsResponse = zod.object({
 export const createPrescriptionBodyTreatmentScheduleDurationDaysMin = 1;
 export const createPrescriptionBodyTreatmentScheduleDurationDaysMax = 90;
 
+export const createPrescriptionBodyTreatmentScheduleWeekdaysItemMin = 0;
+export const createPrescriptionBodyTreatmentScheduleWeekdaysItemMax = 6;
+
+export const createPrescriptionBodyTreatmentScheduleWeekdaysMax = 7;
+
 export const createPrescriptionBodyTreatmentScheduleSlotRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const createPrescriptionBodyServiceIdsMax = 100;
 
@@ -848,7 +853,8 @@ export const CreatePrescriptionBody = zod.looseObject({
   "treatmentSchedule": zod.object({
   "firstDate": zod.coerce.date(),
   "durationDays": zod.int().min(createPrescriptionBodyTreatmentScheduleDurationDaysMin).max(createPrescriptionBodyTreatmentScheduleDurationDaysMax),
-  "frequency": zod.enum(['daily', 'alternateDays']),
+  "frequency": zod.enum(['daily', 'alternateDays', 'selectedWeekdays']),
+  "weekdays": zod.array(zod.int().min(createPrescriptionBodyTreatmentScheduleWeekdaysItemMin).max(createPrescriptionBodyTreatmentScheduleWeekdaysItemMax)).max(createPrescriptionBodyTreatmentScheduleWeekdaysMax).optional(),
   "slot": zod.string().regex(createPrescriptionBodyTreatmentScheduleSlotRegExp)
 }).optional(),
   "serviceIds": zod.array(zod.string()).max(createPrescriptionBodyServiceIdsMax).optional(),
@@ -895,6 +901,11 @@ export const UpdatePrescriptionParams = zod.object({
 
 export const updatePrescriptionBodyTreatmentScheduleDurationDaysMin = 1;
 export const updatePrescriptionBodyTreatmentScheduleDurationDaysMax = 90;
+
+export const updatePrescriptionBodyTreatmentScheduleWeekdaysItemMin = 0;
+export const updatePrescriptionBodyTreatmentScheduleWeekdaysItemMax = 6;
+
+export const updatePrescriptionBodyTreatmentScheduleWeekdaysMax = 7;
 
 export const updatePrescriptionBodyTreatmentScheduleSlotRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const updatePrescriptionBodyServiceIdsMax = 100;
@@ -948,7 +959,8 @@ export const UpdatePrescriptionBody = zod.looseObject({
   "treatmentSchedule": zod.object({
   "firstDate": zod.coerce.date(),
   "durationDays": zod.int().min(updatePrescriptionBodyTreatmentScheduleDurationDaysMin).max(updatePrescriptionBodyTreatmentScheduleDurationDaysMax),
-  "frequency": zod.enum(['daily', 'alternateDays']),
+  "frequency": zod.enum(['daily', 'alternateDays', 'selectedWeekdays']),
+  "weekdays": zod.array(zod.int().min(updatePrescriptionBodyTreatmentScheduleWeekdaysItemMin).max(updatePrescriptionBodyTreatmentScheduleWeekdaysItemMax)).max(updatePrescriptionBodyTreatmentScheduleWeekdaysMax).optional(),
   "slot": zod.string().regex(updatePrescriptionBodyTreatmentScheduleSlotRegExp)
 }).optional(),
   "serviceIds": zod.array(zod.string()).max(updatePrescriptionBodyServiceIdsMax).optional(),

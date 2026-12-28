@@ -234,18 +234,30 @@ function dateAfterDays(days: number): string {
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
 }
 
-type TreatmentFrequency = "daily" | "alternateDays";
+type TreatmentFrequency = "daily" | "alternateDays" | "selectedWeekdays";
+const weekdayOptions = [
+  { value: 0, shortLabel: "Sun", label: "Sunday" },
+  { value: 1, shortLabel: "Mon", label: "Monday" },
+  { value: 2, shortLabel: "Tue", label: "Tuesday" },
+  { value: 3, shortLabel: "Wed", label: "Wednesday" },
+  { value: 4, shortLabel: "Thu", label: "Thursday" },
+  { value: 5, shortLabel: "Fri", label: "Friday" },
+  { value: 6, shortLabel: "Sat", label: "Saturday" },
+];
 
-function treatmentDatesForPreview(firstDate: string, durationDays: number, frequency: TreatmentFrequency): string[] {
+function treatmentDatesForPreview(firstDate: string, durationDays: number, frequency: TreatmentFrequency, weekdays: number[]): string[] {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(firstDate) || !Number.isInteger(durationDays) || durationDays < 1 || durationDays > 90) return [];
+  if (frequency === "selectedWeekdays" && weekdays.length === 0) return [];
   const start = new Date(`${firstDate}T00:00:00.000Z`);
   if (!Number.isFinite(start.getTime()) || start.toISOString().slice(0, 10) !== firstDate) return [];
   const dates: string[] = [];
   const interval = frequency === "daily" ? 1 : 2;
-  for (let offset = 0; offset < durationDays; offset += interval) {
+  for (let offset = 0; offset < durationDays; offset += frequency === "selectedWeekdays" ? 1 : interval) {
     const date = new Date(start);
     date.setUTCDate(date.getUTCDate() + offset);
-    dates.push(date.toISOString().slice(0, 10));
+    if (frequency !== "selectedWeekdays" || weekdays.includes(date.getUTCDay())) {
+      dates.push(date.toISOString().slice(0, 10));
+    }
   }
   return dates;
 }
@@ -1114,6 +1126,7 @@ export function PrescriptionsPage() {
   const [treatmentFirstDate, setTreatmentFirstDate] = useState(() => dateAfterDays(1));
   const [treatmentDurationDays, setTreatmentDurationDays] = useState(7);
   const [treatmentFrequency, setTreatmentFrequency] = useState<TreatmentFrequency>("daily");
+  const [selectedTreatmentWeekdays, setSelectedTreatmentWeekdays] = useState<number[]>([]);
   const [treatmentSlot, setTreatmentSlot] = useState("");
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
@@ -1158,10 +1171,7 @@ export function PrescriptionsPage() {
     ? (record(settingsQuery.data).services as unknown[]).map(record)
     : [];
   const selectedClinicServices = clinicServices.filter((service) => serviceIds.includes(text(service.id)));
-  const treatmentDates = treatmentDatesForPreview(treatmentFirstDate, treatmentDurationDays, treatmentFrequency);
-  const treatmentProcedureNames = selectedClinicServices
-    .filter((service) => text(service.category) !== "consultation")
-    .map((service) => displayServiceName(service.name));
+  const treatmentDates = treatmentDatesForPreview(treatmentFirstDate, treatmentDurationDays, treatmentFrequency, selectedTreatmentWeekdays);
   const previousPrescriptions = rows(patientPrescriptionsQuery.data).filter((prescription) => text(prescription._id) !== editingId);
   const viewedHandwritingPages = viewedPrescription ? handwritingPagesFrom(viewedPrescription) : [];
   const selectedHandwritingPages = selectedPrescription ? handwritingPagesFrom(selectedPrescription) : [];
@@ -1225,6 +1235,7 @@ export function PrescriptionsPage() {
     setTreatmentFirstDate(dateAfterDays(1));
     setTreatmentDurationDays(7);
     setTreatmentFrequency("daily");
+    setSelectedTreatmentWeekdays([]);
     setTreatmentSlot("");
     setItems([emptyRxItem()]);
     setServiceIds([]);
@@ -1248,6 +1259,7 @@ export function PrescriptionsPage() {
     setTreatmentFirstDate(dateAfterDays(1));
     setTreatmentDurationDays(7);
     setTreatmentFrequency("daily");
+    setSelectedTreatmentWeekdays([]);
     setTreatmentSlot("");
     setServiceIds(Array.isArray(source.serviceIds) ? source.serviceIds.map((id) => text(id)).filter(Boolean) : []);
     const oldItems: ApiRow[] = Array.isArray(source.items) ? (source.items as unknown[]).map((value) => record(value)) : [];
@@ -1301,8 +1313,8 @@ export function PrescriptionsPage() {
       purchaseSource: item.purchaseSource ?? "clinic",
     }));
     if (!patientId) return setError("Choose a patient.");
-    if (treatmentScheduleEnabled && !editingId && treatmentProcedureNames.length === 0) return setError("Select at least one procedure before scheduling treatment sessions.");
-    if (treatmentScheduleEnabled && !editingId && (!treatmentSlot || treatmentDates.length === 0)) return setError("Choose a valid first session date, duration and time.");
+    if (treatmentScheduleEnabled && !editingId && !selectedClinicServices.some((service) => text(service.category) !== "consultation")) return setError("Choose a procedure for the treatment schedule.");
+    if (treatmentScheduleEnabled && !editingId && (!treatmentSlot || treatmentDates.length === 0)) return setError("Choose valid session dates, course length and time.");
     if (items.some((item) => !item.medicineName.trim() && (item.dose.trim() || item.timing.trim() || item.instructions.trim() || item.quantity !== 7 || item.frequency !== "1-0-0" || item.duration !== "7 days"))) return setError("Choose a medicine for each started medicine row.");
     if (!cleanDiagnosis && !cleanComplaints && !cleanFindings && !cleanAdvice && cleanItems.length === 0 && !handwritingPages.some((page) => page.length > 0) && handwriting.length === 0 && serviceIds.length === 0) return setError("Add a clinical note, service, medicine or handwriting.");
     const data: PrescriptionInput = {
@@ -1320,6 +1332,7 @@ export function PrescriptionsPage() {
           firstDate: treatmentFirstDate,
           durationDays: treatmentDurationDays,
           frequency: treatmentFrequency,
+          ...(treatmentFrequency === "selectedWeekdays" ? { weekdays: selectedTreatmentWeekdays } : {}),
           slot: treatmentSlot,
         },
       } : {}),
@@ -1514,9 +1527,8 @@ export function PrescriptionsPage() {
           </section>
           <section className="prescription-form-section prescription-follow-up-section" aria-label="Prescription follow-up">
             <Field label="Follow-up date">
-              <div className="space-y-2">
-                <input className="input-control" type="date" value={followUpDate} onChange={(event) => setFollowUpDate(event.target.value)} />
-                <div className="flex flex-wrap gap-2" aria-label="Quick follow-up dates">
+              <div className="flex flex-nowrap items-center gap-2">
+                <div className="flex shrink-0 gap-2" aria-label="Quick follow-up dates">
                   {[15, 30].map((days) => {
                     const date = dateAfterDays(days);
                     return <Button
@@ -1525,20 +1537,18 @@ export function PrescriptionsPage() {
                       aria-pressed={followUpDate === date}
                       aria-label={`Set follow-up date ${days} days from today`}
                       data-testid={`button-follow-up-${days}-days`}
-                      className={followUpDate === date ? "border-primary bg-[#eaf2ed] text-primary" : ""}
+                      className={`whitespace-nowrap ${followUpDate === date ? "border-primary bg-[#eaf2ed] text-primary" : ""}`}
                       onClick={() => setFollowUpDate(date)}
                     >{days} days</Button>;
                   })}
                 </div>
+                <input className="input-control min-w-0 flex-1" type="date" value={followUpDate} onChange={(event) => setFollowUpDate(event.target.value)} />
               </div>
             </Field>
           </section>
           {!editingId && <section className="prescription-form-section" aria-labelledby="treatment-sessions-title">
             <div className="prescription-section-heading">
-              <div>
-                <h2 id="treatment-sessions-title">Treatment session bookings</h2>
-                <p>Optionally book a repeating series of procedure appointments.</p>
-              </div>
+              <h2 id="treatment-sessions-title">Treatment session bookings</h2>
             </div>
             <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-semibold">
               <input
@@ -1585,6 +1595,7 @@ export function PrescriptionsPage() {
                   >
                     <option value="daily">Daily</option>
                     <option value="alternateDays">Every other day</option>
+                    <option value="selectedWeekdays">Choose weekdays</option>
                   </Select>
                 </Field>
                 <Field label="Time for each session">
@@ -1598,12 +1609,25 @@ export function PrescriptionsPage() {
                   />
                 </Field>
               </div>
-              <p className="mt-3 text-sm text-muted-foreground">
-                {treatmentProcedureNames.length
-                  ? `Appointments will be created for ${treatmentProcedureNames.join(", ")} at the selected time.`
-                  : "Select at least one procedure in Visit type before saving this schedule."}
-                {" "}If a date is closed or the time is booked, the entire save is stopped without creating partial appointments.
-              </p>
+              {treatmentFrequency === "selectedWeekdays" && <div className="mt-4">
+                <span className="mb-2 block text-sm font-semibold">Session days</span>
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Choose treatment weekdays">
+                  {weekdayOptions.map((weekday) => {
+                    const selected = selectedTreatmentWeekdays.includes(weekday.value);
+                    return <Button
+                      key={weekday.value}
+                      type="button"
+                      aria-pressed={selected}
+                      aria-label={weekday.label}
+                      data-testid={`button-treatment-weekday-${weekday.value}`}
+                      className={`min-h-11 min-w-12 ${selected ? "border-primary bg-[#eaf2ed] text-primary" : ""}`}
+                      onClick={() => setSelectedTreatmentWeekdays((current) => selected
+                        ? current.filter((day) => day !== weekday.value)
+                        : [...current, weekday.value].sort((first, second) => first - second))}
+                    >{weekday.shortLabel}</Button>;
+                  })}
+                </div>
+              </div>}
               <div className="mt-3 flex flex-wrap gap-2" aria-label="Generated treatment session dates" data-testid="treatment-session-preview">
                 {treatmentDates.map((date, index) => <span key={date} className="inline-flex min-h-9 items-center border border-border bg-[#f8faf7] px-3 text-sm">
                   Session {index + 1}: {displayDate(date)}

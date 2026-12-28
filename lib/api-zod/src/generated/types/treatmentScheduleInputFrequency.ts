@@ -12,4 +12,5 @@ export type TreatmentScheduleInputFrequency = typeof TreatmentScheduleInputFrequ
 export const TreatmentScheduleInputFrequency = {
   daily: 'daily',
   alternateDays: 'alternateDays',
+  selectedWeekdays: 'selectedWeekdays',
 } as const;

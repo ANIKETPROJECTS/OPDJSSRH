@@ -1540,7 +1540,12 @@ components:
         durationDays: { type: integer, minimum: 1, maximum: 90 }
         frequency:
           type: string
-          enum: [daily, alternateDays]
+          enum: [daily, alternateDays, selectedWeekdays]
+        weekdays:
+          type: array
+          uniqueItems: true
+          maxItems: 7
+          items: { type: integer, minimum: 0, maximum: 6 }
         slot: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
       required: [firstDate, durationDays, frequency, slot]
     HandwritingUpdate:

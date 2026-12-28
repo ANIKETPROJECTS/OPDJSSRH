@@ -61,6 +61,21 @@ const handwritingPageInput = z.array(handwritingStrokeInput)
   .max(600)
   .refine((strokes) => strokes.reduce((sum, stroke) => sum + stroke.points.length, 0) <= 8000, "Handwriting exceeds the page limit.");
 
+const treatmentScheduleInput = z.object({
+  firstDate: dateString,
+  durationDays: z.number().int().min(1).max(90),
+  frequency: z.enum(["daily", "alternateDays", "selectedWeekdays"]),
+  weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+  slot: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+}).superRefine((schedule, context) => {
+  if (schedule.frequency === "selectedWeekdays" && (!schedule.weekdays || schedule.weekdays.length === 0)) {
+    context.addIssue({ code: "custom", path: ["weekdays"], message: "Choose at least one weekday." });
+  }
+  if (schedule.weekdays && new Set(schedule.weekdays).size !== schedule.weekdays.length) {
+    context.addIssue({ code: "custom", path: ["weekdays"], message: "Choose each weekday only once." });
+  }
+});
+
 export const prescriptionInput = z.object({
   patientId: z.string().min(1),
   appointmentId: z.string().nullable().optional(),
@@ -69,12 +84,7 @@ export const prescriptionInput = z.object({
   diagnosis: optionalText,
   advice: optionalText,
   followUpDate: dateString.nullable().optional(),
-  treatmentSchedule: z.object({
-    firstDate: dateString,
-    durationDays: z.number().int().min(1).max(90),
-    frequency: z.enum(["daily", "alternateDays"]),
-    slot: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-  }).optional(),
+  treatmentSchedule: treatmentScheduleInput.optional(),
   serviceIds: z.array(z.string().min(1).max(100)).max(100).optional(),
   handwriting: z.array(handwritingStrokeInput).max(600).refine((strokes) => strokes.reduce((sum, stroke) => sum + stroke.points.length, 0) <= 8000, "Handwriting exceeds the page limit.").optional(),
   handwritingPages: z.array(handwritingPageInput).max(10).optional(),
