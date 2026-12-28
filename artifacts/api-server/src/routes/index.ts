@@ -15,6 +15,8 @@ import {
   isPrescriptionPatientListRequest,
   isSharedSettingsRead,
   isDoctorRestrictedAppointmentMutation,
+  isDoctorPatientRecordRead,
+  isDoctorRestrictedPatientMutation,
   moduleForApiRequest,
 } from "../lib/module-access.mjs";
 
@@ -28,6 +30,14 @@ router.use((req, res, next) => {
   const path = req.path;
   if (isDoctorRestrictedAppointmentMutation(req.method, path, req.admin?.profile)) {
     res.status(403).json({ error: "Doctor accounts cannot reschedule, delete, or change appointment status." });
+    return;
+  }
+  if (isDoctorRestrictedPatientMutation(req.method, path, req.admin?.profile)) {
+    res.status(403).json({ error: "Doctor accounts can view patient records but cannot edit them." });
+    return;
+  }
+  if (isDoctorPatientRecordRead(req.method, path, req.admin?.profile)) {
+    requireAnyModuleAccess("appointments")(req, res, next);
     return;
   }
   const module = moduleForApiRequest(req.method, path, req.admin?.profile);

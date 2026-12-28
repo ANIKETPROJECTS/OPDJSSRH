@@ -205,6 +205,10 @@ router.get("/patients/:id/history", async (req, res): Promise<void> => {
     invalid(res, "Patient not found.");
     return;
   }
+  if (req.admin?.profile === "doctor" && !await AppointmentModel.exists({ patientId: id })) {
+    res.status(404).json({ error: "Patient record not found for this appointment workspace." });
+    return;
+  }
   const patient = await PatientModel.findById(id).select("_id");
   if (!patient) {
     res.status(404).json({ error: "Patient not found." });
@@ -212,10 +216,12 @@ router.get("/patients/:id/history", async (req, res): Promise<void> => {
   }
   const [appointments, prescriptions, bills] = await Promise.all([
     AppointmentModel.find({ patientId: id }).lean(),
-    req.admin?.role === "admin"
+    req.admin?.role === "admin" || (req.admin?.profile === "doctor" && req.admin.modules.includes("prescriptions"))
       ? PrescriptionModel.find({ patientId: id }).select("-handwriting -handwritingPages").lean()
       : Promise.resolve([]),
-    BillModel.find({ patientId: id }).lean(),
+    req.admin?.profile !== "doctor" || req.admin.modules.includes("billing")
+      ? BillModel.find({ patientId: id }).lean()
+      : Promise.resolve([]),
   ]);
   const returns = await ReturnModel.find({ type: "sale", referenceId: { $in: bills.map((bill) => bill._id) } }).lean();
   const entries = [
@@ -233,6 +239,10 @@ router.get("/patients/:id/history", async (req, res): Promise<void> => {
 router.get("/patients/:id", async (req, res): Promise<void> => {
   if (!validId(req.params.id)) {
     res.status(404).json({ error: "Patient not found." });
+    return;
+  }
+  if (req.admin?.profile === "doctor" && !await AppointmentModel.exists({ patientId: req.params.id })) {
+    res.status(404).json({ error: "Patient record not found for this appointment workspace." });
     return;
   }
   const patient = await PatientModel.findById(req.params.id).lean();

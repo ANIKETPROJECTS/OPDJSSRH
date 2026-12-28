@@ -538,10 +538,12 @@ export function PatientRecordPage({ id }: { id: string }) {
   const patientQuery = useGetPatient(id, { query: { staleTime: 0, refetchOnWindowFocus: true } });
   const historyQuery = useGetPatientHistory(id);
   const activePatient = record(patientQuery.data);
+  const canEditPatient = Boolean(sessionQuery.data?.role === "admin"
+    || (sessionQuery.data?.profile !== "doctor" && sessionQuery.data?.modules.includes("patients")));
 
   return pageFrame(
     <>
-      <PageTitle title={text(activePatient.name, "Patient record")} action={<Link href={routeWithSource(`/patients/${id}/edit`, getCurrentAppRoute())} className="button-primary">Edit patient</Link>} />
+      <PageTitle title={text(activePatient.name, "Patient record")} action={canEditPatient ? <Link href={routeWithSource(`/patients/${id}/edit`, getCurrentAppRoute())} className="button-primary">Edit patient</Link> : undefined} />
       {patientQuery.isLoading ? <LoadingBlock /> : patientQuery.isError ? <ErrorNotice error={patientQuery.error} fallback="The patient could not be opened." /> : (
         <div className="space-y-6">
           <section className="rounded-xl border border-border bg-white p-5 shadow-sm md:p-7" aria-label="Patient registration details">

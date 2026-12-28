@@ -149,7 +149,7 @@ function AppRoutes() {
         <Route path="/settings" component={SettingsRoute} />
         <Route path="/patients" component={PatientsRoute} />
         <Route path="/patients/new" component={PatientNewRoute} />
-        <Route path="/patients/:id/edit">{(params) => <ProtectedRoute><PatientFormPage id={params.id} /></ProtectedRoute>}</Route>
+        <Route path="/patients/:id/edit">{(params) => <ProtectedRoute requiredModule="patients" denyProfile="doctor"><PatientFormPage id={params.id} /></ProtectedRoute>}</Route>
         <Route path="/patients/:id">{(params) => <ProtectedRoute><PatientRecordPage id={params.id} /></ProtectedRoute>}</Route>
         <Route path="/appointments" component={AppointmentsRoute} />
         <Route path="/prescriptions" component={PrescriptionsRoute} />
@@ -279,7 +279,7 @@ function SettingsRoute() {
   return <AppShell session={session.data}>{session.data.role === 'admin' ? <SettingsPage session={session.data} /> : <AccountSettingsPage session={session.data} />}</AppShell>;
 }
 
-function ProtectedRoute({ children, requiredModule, profile }: { children: ReactNode; requiredModule?: ClinicModule; profile?: 'receptionist' | 'doctor' }) {
+function ProtectedRoute({ children, requiredModule, profile, denyProfile }: { children: ReactNode; requiredModule?: ClinicModule; profile?: 'receptionist' | 'doctor'; denyProfile?: 'receptionist' | 'doctor' }) {
   const session = useGetAdminSession({ query: { retry: false } });
   const [, setLocation] = useLocation();
   useEffect(() => {
@@ -287,14 +287,16 @@ function ProtectedRoute({ children, requiredModule, profile }: { children: React
       setLocation(firstAllowedRoute(session.data));
     } else if (session.data && profile && !matchesProfile(session.data, profile)) {
       setLocation(firstAllowedRoute(session.data));
+    } else if (session.data && denyProfile && session.data.profile === denyProfile) {
+      setLocation(firstAllowedRoute(session.data));
     }
-  }, [requiredModule, profile, session.data, setLocation]);
+  }, [requiredModule, profile, denyProfile, session.data, setLocation]);
   useEffect(() => {
     if (!session.isLoading && !session.data) setLocation('/login');
   }, [session.isLoading, session.data, setLocation]);
   if (session.isLoading) return <LoadingPage label="Loading clinic workspace" />;
   if (!session.data) return <LoadingPage label="Taking you to sign in" />;
-  if ((requiredModule && !hasModule(session.data, requiredModule)) || (profile && !matchesProfile(session.data, profile))) return <LoadingPage label="Opening your assigned workspace" />;
+  if ((requiredModule && !hasModule(session.data, requiredModule)) || (profile && !matchesProfile(session.data, profile)) || (denyProfile && session.data.profile === denyProfile)) return <LoadingPage label="Opening your assigned workspace" />;
   return <AppShell session={session.data}>{children}</AppShell>;
 }
 

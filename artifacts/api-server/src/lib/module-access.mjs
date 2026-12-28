@@ -33,6 +33,21 @@ export function isDoctorRestrictedAppointmentMutation(method, path, profile = nu
   );
 }
 
+export function isDoctorPatientRecordRead(method, path, profile = null) {
+  if (profile !== "doctor" || String(method ?? "GET").toUpperCase() !== "GET") return false;
+  const segments = String(path ?? "").split("/").filter(Boolean);
+  return segments[0] === "patients"
+    && (segments.length === 2 || (segments.length === 3 && segments[2] === "history"));
+}
+
+export function isDoctorRestrictedPatientMutation(method, path, profile = null) {
+  const verb = String(method ?? "GET").toUpperCase();
+  const route = String(path ?? "");
+  return profile === "doctor"
+    && route.startsWith("/patients")
+    && ["POST", "PUT", "PATCH", "DELETE"].includes(verb);
+}
+
 export function isSharedSettingsRead(method, path) {
   return String(method ?? "GET").toUpperCase() === "GET" && path.startsWith("/settings");
 }

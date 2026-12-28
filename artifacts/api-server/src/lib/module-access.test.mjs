@@ -4,6 +4,8 @@ import {
   isPrescriptionMedicineLookup,
   isPrescriptionPatientListRequest,
   isDoctorRestrictedAppointmentMutation,
+  isDoctorPatientRecordRead,
+  isDoctorRestrictedPatientMutation,
   isSharedSettingsRead,
   moduleForApiRequest,
 } from "./module-access.mjs";
@@ -40,6 +42,18 @@ test("doctors cannot mutate existing appointment schedules or status", () => {
   assert.equal(isDoctorRestrictedAppointmentMutation("GET", "/appointments/abc", "doctor"), false);
   assert.equal(isDoctorRestrictedAppointmentMutation("POST", "/appointments", "doctor"), true);
   assert.equal(isDoctorRestrictedAppointmentMutation("DELETE", "/appointments/abc", "receptionist"), false);
+});
+
+test("doctors may read an appointment-linked patient record but cannot edit patients", () => {
+  assert.equal(isDoctorPatientRecordRead("GET", "/patients/abc", "doctor"), true);
+  assert.equal(isDoctorPatientRecordRead("GET", "/patients/abc/history", "doctor"), true);
+  assert.equal(isDoctorPatientRecordRead("GET", "/patients", "doctor"), false);
+  assert.equal(isDoctorPatientRecordRead("GET", "/patients/abc/edit", "doctor"), false);
+  assert.equal(isDoctorRestrictedPatientMutation("POST", "/patients", "doctor"), true);
+  assert.equal(isDoctorRestrictedPatientMutation("PUT", "/patients/abc", "doctor"), true);
+  assert.equal(isDoctorRestrictedPatientMutation("DELETE", "/patients/abc", "doctor"), true);
+  assert.equal(isDoctorRestrictedPatientMutation("PATCH", "/patients/abc/archive", "doctor"), true);
+  assert.equal(isDoctorRestrictedPatientMutation("PUT", "/patients/abc", "receptionist"), false);
 });
 
 test("leaves public and authentication endpoints outside module gates", () => {
