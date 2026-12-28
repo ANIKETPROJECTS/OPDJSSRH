@@ -26,9 +26,11 @@ export function moduleForApiRequest(method, path, profile = null) {
 
 export function isDoctorRestrictedAppointmentMutation(method, path, profile = null) {
   const verb = String(method ?? "GET").toUpperCase();
-  return profile === "doctor"
-    && String(path ?? "").startsWith("/appointments/")
-    && ["PUT", "PATCH", "DELETE"].includes(verb);
+  const route = String(path ?? "");
+  return profile === "doctor" && (
+    (route === "/appointments" && verb === "POST")
+    || (route.startsWith("/appointments/") && ["PUT", "PATCH", "DELETE"].includes(verb))
+  );
 }
 
 export function isSharedSettingsRead(method, path) {

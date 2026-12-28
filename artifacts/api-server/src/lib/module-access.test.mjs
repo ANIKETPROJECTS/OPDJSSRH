@@ -38,7 +38,7 @@ test("doctors cannot mutate existing appointment schedules or status", () => {
   assert.equal(isDoctorRestrictedAppointmentMutation("PATCH", "/appointments/abc/status", "doctor"), true);
   assert.equal(isDoctorRestrictedAppointmentMutation("DELETE", "/appointments/abc", "doctor"), true);
   assert.equal(isDoctorRestrictedAppointmentMutation("GET", "/appointments/abc", "doctor"), false);
-  assert.equal(isDoctorRestrictedAppointmentMutation("POST", "/appointments", "doctor"), false);
+  assert.equal(isDoctorRestrictedAppointmentMutation("POST", "/appointments", "doctor"), true);
   assert.equal(isDoctorRestrictedAppointmentMutation("DELETE", "/appointments/abc", "receptionist"), false);
 });
 
