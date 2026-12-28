@@ -1,8 +1,10 @@
 import bcrypt from "bcryptjs";
+import mongoose from "mongoose";
 import { Router, type IRouter } from "express";
 import {
   ChangeAdminPasswordBody,
   ChangeAdminPasswordResponse,
+  CreateStaffUserBody,
   GetAdminSessionResponse,
   GetReceptionistAccountResponse,
   LoginAdminBody,
@@ -10,6 +12,7 @@ import {
   LogoutAdminResponse,
   UpdateReceptionistAccountBody,
   UpdateReceptionistAccountResponse,
+  UpdateStaffUserBody,
 } from "@workspace/api-zod";
 import {
   clearSessionCookieOptions,
@@ -20,7 +23,8 @@ import {
   SESSION_COOKIE_BY_ROLE,
   sessionCookieOptions,
 } from "../lib/auth";
-import { AdminModel, ReceptionistAccountModel } from "../modules/accounts/models";
+import { AdminModel, ReceptionistAccountModel, StaffAccountModel } from "../modules/accounts/models";
+import { allClinicModules, type ClinicModule } from "../lib/auth";
 
 const router: IRouter = Router();
 const MAX_FAILED_ATTEMPTS = 15;
@@ -35,15 +39,38 @@ router.post("/login", async (req, res): Promise<void> => {
   }
 
   const identifier = parsed.data.identifier.trim().toLowerCase();
-  const [admin, receptionist] = await Promise.all([
+  const [admin, receptionist, staff] = await Promise.all([
     AdminModel.findOne({ email: identifier }),
     ReceptionistAccountModel.findOne({
       $or: [{ username: identifier }, { displayIdentifier: identifier }],
     }),
+    StaffAccountModel.findOne({ username: identifier, active: true }),
   ]);
   const candidates = [
-    ...(admin ? [{ account: admin, role: "admin" as const }] : []),
-    ...(receptionist ? [{ account: receptionist, role: "receptionist" as const }] : []),
+    ...(admin ? [{
+      account: admin,
+      role: "admin" as const,
+      loginIdentifier: admin.email,
+      displayName: "Administrator",
+      profile: "admin" as const,
+      modules: allClinicModules(),
+    }] : []),
+    ...(receptionist ? [{
+      account: receptionist,
+      role: "receptionist" as const,
+      loginIdentifier: receptionist.displayIdentifier || receptionist.username,
+      displayName: receptionist.displayName,
+      profile: "receptionist" as const,
+      modules: receptionist.modules as ClinicModule[],
+    }] : []),
+    ...(staff ? [{
+      account: staff,
+      role: "staff" as const,
+      loginIdentifier: staff.username,
+      displayName: staff.displayName,
+      profile: staff.profile,
+      modules: staff.modules as ClinicModule[],
+    }] : []),
   ];
   if (candidates.length === 0) {
     await bcrypt.compare(parsed.data.password, DUMMY_PASSWORD_HASH);
@@ -112,14 +139,10 @@ router.post("/login", async (req, res): Promise<void> => {
     return;
   }
 
-  const { account, role } = matches[0]!;
+  const { account, role, loginIdentifier, displayName, profile, modules } = matches[0]!;
   account.failedAttempts = 0;
   account.lockedUntil = null;
   await account.save();
-  const loginIdentifier = role === "admin"
-    ? admin!.email
-    : receptionist!.displayIdentifier || receptionist!.username;
-  const displayName = role === "admin" ? "Administrator" : receptionist!.displayName;
   const token = createSessionToken(
     account.id,
     loginIdentifier,
@@ -128,7 +151,13 @@ router.post("/login", async (req, res): Promise<void> => {
     account.sessionVersion,
   );
   res.cookie(SESSION_COOKIE_BY_ROLE[role], token, sessionCookieOptions());
-  res.json(LoginAdminResponse.parse({ identifier: loginIdentifier, displayName, role }));
+  res.json(LoginAdminResponse.parse({
+    identifier: loginIdentifier,
+    displayName,
+    role,
+    profile,
+    modules,
+  }));
 });
 
 router.use(requireSession);
@@ -136,6 +165,11 @@ router.use(requireSession);
 router.post("/logout", async (req, res): Promise<void> => {
   if (req.admin?.role === "receptionist") {
     await ReceptionistAccountModel.updateOne(
+      { _id: req.admin.id },
+      { $inc: { sessionVersion: 1 } },
+    );
+  } else if (req.admin?.role === "staff") {
+    await StaffAccountModel.updateOne(
       { _id: req.admin.id },
       { $inc: { sessionVersion: 1 } },
     );
@@ -158,6 +192,8 @@ router.get("/me", (req, res): void => {
     identifier: req.admin?.identifier,
     displayName: req.admin?.displayName,
     role: req.admin?.role,
+    profile: req.admin?.profile ?? "admin",
+    modules: req.admin?.modules ?? [],
   }));
 });
 
@@ -203,7 +239,7 @@ router.put("/password", requireAdmin, async (req, res): Promise<void> => {
 
 router.get("/receptionist", requireAdmin, async (_req, res): Promise<void> => {
   const account = await ReceptionistAccountModel.findOne({ singleton: "tanya" })
-    .select("username displayName")
+    .select("username displayName modules")
     .lean();
   if (!account) {
     res.status(404).json({ error: "The receptionist account is not configured yet." });
@@ -212,6 +248,7 @@ router.get("/receptionist", requireAdmin, async (_req, res): Promise<void> => {
   res.json(GetReceptionistAccountResponse.parse({
     username: account.username,
     displayName: account.displayName,
+    modules: account.modules,
   }));
 });
 
@@ -223,7 +260,8 @@ router.put("/receptionist", requireAdmin, async (req, res): Promise<void> => {
     username.length < 3 ||
     username.length > 120 ||
     /[\u0000-\u001f\u007f]/.test(username) ||
-    (parsed.data.password !== undefined && parsed.data.password.length < 12)
+    (parsed.data.password !== undefined && parsed.data.password.length < 12) ||
+    (parsed.data.modules !== undefined && parsed.data.modules.length === 0)
   ) {
     res.status(400).json({ error: "Use a 3–120 character username without control characters and, if changing the password, at least 12 characters." });
     return;
@@ -234,11 +272,18 @@ router.put("/receptionist", requireAdmin, async (req, res): Promise<void> => {
     res.status(404).json({ error: "The receptionist account is not configured yet." });
     return;
   }
+  const conflictingStaff = await StaffAccountModel.exists({ username, _id: { $ne: account._id } });
+  const conflictingAdmin = await AdminModel.exists({ email: username });
+  if (conflictingStaff || conflictingAdmin) {
+    res.status(409).json({ error: "That username is already in use." });
+    return;
+  }
 
   account.username = username;
   if (parsed.data.password) {
     account.passwordHash = await bcrypt.hash(parsed.data.password, 12);
   }
+  if (parsed.data.modules) account.modules = parsed.data.modules as ClinicModule[];
   account.sessionVersion += 1;
   account.failedAttempts = 0;
   account.lockedUntil = null;
@@ -255,7 +300,144 @@ router.put("/receptionist", requireAdmin, async (req, res): Promise<void> => {
   res.json(UpdateReceptionistAccountResponse.parse({
     username: account.username,
     displayName: account.displayName,
+    modules: account.modules,
   }));
+});
+
+async function staffUsernameIsInUse(username: string, exceptId?: string): Promise<boolean> {
+  const [admin, receptionist, staff] = await Promise.all([
+    AdminModel.exists({ email: username }),
+    ReceptionistAccountModel.exists({
+      $or: [{ username }, { displayIdentifier: username }],
+    }),
+    StaffAccountModel.exists({
+      username,
+      ...(exceptId ? { _id: { $ne: exceptId } } : {}),
+    }),
+  ]);
+  return Boolean(admin || receptionist || staff);
+}
+
+function validStaffIdentity(displayName: string, username: string): boolean {
+  return displayName.trim().length > 0 &&
+    displayName.trim().length <= 120 &&
+    username.length >= 3 &&
+    username.length <= 120 &&
+    !/[\u0000-\u001f\u007f]/.test(username);
+}
+
+function serializeStaffUser(user: {
+  id?: string;
+  _id?: unknown;
+  displayName: string;
+  username: string;
+  profile: "receptionist" | "doctor";
+  modules: string[];
+  active: boolean;
+}) {
+  return {
+    id: user.id ?? String(user._id),
+    displayName: user.displayName,
+    username: user.username,
+    profile: user.profile,
+    modules: user.modules,
+    active: user.active,
+  };
+}
+
+router.get("/users", requireAdmin, async (_req, res): Promise<void> => {
+  const users = await StaffAccountModel.find()
+    .select("_id displayName username profile modules active")
+    .sort({ displayName: 1, username: 1 })
+    .lean();
+  res.json({ items: users.map(serializeStaffUser), total: users.length });
+});
+
+router.post("/users", requireAdmin, async (req, res): Promise<void> => {
+  const parsed = CreateStaffUserBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Enter a name, username, password, profile, and at least one module." });
+    return;
+  }
+  const displayName = parsed.data.displayName.trim();
+  const username = parsed.data.username.trim().toLowerCase();
+  if (!validStaffIdentity(displayName, username)) {
+    res.status(400).json({ error: "Use a name up to 120 characters and a username of 3–120 characters." });
+    return;
+  }
+  if (parsed.data.modules.length === 0) {
+    res.status(400).json({ error: "Select at least one module." });
+    return;
+  }
+  if (await staffUsernameIsInUse(username)) {
+    res.status(409).json({ error: "That username is already in use." });
+    return;
+  }
+  try {
+    const user = await StaffAccountModel.create({
+      displayName,
+      username,
+      passwordHash: await bcrypt.hash(parsed.data.password, 12),
+      profile: parsed.data.profile,
+      modules: parsed.data.modules as ClinicModule[],
+    });
+    res.status(201).json(serializeStaffUser(user));
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === 11000) {
+      res.status(409).json({ error: "That username is already in use." });
+      return;
+    }
+    throw error;
+  }
+});
+
+router.put("/users/:id", requireAdmin, async (req, res): Promise<void> => {
+  const parsed = UpdateStaffUserBody.safeParse(req.body);
+  const id = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
+  if (!mongoose.isValidObjectId(id) || !parsed.success || Object.keys(parsed.data).length === 0) {
+    res.status(400).json({ error: "Choose a valid account and provide at least one change." });
+    return;
+  }
+  const user = await StaffAccountModel.findById(id);
+  if (!user) {
+    res.status(404).json({ error: "Staff account not found." });
+    return;
+  }
+
+  const displayName = parsed.data.displayName?.trim() ?? user.displayName;
+  const username = parsed.data.username?.trim().toLowerCase() ?? user.username;
+  if (!validStaffIdentity(displayName, username)) {
+    res.status(400).json({ error: "Use a name up to 120 characters and a username of 3–120 characters." });
+    return;
+  }
+  if (parsed.data.modules && parsed.data.modules.length === 0) {
+    res.status(400).json({ error: "Select at least one module." });
+    return;
+  }
+  if (username !== user.username && await staffUsernameIsInUse(username, id)) {
+    res.status(409).json({ error: "That username is already in use." });
+    return;
+  }
+
+  user.displayName = displayName;
+  user.username = username;
+  if (parsed.data.profile) user.profile = parsed.data.profile;
+  if (parsed.data.modules) user.modules = parsed.data.modules as ClinicModule[];
+  if (parsed.data.active !== undefined) user.active = parsed.data.active;
+  if (parsed.data.password) user.passwordHash = await bcrypt.hash(parsed.data.password, 12);
+  user.sessionVersion += 1;
+  user.failedAttempts = 0;
+  user.lockedUntil = null;
+  try {
+    await user.save();
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === 11000) {
+      res.status(409).json({ error: "That username is already in use." });
+      return;
+    }
+    throw error;
+  }
+  res.json(serializeStaffUser(user));
 });
 
 export default router;

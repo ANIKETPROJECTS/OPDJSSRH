@@ -1,4 +1,4 @@
-const SESSION_ROLES = new Set(["admin", "receptionist"]);
+const SESSION_ROLES = new Set(["admin", "receptionist", "staff"]);
 
 export function tokenRoleMatchesSelectedRole(selectedRole, tokenRole) {
   if (!SESSION_ROLES.has(selectedRole)) return false;

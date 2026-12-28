@@ -527,7 +527,7 @@ export function PatientRecordPage({ id }: { id: string }) {
             </div>
           </section>
           <div className="border-t border-border pt-6">
-            <div className="mb-4 flex flex-wrap items-center gap-2"><History size={18} className="text-primary" /><h2 className="text-lg font-semibold">Visit history</h2>{sessionQuery.data?.role === "admin" && <Link href={routeWithSource(`/prescriptions?patientId=${encodeURIComponent(id)}`, getCurrentAppRoute())} className="button-secondary ml-auto">View prescriptions</Link>}</div>
+            <div className="mb-4 flex flex-wrap items-center gap-2"><History size={18} className="text-primary" /><h2 className="text-lg font-semibold">Visit history</h2>{sessionQuery.data && (sessionQuery.data.role === "admin" || (sessionQuery.data.profile === "doctor" && sessionQuery.data.modules.includes("prescriptions"))) && <Link href={routeWithSource(`/prescriptions?patientId=${encodeURIComponent(id)}`, getCurrentAppRoute())} className="button-secondary ml-auto">View prescriptions</Link>}</div>
             {historyQuery.isLoading ? <LoadingBlock /> : historyQuery.isError ? <ErrorNotice error={historyQuery.error} fallback="Patient history could not be loaded." /> : <PatientHistory events={rows(historyQuery.data)} patientId={id} />}
           </div>
         </div>

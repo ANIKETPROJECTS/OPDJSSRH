@@ -87,7 +87,7 @@ export async function initializeAdmin(): Promise<void> {
 
 async function initializeReceptionistAccount(): Promise<void> {
   const existing = await ReceptionistAccountModel.findOne({ singleton: "tanya" })
-    .select("_id username displayName displayIdentifier passwordSecretSyncVersion sessionVersion")
+    .select("_id username displayName displayIdentifier modules passwordSecretSyncVersion sessionVersion")
     .lean();
   if (existing) {
     const updates: Record<string, unknown> = {};
@@ -99,6 +99,9 @@ async function initializeReceptionistAccount(): Promise<void> {
     }
     if (!existing.displayIdentifier) {
       updates.displayIdentifier = "madhuri@gmail.com";
+    }
+    if (!Array.isArray(existing.modules) || existing.modules.length === 0) {
+      updates.modules = ["dashboard", "patients", "appointments", "prescriptions", "pharmacy", "billing", "settings"];
     }
     const password = process.env.RECEPTIONIST_PASSWORD;
     if (

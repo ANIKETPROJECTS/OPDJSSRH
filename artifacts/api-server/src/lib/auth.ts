@@ -1,6 +1,6 @@
 import type { RequestHandler } from "express";
 import jwt, { type JwtPayload } from "jsonwebtoken";
-import { AdminModel, ReceptionistAccountModel } from "../modules/accounts/models";
+import { AdminModel, ReceptionistAccountModel, StaffAccountModel } from "../modules/accounts/models";
 import { isAdministratorRole } from "./auth-role.mjs";
 import { sameOriginMutationAllowed } from "./same-origin-request.mjs";
 import {
@@ -19,12 +19,24 @@ export {
   sessionCookieOptions,
 };
 export const SESSION_ROLE_HEADER = "x-skinveda-session-role";
-export type SessionRole = "admin" | "receptionist";
+export type SessionRole = "admin" | "receptionist" | "staff";
+export type ClinicModule =
+  | "dashboard"
+  | "patients"
+  | "appointments"
+  | "prescriptions"
+  | "pharmacy"
+  | "billing"
+  | "reports"
+  | "settings";
+export type StaffProfile = "receptionist" | "doctor";
 export type SessionUser = {
   id: string;
   identifier: string;
   displayName: string;
   role: SessionRole;
+  profile?: StaffProfile;
+  modules: ClinicModule[];
 };
 
 export function getJwtSecret(): string {
@@ -60,7 +72,7 @@ export const requireSession: RequestHandler = async (req, res, next) => {
   const requestedRole = req.get(SESSION_ROLE_HEADER);
   const legacyToken = req.cookies?.[LEGACY_SESSION_COOKIE];
   const role: SessionRole | null =
-    requestedRole === "admin" || requestedRole === "receptionist"
+    requestedRole === "admin" || requestedRole === "receptionist" || requestedRole === "staff"
       ? requestedRole
       : !requestedRole && legacyToken
         ? "admin"
@@ -91,16 +103,23 @@ export const requireSession: RequestHandler = async (req, res, next) => {
         res.status(401).json({ error: "Sign in to continue." });
         return;
       }
-      req.admin = { id: account.id, identifier: account.email, displayName: "Administrator", role };
+      req.admin = {
+        id: account.id,
+        identifier: account.email,
+        displayName: "Administrator",
+        role,
+        profile: undefined,
+        modules: allClinicModules(),
+      };
       if (legacyToken) {
         if (!req.cookies?.[SESSION_COOKIE_BY_ROLE.admin]) {
           res.cookie(SESSION_COOKIE_BY_ROLE.admin, token, sessionCookieOptions());
         }
         res.clearCookie(LEGACY_SESSION_COOKIE, clearSessionCookieOptions());
       }
-    } else {
+    } else if (role === "receptionist") {
       const account = await ReceptionistAccountModel.findById(payload.sub)
-        .select("_id username displayIdentifier displayName sessionVersion");
+        .select("_id username displayIdentifier displayName modules sessionVersion");
       if (!account || payload.version !== account.sessionVersion) {
         res.status(401).json({ error: "Sign in to continue." });
         return;
@@ -110,6 +129,23 @@ export const requireSession: RequestHandler = async (req, res, next) => {
         identifier: account.displayIdentifier || account.username,
         displayName: account.displayName,
         role,
+        profile: "receptionist",
+        modules: account.modules as ClinicModule[],
+      };
+    } else {
+      const account = await StaffAccountModel.findById(payload.sub)
+        .select("_id username displayName profile modules active sessionVersion");
+      if (!account || !account.active || payload.version !== account.sessionVersion) {
+        res.status(401).json({ error: "Sign in to continue." });
+        return;
+      }
+      req.admin = {
+        id: account.id,
+        identifier: account.username,
+        displayName: account.displayName,
+        role,
+        profile: account.profile as StaffProfile,
+        modules: account.modules as ClinicModule[],
       };
     }
     next();
@@ -125,6 +161,32 @@ export const requireAdmin: RequestHandler = (req, res, next) => {
   }
   next();
 };
+
+export function requireModuleAccess(module: ClinicModule): RequestHandler {
+  return requireAnyModuleAccess(module);
+}
+
+export function requireAnyModuleAccess(...modules: ClinicModule[]): RequestHandler {
+  return (req, res, next) => {
+    if (req.admin?.role === "admin" || modules.some((module) => req.admin?.modules.includes(module))) {
+      next();
+      return;
+    }
+    res.status(403).json({ error: "Your account does not have access to this module." });
+  };
+}
+
+export const requireDoctorOrAdmin: RequestHandler = (req, res, next) => {
+  if (req.admin?.role === "admin" || req.admin?.profile === "doctor") {
+    next();
+    return;
+  }
+  res.status(403).json({ error: "Doctor access is required." });
+};
+
+export function allClinicModules(): ClinicModule[] {
+  return ["dashboard", "patients", "appointments", "prescriptions", "pharmacy", "billing", "reports", "settings"];
+}
 
 declare global {
   namespace Express {

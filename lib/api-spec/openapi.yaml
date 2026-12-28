@@ -180,7 +180,7 @@ paths:
     post:
       operationId: loginAdmin
       tags: [auth]
-      summary: Start an administrator or receptionist session
+      summary: Start an administrator, receptionist, or managed staff session
       requestBody:
         required: true
         content:
@@ -289,6 +289,75 @@ paths:
           description: Administrator access required
         "404":
           description: Receptionist account is not configured
+        "409":
+          description: Username is already in use
+  /auth/users:
+    get:
+      operationId: listStaffUsers
+      tags: [auth]
+      summary: List staff accounts
+      responses:
+        "200":
+          description: Staff accounts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffUserCollection"
+        "403":
+          description: Administrator access required
+    post:
+      operationId: createStaffUser
+      tags: [auth]
+      summary: Create a staff account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffUserInput"
+      responses:
+        "201":
+          description: Staff account created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffUser"
+        "400":
+          description: Staff details or module access are invalid
+        "403":
+          description: Administrator access required
+        "409":
+          description: Username is already in use
+  /auth/users/{id}:
+    put:
+      operationId: updateStaffUser
+      tags: [auth]
+      summary: Update a staff account
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffUserUpdate"
+      responses:
+        "200":
+          description: Staff account updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffUser"
+        "400":
+          description: Staff details or module access are invalid
+        "403":
+          description: Administrator access required
+        "404":
+          description: Staff account not found
         "409":
           description: Username is already in use
   /settings:
@@ -1711,20 +1780,81 @@ components:
       properties:
         identifier: { type: string }
         displayName: { type: string }
-        role: { type: string, enum: [admin, receptionist] }
-      required: [identifier, displayName, role]
+        role: { type: string, enum: [admin, receptionist, staff] }
+        profile: { type: string, enum: [admin, receptionist, doctor] }
+        modules:
+          type: array
+          items: { $ref: "#/components/schemas/ClinicModule" }
+      required: [identifier, displayName, role, profile, modules]
     ReceptionistAccount:
       type: object
       properties:
         username: { type: string }
         displayName: { type: string }
-      required: [username, displayName]
+        modules:
+          type: array
+          items: { $ref: "#/components/schemas/ClinicModule" }
+      required: [username, displayName, modules]
     ReceptionistAccountUpdate:
       type: object
       properties:
         username: { type: string, minLength: 3, maxLength: 120 }
         password: { type: string, minLength: 12, maxLength: 200 }
+        modules:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/ClinicModule" }
       required: [username]
+    ClinicModule:
+      type: string
+      enum: [dashboard, patients, appointments, prescriptions, pharmacy, billing, reports, settings]
+    StaffProfile:
+      type: string
+      enum: [receptionist, doctor]
+    StaffUser:
+      type: object
+      properties:
+        id: { type: string }
+        displayName: { type: string }
+        username: { type: string }
+        profile: { $ref: "#/components/schemas/StaffProfile" }
+        modules:
+          type: array
+          items: { $ref: "#/components/schemas/ClinicModule" }
+        active: { type: boolean }
+      required: [id, displayName, username, profile, modules, active]
+    StaffUserCollection:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/StaffUser" }
+        total: { type: integer }
+      required: [items, total]
+    StaffUserInput:
+      type: object
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 120 }
+        username: { type: string, minLength: 3, maxLength: 120 }
+        password: { type: string, minLength: 12, maxLength: 200 }
+        profile: { $ref: "#/components/schemas/StaffProfile" }
+        modules:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/ClinicModule" }
+      required: [displayName, username, password, profile, modules]
+    StaffUserUpdate:
+      type: object
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 120 }
+        username: { type: string, minLength: 3, maxLength: 120 }
+        password: { type: string, minLength: 12, maxLength: 200 }
+        profile: { $ref: "#/components/schemas/StaffProfile" }
+        modules:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/ClinicModule" }
+        active: { type: boolean }
     PasswordChangeInput:
       type: object
       properties:

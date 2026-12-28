@@ -7,6 +7,7 @@
  */
 
 export * from './adminSession';
+export * from './adminSessionProfile';
 export * from './adminSessionRole';
 export * from './appointmentInput';
 export * from './appointmentInputType';
@@ -18,6 +19,7 @@ export * from './billLineInputType';
 export * from './billMedicineProvidedInput';
 export * from './clinicDetails';
 export * from './clinicHours';
+export * from './clinicModule';
 export * from './clinicPrintAssetUpload';
 export * from './clinicPrintAssetUploadInput';
 export * from './clinicService';
@@ -79,6 +81,11 @@ export * from './receptionistAccountUpdate';
 export * from './recordResponse';
 export * from './returnInput';
 export * from './returnItem';
+export * from './staffProfile';
+export * from './staffUser';
+export * from './staffUserCollection';
+export * from './staffUserInput';
+export * from './staffUserUpdate';
 export * from './stockAdjustmentInput';
 export * from './successMessage';
 export * from './supplierInput';

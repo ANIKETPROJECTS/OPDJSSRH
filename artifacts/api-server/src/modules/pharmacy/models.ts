@@ -118,7 +118,7 @@ const invoiceExtractionSchema = new Schema({
 const phoneInvoiceUploadSessionSchema = new Schema({
   tokenHash: { type: String, required: true, unique: true },
   ownerId: { type: Schema.Types.ObjectId, required: true },
-  ownerRole: { type: String, enum: ["admin", "receptionist"], required: true },
+  ownerRole: { type: String, enum: ["admin", "receptionist", "staff"], required: true },
   status: { type: String, enum: ["waiting", "processing", "ready", "failed"], required: true, default: "waiting" },
   expiresAt: { type: Date, required: true },
   extractionId: { type: Schema.Types.ObjectId, default: null },

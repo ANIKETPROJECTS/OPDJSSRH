@@ -12,10 +12,10 @@ const NO_BODY_STATUS = new Set([204, 205, 304]);
 const DEFAULT_JSON_ACCEPT = "application/json, application/problem+json";
 export const ACTIVE_SESSION_ROLE_KEY = "skinveda.activeSessionRole";
 const SESSION_ROLE_HEADER = "x-skinveda-session-role";
-export type ActiveSessionRole = "admin" | "receptionist";
+export type ActiveSessionRole = "admin" | "receptionist" | "staff";
 
 function isSessionRole(value: unknown): value is ActiveSessionRole {
-  return value === "admin" || value === "receptionist";
+  return value === "admin" || value === "receptionist" || value === "staff";
 }
 
 export function getActiveSessionRoleHeaders(): Record<string, string> {
@@ -23,9 +23,10 @@ export function getActiveSessionRoleHeaders(): Record<string, string> {
   try {
     const path = window.location.pathname.replace(/\/+$/, "") || "/";
     if (path === "/receptionist") return { [SESSION_ROLE_HEADER]: "receptionist" };
-    if (path === "/login") return { [SESSION_ROLE_HEADER]: "admin" };
-
     const stored = window.sessionStorage.getItem(ACTIVE_SESSION_ROLE_KEY);
+    if (path === "/login") {
+      return { [SESSION_ROLE_HEADER]: isSessionRole(stored) ? stored : "admin" };
+    }
     if (isSessionRole(stored)) return { [SESSION_ROLE_HEADER]: stored };
     return stored === null ? {} : { [SESSION_ROLE_HEADER]: "none" };
   } catch {

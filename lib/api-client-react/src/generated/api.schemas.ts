@@ -549,17 +549,44 @@ export type AdminSessionRole = typeof AdminSessionRole[keyof typeof AdminSession
 export const AdminSessionRole = {
   admin: 'admin',
   receptionist: 'receptionist',
+  staff: 'staff',
+} as const;
+
+export type AdminSessionProfile = typeof AdminSessionProfile[keyof typeof AdminSessionProfile];
+
+
+export const AdminSessionProfile = {
+  admin: 'admin',
+  receptionist: 'receptionist',
+  doctor: 'doctor',
+} as const;
+
+export type ClinicModule = typeof ClinicModule[keyof typeof ClinicModule];
+
+
+export const ClinicModule = {
+  dashboard: 'dashboard',
+  patients: 'patients',
+  appointments: 'appointments',
+  prescriptions: 'prescriptions',
+  pharmacy: 'pharmacy',
+  billing: 'billing',
+  reports: 'reports',
+  settings: 'settings',
 } as const;
 
 export interface AdminSession {
   identifier: string;
   displayName: string;
   role: AdminSessionRole;
+  profile: AdminSessionProfile;
+  modules: ClinicModule[];
 }
 
 export interface ReceptionistAccount {
   username: string;
   displayName: string;
+  modules: ClinicModule[];
 }
 
 export interface ReceptionistAccountUpdate {
@@ -573,6 +600,73 @@ export interface ReceptionistAccountUpdate {
      * @maxLength 200
      */
   password?: string;
+  /** @minItems 1 */
+  modules?: ClinicModule[];
+}
+
+export type StaffProfile = typeof StaffProfile[keyof typeof StaffProfile];
+
+
+export const StaffProfile = {
+  receptionist: 'receptionist',
+  doctor: 'doctor',
+} as const;
+
+export interface StaffUser {
+  id: string;
+  displayName: string;
+  username: string;
+  profile: StaffProfile;
+  modules: ClinicModule[];
+  active: boolean;
+}
+
+export interface StaffUserCollection {
+  items: StaffUser[];
+  total: number;
+}
+
+export interface StaffUserInput {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  displayName: string;
+  /**
+     * @minLength 3
+     * @maxLength 120
+     */
+  username: string;
+  /**
+     * @minLength 12
+     * @maxLength 200
+     */
+  password: string;
+  profile: StaffProfile;
+  /** @minItems 1 */
+  modules: ClinicModule[];
+}
+
+export interface StaffUserUpdate {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  displayName?: string;
+  /**
+     * @minLength 3
+     * @maxLength 120
+     */
+  username?: string;
+  /**
+     * @minLength 12
+     * @maxLength 200
+     */
+  password?: string;
+  profile?: StaffProfile;
+  /** @minItems 1 */
+  modules?: ClinicModule[];
+  active?: boolean;
 }
 
 export interface PasswordChangeInput {

@@ -4,6 +4,7 @@ import { isAdministratorRole } from "./auth-role.mjs";
 
 test("prescription write guard rejects reception sessions", () => {
   assert.equal(isAdministratorRole("receptionist"), false);
+  assert.equal(isAdministratorRole("staff"), false);
   assert.equal(isAdministratorRole(undefined), false);
 });
 

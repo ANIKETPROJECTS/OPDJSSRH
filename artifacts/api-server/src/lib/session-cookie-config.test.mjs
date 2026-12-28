@@ -7,8 +7,10 @@ import {
   sessionCookieOptions,
 } from "./session-cookie-config.mjs";
 
-test("administrator and receptionist sessions use different cookie names", () => {
+test("administrator, receptionist, and staff sessions use different cookie names", () => {
   assert.notEqual(SESSION_COOKIE_BY_ROLE.admin, SESSION_COOKIE_BY_ROLE.receptionist);
+  assert.notEqual(SESSION_COOKIE_BY_ROLE.admin, SESSION_COOKIE_BY_ROLE.staff);
+  assert.notEqual(SESSION_COOKIE_BY_ROLE.receptionist, SESSION_COOKIE_BY_ROLE.staff);
 });
 
 test("session cookies stay protected and expire after twelve hours", () => {

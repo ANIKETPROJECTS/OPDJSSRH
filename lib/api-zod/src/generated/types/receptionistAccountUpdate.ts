@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { ClinicModule } from './clinicModule';
 
 export interface ReceptionistAccountUpdate {
   /**
@@ -17,4 +18,6 @@ export interface ReceptionistAccountUpdate {
      * @maxLength 200
      */
   password?: string;
+  /** @minItems 1 */
+  modules?: ClinicModule[];
 }

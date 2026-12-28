@@ -9,7 +9,12 @@ import invoiceExtractionRouter, {
   phoneInvoiceUploadSessionRouter,
 } from "./invoice-extraction";
 import reportsRouter from "./reports";
-import { requireSession } from "../lib/auth";
+import { requireAnyModuleAccess, requireModuleAccess, requireSession } from "../lib/auth";
+import {
+  isPrescriptionMedicineLookup,
+  isSharedSettingsRead,
+  moduleForApiRequest,
+} from "../lib/module-access.mjs";
 
 const router: IRouter = Router();
 
@@ -17,6 +22,23 @@ router.use(healthRouter);
 router.use("/auth", authRouter);
 router.use(phoneInvoiceUploadPublicRouter);
 router.use(requireSession);
+router.use((req, res, next) => {
+  const path = req.path;
+  const module = moduleForApiRequest(req.method, path);
+  if (module) {
+    if (isSharedSettingsRead(req.method, path)) {
+      requireAnyModuleAccess("settings", "prescriptions", "billing", "appointments")(req, res, next);
+      return;
+    }
+    if (isPrescriptionMedicineLookup(req.method, path)) {
+      requireAnyModuleAccess("pharmacy", "prescriptions")(req, res, next);
+    } else {
+      requireModuleAccess(module)(req, res, next);
+    }
+    return;
+  }
+  next();
+});
 router.use(settingsRouter);
 router.use(clinicalRouter);
 router.use(pharmacyRouter);

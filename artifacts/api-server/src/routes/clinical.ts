@@ -17,10 +17,8 @@ import {
   templateInput,
 } from "../lib/clinical-validation";
 import { addDays, clinicDate, nextPrescriptionNumber, nextSequence, serialize } from "../lib/clinic-utils";
-import { requireAdmin } from "../lib/auth";
-
+import { requireAdmin, requireDoctorOrAdmin } from "../lib/auth";
 const router: IRouter = Router();
-router.use("/templates", requireAdmin);
 const appointmentStatuses = ["Booked", "Waiting", "In consultation", "Completed", "Cancelled", "No-show"];
 
 function invalid(res: Response, message: string): void {
@@ -575,7 +573,7 @@ router.get("/prescriptions", async (req, res): Promise<void> => {
   res.json({ items: serialize(items), total: items.length });
 });
 
-router.post("/prescriptions", requireAdmin, async (req, res): Promise<void> => {
+router.post("/prescriptions", requireDoctorOrAdmin, async (req, res): Promise<void> => {
   const parsed = prescriptionInput.safeParse(req.body);
   if (!parsed.success) {
     invalid(res, parsed.error.issues[0]?.message ?? "Review the prescription.");
@@ -692,7 +690,7 @@ router.put("/prescriptions/:id", async (req, res): Promise<void> => {
     items: parsed.data.items.map((item) => ({ ...item, quantity: calculatedQuantity(item) })),
   };
   const sameDay = existing.createdLocalDate === clinicDate();
-  if (sameDay || req.admin?.role === "receptionist") {
+  if (sameDay || req.admin?.profile === "receptionist" || req.admin?.role === "receptionist") {
     existing.set(prescriptionData);
     await existing.save();
     await markAppointmentComplete(parsed.data.appointmentId);
@@ -750,7 +748,7 @@ router.delete("/prescriptions/:id", requireAdmin, async (req, res): Promise<void
   }
 });
 
-router.put("/prescriptions/:id/handwriting", requireAdmin, async (req, res): Promise<void> => {
+router.put("/prescriptions/:id/handwriting", requireDoctorOrAdmin, async (req, res): Promise<void> => {
   const prescriptionId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
   if (!validId(prescriptionId) || !Array.isArray(req.body?.handwriting)) {
     invalid(res, "Choose a prescription and provide handwriting.");
@@ -823,7 +821,7 @@ router.put("/prescriptions/:id/handwriting", requireAdmin, async (req, res): Pro
   res.json(serialize(version.toObject()));
 });
 
-router.delete("/prescriptions/:id/handwriting", requireAdmin, async (req, res): Promise<void> => {
+router.delete("/prescriptions/:id/handwriting", requireDoctorOrAdmin, async (req, res): Promise<void> => {
   const prescriptionId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
   if (!validId(prescriptionId)) {
     res.status(404).json({ error: "Prescription not found." });

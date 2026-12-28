@@ -18,8 +18,34 @@ const receptionistAccountSchema = new Schema(
     displayName: { type: String, required: true, default: "Madhuri Receptionist" },
     username: { type: String, required: true, unique: true, lowercase: true, trim: true },
     displayIdentifier: { type: String, required: true, default: "madhuri@gmail.com" },
+    modules: {
+      type: [String],
+      required: true,
+      enum: ["dashboard", "patients", "appointments", "prescriptions", "pharmacy", "billing", "reports", "settings"],
+      default: ["dashboard", "patients", "appointments", "prescriptions", "pharmacy", "billing", "settings"],
+    },
     passwordHash: { type: String, required: true },
     passwordSecretSyncVersion: { type: Number, required: true, default: 0 },
+    sessionVersion: { type: Number, required: true, default: 0 },
+    failedAttempts: { type: Number, required: true, default: 0 },
+    lockedUntil: { type: Date, default: null },
+  },
+  { timestamps: true },
+);
+
+const staffAccountSchema = new Schema(
+  {
+    displayName: { type: String, required: true, trim: true, maxlength: 120 },
+    username: { type: String, required: true, unique: true, lowercase: true, trim: true, maxlength: 120 },
+    passwordHash: { type: String, required: true },
+    profile: { type: String, required: true, enum: ["receptionist", "doctor"] },
+    modules: {
+      type: [String],
+      required: true,
+      enum: ["dashboard", "patients", "appointments", "prescriptions", "pharmacy", "billing", "reports", "settings"],
+      default: [],
+    },
+    active: { type: Boolean, required: true, default: true },
     sessionVersion: { type: Number, required: true, default: 0 },
     failedAttempts: { type: Number, required: true, default: 0 },
     lockedUntil: { type: Date, default: null },
@@ -31,3 +57,5 @@ export const AdminModel = mongoose.models.Admin ?? mongoose.model("Admin", admin
 export const ReceptionistAccountModel =
   mongoose.models.ReceptionistAccount ??
   mongoose.model("ReceptionistAccount", receptionistAccountSchema);
+export const StaffAccountModel =
+  mongoose.models.StaffAccount ?? mongoose.model("StaffAccount", staffAccountSchema);

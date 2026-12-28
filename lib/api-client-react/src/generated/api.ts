@@ -67,6 +67,10 @@ import type {
   ReceptionistAccountUpdate,
   RecordResponse,
   ReturnInput,
+  StaffUser,
+  StaffUserCollection,
+  StaffUserInput,
+  StaffUserUpdate,
   StockAdjustmentInput,
   SuccessMessage,
   SupplierInput,
@@ -811,7 +815,7 @@ export const getLoginAdminUrl = () => {
 }
 
 /**
- * @summary Start an administrator or receptionist session
+ * @summary Start an administrator, receptionist, or managed staff session
  */
 export const loginAdmin = async (loginCredentials: LoginCredentials, options?: Parameters<typeof customFetch>[1]): Promise<AdminSession> => {
 
@@ -862,7 +866,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type LoginAdminMutationError = ErrorType<void>
     export type LoginAdminMutationVariables = {data: BodyType<LoginCredentials>}
 
-    /** @summary Start an administrator or receptionist session */
+    /** @summary Start an administrator, receptionist, or managed staff session */
 export const useLoginAdmin = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof loginAdmin>>, TError,LoginAdminMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -1290,6 +1294,252 @@ export const useUpdateReceptionistAccount = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getUpdateReceptionistAccountMutationOptions(options), queryClient);
+    }
+
+export const getListStaffUsersUrl = () => {
+
+
+
+
+  return `/api/auth/users`
+}
+
+/**
+ * @summary List staff accounts
+ */
+export const listStaffUsers = async ( options?: Parameters<typeof customFetch>[1]): Promise<StaffUserCollection> => {
+
+  return customFetch<StaffUserCollection>(getListStaffUsersUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListStaffUsersQueryKey = () => {
+    return [
+    `/api/auth/users`
+    ] as const;
+    }
+
+
+export const getListStaffUsersQueryOptions = <TData = Awaited<ReturnType<typeof listStaffUsers>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listStaffUsers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListStaffUsersQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listStaffUsers>>> = ({ signal }) => listStaffUsers({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listStaffUsers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListStaffUsersQueryResult = NonNullable<Awaited<ReturnType<typeof listStaffUsers>>>
+export type ListStaffUsersQueryError = ErrorType<void>
+
+
+/** @summary List staff accounts */
+export function useListStaffUsers<TData = Awaited<ReturnType<typeof listStaffUsers>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listStaffUsers>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listStaffUsers>>,
+          TError,
+          Awaited<ReturnType<typeof listStaffUsers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List staff accounts */
+export function useListStaffUsers<TData = Awaited<ReturnType<typeof listStaffUsers>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listStaffUsers>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listStaffUsers>>,
+          TError,
+          Awaited<ReturnType<typeof listStaffUsers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List staff accounts */
+export function useListStaffUsers<TData = Awaited<ReturnType<typeof listStaffUsers>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listStaffUsers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List staff accounts */
+export function useListStaffUsers<TData = Awaited<ReturnType<typeof listStaffUsers>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listStaffUsers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListStaffUsersQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateStaffUserUrl = () => {
+
+
+
+
+  return `/api/auth/users`
+}
+
+/**
+ * @summary Create a staff account
+ */
+export const createStaffUser = async (staffUserInput: StaffUserInput, options?: Parameters<typeof customFetch>[1]): Promise<StaffUser> => {
+
+  return customFetch<StaffUser>(getCreateStaffUserUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(staffUserInput)
+  }
+);}
+
+
+
+
+
+export const getCreateStaffUserMutationKey = () => ['createStaffUser'] as const;
+
+export const getCreateStaffUserMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createStaffUser>>, TError,CreateStaffUserMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createStaffUser>>, TError,CreateStaffUserMutationVariables, TContext> => {
+
+const mutationKey = getCreateStaffUserMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createStaffUser>>, CreateStaffUserMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createStaffUser(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateStaffUserMutationResult = NonNullable<Awaited<ReturnType<typeof createStaffUser>>>
+    export type CreateStaffUserMutationBody = BodyType<StaffUserInput>
+    export type CreateStaffUserMutationError = ErrorType<void>
+    export type CreateStaffUserMutationVariables = {data: BodyType<StaffUserInput>}
+
+    /** @summary Create a staff account */
+export const useCreateStaffUser = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createStaffUser>>, TError,CreateStaffUserMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createStaffUser>>,
+        TError,
+        CreateStaffUserMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateStaffUserMutationOptions(options), queryClient);
+    }
+
+export const getUpdateStaffUserUrl = (id: string,) => {
+
+
+
+
+  return `/api/auth/users/${id}`
+}
+
+/**
+ * @summary Update a staff account
+ */
+export const updateStaffUser = async (id: string,
+    staffUserUpdate: StaffUserUpdate, options?: Parameters<typeof customFetch>[1]): Promise<StaffUser> => {
+
+  return customFetch<StaffUser>(getUpdateStaffUserUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(staffUserUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateStaffUserMutationKey = () => ['updateStaffUser'] as const;
+
+export const getUpdateStaffUserMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateStaffUser>>, TError,UpdateStaffUserMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateStaffUser>>, TError,UpdateStaffUserMutationVariables, TContext> => {
+
+const mutationKey = getUpdateStaffUserMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateStaffUser>>, UpdateStaffUserMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateStaffUser(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateStaffUserMutationResult = NonNullable<Awaited<ReturnType<typeof updateStaffUser>>>
+    export type UpdateStaffUserMutationBody = BodyType<StaffUserUpdate>
+    export type UpdateStaffUserMutationError = ErrorType<void>
+    export type UpdateStaffUserMutationVariables = {id: string;data: BodyType<StaffUserUpdate>}
+
+    /** @summary Update a staff account */
+export const useUpdateStaffUser = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateStaffUser>>, TError,UpdateStaffUserMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateStaffUser>>,
+        TError,
+        UpdateStaffUserMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateStaffUserMutationOptions(options), queryClient);
     }
 
 export const getGetClinicSettingsUrl = () => {

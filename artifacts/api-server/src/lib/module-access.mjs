@@ -1,0 +1,33 @@
+export function moduleForApiRequest(method, path) {
+  const verb = String(method ?? "GET").toUpperCase();
+  if (path.startsWith("/dashboard")) return "dashboard";
+  if (path.startsWith("/patients")) return "patients";
+  if (path.startsWith("/appointments") || path.startsWith("/followups")) return "appointments";
+  if (path.startsWith("/prescriptions")) {
+    return /\/(invoices|payments|medicine-purchase-adjustments)(?:\/|$)/.test(path)
+      ? "billing"
+      : "prescriptions";
+  }
+  if (path.startsWith("/templates")) return "prescriptions";
+  if (path.startsWith("/pharmacy")) return "pharmacy";
+  if (
+    path.startsWith("/medicines") ||
+    path.startsWith("/suppliers") ||
+    path.startsWith("/purchases") ||
+    path.startsWith("/stock")
+  ) {
+    return "pharmacy";
+  }
+  if (path.startsWith("/bills")) return "billing";
+  if (path.startsWith("/reports") || path.startsWith("/export")) return "reports";
+  if (path.startsWith("/settings")) return "settings";
+  return null;
+}
+
+export function isSharedSettingsRead(method, path) {
+  return String(method ?? "GET").toUpperCase() === "GET" && path.startsWith("/settings");
+}
+
+export function isPrescriptionMedicineLookup(method, path) {
+  return String(method ?? "GET").toUpperCase() === "GET" && path.startsWith("/medicines");
+}

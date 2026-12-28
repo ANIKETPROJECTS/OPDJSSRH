@@ -9,18 +9,21 @@ import {
 import { Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import {
   ACTIVE_SESSION_ROLE_KEY,
-  getGetAdminSessionQueryKey, getGetClinicSettingsQueryKey, getGetReceptionistAccountQueryKey, getListPatientsQueryKey,
+  getGetAdminSessionQueryKey, getGetClinicSettingsQueryKey, getGetReceptionistAccountQueryKey,
+  getListPatientsQueryKey, getListStaffUsersQueryKey,
   setActiveSessionRole,
   useChangeAdminPassword, useGetAdminSession, useGetClinicSettings, useGetReceptionistAccount,
   useLoginAdmin, useLogoutAdmin, useUpdateClinicSettings, useUpdateReceptionistAccount,
+  useCreateStaffUser, useListStaffUsers, useUpdateStaffUser,
 } from '@workspace/api-client-react';
-import type { AdminSession, ClinicSettings, ClinicService } from '@workspace/api-client-react';
+import type { AdminSession, ClinicModule, ClinicSettings, ClinicService, StaffUser } from '@workspace/api-client-react';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { RouteLink as Link } from '@/components/route-link';
 import { getCurrentAppRoute, routeWithSource } from '@/lib/navigation';
 import { BackButton } from '@/components/back-button';
 import { hasSafeReturnRoute } from '@/lib/navigation';
 import { Select } from '@/components/clinic-ui';
+import { ModuleAccessFields, StaffUserManagement } from '@/components/staff-user-management';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
@@ -171,7 +174,7 @@ function LoginPage() {
   let hasStoredSessionRole = false;
   try {
     const storedRole = typeof window === 'undefined' ? null : window.sessionStorage.getItem(ACTIVE_SESSION_ROLE_KEY);
-    hasStoredSessionRole = storedRole === 'admin' || storedRole === 'receptionist';
+    hasStoredSessionRole = storedRole === 'admin' || storedRole === 'receptionist' || storedRole === 'staff';
   } catch {
     hasStoredSessionRole = false;
   }
@@ -256,10 +259,12 @@ function DeskRoute() {
   const [, setLocation] = useLocation();
   useEffect(() => {
     if (!session.isLoading && !session.data) setLocation('/login');
+    else if (session.data && !hasModule(session.data, 'dashboard')) setLocation(firstAllowedRoute(session.data));
   }, [session.isLoading, session.data, setLocation]);
   if (session.isLoading) return <LoadingPage label="Opening your desk" />;
   if (!session.data) return <LoadingPage label="Taking you to sign in" />;
-  return <AppShell session={session.data}><DashboardPage isReceptionist={session.data.role === 'receptionist'} /></AppShell>;
+  if (!hasModule(session.data, 'dashboard')) return <LoadingPage label="Opening your assigned workspace" />;
+  return <AppShell session={session.data}><DashboardPage isReceptionist={session.data.profile === 'receptionist'} /></AppShell>;
 }
 
 function SettingsRoute() {
@@ -273,31 +278,55 @@ function SettingsRoute() {
   return <AppShell session={session.data}>{session.data.role === 'admin' ? <SettingsPage session={session.data} /> : <AccountSettingsPage session={session.data} />}</AppShell>;
 }
 
-function ProtectedRoute({ children, adminOnly = false, receptionistOnly = false }: { children: ReactNode; adminOnly?: boolean; receptionistOnly?: boolean }) {
+function ProtectedRoute({ children, requiredModule, profile }: { children: ReactNode; requiredModule?: ClinicModule; profile?: 'receptionist' | 'doctor' }) {
   const session = useGetAdminSession({ query: { retry: false } });
   const [, setLocation] = useLocation();
   useEffect(() => {
-    if (adminOnly && session.data?.role === 'receptionist') setLocation('/');
-    if (receptionistOnly && session.data?.role === 'admin') setLocation('/');
-  }, [adminOnly, receptionistOnly, session.data, setLocation]);
+    if (session.data && requiredModule && !hasModule(session.data, requiredModule)) {
+      setLocation(firstAllowedRoute(session.data));
+    } else if (session.data && profile && !matchesProfile(session.data, profile)) {
+      setLocation(firstAllowedRoute(session.data));
+    }
+  }, [requiredModule, profile, session.data, setLocation]);
   useEffect(() => {
     if (!session.isLoading && !session.data) setLocation('/login');
   }, [session.isLoading, session.data, setLocation]);
   if (session.isLoading) return <LoadingPage label="Loading clinic workspace" />;
   if (!session.data) return <LoadingPage label="Taking you to sign in" />;
-  if ((adminOnly && session.data.role !== 'admin') || (receptionistOnly && session.data.role !== 'receptionist')) return <LoadingPage label="Returning to the correct workspace" />;
+  if ((requiredModule && !hasModule(session.data, requiredModule)) || (profile && !matchesProfile(session.data, profile))) return <LoadingPage label="Opening your assigned workspace" />;
   return <AppShell session={session.data}>{children}</AppShell>;
 }
 
-function PatientNewRoute() { return <ProtectedRoute><PatientFormPage /></ProtectedRoute>; }
-function PatientsRoute() { return <ProtectedRoute><PatientsPage /></ProtectedRoute>; }
-function AppointmentsRoute() { return <ProtectedRoute><AppointmentsPage /></ProtectedRoute>; }
-function PrescriptionsRoute() { return <ProtectedRoute adminOnly><PrescriptionsPage /></ProtectedRoute>; }
-function PrescriptionReviewRoute() { return <ProtectedRoute receptionistOnly><PrescriptionReviewPage /></ProtectedRoute>; }
-function HandwrittenPrescriptionsRoute() { return <ProtectedRoute adminOnly><HandwrittenPrescriptionsPage /></ProtectedRoute>; }
-function PharmacyRoute() { return <ProtectedRoute><PharmacyPage /></ProtectedRoute>; }
-function BillingRoute() { return <ProtectedRoute><BillingPage /></ProtectedRoute>; }
-function ReportsRoute() { return <ProtectedRoute adminOnly><ReportsPage /></ProtectedRoute>; }
+function PatientNewRoute() { return <ProtectedRoute requiredModule="patients"><PatientFormPage /></ProtectedRoute>; }
+function PatientsRoute() { return <ProtectedRoute requiredModule="patients"><PatientsPage /></ProtectedRoute>; }
+function AppointmentsRoute() { return <ProtectedRoute requiredModule="appointments"><AppointmentsPage /></ProtectedRoute>; }
+function PrescriptionsRoute() { return <ProtectedRoute requiredModule="prescriptions" profile="doctor"><PrescriptionsPage /></ProtectedRoute>; }
+function PrescriptionReviewRoute() { return <ProtectedRoute requiredModule="prescriptions" profile="receptionist"><PrescriptionReviewPage /></ProtectedRoute>; }
+function HandwrittenPrescriptionsRoute() { return <ProtectedRoute requiredModule="prescriptions" profile="doctor"><HandwrittenPrescriptionsPage /></ProtectedRoute>; }
+function PharmacyRoute() { return <ProtectedRoute requiredModule="pharmacy"><PharmacyPage /></ProtectedRoute>; }
+function BillingRoute() { return <ProtectedRoute requiredModule="billing"><BillingPage /></ProtectedRoute>; }
+function ReportsRoute() { return <ProtectedRoute requiredModule="reports"><ReportsPage /></ProtectedRoute>; }
+
+function hasModule(session: AdminSession, module: ClinicModule): boolean {
+  return session.role === 'admin' || session.modules.includes(module);
+}
+
+function matchesProfile(session: AdminSession, profile: 'receptionist' | 'doctor'): boolean {
+  return session.profile === profile || (profile === 'doctor' && session.role === 'admin');
+}
+
+function firstAllowedRoute(session: AdminSession): string {
+  if (hasModule(session, 'dashboard')) return '/';
+  if (session.profile === 'receptionist' && hasModule(session, 'prescriptions')) return '/prescription-review';
+  return [
+    ['patients', '/patients'],
+    ['appointments', '/appointments'],
+    ['prescriptions', session.profile === 'receptionist' ? '/prescription-review' : '/prescriptions'],
+    ['pharmacy', '/pharmacy'],
+    ['billing', '/billing'],
+    ['reports', '/reports'],
+  ].find(([module]) => hasModule(session, module as ClinicModule))?.[1] ?? '/settings';
+}
 
 function AppShell({ session, children }: { session: AdminSession; children: ReactNode }) {
   const [location] = useLocation();
@@ -316,10 +345,25 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
     { href: '/reports', label: 'Reports', icon: reportsNavIcon },
     { href: '/settings', label: 'Settings', icon: settingsNavIcon },
   ];
-  const receptionistBlocked = ['/prescriptions', '/handwritten-prescriptions', '/reports'];
-  const links = session.role === 'admin'
-    ? allLinks.filter((item) => item.href !== '/prescription-review')
-    : allLinks.filter((item) => !receptionistBlocked.includes(item.href));
+  const moduleByRoute: Record<string, ClinicModule> = {
+    '/': 'dashboard',
+    '/patients': 'patients',
+    '/appointments': 'appointments',
+    '/prescriptions': 'prescriptions',
+    '/prescription-review': 'prescriptions',
+    '/handwritten-prescriptions': 'prescriptions',
+    '/pharmacy': 'pharmacy',
+    '/billing': 'billing',
+    '/reports': 'reports',
+  };
+  const links = allLinks.filter((item) => {
+    if (session.role === 'admin') return item.href !== '/prescription-review';
+    if (item.href === '/settings') return true;
+    if (session.profile === 'receptionist' && ['/prescriptions', '/handwritten-prescriptions'].includes(item.href)) return false;
+    if (session.profile === 'doctor' && item.href === '/prescription-review') return false;
+    const required = moduleByRoute[item.href];
+    return !required || hasModule(session, required);
+  });
   const activeLink = links.find((item) => item.href === location || (item.href !== '/' && location.startsWith(item.href + '/')));
   const isPatientSubroute = location.startsWith('/patients/');
   const showHeaderBack = Boolean(activeLink && (
@@ -646,6 +690,7 @@ function SettingsPage({ session }: { session: AdminSession }) {
         </div>
       </form>
       <ReceptionistAccountPanel />
+      <StaffUserManagement />
     </div>
   );
 }
@@ -681,7 +726,7 @@ function AccountPanel({ session }: { session: AdminSession }) {
     <div className="clinic-settings-account-grid mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       <div><p className="text-sm font-semibold text-muted-foreground">Name</p><p className="mt-1 text-base font-medium" data-testid="text-profile-name">{session.displayName}</p></div>
       <div><p className="text-sm font-semibold text-muted-foreground">Username or email</p><p className="mt-1 break-all text-base font-medium" data-testid="text-admin-email">{session.identifier}</p></div>
-      <div><p className="text-sm font-semibold text-muted-foreground">Role</p><p className="mt-1 text-base font-medium">{session.role === 'admin' ? 'Administrator' : 'Receptionist'}</p></div>
+       <div><p className="text-sm font-semibold text-muted-foreground">Role</p><p className="mt-1 text-base font-medium">{session.profile === 'admin' ? 'Administrator' : session.profile === 'doctor' ? 'Doctor' : 'Reception'}</p></div>
     </div>
     {logout.isError && <p className="mt-4 text-sm text-destructive" role="alert">Could not sign out. Please retry.</p>}
   </section>;
@@ -735,6 +780,7 @@ function ReceptionistAccountPanel() {
   const queryClient = useQueryClient();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [modules, setModules] = useState<ClinicModule[]>([]);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const accountStatus = account.error && typeof account.error === 'object' && 'status' in account.error
@@ -742,8 +788,11 @@ function ReceptionistAccountPanel() {
     : undefined;
 
   useEffect(() => {
-    if (account.data) setUsername(account.data.username);
-  }, [account.data?.username]);
+    if (account.data) {
+      setUsername(account.data.username);
+      setModules(account.data.modules);
+    }
+  }, [account.data?.username, account.data?.modules]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -758,7 +807,11 @@ function ReceptionistAccountPanel() {
       setError('A new password must be at least 12 characters.');
       return;
     }
-    update.mutate({ data: { username: normalizedUsername, ...(password ? { password } : {}) } }, {
+    if (modules.length === 0) {
+      setError('Select at least one module for the Reception account.');
+      return;
+    }
+    update.mutate({ data: { username: normalizedUsername, modules, ...(password ? { password } : {}) } }, {
       onSuccess: (saved) => {
         setUsername(saved.username);
         setPassword('');
@@ -783,8 +836,12 @@ function ReceptionistAccountPanel() {
         <Field label="Username" htmlFor="receptionist-username"><input id="receptionist-username" data-testid="input-receptionist-username" className="input-control" autoComplete="username" minLength={3} maxLength={120} value={username} onChange={(event) => setUsername(event.target.value)} required /></Field>
         <Field label="New password" htmlFor="receptionist-password"><input id="receptionist-password" data-testid="input-receptionist-password" className="input-control" type="password" autoComplete="new-password" minLength={12} maxLength={200} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Leave blank to keep current password" /></Field>
       </div>
+      <fieldset className="mt-5">
+        <legend className="mb-2 text-xs font-semibold text-foreground">Allowed modules</legend>
+        <ModuleAccessFields modules={modules} testPrefix="receptionist-module" onChange={setModules} />
+      </fieldset>
       {error && <p role="alert" data-testid="status-receptionist-account-error" className="mt-4 text-xs text-destructive">{error}</p>}
-      {success && <p role="status" data-testid="status-receptionist-account-saved" className="mt-4 text-xs font-medium text-primary">Madhuri Receptionist’s sign-in credentials were updated. She will need to sign in again.</p>}
+      {success && <p role="status" data-testid="status-receptionist-account-saved" className="mt-4 text-xs font-medium text-primary">The Reception account was updated. Existing sessions were signed out.</p>}
       <button type="submit" data-testid="button-save-receptionist-account" disabled={update.isPending || account.isLoading || username.trim().length < 3} className="button-secondary mt-5">{update.isPending ? <><span className="mini-loader" /> Updating…</> : <><KeyRound size={15} /> Save receptionist account</>}</button>
     </form>}
   </section>;

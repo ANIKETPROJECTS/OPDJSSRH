@@ -119,7 +119,7 @@ export const HealthCheckResponse = zod.object({
 
 
 /**
- * @summary Start an administrator or receptionist session
+ * @summary Start an administrator, receptionist, or managed staff session
  */
 export const loginAdminBodyIdentifierMin = 1;
 export const loginAdminBodyIdentifierMax = 120;
@@ -137,7 +137,9 @@ export const LoginAdminBody = zod.object({
 export const LoginAdminResponse = zod.object({
   "identifier": zod.string(),
   "displayName": zod.string(),
-  "role": zod.enum(['admin', 'receptionist'])
+  "role": zod.enum(['admin', 'receptionist', 'staff']),
+  "profile": zod.enum(['admin', 'receptionist', 'doctor']),
+  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'pharmacy', 'billing', 'reports', 'settings']))
 })
 
 
@@ -156,7 +158,9 @@ export const LogoutAdminResponse = zod.object({
 export const GetAdminSessionResponse = zod.object({
   "identifier": zod.string(),
   "displayName": zod.string(),
-  "role": zod.enum(['admin', 'receptionist'])
+  "role": zod.enum(['admin', 'receptionist', 'staff']),
+  "profile": zod.enum(['admin', 'receptionist', 'doctor']),
+  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'pharmacy', 'billing', 'reports', 'settings']))
 })
 
 
@@ -185,7 +189,8 @@ export const ChangeAdminPasswordResponse = zod.object({
  */
 export const GetReceptionistAccountResponse = zod.object({
   "username": zod.string(),
-  "displayName": zod.string()
+  "displayName": zod.string(),
+  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'pharmacy', 'billing', 'reports', 'settings']))
 })
 
 
@@ -198,16 +203,109 @@ export const updateReceptionistAccountBodyUsernameMax = 120;
 export const updateReceptionistAccountBodyPasswordMin = 12;
 export const updateReceptionistAccountBodyPasswordMax = 200;
 
+export const updateReceptionistAccountBodyModulesMin = 1;
+
 
 
 export const UpdateReceptionistAccountBody = zod.object({
   "username": zod.string().min(updateReceptionistAccountBodyUsernameMin).max(updateReceptionistAccountBodyUsernameMax),
-  "password": zod.string().min(updateReceptionistAccountBodyPasswordMin).max(updateReceptionistAccountBodyPasswordMax).optional()
+  "password": zod.string().min(updateReceptionistAccountBodyPasswordMin).max(updateReceptionistAccountBodyPasswordMax).optional(),
+  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'pharmacy', 'billing', 'reports', 'settings'])).min(updateReceptionistAccountBodyModulesMin).optional()
 })
 
 export const UpdateReceptionistAccountResponse = zod.object({
   "username": zod.string(),
-  "displayName": zod.string()
+  "displayName": zod.string(),
+  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'pharmacy', 'billing', 'reports', 'settings']))
+})
+
+
+/**
+ * @summary List staff accounts
+ */
+export const ListStaffUsersResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "displayName": zod.string(),
+  "username": zod.string(),
+  "profile": zod.enum(['receptionist', 'doctor']),
+  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'pharmacy', 'billing', 'reports', 'settings'])),
+  "active": zod.boolean()
+})),
+  "total": zod.int()
+})
+
+
+/**
+ * @summary Create a staff account
+ */
+export const createStaffUserBodyDisplayNameMin = 1;
+export const createStaffUserBodyDisplayNameMax = 120;
+
+export const createStaffUserBodyUsernameMin = 3;
+export const createStaffUserBodyUsernameMax = 120;
+
+export const createStaffUserBodyPasswordMin = 12;
+export const createStaffUserBodyPasswordMax = 200;
+
+export const createStaffUserBodyModulesMin = 1;
+
+
+
+export const CreateStaffUserBody = zod.object({
+  "displayName": zod.string().min(createStaffUserBodyDisplayNameMin).max(createStaffUserBodyDisplayNameMax),
+  "username": zod.string().min(createStaffUserBodyUsernameMin).max(createStaffUserBodyUsernameMax),
+  "password": zod.string().min(createStaffUserBodyPasswordMin).max(createStaffUserBodyPasswordMax),
+  "profile": zod.enum(['receptionist', 'doctor']),
+  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'pharmacy', 'billing', 'reports', 'settings'])).min(createStaffUserBodyModulesMin)
+})
+
+export const CreateStaffUserResponse = zod.object({
+  "id": zod.string(),
+  "displayName": zod.string(),
+  "username": zod.string(),
+  "profile": zod.enum(['receptionist', 'doctor']),
+  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'pharmacy', 'billing', 'reports', 'settings'])),
+  "active": zod.boolean()
+})
+
+
+/**
+ * @summary Update a staff account
+ */
+export const UpdateStaffUserParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const updateStaffUserBodyDisplayNameMin = 1;
+export const updateStaffUserBodyDisplayNameMax = 120;
+
+export const updateStaffUserBodyUsernameMin = 3;
+export const updateStaffUserBodyUsernameMax = 120;
+
+export const updateStaffUserBodyPasswordMin = 12;
+export const updateStaffUserBodyPasswordMax = 200;
+
+export const updateStaffUserBodyModulesMin = 1;
+
+
+
+export const UpdateStaffUserBody = zod.object({
+  "displayName": zod.string().min(updateStaffUserBodyDisplayNameMin).max(updateStaffUserBodyDisplayNameMax).optional(),
+  "username": zod.string().min(updateStaffUserBodyUsernameMin).max(updateStaffUserBodyUsernameMax).optional(),
+  "password": zod.string().min(updateStaffUserBodyPasswordMin).max(updateStaffUserBodyPasswordMax).optional(),
+  "profile": zod.enum(['receptionist', 'doctor']).optional(),
+  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'pharmacy', 'billing', 'reports', 'settings'])).min(updateStaffUserBodyModulesMin).optional(),
+  "active": zod.boolean().optional()
+})
+
+export const UpdateStaffUserResponse = zod.object({
+  "id": zod.string(),
+  "displayName": zod.string(),
+  "username": zod.string(),
+  "profile": zod.enum(['receptionist', 'doctor']),
+  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'pharmacy', 'billing', 'reports', 'settings'])),
+  "active": zod.boolean()
 })
 
 

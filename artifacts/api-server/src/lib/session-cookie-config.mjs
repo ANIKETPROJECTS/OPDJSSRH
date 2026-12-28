@@ -1,6 +1,7 @@
 export const SESSION_COOKIE_BY_ROLE = Object.freeze({
   admin: "skinveda_admin_session",
   receptionist: "skinveda_receptionist_session",
+  staff: "skinveda_staff_session",
 });
 
 export const SESSION_DURATION_SECONDS = 12 * 60 * 60;

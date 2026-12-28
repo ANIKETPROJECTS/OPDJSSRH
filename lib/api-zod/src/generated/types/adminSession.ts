@@ -5,10 +5,14 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { AdminSessionProfile } from './adminSessionProfile';
 import type { AdminSessionRole } from './adminSessionRole';
+import type { ClinicModule } from './clinicModule';
 
 export interface AdminSession {
   identifier: string;
   displayName: string;
   role: AdminSessionRole;
+  profile: AdminSessionProfile;
+  modules: ClinicModule[];
 }
