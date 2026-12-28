@@ -582,6 +582,8 @@ function SettingsPage({ session }: { session: AdminSession }) {
     }
   }
 
+  const visibleServices = draft?.services.filter((service) => service.active !== false) ?? [];
+
   function addService() {
     setServiceError('');
     const name = serviceDraft.name.trim();
@@ -629,7 +631,7 @@ function SettingsPage({ session }: { session: AdminSession }) {
           <PanelHeading title="Consultation & procedure fees" description="Manage the services and prices available when billing a prescription." />
           <div className="mt-5 overflow-hidden rounded-xl border border-border">
             <div className="hidden grid-cols-[minmax(0,1fr)_140px_110px_40px] gap-2 bg-[#f8f7f3] px-4 py-2.5 text-[10px] font-bold uppercase tracking-[.1em] text-muted-foreground md:grid"><span>Service</span><span>Type</span><span>Fee (₹)</span><span /></div>
-            {draft.services.length ? draft.services.map((service) => <ServiceRow key={service.id} service={service} onChange={(next) => updateGroup('services', draft.services.map((item) => item.id === service.id ? next : item))} onRemove={() => updateGroup('services', draft.services.filter((item) => item.id !== service.id))} />) : <div className="px-4 py-6 text-center"><p className="text-xs font-semibold">No services added</p><p className="mt-1 text-[11px] text-muted-foreground">Your service list is currently empty. Add only services you offer.</p></div>}
+            {visibleServices.length ? visibleServices.map((service) => <ServiceRow key={service.id} service={service} onChange={(next) => updateGroup('services', draft.services.map((item) => item.id === service.id ? next : item))} onRemove={() => updateGroup('services', draft.services.filter((item) => item.id !== service.id))} />) : <div className="px-4 py-6 text-center"><p className="text-xs font-semibold">No services added</p><p className="mt-1 text-[11px] text-muted-foreground">Your service list is currently empty. Add only services you offer.</p></div>}
           </div>
           <div className="mt-4 grid gap-2 md:grid-cols-[minmax(0,1fr)_140px_110px_auto]">
             <input aria-label="New service name" data-testid="input-service-name" className="input-control" value={serviceDraft.name} onChange={(e) => setServiceDraft({ ...serviceDraft, name: e.target.value })} placeholder="New service name" />
