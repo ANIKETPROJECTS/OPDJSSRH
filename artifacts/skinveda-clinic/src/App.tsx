@@ -14,7 +14,7 @@ import {
   setActiveSessionRole,
   useChangeAdminPassword, useGetAdminSession, useGetClinicSettings, useGetReceptionistAccount,
   useLoginAdmin, useLogoutAdmin, useUpdateClinicSettings, useUpdateReceptionistAccount,
-  useCreateStaffUser, useListStaffUsers, useUpdateStaffUser,
+  useCreateStaffUser, useListStaffUsers, useUpdateStaffUser, useUpdateAdminProfile,
 } from '@workspace/api-client-react';
 import type { AdminSession, ClinicModule, ClinicSettings, ClinicService, StaffUser } from '@workspace/api-client-react';
 import { ErrorBoundary } from '@/components/error-boundary';
@@ -599,6 +599,7 @@ function SettingsPage({ session }: { session: AdminSession }) {
         <div><p className="mb-2 text-xs font-bold uppercase tracking-[.16em] text-primary">Workspace configuration</p><h1 className="font-display text-3xl font-bold tracking-[-.04em] md:text-[38px]">Clinic settings</h1><p className="mt-2 text-sm text-muted-foreground">Set your clinic up once. Changes are saved to your admin workspace.</p></div>
       </div>
       <AccountPanel session={session} />
+      <AdminProfilePanel session={session} />
       <PasswordPanel />
       <form onSubmit={saveSettings} className="space-y-5">
         <section className="panel p-5 md:p-7">
@@ -727,10 +728,74 @@ function AccountPanel({ session }: { session: AdminSession }) {
     </div>
     <div className="clinic-settings-account-grid mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       <div><p className="text-sm font-semibold text-muted-foreground">Name</p><p className="mt-1 text-base font-medium" data-testid="text-profile-name">{session.displayName}</p></div>
-      <div><p className="text-sm font-semibold text-muted-foreground">Username or email</p><p className="mt-1 break-all text-base font-medium" data-testid="text-admin-email">{session.identifier}</p></div>
+      <div><p className="text-sm font-semibold text-muted-foreground">{session.role === 'admin' ? 'Username' : 'Username or email'}</p><p className="mt-1 break-all text-base font-medium" data-testid="text-admin-email">{session.identifier}</p></div>
        <div><p className="text-sm font-semibold text-muted-foreground">Role</p><p className="mt-1 text-base font-medium">{session.profile === 'admin' ? 'Administrator' : session.profile === 'doctor' ? 'Doctor' : 'Reception'}</p></div>
     </div>
     {logout.isError && <p className="mt-4 text-sm text-destructive" role="alert">Could not sign out. Please retry.</p>}
+  </section>;
+}
+
+function AdminProfilePanel({ session }: { session: AdminSession }) {
+  const queryClient = useQueryClient();
+  const updateProfile = useUpdateAdminProfile();
+  const [displayName, setDisplayName] = useState(session.displayName);
+  const [username, setUsername] = useState(session.identifier);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState(false);
+
+  useEffect(() => {
+    setDisplayName(session.displayName);
+    setUsername(session.identifier);
+  }, [session.displayName, session.identifier]);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError('');
+    setSuccess(false);
+    const cleanName = displayName.trim();
+    const cleanUsername = username.trim().toLowerCase();
+    if (!cleanName || cleanName.length > 120) {
+      setError('Enter a name with up to 120 characters.');
+      return;
+    }
+    if (cleanUsername.length < 3 || cleanUsername.length > 120) {
+      setError('Enter a username with 3–120 characters.');
+      return;
+    }
+    updateProfile.mutate({
+      data: { displayName: cleanName, username: cleanUsername, currentPassword },
+    }, {
+      onSuccess: (updatedSession) => {
+        queryClient.setQueryData(getGetAdminSessionQueryKey(), updatedSession);
+        setCurrentPassword('');
+        setSuccess(true);
+      },
+      onError: (reason) => setError(errorText(reason, 'Administrator details could not be updated.')),
+    });
+  }
+
+  return <section className="panel mt-5 p-5 md:p-7">
+    <PanelHeading title="Administrator name and username" description="Change the name shown in the workspace and the username used to sign in. Your current password is required." />
+    <p className="mt-3 text-xs text-muted-foreground">You can still sign in with the administrator email configured for this account.</p>
+    <form onSubmit={submit} className="mt-5">
+      <div className="grid gap-4 md:grid-cols-2">
+        <Field label="Administrator name" htmlFor="admin-display-name">
+          <input id="admin-display-name" data-testid="input-admin-display-name" className="input-control" autoComplete="name" maxLength={120} value={displayName} onChange={(event) => setDisplayName(event.target.value)} required />
+        </Field>
+        <Field label="Username" htmlFor="admin-username">
+          <input id="admin-username" data-testid="input-admin-username" className="input-control" autoComplete="username" minLength={3} maxLength={120} value={username} onChange={(event) => setUsername(event.target.value)} required />
+        </Field>
+        <Field label="Current password" htmlFor="admin-profile-current-password" className="md:col-span-2">
+          <input id="admin-profile-current-password" data-testid="input-admin-profile-current-password" className="input-control" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required />
+        </Field>
+      </div>
+      {error && <p role="alert" data-testid="status-admin-profile-error" className="mt-4 text-xs text-destructive">{error}</p>}
+      {success && <p role="status" data-testid="status-admin-profile-success" className="mt-4 flex items-center gap-2 text-xs font-medium text-primary"><Check size={15} /> Administrator details updated.</p>}
+      <button type="submit" data-testid="button-save-admin-profile" disabled={updateProfile.isPending || !displayName.trim() || username.trim().length < 3 || !currentPassword} className="button-secondary mt-5">
+        {updateProfile.isPending ? <><span className="mini-loader" /> Updating…</> : <><Check size={15} /> Save administrator details</>}
+      </button>
+    </form>
   </section>;
 }
 

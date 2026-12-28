@@ -99,15 +99,16 @@ export const requireSession: RequestHandler = async (req, res, next) => {
       return;
     }
     if (role === "admin") {
-      const account = await AdminModel.findById(payload.sub).select("_id email sessionVersion");
+      const account = await AdminModel.findById(payload.sub)
+        .select("_id email username displayName sessionVersion");
       if (!account || payload.version !== account.sessionVersion) {
         res.status(401).json({ error: "Sign in to continue." });
         return;
       }
       req.admin = {
         id: account.id,
-        identifier: account.email,
-        displayName: "Administrator",
+        identifier: account.username || account.email,
+        displayName: account.displayName || "Administrator",
         role,
         profile: undefined,
         modules: allClinicModules(),

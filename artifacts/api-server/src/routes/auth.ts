@@ -2,10 +2,11 @@ import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
 import { Router, type IRouter } from "express";
 import {
+  GetAdminSessionResponse,
+  UpdateAdminProfileBody,
   ChangeAdminPasswordBody,
   ChangeAdminPasswordResponse,
   CreateStaffUserBody,
-  GetAdminSessionResponse,
   GetReceptionistAccountResponse,
   LoginAdminBody,
   LoginAdminResponse,
@@ -40,7 +41,7 @@ router.post("/login", async (req, res): Promise<void> => {
 
   const identifier = parsed.data.identifier.trim().toLowerCase();
   const [admin, receptionist, staff] = await Promise.all([
-    AdminModel.findOne({ email: identifier }),
+    AdminModel.findOne({ $or: [{ email: identifier }, { username: identifier }] }),
     ReceptionistAccountModel.findOne({
       $or: [{ username: identifier }, { displayIdentifier: identifier }],
     }),
@@ -50,8 +51,8 @@ router.post("/login", async (req, res): Promise<void> => {
     ...(admin ? [{
       account: admin,
       role: "admin" as const,
-      loginIdentifier: admin.email,
-      displayName: "Administrator",
+      loginIdentifier: admin.username || admin.email,
+      displayName: admin.displayName || "Administrator",
       profile: "admin" as const,
       modules: allClinicModules(),
     }] : []),
@@ -197,6 +198,80 @@ router.get("/me", (req, res): void => {
   }));
 });
 
+router.put("/profile", requireAdmin, async (req, res): Promise<void> => {
+  const parsed = UpdateAdminProfileBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Enter a valid administrator name, username, and current password." });
+    return;
+  }
+
+  const displayName = parsed.data.displayName.trim();
+  const username = parsed.data.username.trim().toLowerCase();
+  if (
+    displayName.length === 0 ||
+    displayName.length > 120 ||
+    username.length < 3 ||
+    username.length > 120 ||
+    /[\u0000-\u001f\u007f]/.test(username)
+  ) {
+    res.status(400).json({ error: "Use a name up to 120 characters and a username of 3–120 characters." });
+    return;
+  }
+
+  const admin = await AdminModel.findById(req.admin?.id);
+  if (!admin) {
+    res.status(401).json({ error: "Sign in to continue." });
+    return;
+  }
+  if (!await bcrypt.compare(parsed.data.currentPassword, admin.passwordHash)) {
+    res.status(400).json({ error: "Current password is incorrect." });
+    return;
+  }
+
+  const [conflictingAdmin, conflictingReceptionist, conflictingStaff] = await Promise.all([
+    AdminModel.exists({
+      _id: { $ne: admin._id },
+      $or: [{ email: username }, { username }],
+    }),
+    ReceptionistAccountModel.exists({
+      $or: [{ username }, { displayIdentifier: username }],
+    }),
+    StaffAccountModel.exists({ username }),
+  ]);
+  if (conflictingAdmin || conflictingReceptionist || conflictingStaff) {
+    res.status(409).json({ error: "That username is already in use." });
+    return;
+  }
+
+  admin.displayName = displayName;
+  admin.username = username;
+  admin.sessionVersion += 1;
+  admin.failedAttempts = 0;
+  admin.lockedUntil = null;
+  try {
+    await admin.save();
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === 11000) {
+      res.status(409).json({ error: "That username is already in use." });
+      return;
+    }
+    throw error;
+  }
+
+  res.cookie(
+    SESSION_COOKIE_BY_ROLE.admin,
+    createSessionToken(admin.id, admin.username, admin.displayName, "admin", admin.sessionVersion),
+    sessionCookieOptions(),
+  );
+  res.json(GetAdminSessionResponse.parse({
+    identifier: admin.username,
+    displayName: admin.displayName,
+    role: "admin",
+    profile: "admin",
+    modules: allClinicModules(),
+  }));
+});
+
 router.put("/password", requireAdmin, async (req, res): Promise<void> => {
   const parsed = ChangeAdminPasswordBody.safeParse(req.body);
   if (!parsed.success) {
@@ -226,7 +301,13 @@ router.put("/password", requireAdmin, async (req, res): Promise<void> => {
   await admin.save();
   res.cookie(
     SESSION_COOKIE_BY_ROLE.admin,
-    createSessionToken(admin.id, admin.email, "Administrator", "admin", admin.sessionVersion),
+    createSessionToken(
+      admin.id,
+      admin.username || admin.email,
+      admin.displayName || "Administrator",
+      "admin",
+      admin.sessionVersion,
+    ),
     sessionCookieOptions(),
   );
   res.json(
@@ -276,7 +357,7 @@ router.put("/receptionist", requireAdmin, async (req, res): Promise<void> => {
     return;
   }
   const conflictingStaff = await StaffAccountModel.exists({ username, _id: { $ne: account._id } });
-  const conflictingAdmin = await AdminModel.exists({ email: username });
+  const conflictingAdmin = await AdminModel.exists({ $or: [{ email: username }, { username }] });
   if (conflictingStaff || conflictingAdmin) {
     res.status(409).json({ error: "That username is already in use." });
     return;
@@ -309,7 +390,7 @@ router.put("/receptionist", requireAdmin, async (req, res): Promise<void> => {
 
 async function staffUsernameIsInUse(username: string, exceptId?: string): Promise<boolean> {
   const [admin, receptionist, staff] = await Promise.all([
-    AdminModel.exists({ email: username }),
+    AdminModel.exists({ $or: [{ email: username }, { username }] }),
     ReceptionistAccountModel.exists({
       $or: [{ username }, { displayIdentifier: username }],
     }),

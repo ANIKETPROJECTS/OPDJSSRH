@@ -4,6 +4,8 @@ const adminSchema = new Schema(
   {
     singleton: { type: String, required: true, unique: true, default: "primary" },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    username: { type: String, lowercase: true, trim: true, maxlength: 120, unique: true, sparse: true },
+    displayName: { type: String, trim: true, maxlength: 120, default: "Administrator" },
     passwordHash: { type: String, required: true },
     sessionVersion: { type: Number, required: true, default: 0 },
     failedAttempts: { type: Number, required: true, default: 0 },

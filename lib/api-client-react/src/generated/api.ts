@@ -25,6 +25,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AdminProfileInput,
   AdminSession,
   AppointmentInput,
   AppointmentStatusInput,
@@ -1050,6 +1051,78 @@ export function useGetAdminSession<TData = Awaited<ReturnType<typeof getAdminSes
 
 
 
+
+export const getUpdateAdminProfileUrl = () => {
+
+
+
+
+  return `/api/auth/profile`
+}
+
+/**
+ * @summary Update the administrator name and username
+ */
+export const updateAdminProfile = async (adminProfileInput: AdminProfileInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminSession> => {
+
+  return customFetch<AdminSession>(getUpdateAdminProfileUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminProfileInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminProfileMutationKey = () => ['updateAdminProfile'] as const;
+
+export const getUpdateAdminProfileMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminProfile>>, TError,UpdateAdminProfileMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminProfile>>, TError,UpdateAdminProfileMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminProfileMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminProfile>>, UpdateAdminProfileMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAdminProfile(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminProfileMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminProfile>>>
+    export type UpdateAdminProfileMutationBody = BodyType<AdminProfileInput>
+    export type UpdateAdminProfileMutationError = ErrorType<void>
+    export type UpdateAdminProfileMutationVariables = {data: BodyType<AdminProfileInput>}
+
+    /** @summary Update the administrator name and username */
+export const useUpdateAdminProfile = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminProfile>>, TError,UpdateAdminProfileMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminProfile>>,
+        TError,
+        UpdateAdminProfileMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminProfileMutationOptions(options), queryClient);
+    }
 
 export const getChangeAdminPasswordUrl = () => {
 

@@ -224,6 +224,28 @@ paths:
                 $ref: "#/components/schemas/AdminSession"
         "401":
           description: No valid session
+  /auth/profile:
+    put:
+      operationId: updateAdminProfile
+      tags: [auth]
+      summary: Update the administrator name and username
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminProfileInput"
+      responses:
+        "200":
+          description: Updated administrator session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSession"
+        "400":
+          description: Current password or profile details are invalid
+        "409":
+          description: Username is already in use
   /auth/password:
     put:
       operationId: changeAdminPassword
@@ -1786,6 +1808,13 @@ components:
           type: array
           items: { $ref: "#/components/schemas/ClinicModule" }
       required: [identifier, displayName, role, profile, modules]
+    AdminProfileInput:
+      type: object
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 120 }
+        username: { type: string, minLength: 3, maxLength: 120 }
+        currentPassword: { type: string, minLength: 1, maxLength: 200 }
+      required: [displayName, username, currentPassword]
     ReceptionistAccount:
       type: object
       properties:

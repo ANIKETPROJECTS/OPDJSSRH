@@ -584,6 +584,24 @@ export interface AdminSession {
   modules: ClinicModule[];
 }
 
+export interface AdminProfileInput {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  displayName: string;
+  /**
+     * @minLength 3
+     * @maxLength 120
+     */
+  username: string;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  currentPassword: string;
+}
+
 export interface ReceptionistAccount {
   username: string;
   displayName: string;

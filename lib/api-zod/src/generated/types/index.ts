@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './adminProfileInput';
 export * from './adminSession';
 export * from './adminSessionProfile';
 export * from './adminSessionRole';

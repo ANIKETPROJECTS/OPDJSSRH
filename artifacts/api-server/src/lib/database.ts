@@ -48,7 +48,8 @@ async function removeObsoletePatientIdentityIndex(): Promise<void> {
 }
 
 export async function initializeAdmin(): Promise<void> {
-  const existing = await AdminModel.findOne({ singleton: "primary" }).select("_id");
+  const existing = await AdminModel.findOne({ singleton: "primary" })
+    .select("_id email username displayName");
   if (!existing) {
     const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
     const password = process.env.ADMIN_PASSWORD;
@@ -60,7 +61,13 @@ export async function initializeAdmin(): Promise<void> {
 
     const passwordHash = await bcrypt.hash(password, 12);
     try {
-      await AdminModel.create({ singleton: "primary", email, passwordHash });
+      await AdminModel.create({
+        singleton: "primary",
+        email,
+        username: email,
+        displayName: "Administrator",
+        passwordHash,
+      });
       logger.info("Initialized the single clinic administrator");
     } catch (error) {
       if (
@@ -74,6 +81,15 @@ export async function initializeAdmin(): Promise<void> {
         throw error;
       }
     }
+  }
+
+  const admin = await AdminModel.findOne({ singleton: "primary" }).select("_id email username displayName");
+  if (!admin) throw new Error("The clinic administrator could not be initialized.");
+  const identityDefaults: Record<string, string> = {};
+  if (!admin.username) identityDefaults.username = admin.email;
+  if (!admin.displayName) identityDefaults.displayName = "Administrator";
+  if (Object.keys(identityDefaults).length > 0) {
+    await AdminModel.updateOne({ _id: admin._id }, { $set: identityDefaults });
   }
 
   await initializeReceptionistAccount();

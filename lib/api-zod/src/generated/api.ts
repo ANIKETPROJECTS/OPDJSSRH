@@ -165,6 +165,35 @@ export const GetAdminSessionResponse = zod.object({
 
 
 /**
+ * @summary Update the administrator name and username
+ */
+export const updateAdminProfileBodyDisplayNameMin = 1;
+export const updateAdminProfileBodyDisplayNameMax = 120;
+
+export const updateAdminProfileBodyUsernameMin = 3;
+export const updateAdminProfileBodyUsernameMax = 120;
+
+export const updateAdminProfileBodyCurrentPasswordMin = 1;
+export const updateAdminProfileBodyCurrentPasswordMax = 200;
+
+
+
+export const UpdateAdminProfileBody = zod.object({
+  "displayName": zod.string().min(updateAdminProfileBodyDisplayNameMin).max(updateAdminProfileBodyDisplayNameMax),
+  "username": zod.string().min(updateAdminProfileBodyUsernameMin).max(updateAdminProfileBodyUsernameMax),
+  "currentPassword": zod.string().min(updateAdminProfileBodyCurrentPasswordMin).max(updateAdminProfileBodyCurrentPasswordMax)
+})
+
+export const UpdateAdminProfileResponse = zod.object({
+  "identifier": zod.string(),
+  "displayName": zod.string(),
+  "role": zod.enum(['admin', 'receptionist', 'staff']),
+  "profile": zod.enum(['admin', 'receptionist', 'doctor']),
+  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'prescriptionReview', 'pharmacy', 'billing', 'reports', 'settings']))
+})
+
+
+/**
  * @summary Change the admin password
  */
 export const changeAdminPasswordBodyCurrentPasswordMin = 1;
