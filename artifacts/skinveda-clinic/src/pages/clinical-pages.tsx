@@ -1092,6 +1092,8 @@ function prescriptionTypeLabel(prescription: ApiRow, services: ApiRow[]): string
 export function PrescriptionsPage() {
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
+  const sessionQuery = useGetAdminSession();
+  const doctorOnly = sessionQuery.data?.profile === "doctor";
   const [patientId, setPatientId] = useState(() => new URLSearchParams(window.location.search).get("patientId") ?? "");
   const [appointmentId, setAppointmentId] = useState(() => new URLSearchParams(window.location.search).get("appointmentId") ?? "");
   const [filterPatientId, setFilterPatientId] = useState(() => new URLSearchParams(window.location.search).get("patientId") ?? "");
@@ -1103,8 +1105,9 @@ export function PrescriptionsPage() {
   const [dateRangeOpen, setDateRangeOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(() => {
     const params = new URLSearchParams(window.location.search);
-    return params.get("form") === "1" || Boolean(params.get("appointmentId"));
+    return sessionQuery.data?.profile === "doctor" || params.get("form") === "1" || Boolean(params.get("appointmentId"));
   });
+  const showPrescriptionForm = doctorOnly || formOpen;
   const prescriptionFilterKey = useRef(`${dateFrom}|${dateTo}|${filterPatientId}|${prescriptionListType}|${searchPrescription}`);
   const [viewedPrescription, setViewedPrescription] = useState<ApiRow | null>(null);
   const previewCanvasRef = useRef<HTMLDivElement>(null);
@@ -1131,8 +1134,8 @@ export function PrescriptionsPage() {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   const patientsQuery = useListPatients({});
-  const prescriptionsQuery = useListPrescriptions(filterPatientId ? { patientId: filterPatientId } : {});
-  const patientPrescriptionsQuery = useListPrescriptions({ patientId }, { query: { enabled: formOpen && Boolean(patientId) } });
+  const prescriptionsQuery = useListPrescriptions(filterPatientId ? { patientId: filterPatientId } : {}, { query: { enabled: Boolean(sessionQuery.data && !doctorOnly) } });
+  const patientPrescriptionsQuery = useListPrescriptions({ patientId }, { query: { enabled: (formOpen || showPrescriptionForm) && Boolean(patientId) } });
   const medicinesQuery = useListMedicines({});
   const settingsQuery = useGetClinicSettings();
   const createPrescription = useCreatePrescription();
@@ -1192,16 +1195,16 @@ export function PrescriptionsPage() {
   }, [dateFrom, dateTo, filterPatientId, prescriptionListType, searchPrescription]);
   useEffect(() => {
     replaceCurrentQueryState({
-      patientId: formOpen ? patientId : filterPatientId,
-      appointmentId: formOpen ? appointmentId : null,
-      form: formOpen ? "1" : null,
+      patientId: showPrescriptionForm ? patientId : filterPatientId,
+      appointmentId: showPrescriptionForm ? appointmentId : null,
+      form: showPrescriptionForm ? "1" : null,
       search: searchPrescription,
       type: prescriptionListType,
       page: prescriptionPage,
       dateFrom,
       dateTo,
     });
-  }, [appointmentId, dateFrom, dateTo, filterPatientId, formOpen, patientId, prescriptionListType, prescriptionPage, searchPrescription]);
+  }, [appointmentId, dateFrom, dateTo, filterPatientId, formOpen, patientId, prescriptionListType, prescriptionPage, searchPrescription, showPrescriptionForm]);
 
   useEffect(() => {
     const open = () => {
@@ -1215,8 +1218,8 @@ export function PrescriptionsPage() {
     return () => window.removeEventListener("skinveda:new-prescription", open);
   }, []);
   useEffect(() => {
-    window.dispatchEvent(new CustomEvent("skinveda:prescription-form-state", { detail: formOpen }));
-  }, [formOpen]);
+    window.dispatchEvent(new CustomEvent("skinveda:prescription-form-state", { detail: formOpen || showPrescriptionForm }));
+  }, [formOpen, showPrescriptionForm]);
 
   function leaveForm() {
     resetForm();
@@ -1425,11 +1428,11 @@ export function PrescriptionsPage() {
 
   return pageFrame(
     <div className="prescription-page prescription-module">
-      {!formOpen && <PageTitle title={prescriptionListType === "handwritten" ? "Digital" : "Prescriptions"} />}
-      {!formOpen && DIGITAL_WORKSPACE_ENABLED && <PrescriptionAreaTabs active={prescriptionListType} onChange={setPrescriptionListType} />}
-      {saved && !formOpen && <div className="mb-4"><Notice type="success">{saved}</Notice></div>}
-      {error && !formOpen && <div className="mb-4"><ErrorNotice error={error} fallback="Prescription details could not be loaded." /></div>}
-      {formOpen && <div className="prescription-editor">
+      {!showPrescriptionForm && <PageTitle title={prescriptionListType === "handwritten" ? "Digital" : "Prescriptions"} />}
+      {!showPrescriptionForm && DIGITAL_WORKSPACE_ENABLED && <PrescriptionAreaTabs active={prescriptionListType} onChange={setPrescriptionListType} />}
+      {saved && !showPrescriptionForm && <div className="mb-4"><Notice type="success">{saved}</Notice></div>}
+      {error && !showPrescriptionForm && <div className="mb-4"><ErrorNotice error={error} fallback="Prescription details could not be loaded." /></div>}
+      {showPrescriptionForm && <div className="prescription-editor">
         <PageTitle title={editingId ? "Edit prescription" : "New prescription"} />
         <section aria-labelledby="prescription-form-title" className="prescription-form-section prescription-visit-section">
           <div className="prescription-section-heading">
@@ -1650,7 +1653,7 @@ export function PrescriptionsPage() {
           <div className="prescription-form-actions"><Button variant="primary" type="submit" disabled={createPrescription.isPending || updatePrescription.isPending}><ClipboardPlus size={16} />{editingId ? "Save version" : "Save prescription"}</Button><Button type="button" onClick={leaveForm}>Cancel</Button></div>
         </form>
       </div>}
-      {!formOpen && <><div className="prescription-list-filters">
+      {!showPrescriptionForm && <><div className="prescription-list-filters">
             <Field label="Search"><span className="prescription-search-field"><Search size={17} aria-hidden="true" /><input className="input-control" placeholder="Name, patient ID, phone or diagnosis" value={searchPrescription} onChange={(event) => setSearchPrescription(event.target.value)} /></span></Field>
             <Field label="Date range" className="prescription-date-range-field">
               <Popover open={dateRangeOpen} onOpenChange={setDateRangeOpen}>

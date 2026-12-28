@@ -442,7 +442,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
           </div>
           {location === '/patients' && <Link href="/patients/new" className="button-primary"><Users size={16} />Register patient</Link>}
           {location === '/appointments' && !appointmentFormOpen && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-appointment'))}><CalendarDays size={16} />New appointment</button>}
-          {location === '/prescriptions' && !prescriptionFormOpen && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-prescription'))}><ClipboardPlus size={16} />New prescription</button>}
+          {location === '/prescriptions' && session.profile !== 'doctor' && !prescriptionFormOpen && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-prescription'))}><ClipboardPlus size={16} />New prescription</button>}
           {location === '/billing' && <button type="button" className="button-primary" onClick={() => window.dispatchEvent(new Event('skinveda:new-invoice'))}><Plus size={16} />New invoice</button>}
         </header>
         <Suspense fallback={<RouteLoadingFallback />}>
