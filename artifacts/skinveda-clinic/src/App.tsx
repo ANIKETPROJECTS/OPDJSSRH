@@ -26,6 +26,7 @@ import { Select } from '@/components/clinic-ui';
 import { ModuleAccessFields, StaffUserManagement } from '@/components/staff-user-management';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { DIGITAL_WORKSPACE_ENABLED } from '@/lib/feature-flags';
 import NotFound from '@/pages/not-found';
 import PhoneInvoiceUploadPage from '@/pages/phone-invoice-upload-page';
 import skinVedaLogo from '@assets/image_1796997899164.png';
@@ -154,7 +155,7 @@ function AppRoutes() {
         <Route path="/prescriptions" component={PrescriptionsRoute} />
         <Route path="/prescription-review" component={PrescriptionReviewRoute} />
         <Route path="/prescription-review/:id" component={PrescriptionReviewRoute} />
-        <Route path="/handwritten-prescriptions" component={HandwrittenPrescriptionsRoute} />
+        {DIGITAL_WORKSPACE_ENABLED && <Route path="/handwritten-prescriptions" component={HandwrittenPrescriptionsRoute} />}
         <Route path="/pharmacy" component={PharmacyRoute} />
         <Route path="/billing" component={BillingRoute} />
         <Route path="/reports" component={ReportsRoute} />
@@ -344,7 +345,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
     { href: '/appointments', label: 'Appointments', icon: appointmentsNavIcon },
     { href: '/prescriptions', label: 'Prescriptions', icon: prescriptionsNavIcon },
     { href: '/prescription-review', label: 'Prescription review', icon: prescriptionsNavIcon },
-    { href: '/handwritten-prescriptions', label: 'Digital', icon: handwrittenNavIcon },
+    ...(DIGITAL_WORKSPACE_ENABLED ? [{ href: '/handwritten-prescriptions', label: 'Digital', icon: handwrittenNavIcon }] : []),
     { href: '/pharmacy', label: 'Pharmacy', icon: pharmacyNavIcon },
     { href: '/billing', label: 'Billing', icon: billingNavIcon },
     { href: '/reports', label: 'Reports', icon: reportsNavIcon },
@@ -364,6 +365,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
   const links = allLinks.filter((item) => {
     if (session.role === 'admin') return item.href !== '/prescription-review';
     if (item.href === '/settings') return true;
+    if (!DIGITAL_WORKSPACE_ENABLED && item.href === '/handwritten-prescriptions') return false;
     if (session.profile === 'receptionist' && item.href === '/handwritten-prescriptions') return false;
     if (session.profile === 'doctor' && item.href === '/prescription-review') return false;
     const required = moduleByRoute[item.href];

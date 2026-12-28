@@ -41,6 +41,7 @@ import { BackButton } from "../components/back-button";
 import { RouteLink as Link } from "../components/route-link";
 import { emptyRxItem, PrescriptionMedicineEditor, type RxItemDraft } from "../components/prescription-medicine-editor";
 import { PrescriptionAreaTabs } from "../components/prescription-area-tabs";
+import { DIGITAL_WORKSPACE_ENABLED } from "@/lib/feature-flags";
 import { PatientHistory } from "../components/patient-history";
 import { PrintPortal } from "../components/print-portal";
 import { PrescriptionDocument } from "../components/prescription-document";
@@ -1062,7 +1063,7 @@ export function PrescriptionsPage() {
   const [appointmentId, setAppointmentId] = useState(() => new URLSearchParams(window.location.search).get("appointmentId") ?? "");
   const [filterPatientId, setFilterPatientId] = useState(() => new URLSearchParams(window.location.search).get("patientId") ?? "");
   const [searchPrescription, setSearchPrescription] = useState(() => new URLSearchParams(window.location.search).get("search") ?? "");
-  const [prescriptionListType, setPrescriptionListType] = useState<"prescriptions" | "handwritten">(() => new URLSearchParams(window.location.search).get("type") === "handwritten" ? "handwritten" : "prescriptions");
+  const [prescriptionListType, setPrescriptionListType] = useState<"prescriptions" | "handwritten">(() => DIGITAL_WORKSPACE_ENABLED && new URLSearchParams(window.location.search).get("type") === "handwritten" ? "handwritten" : "prescriptions");
   const [prescriptionPage, setPrescriptionPage] = useState(() => Math.max(1, Number(new URLSearchParams(window.location.search).get("page")) || 1));
   const [dateFrom, setDateFrom] = useState(() => new URLSearchParams(window.location.search).get("dateFrom") ?? "");
   const [dateTo, setDateTo] = useState(() => new URLSearchParams(window.location.search).get("dateTo") ?? "");
@@ -1357,7 +1358,7 @@ export function PrescriptionsPage() {
   return pageFrame(
     <div className="prescription-page prescription-module">
       {!formOpen && <PageTitle title={prescriptionListType === "handwritten" ? "Digital" : "Prescriptions"} />}
-      {!formOpen && <PrescriptionAreaTabs active={prescriptionListType} onChange={setPrescriptionListType} />}
+      {!formOpen && DIGITAL_WORKSPACE_ENABLED && <PrescriptionAreaTabs active={prescriptionListType} onChange={setPrescriptionListType} />}
       {saved && !formOpen && <div className="mb-4"><Notice type="success">{saved}</Notice></div>}
       {error && !formOpen && <div className="mb-4"><ErrorNotice error={error} fallback="Prescription details could not be loaded." /></div>}
       {formOpen && <div className="prescription-editor">
@@ -1448,7 +1449,7 @@ export function PrescriptionsPage() {
             <div className="prescription-section-heading">
               <div><h2 id="prescription-notes-title">Clinical notes</h2><p>Record the patient’s concerns, examination findings, diagnosis and advice.</p></div>
             </div>
-            {handwritingPages.some((page) => page.length > 0) && <p className="prescription-inline-note">This prescription includes handwriting. <Link className="font-semibold text-primary underline" href={routeWithSource(`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(editingId)}`, getCurrentAppRoute())}>Open in Digital</Link></p>}
+            {DIGITAL_WORKSPACE_ENABLED && handwritingPages.some((page) => page.length > 0) && <p className="prescription-inline-note">This prescription includes handwriting. <Link className="font-semibold text-primary underline" href={routeWithSource(`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(editingId)}`, getCurrentAppRoute())}>Open in Digital</Link></p>}
             <div className="prescription-clinical-grid">
               <Field label="Complaints"><PrescriptionBulletTextarea rows={4} className="input-control prescription-clinical-textarea" value={complaints} onChange={setComplaints} data-testid="textarea-prescription-complaints" /></Field>
               <Field label="Findings"><PrescriptionBulletTextarea rows={4} className="input-control prescription-clinical-textarea" value={findings} onChange={setFindings} data-testid="textarea-prescription-findings" /></Field>
@@ -1572,7 +1573,7 @@ export function PrescriptionsPage() {
                 patient={viewedPatient}
                 services={viewedServices}
                 allergies={viewedAllergies}
-                handwritingPages={viewedHandwritingPages}
+                handwritingPages={DIGITAL_WORKSPACE_ENABLED ? viewedHandwritingPages : []}
                 signatureImageDataUrl={text(record(printSettings.printPreferences).signatureImageDataUrl)}
                 stampImageDataUrl={text(record(printSettings.printPreferences).stampImageDataUrl)}
                 className={`rx-document-preview${prescriptionPaperSize === "A5" ? " paper-a5" : " paper-a4"}`}
@@ -1587,7 +1588,7 @@ export function PrescriptionsPage() {
           patient={printPatient}
           services={printServices}
           allergies={printAllergies}
-          handwritingPages={selectedHandwritingPages}
+          handwritingPages={DIGITAL_WORKSPACE_ENABLED ? selectedHandwritingPages : []}
           signatureImageDataUrl={text(record(printSettings.printPreferences).signatureImageDataUrl)}
           stampImageDataUrl={text(record(printSettings.printPreferences).stampImageDataUrl)}
           className="print-only prescription-paper"

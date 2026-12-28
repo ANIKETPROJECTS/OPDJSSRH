@@ -32,6 +32,7 @@ import { ReceptionPrescriptionForm } from "../components/reception-prescription-
 import { PrintPortal } from "../components/print-portal";
 import { ReceptionPrescriptionDetail } from "../components/reception-prescription-editor";
 import { Pagination, paginate } from "../components/pagination";
+import { DIGITAL_WORKSPACE_ENABLED } from "@/lib/feature-flags";
 import skinVedaLogo from "@assets/image_1796997899164.png";
 import {
   Button,
@@ -458,7 +459,7 @@ export function PrescriptionReviewPage() {
                 />}
               </section>
 
-              {handwritingPages.length > 0 && (
+              {DIGITAL_WORKSPACE_ENABLED && handwritingPages.length > 0 && (
                 <section className="prescription-review-handwriting" aria-labelledby="handwriting-review-title">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                     <div><h2 id="handwriting-review-title" className="text-lg font-semibold text-[#273b35]">Handwritten prescription</h2><p className="text-xs text-[#68766f]">{handwritingPages.length} page{handwritingPages.length === 1 ? "" : "s"}</p></div>

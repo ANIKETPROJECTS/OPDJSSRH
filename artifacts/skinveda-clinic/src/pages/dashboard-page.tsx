@@ -3,6 +3,7 @@ import { RouteLink as Link } from "../components/route-link";
 import { useGetClinicSettings, useGetDashboard, useListAppointments } from "@workspace/api-client-react";
 import { Activity, ArrowRight, CalendarCheck, CalendarDays, ClipboardPlus, Clock3, FileText, Package2, PenLine, ReceiptText, RefreshCw, Users, Wallet, AlertTriangle } from "lucide-react";
 import { DemoTag, StatusPill, money, number, record, rows, text, todayString } from "@/components/clinic-ui";
+import { DIGITAL_WORKSPACE_ENABLED } from "@/lib/feature-flags";
 
 const refresh = { refetchInterval: 60_000, refetchOnWindowFocus: true };
 
@@ -106,7 +107,7 @@ export function DashboardPage({ isReceptionist = false }: { isReceptionist?: boo
           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
             <QuickAction href="/patients/new" icon={<Users size={17} />} label="Register patient" detail="Add a patient record" />
             {!isReceptionist && <QuickAction href="/prescriptions" icon={<ClipboardPlus size={17} />} label="Prescriptions" detail="Create or review prescriptions" />}
-            {!isReceptionist && <QuickAction href="/handwritten-prescriptions" icon={<PenLine size={17} />} label="Digital" detail="Open the digital prescription workspace" />}
+            {DIGITAL_WORKSPACE_ENABLED && !isReceptionist && <QuickAction href="/handwritten-prescriptions" icon={<PenLine size={17} />} label="Digital" detail="Open the digital prescription workspace" />}
             <QuickAction href="/billing" icon={<ReceiptText size={17} />} label="Billing" detail="Manage invoices and payments" />
             {!isReceptionist && <QuickAction href="/reports" icon={<FileText size={17} />} label="Reports" detail="Review clinic activity" />}
           </div>
