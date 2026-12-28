@@ -582,6 +582,8 @@ function dateRange(date: string, days: number): { from: string; to: string } {
 export function AppointmentsPage() {
   const queryClient = useQueryClient();
   const [date, setDate] = useState(() => new URLSearchParams(window.location.search).get("date") || todayString());
+  const sessionQuery = useGetAdminSession();
+  const doctorOnly = sessionQuery.data?.profile === "doctor";
   const [view, setView] = useState<"day" | "week" | "month">(() => {
     const initial = new URLSearchParams(window.location.search).get("view");
     return initial === "week" || initial === "month" ? initial : "day";
@@ -988,8 +990,22 @@ export function AppointmentsPage() {
               <td><Link href={routeWithSource(`/patients/${text(patient._id)}`, appointmentSourceRoute)} className="font-semibold hover:text-primary">{text(patient.name, "Unknown patient")}</Link> <DemoTag value={patient.isDemo || appointment.isDemo} />{Array.isArray(patient.allergies) && patient.allergies.length > 0 && <div className="mt-1 text-sm font-semibold text-destructive">Allergies: {(patient.allergies as string[]).join(", ")}</div>}</td>
               <td>{text(appointment.type)}{number(appointment.sessionNumber) > 0 && <span className="mt-1 block text-xs font-semibold text-primary" data-testid={`text-treatment-session-${text(appointment._id)}`}>Session {number(appointment.sessionNumber)} of {number(appointment.sessionCount)}</span>}</td>
               <td>{text(appointment.note) || "—"}</td>
-              <td><Select aria-label={`Status for ${text(patient.name, "patient")}`} className="appointment-status-select" value={text(appointment.status)} onChange={(value) => changeStatus(text(appointment._id), value as AppointmentStatusInput["status"])} disabled={updateStatus.isPending}><option>Booked</option><option>Waiting</option><option>In consultation</option><option>Completed</option><option>Cancelled</option><option>No-show</option></Select></td>
-              <td><div className="appointment-row-actions"><Button type="button" onClick={() => reschedule(appointment)} disabled={["Completed", "Cancelled"].includes(text(appointment.status))}>Reschedule</Button><button type="button" className="icon-button" aria-label={`Delete appointment for ${text(patient.name, "patient")}`} title="Delete appointment" disabled={deleteAppointment.isPending} onClick={() => requestAppointmentDelete(appointment)}><img src={`${import.meta.env.BASE_URL}icons/patient-delete.png`} className="h-5 w-5 object-contain" alt="" /></button></div></td>
+              <td>{doctorOnly
+                ? <span className="font-medium">{text(appointment.status)}</span>
+                : <Select aria-label={`Status for ${text(patient.name, "patient")}`} className="appointment-status-select" value={text(appointment.status)} onChange={(value) => changeStatus(text(appointment._id), value as AppointmentStatusInput["status"])} disabled={updateStatus.isPending}><option>Booked</option><option>Waiting</option><option>In consultation</option><option>Completed</option><option>Cancelled</option><option>No-show</option></Select>}
+              </td>
+              <td>{doctorOnly
+                ? <div className="appointment-row-actions">
+                  <Link
+                    href={routeWithSource(`/prescriptions?patientId=${encodeURIComponent(text(patient._id))}&appointmentId=${encodeURIComponent(text(appointment._id))}`, appointmentSourceRoute)}
+                    className="icon-button"
+                    aria-label={`Create prescription for ${text(patient.name, "patient")}`}
+                    title="Create prescription"
+                    data-testid={`button-create-prescription-from-appointment-${text(appointment._id)}`}
+                  ><ClipboardPlus size={19} aria-hidden="true" /></Link>
+                </div>
+                : <div className="appointment-row-actions"><Button type="button" onClick={() => reschedule(appointment)} disabled={["Completed", "Cancelled"].includes(text(appointment.status))}>Reschedule</Button><button type="button" className="icon-button" aria-label={`Delete appointment for ${text(patient.name, "patient")}`} title="Delete appointment" disabled={deleteAppointment.isPending} onClick={() => requestAppointmentDelete(appointment)}><img src={`${import.meta.env.BASE_URL}icons/patient-delete.png`} className="h-5 w-5 object-contain" alt="" /></button></div>}
+              </td>
             </tr>;
           })}
         </tbody></table></div>

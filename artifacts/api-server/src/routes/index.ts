@@ -14,6 +14,7 @@ import {
   isPrescriptionMedicineLookup,
   isPrescriptionPatientListRequest,
   isSharedSettingsRead,
+  isDoctorRestrictedAppointmentMutation,
   moduleForApiRequest,
 } from "../lib/module-access.mjs";
 
@@ -25,6 +26,10 @@ router.use(phoneInvoiceUploadPublicRouter);
 router.use(requireSession);
 router.use((req, res, next) => {
   const path = req.path;
+  if (isDoctorRestrictedAppointmentMutation(req.method, path, req.admin?.profile)) {
+    res.status(403).json({ error: "Doctor accounts cannot reschedule, delete, or change appointment status." });
+    return;
+  }
   const module = moduleForApiRequest(req.method, path, req.admin?.profile);
   if (module) {
     if (isSharedSettingsRead(req.method, path)) {

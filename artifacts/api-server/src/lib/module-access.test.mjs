@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   isPrescriptionMedicineLookup,
   isPrescriptionPatientListRequest,
+  isDoctorRestrictedAppointmentMutation,
   isSharedSettingsRead,
   moduleForApiRequest,
 } from "./module-access.mjs";
@@ -30,6 +31,15 @@ test("keeps shared settings reads and prescription medicine lookup explicit", ()
   assert.equal(isPrescriptionMedicineLookup("POST", "/medicines"), false);
   assert.equal(isPrescriptionPatientListRequest("GET", "/patients"), true);
   assert.equal(isPrescriptionPatientListRequest("POST", "/patients"), false);
+});
+
+test("doctors cannot mutate existing appointment schedules or status", () => {
+  assert.equal(isDoctorRestrictedAppointmentMutation("PUT", "/appointments/abc", "doctor"), true);
+  assert.equal(isDoctorRestrictedAppointmentMutation("PATCH", "/appointments/abc/status", "doctor"), true);
+  assert.equal(isDoctorRestrictedAppointmentMutation("DELETE", "/appointments/abc", "doctor"), true);
+  assert.equal(isDoctorRestrictedAppointmentMutation("GET", "/appointments/abc", "doctor"), false);
+  assert.equal(isDoctorRestrictedAppointmentMutation("POST", "/appointments", "doctor"), false);
+  assert.equal(isDoctorRestrictedAppointmentMutation("DELETE", "/appointments/abc", "receptionist"), false);
 });
 
 test("leaves public and authentication endpoints outside module gates", () => {
