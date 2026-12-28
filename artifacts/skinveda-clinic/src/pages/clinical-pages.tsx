@@ -998,11 +998,11 @@ export function AppointmentsPage() {
                 ? <div className="appointment-row-actions">
                   <Link
                     href={routeWithSource(`/prescriptions?patientId=${encodeURIComponent(text(patient._id))}&appointmentId=${encodeURIComponent(text(appointment._id))}`, appointmentSourceRoute)}
-                    className="icon-button"
+                    className="button-secondary"
                     aria-label={`Create prescription for ${text(patient.name, "patient")}`}
                     title="Create prescription"
                     data-testid={`button-create-prescription-from-appointment-${text(appointment._id)}`}
-                  ><ClipboardPlus size={19} aria-hidden="true" /></Link>
+                  ><ClipboardPlus size={16} aria-hidden="true" />Create prescription</Link>
                 </div>
                 : <div className="appointment-row-actions"><Button type="button" onClick={() => reschedule(appointment)} disabled={["Completed", "Cancelled"].includes(text(appointment.status))}>Reschedule</Button><button type="button" className="icon-button" aria-label={`Delete appointment for ${text(patient.name, "patient")}`} title="Delete appointment" disabled={deleteAppointment.isPending} onClick={() => requestAppointmentDelete(appointment)}><img src={`${import.meta.env.BASE_URL}icons/patient-delete.png`} className="h-5 w-5 object-contain" alt="" /></button></div>}
               </td>
