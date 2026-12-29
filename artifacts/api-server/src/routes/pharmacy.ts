@@ -834,6 +834,97 @@ router.get("/bills", async (req, res): Promise<void> => {
   res.json({ items: serialize(items), total: items.length });
 });
 
+router.get("/pharmacy/resale-patients", async (_req, res): Promise<void> => {
+  const patients = await PatientModel.find({ archived: { $ne: true } })
+    .select("_id patientId name phone")
+    .sort({ name: 1 })
+    .limit(5000)
+    .lean();
+  res.json({ items: serialize(patients), total: patients.length });
+});
+
+router.get("/pharmacy/resale-stock", async (_req, res): Promise<void> => {
+  const today = clinicDate();
+  const [medicines, batches] = await Promise.all([
+    MedicineModel.find({ active: true })
+      .select("_id name genericName category unit packSize gstPercent active")
+      .sort({ name: 1 })
+      .lean(),
+    BatchModel.find({ expiry: { $gte: today }, quantity: { $gt: 0 } })
+      .select("_id medicineId batchNo expiry quantity mrpPaise createdAt")
+      .sort({ expiry: 1, createdAt: 1 })
+      .lean(),
+  ]);
+  const batchesByMedicine = new Map<string, typeof batches>();
+  for (const batch of batches) {
+    const medicineId = String(batch.medicineId);
+    batchesByMedicine.set(medicineId, [...(batchesByMedicine.get(medicineId) ?? []), batch]);
+  }
+  const items = medicines.map((medicine) => {
+    const medicineBatches = batchesByMedicine.get(String(medicine._id)) ?? [];
+    return {
+      medicine: serialize(medicine),
+      quantity: medicineBatches.reduce((sum, batch) => sum + batch.quantity, 0),
+      batches: serialize(medicineBatches),
+    };
+  });
+  res.json({ items, total: items.length });
+});
+
+router.get("/pharmacy/resale-bills", async (_req, res): Promise<void> => {
+  const bills = await BillModel.find({ pharmacyResale: true })
+    .populate("patientId", "patientId name phone")
+    .sort({ date: -1, createdAt: -1 })
+    .limit(1000)
+    .lean();
+  const returns = await ReturnModel.find({ type: "sale", referenceId: { $in: bills.map((bill) => bill._id) } })
+    .select("referenceId amountPaise")
+    .lean();
+  const returned = new Map<string, number>();
+  const returnCounts = new Map<string, number>();
+  for (const entry of returns) {
+    const referenceId = String(entry.referenceId);
+    returned.set(referenceId, (returned.get(referenceId) ?? 0) + entry.amountPaise);
+    returnCounts.set(referenceId, (returnCounts.get(referenceId) ?? 0) + 1);
+  }
+  const items = bills.map((bill) => {
+    const returnedPaise = returned.get(String(bill._id)) ?? 0;
+    return {
+      ...bill,
+      returnedPaise,
+      returnCount: returnCounts.get(String(bill._id)) ?? 0,
+      refundDuePaise: bill.status === "Cancelled"
+        ? bill.paidPaise
+        : Math.max(0, bill.paidPaise - Math.max(0, bill.totalPaise - returnedPaise)),
+    };
+  });
+  res.json({ items: serialize(items), total: items.length });
+});
+
+router.post("/pharmacy/resale-bills", async (req, res): Promise<void> => {
+  const parsed = billInput.safeParse(req.body);
+  if (!parsed.success) {
+    invalid(res, parsed.error.issues[0]?.message ?? "Review the resale bill details.");
+    return;
+  }
+  if (
+    !parsed.data.patientId
+    || !validId(parsed.data.patientId)
+    || parsed.data.walkInName.trim()
+    || parsed.data.prescriptionId
+    || parsed.data.lines.some((line) => line.type !== "medicine")
+  ) {
+    invalid(res, "Choose a patient and medicine items only. Pharmacy resale bills cannot use a prescription or walk-in customer.");
+    return;
+  }
+  const result = await transaction(async (session) => {
+    const patient = await PatientModel.findById(parsed.data.patientId).session(session);
+    if (!patient || patient.archived) throw Object.assign(new Error("Choose an active patient."), { statusCode: 404 });
+    return createBillInSession(parsed.data, session, undefined, "mrpInclusive", false, undefined, true);
+  });
+  res.status(201).json(result);
+});
+
 router.post("/bills/:id/split", requireAdmin, async (req, res): Promise<void> => {
   const billId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
   if (!validId(billId)) {
@@ -1160,30 +1251,34 @@ router.post("/bills", async (req, res): Promise<void> => {
   res.status(201).json(result);
 });
 
-router.get("/bills/:id", async (req, res): Promise<void> => {
-  if (!validId(req.params.id)) {
+router.get(["/bills/:id", "/pharmacy/resale-bills/:id"], async (req, res): Promise<void> => {
+  const billId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
+  if (!validId(billId)) {
     res.status(404).json({ error: "Bill not found." });
     return;
   }
-  const bill = await BillModel.findById(req.params.id)
+  const bill = await BillModel.findById(billId)
     .populate("patientId", "patientId name phone")
     .lean();
-  if (!bill) {
+  if (!bill || (req.path.startsWith("/pharmacy/resale-bills/") && !bill.pharmacyResale)) {
     res.status(404).json({ error: "Bill not found." });
     return;
   }
   res.json(serialize(bill));
 });
 
-router.post("/bills/:id/payments", async (req, res): Promise<void> => {
+router.post(["/bills/:id/payments", "/pharmacy/resale-bills/:id/payments"], async (req, res): Promise<void> => {
   const parsed = paymentInput.safeParse(req.body);
-  if (!validId(req.params.id) || !parsed.success) {
+  const billId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
+  if (!validId(billId) || !parsed.success) {
     invalid(res, parsed.success ? "Bill not found." : parsed.error.issues[0]?.message ?? "Enter a valid payment.");
     return;
   }
   const result = await transaction(async (session) => {
-    const bill = await BillModel.findById(req.params.id).session(session);
-    if (!bill || bill.status === "Cancelled") throw Object.assign(new Error("Bill not found or cancelled."), { statusCode: 404 });
+    const bill = await BillModel.findById(billId).session(session);
+    if (!bill || bill.status === "Cancelled" || (req.path.startsWith("/pharmacy/resale-bills/") && !bill.pharmacyResale)) {
+      throw Object.assign(new Error("Bill not found or cancelled."), { statusCode: 404 });
+    }
     const additional = paymentTotal(parsed.data.payments);
     if (additional > bill.duePaise) throw Object.assign(new Error("Payment exceeds the outstanding balance."), { statusCode: 400 });
     if (additional === bill.duePaise) await finalizeMedicineStock(bill, session);
@@ -1225,15 +1320,18 @@ router.patch("/bills/:id/medicine-provided", async (req, res): Promise<void> => 
   res.json(serialize(bill.toObject()));
 });
 
-router.post("/bills/:id/return", async (req, res): Promise<void> => {
+router.post(["/bills/:id/return", "/pharmacy/resale-bills/:id/return"], async (req, res): Promise<void> => {
   const parsed = returnInput.safeParse(req.body);
-  if (!validId(req.params.id) || !parsed.success) {
+  const billId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
+  if (!validId(billId) || !parsed.success) {
     invalid(res, parsed.success ? "Bill not found." : parsed.error.issues[0]?.message ?? "Enter a valid return.");
     return;
   }
   const result = await transaction(async (session) => {
-    const bill = await BillModel.findById(req.params.id).session(session);
-    if (!bill || bill.status === "Cancelled") throw Object.assign(new Error("Bill not found or cancelled."), { statusCode: 404 });
+    const bill = await BillModel.findById(billId).session(session);
+    if (!bill || bill.status === "Cancelled" || (req.path.startsWith("/pharmacy/resale-bills/") && !bill.pharmacyResale)) {
+      throw Object.assign(new Error("Bill not found or cancelled."), { statusCode: 404 });
+    }
     if (bill.stockDeducted === false) throw Object.assign(new Error("Medicines have not been purchased yet."), { statusCode: 409 });
     const prior = await ReturnModel.find({ type: "sale", referenceId: bill._id }).session(session);
     const previouslyReturned = new Map<string, number>();

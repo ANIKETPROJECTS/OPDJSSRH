@@ -23,7 +23,7 @@ const receptionistAccountSchema = new Schema(
     modules: {
       type: [String],
       required: true,
-      enum: ["dashboard", "patients", "appointments", "prescriptions", "prescriptionReview", "pharmacy", "billing", "reports", "settings"],
+      enum: ["dashboard", "patients", "appointments", "prescriptions", "prescriptionReview", "pharmacy", "pharmacyResale", "billing", "reports", "settings"],
       default: ["dashboard", "patients", "appointments", "prescriptionReview", "pharmacy", "billing", "settings"],
     },
     moduleAccessVersion: { type: Number },
@@ -45,7 +45,7 @@ const staffAccountSchema = new Schema(
     modules: {
       type: [String],
       required: true,
-      enum: ["dashboard", "patients", "appointments", "prescriptions", "prescriptionReview", "pharmacy", "billing", "reports", "settings"],
+      enum: ["dashboard", "patients", "appointments", "prescriptions", "prescriptionReview", "pharmacy", "pharmacyResale", "billing", "reports", "settings"],
       default: [],
     },
     moduleAccessVersion: { type: Number, required: true, default: 3 },

@@ -27,6 +27,7 @@ export type ClinicModule =
   | "prescriptions"
   | "prescriptionReview"
   | "pharmacy"
+  | "pharmacyResale"
   | "billing"
   | "reports"
   | "settings";
@@ -195,7 +196,7 @@ export const requirePrescriptionAuthoringAccess: RequestHandler = (req, res, nex
 };
 
 export function allClinicModules(): ClinicModule[] {
-  return ["dashboard", "patients", "appointments", "prescriptions", "prescriptionReview", "pharmacy", "billing", "reports", "settings"];
+  return ["dashboard", "patients", "appointments", "prescriptions", "prescriptionReview", "pharmacy", "pharmacyResale", "billing", "reports", "settings"];
 }
 
 declare global {

@@ -16,6 +16,7 @@ const STAFF_MODULE_OPTIONS: { value: ClinicModule; label: string }[] = [
   { value: "prescriptions", label: "Prescriptions" },
   { value: "prescriptionReview", label: "Prescription review" },
   { value: "pharmacy", label: "Pharmacy" },
+  { value: "pharmacyResale", label: "Pharmacy resale bills" },
   { value: "billing", label: "Billing" },
   { value: "reports", label: "Reports" },
   { value: "settings", label: "Settings" },

@@ -8,6 +8,7 @@ const APP_ROUTE_PATTERNS = [
   /^\/prescription-review(?:\/[A-Za-z0-9_-]+)?$/,
   /^\/handwritten-prescriptions$/,
   /^\/pharmacy$/,
+  /^\/pharmacy\/resale-bills$/,
   /^\/billing$/,
   /^\/reports$/,
   /^\/settings$/,

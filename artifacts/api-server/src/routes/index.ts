@@ -43,7 +43,7 @@ router.use((req, res, next) => {
   const module = moduleForApiRequest(req.method, path, req.admin?.profile);
   if (module) {
     if (isSharedSettingsRead(req.method, path)) {
-      requireAnyModuleAccess("settings", "prescriptions", "prescriptionReview", "billing", "appointments")(req, res, next);
+      requireAnyModuleAccess("settings", "prescriptions", "prescriptionReview", "pharmacyResale", "billing", "appointments")(req, res, next);
       return;
     }
     if (isPrescriptionPatientListRequest(req.method, path)) {
@@ -55,7 +55,7 @@ router.use((req, res, next) => {
       return;
     }
     if (isPrescriptionMedicineLookup(req.method, path)) {
-      requireAnyModuleAccess("pharmacy", "prescriptions", "prescriptionReview")(req, res, next);
+      requireAnyModuleAccess("pharmacy", "pharmacyResale", "prescriptions", "prescriptionReview")(req, res, next);
     } else {
       requireModuleAccess(module)(req, res, next);
     }

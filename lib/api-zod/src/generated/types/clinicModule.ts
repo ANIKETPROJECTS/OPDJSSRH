@@ -16,6 +16,7 @@ export const ClinicModule = {
   prescriptions: 'prescriptions',
   prescriptionReview: 'prescriptionReview',
   pharmacy: 'pharmacy',
+  pharmacyResale: 'pharmacyResale',
   billing: 'billing',
   reports: 'reports',
   settings: 'settings',

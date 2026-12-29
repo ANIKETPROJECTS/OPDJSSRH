@@ -9,6 +9,7 @@ export function moduleForApiRequest(method, path, profile = null) {
     return "prescriptions";
   }
   if (path.startsWith("/templates")) return "prescriptions";
+  if (path.startsWith("/pharmacy/resale-")) return "pharmacyResale";
   if (path.startsWith("/pharmacy")) return "pharmacy";
   if (
     path.startsWith("/medicines") ||

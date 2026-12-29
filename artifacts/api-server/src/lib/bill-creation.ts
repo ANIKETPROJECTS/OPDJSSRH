@@ -30,6 +30,7 @@ export async function createBillInSession(
   medicinePriceMode: "selling" | "mrpInclusive" = "selling",
   deferMedicineStock = false,
   unitPriceOverrides?: ReadonlyMap<BillDraftLine, number>,
+  pharmacyResale = false,
 ) {
   const settings = await ClinicSettingsModel.findOne({ key: "primary" }).session(session).lean();
   if (!settings) throw new Error("Clinic settings are not available.");
@@ -194,6 +195,7 @@ export async function createBillInSession(
       patientId: draft.patientId ?? null,
       walkInName: draft.patientId ? "" : draft.walkInName,
       prescriptionId: draft.prescriptionId ?? null,
+      ...(pharmacyResale ? { pharmacyResale: true } : {}),
       date: today,
       lines: adjustedLines,
       discountPaise: lineDiscountPaise + remainingDiscount,

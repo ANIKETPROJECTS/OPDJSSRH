@@ -1152,6 +1152,96 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CollectionResponse" }
+  /pharmacy/resale-patients:
+    get:
+      operationId: listPharmacyResalePatients
+      tags: [pharmacy]
+      summary: List patient options for pharmacy resale bills
+      responses:
+        "200":
+          description: Minimal patient details for resale billing
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectionResponse" }
+  /pharmacy/resale-stock:
+    get:
+      operationId: getPharmacyResaleStock
+      tags: [pharmacy]
+      summary: Read saleable medicine batches for resale billing
+      responses:
+        "200":
+          description: Active medicine and non-expired batch information
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectionResponse" }
+  /pharmacy/resale-bills:
+    get:
+      operationId: listPharmacyResaleBills
+      tags: [pharmacy]
+      summary: List standalone pharmacy resale bills
+      responses:
+        "200":
+          description: Pharmacy resale invoices
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CollectionResponse" }
+    post:
+      operationId: createPharmacyResaleBill
+      tags: [pharmacy]
+      summary: Create a patient-linked pharmacy resale bill
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BillInput" }
+      responses:
+        "201":
+          description: Pharmacy resale invoice created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /pharmacy/resale-bills/{id}/payments:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    post:
+      operationId: addPharmacyResaleBillPayment
+      tags: [pharmacy]
+      summary: Record a payment on a pharmacy resale bill
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PaymentInput" }
+      responses:
+        "200":
+          description: Pharmacy resale bill payment recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+  /pharmacy/resale-bills/{id}/return:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    post:
+      operationId: returnPharmacyResaleBill
+      tags: [pharmacy]
+      summary: Return items from a pharmacy resale bill
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReturnInput" }
+      responses:
+        "201":
+          description: Pharmacy resale bill return recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
   /bills:
     get:
       operationId: listBills
@@ -1852,7 +1942,7 @@ components:
       required: [username]
     ClinicModule:
       type: string
-      enum: [dashboard, patients, appointments, prescriptions, prescriptionReview, pharmacy, billing, reports, settings]
+      enum: [dashboard, patients, appointments, prescriptions, prescriptionReview, pharmacy, pharmacyResale, billing, reports, settings]
     StaffProfile:
       type: string
       enum: [receptionist, doctor]

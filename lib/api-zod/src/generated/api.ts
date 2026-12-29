@@ -139,7 +139,7 @@ export const LoginAdminResponse = zod.object({
   "displayName": zod.string(),
   "role": zod.enum(['admin', 'receptionist', 'staff']),
   "profile": zod.enum(['admin', 'receptionist', 'doctor']),
-  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'prescriptionReview', 'pharmacy', 'billing', 'reports', 'settings']))
+  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'prescriptionReview', 'pharmacy', 'pharmacyResale', 'billing', 'reports', 'settings']))
 })
 
 
@@ -160,7 +160,7 @@ export const GetAdminSessionResponse = zod.object({
   "displayName": zod.string(),
   "role": zod.enum(['admin', 'receptionist', 'staff']),
   "profile": zod.enum(['admin', 'receptionist', 'doctor']),
-  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'prescriptionReview', 'pharmacy', 'billing', 'reports', 'settings']))
+  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'prescriptionReview', 'pharmacy', 'pharmacyResale', 'billing', 'reports', 'settings']))
 })
 
 
@@ -189,7 +189,7 @@ export const UpdateAdminProfileResponse = zod.object({
   "displayName": zod.string(),
   "role": zod.enum(['admin', 'receptionist', 'staff']),
   "profile": zod.enum(['admin', 'receptionist', 'doctor']),
-  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'prescriptionReview', 'pharmacy', 'billing', 'reports', 'settings']))
+  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'prescriptionReview', 'pharmacy', 'pharmacyResale', 'billing', 'reports', 'settings']))
 })
 
 
@@ -219,7 +219,7 @@ export const ChangeAdminPasswordResponse = zod.object({
 export const GetReceptionistAccountResponse = zod.object({
   "username": zod.string(),
   "displayName": zod.string(),
-  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'prescriptionReview', 'pharmacy', 'billing', 'reports', 'settings']))
+  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'prescriptionReview', 'pharmacy', 'pharmacyResale', 'billing', 'reports', 'settings']))
 })
 
 
@@ -239,13 +239,13 @@ export const updateReceptionistAccountBodyModulesMin = 1;
 export const UpdateReceptionistAccountBody = zod.object({
   "username": zod.string().min(updateReceptionistAccountBodyUsernameMin).max(updateReceptionistAccountBodyUsernameMax),
   "password": zod.string().min(updateReceptionistAccountBodyPasswordMin).max(updateReceptionistAccountBodyPasswordMax).optional(),
-  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'prescriptionReview', 'pharmacy', 'billing', 'reports', 'settings'])).min(updateReceptionistAccountBodyModulesMin).optional()
+  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'prescriptionReview', 'pharmacy', 'pharmacyResale', 'billing', 'reports', 'settings'])).min(updateReceptionistAccountBodyModulesMin).optional()
 })
 
 export const UpdateReceptionistAccountResponse = zod.object({
   "username": zod.string(),
   "displayName": zod.string(),
-  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'prescriptionReview', 'pharmacy', 'billing', 'reports', 'settings']))
+  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'prescriptionReview', 'pharmacy', 'pharmacyResale', 'billing', 'reports', 'settings']))
 })
 
 
@@ -258,7 +258,7 @@ export const ListStaffUsersResponse = zod.object({
   "displayName": zod.string(),
   "username": zod.string(),
   "profile": zod.enum(['receptionist', 'doctor']),
-  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'prescriptionReview', 'pharmacy', 'billing', 'reports', 'settings'])),
+  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'prescriptionReview', 'pharmacy', 'pharmacyResale', 'billing', 'reports', 'settings'])),
   "active": zod.boolean()
 })),
   "total": zod.int()
@@ -286,7 +286,7 @@ export const CreateStaffUserBody = zod.object({
   "username": zod.string().min(createStaffUserBodyUsernameMin).max(createStaffUserBodyUsernameMax),
   "password": zod.string().min(createStaffUserBodyPasswordMin).max(createStaffUserBodyPasswordMax),
   "profile": zod.enum(['receptionist', 'doctor']),
-  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'prescriptionReview', 'pharmacy', 'billing', 'reports', 'settings'])).min(createStaffUserBodyModulesMin)
+  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'prescriptionReview', 'pharmacy', 'pharmacyResale', 'billing', 'reports', 'settings'])).min(createStaffUserBodyModulesMin)
 })
 
 export const CreateStaffUserResponse = zod.object({
@@ -294,7 +294,7 @@ export const CreateStaffUserResponse = zod.object({
   "displayName": zod.string(),
   "username": zod.string(),
   "profile": zod.enum(['receptionist', 'doctor']),
-  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'prescriptionReview', 'pharmacy', 'billing', 'reports', 'settings'])),
+  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'prescriptionReview', 'pharmacy', 'pharmacyResale', 'billing', 'reports', 'settings'])),
   "active": zod.boolean()
 })
 
@@ -324,7 +324,7 @@ export const UpdateStaffUserBody = zod.object({
   "username": zod.string().min(updateStaffUserBodyUsernameMin).max(updateStaffUserBodyUsernameMax).optional(),
   "password": zod.string().min(updateStaffUserBodyPasswordMin).max(updateStaffUserBodyPasswordMax).optional(),
   "profile": zod.enum(['receptionist', 'doctor']).optional(),
-  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'prescriptionReview', 'pharmacy', 'billing', 'reports', 'settings'])).min(updateStaffUserBodyModulesMin).optional(),
+  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'prescriptionReview', 'pharmacy', 'pharmacyResale', 'billing', 'reports', 'settings'])).min(updateStaffUserBodyModulesMin).optional(),
   "active": zod.boolean().optional()
 })
 
@@ -333,7 +333,7 @@ export const UpdateStaffUserResponse = zod.object({
   "displayName": zod.string(),
   "username": zod.string(),
   "profile": zod.enum(['receptionist', 'doctor']),
-  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'prescriptionReview', 'pharmacy', 'billing', 'reports', 'settings'])),
+  "modules": zod.array(zod.enum(['dashboard', 'patients', 'appointments', 'prescriptions', 'prescriptionReview', 'pharmacy', 'pharmacyResale', 'billing', 'reports', 'settings'])),
   "active": zod.boolean()
 })
 
@@ -1562,6 +1562,115 @@ export const GetStockLedgerResponse = zod.object({
   "items": zod.array(zod.record(zod.string(), zod.unknown())),
   "total": zod.int()
 })
+
+
+/**
+ * @summary List patient options for pharmacy resale bills
+ */
+export const ListPharmacyResalePatientsResponse = zod.object({
+  "items": zod.array(zod.record(zod.string(), zod.unknown())),
+  "total": zod.int()
+})
+
+
+/**
+ * @summary Read saleable medicine batches for resale billing
+ */
+export const GetPharmacyResaleStockResponse = zod.object({
+  "items": zod.array(zod.record(zod.string(), zod.unknown())),
+  "total": zod.int()
+})
+
+
+/**
+ * @summary List standalone pharmacy resale bills
+ */
+export const ListPharmacyResaleBillsResponse = zod.object({
+  "items": zod.array(zod.record(zod.string(), zod.unknown())),
+  "total": zod.int()
+})
+
+
+/**
+ * @summary Create a patient-linked pharmacy resale bill
+ */
+export const createPharmacyResaleBillBodyDiscountPaiseMin = 0;
+
+export const createPharmacyResaleBillBodyLinesItemQuantityMin = 1;
+
+export const createPharmacyResaleBillBodyLinesItemDiscountPaiseMin = 0;
+
+export const createPharmacyResaleBillBodyPaymentsItemAmountPaiseMin = 1;
+
+
+
+export const CreatePharmacyResaleBillBody = zod.object({
+  "patientId": zod.string().nullish(),
+  "walkInName": zod.string().optional(),
+  "prescriptionId": zod.string().nullish(),
+  "discountPaise": zod.int().min(createPharmacyResaleBillBodyDiscountPaiseMin).optional(),
+  "lines": zod.array(zod.object({
+  "type": zod.enum(['medicine', 'service']),
+  "medicineId": zod.string().nullish(),
+  "serviceId": zod.string().nullish(),
+  "batchId": zod.string().nullish(),
+  "quantity": zod.int().min(createPharmacyResaleBillBodyLinesItemQuantityMin),
+  "discountPaise": zod.int().min(createPharmacyResaleBillBodyLinesItemDiscountPaiseMin).optional()
+})),
+  "payments": zod.array(zod.object({
+  "mode": zod.enum(['Cash', 'UPI', 'Card', 'Credit', 'Debit', 'Bank transfer']),
+  "amountPaise": zod.int().min(createPharmacyResaleBillBodyPaymentsItemAmountPaiseMin),
+  "paidAt": zod.coerce.date().optional()
+})).optional()
+})
+
+export const CreatePharmacyResaleBillResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Record a payment on a pharmacy resale bill
+ */
+export const AddPharmacyResaleBillPaymentParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const addPharmacyResaleBillPaymentBodyPaymentsItemAmountPaiseMin = 1;
+
+
+
+export const AddPharmacyResaleBillPaymentBody = zod.object({
+  "payments": zod.array(zod.object({
+  "mode": zod.enum(['Cash', 'UPI', 'Card', 'Credit', 'Debit', 'Bank transfer']),
+  "amountPaise": zod.int().min(addPharmacyResaleBillPaymentBodyPaymentsItemAmountPaiseMin),
+  "paidAt": zod.coerce.date().optional()
+}))
+})
+
+export const AddPharmacyResaleBillPaymentResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Return items from a pharmacy resale bill
+ */
+export const ReturnPharmacyResaleBillParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const returnPharmacyResaleBillBodyItemsItemQuantityMin = 1;
+
+export const returnPharmacyResaleBillBodyReasonMin = 1;
+
+
+
+export const ReturnPharmacyResaleBillBody = zod.object({
+  "items": zod.array(zod.object({
+  "batchId": zod.string(),
+  "quantity": zod.int().min(returnPharmacyResaleBillBodyItemsItemQuantityMin)
+})),
+  "reason": zod.string().min(returnPharmacyResaleBillBodyReasonMin)
+})
+
+export const ReturnPharmacyResaleBillResponse = zod.record(zod.string(), zod.unknown())
 
 
 /**

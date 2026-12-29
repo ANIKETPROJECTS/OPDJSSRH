@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useLocation } from "wouter";
 import {
   useAdjustStock,
   useAddPurchasePayment,
@@ -8,6 +9,7 @@ import {
   useCreateSupplier,
   useGetStock,
   useGetStockLedger,
+  useGetAdminSession,
   getPurchaseInvoiceFile,
   useListMedicines,
   useListPurchases,
@@ -27,7 +29,7 @@ import { Pagination, paginate } from "../components/pagination";
 import { InvoiceImport, type InvoiceData, type InvoiceImportHandle } from "../components/invoice-import";
 import { PhoneInvoiceUploadDialog } from "../components/phone-invoice-upload-dialog";
 import { BackButton } from "../components/back-button";
-import { replaceCurrentQueryState } from "../lib/navigation";
+import { getCurrentAppRoute, replaceCurrentQueryState, routeWithSource } from "../lib/navigation";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
 import {
   type ApiRow,
@@ -173,6 +175,9 @@ function MedicineMasterFields({
 
 export function PharmacyPage() {
   const queryClient = useQueryClient();
+  const [, setLocation] = useLocation();
+  const sessionQuery = useGetAdminSession({ query: { retry: false } });
+  const canManageResaleBills = sessionQuery.data?.role === "admin" || sessionQuery.data?.modules.includes("pharmacyResale") === true;
   const medicineDialogRef = useRef<HTMLDivElement>(null);
   const invoiceImportRef = useRef<InvoiceImportHandle>(null);
   const [tab, setTab] = useState<Tab>(() => {
@@ -795,7 +800,7 @@ export function PharmacyPage() {
 
   return pageFrame(
     <div className="pharmacy-module">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3"><nav aria-label="Pharmacy sections" className="flex flex-wrap gap-2">{tabs.map((item) => <button type="button" key={item.id} data-testid={`tab-pharmacy-${item.id}`} onClick={() => { setTab(item.id); setScreen("list"); setSearch(""); setSupplierReturnId(""); setFormError(""); setSuccess(""); }} className={`tab-button ${(tab === item.id && screen === "list") || (item.id === "inventory" && (screen === "inventory-detail" || screen === "inventory-ledger")) || (item.id === "suppliers" && (screen === "supplier" || screen === "supplier-detail")) ? "tab-button-active" : ""}`}>{item.label}{item.id === "expired" && expiredBatchRows.length > 0 ? ` (${expiredBatchRows.length})` : ""}</button>)}</nav></div>
+       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3"><nav aria-label="Pharmacy sections" className="flex flex-wrap gap-2">{tabs.map((item) => <button type="button" key={item.id} data-testid={`tab-pharmacy-${item.id}`} onClick={() => { setTab(item.id); setScreen("list"); setSearch(""); setSupplierReturnId(""); setFormError(""); setSuccess(""); }} className={`tab-button ${(tab === item.id && screen === "list") || (item.id === "inventory" && (screen === "inventory-detail" || screen === "inventory-ledger")) || (item.id === "suppliers" && (screen === "supplier" || screen === "supplier-detail")) ? "tab-button-active" : ""}`}>{item.label}{item.id === "expired" && expiredBatchRows.length > 0 ? ` (${expiredBatchRows.length})` : ""}</button>)}{canManageResaleBills && <button type="button" data-testid="tab-pharmacy-resale-bills" onClick={() => setLocation(routeWithSource("/pharmacy/resale-bills", getCurrentAppRoute()))} className="tab-button">Resale Bills</button>}</nav></div>
       {formError && <div className="mb-4"><ErrorNotice error={formError} fallback="The request could not be completed." /></div>}
       {success && <div className="mb-4"><Notice type="success">{success}</Notice></div>}
       {tab === "purchases" && <>

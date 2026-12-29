@@ -5375,6 +5375,527 @@ export function useGetStockLedger<TData = Awaited<ReturnType<typeof getStockLedg
 
 
 
+export const getListPharmacyResalePatientsUrl = () => {
+
+
+
+
+  return `/api/pharmacy/resale-patients`
+}
+
+/**
+ * @summary List patient options for pharmacy resale bills
+ */
+export const listPharmacyResalePatients = async ( options?: Parameters<typeof customFetch>[1]): Promise<CollectionResponse> => {
+
+  return customFetch<CollectionResponse>(getListPharmacyResalePatientsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPharmacyResalePatientsQueryKey = () => {
+    return [
+    `/api/pharmacy/resale-patients`
+    ] as const;
+    }
+
+
+export const getListPharmacyResalePatientsQueryOptions = <TData = Awaited<ReturnType<typeof listPharmacyResalePatients>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPharmacyResalePatients>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPharmacyResalePatientsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPharmacyResalePatients>>> = ({ signal }) => listPharmacyResalePatients({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPharmacyResalePatients>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPharmacyResalePatientsQueryResult = NonNullable<Awaited<ReturnType<typeof listPharmacyResalePatients>>>
+export type ListPharmacyResalePatientsQueryError = ErrorType<unknown>
+
+
+/** @summary List patient options for pharmacy resale bills */
+export function useListPharmacyResalePatients<TData = Awaited<ReturnType<typeof listPharmacyResalePatients>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPharmacyResalePatients>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPharmacyResalePatients>>,
+          TError,
+          Awaited<ReturnType<typeof listPharmacyResalePatients>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List patient options for pharmacy resale bills */
+export function useListPharmacyResalePatients<TData = Awaited<ReturnType<typeof listPharmacyResalePatients>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPharmacyResalePatients>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPharmacyResalePatients>>,
+          TError,
+          Awaited<ReturnType<typeof listPharmacyResalePatients>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List patient options for pharmacy resale bills */
+export function useListPharmacyResalePatients<TData = Awaited<ReturnType<typeof listPharmacyResalePatients>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPharmacyResalePatients>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List patient options for pharmacy resale bills */
+export function useListPharmacyResalePatients<TData = Awaited<ReturnType<typeof listPharmacyResalePatients>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPharmacyResalePatients>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPharmacyResalePatientsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetPharmacyResaleStockUrl = () => {
+
+
+
+
+  return `/api/pharmacy/resale-stock`
+}
+
+/**
+ * @summary Read saleable medicine batches for resale billing
+ */
+export const getPharmacyResaleStock = async ( options?: Parameters<typeof customFetch>[1]): Promise<CollectionResponse> => {
+
+  return customFetch<CollectionResponse>(getGetPharmacyResaleStockUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPharmacyResaleStockQueryKey = () => {
+    return [
+    `/api/pharmacy/resale-stock`
+    ] as const;
+    }
+
+
+export const getGetPharmacyResaleStockQueryOptions = <TData = Awaited<ReturnType<typeof getPharmacyResaleStock>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPharmacyResaleStock>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPharmacyResaleStockQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPharmacyResaleStock>>> = ({ signal }) => getPharmacyResaleStock({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPharmacyResaleStock>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPharmacyResaleStockQueryResult = NonNullable<Awaited<ReturnType<typeof getPharmacyResaleStock>>>
+export type GetPharmacyResaleStockQueryError = ErrorType<unknown>
+
+
+/** @summary Read saleable medicine batches for resale billing */
+export function useGetPharmacyResaleStock<TData = Awaited<ReturnType<typeof getPharmacyResaleStock>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPharmacyResaleStock>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPharmacyResaleStock>>,
+          TError,
+          Awaited<ReturnType<typeof getPharmacyResaleStock>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read saleable medicine batches for resale billing */
+export function useGetPharmacyResaleStock<TData = Awaited<ReturnType<typeof getPharmacyResaleStock>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPharmacyResaleStock>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPharmacyResaleStock>>,
+          TError,
+          Awaited<ReturnType<typeof getPharmacyResaleStock>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read saleable medicine batches for resale billing */
+export function useGetPharmacyResaleStock<TData = Awaited<ReturnType<typeof getPharmacyResaleStock>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPharmacyResaleStock>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read saleable medicine batches for resale billing */
+export function useGetPharmacyResaleStock<TData = Awaited<ReturnType<typeof getPharmacyResaleStock>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPharmacyResaleStock>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPharmacyResaleStockQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListPharmacyResaleBillsUrl = () => {
+
+
+
+
+  return `/api/pharmacy/resale-bills`
+}
+
+/**
+ * @summary List standalone pharmacy resale bills
+ */
+export const listPharmacyResaleBills = async ( options?: Parameters<typeof customFetch>[1]): Promise<CollectionResponse> => {
+
+  return customFetch<CollectionResponse>(getListPharmacyResaleBillsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPharmacyResaleBillsQueryKey = () => {
+    return [
+    `/api/pharmacy/resale-bills`
+    ] as const;
+    }
+
+
+export const getListPharmacyResaleBillsQueryOptions = <TData = Awaited<ReturnType<typeof listPharmacyResaleBills>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPharmacyResaleBills>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPharmacyResaleBillsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPharmacyResaleBills>>> = ({ signal }) => listPharmacyResaleBills({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPharmacyResaleBills>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPharmacyResaleBillsQueryResult = NonNullable<Awaited<ReturnType<typeof listPharmacyResaleBills>>>
+export type ListPharmacyResaleBillsQueryError = ErrorType<unknown>
+
+
+/** @summary List standalone pharmacy resale bills */
+export function useListPharmacyResaleBills<TData = Awaited<ReturnType<typeof listPharmacyResaleBills>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPharmacyResaleBills>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPharmacyResaleBills>>,
+          TError,
+          Awaited<ReturnType<typeof listPharmacyResaleBills>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List standalone pharmacy resale bills */
+export function useListPharmacyResaleBills<TData = Awaited<ReturnType<typeof listPharmacyResaleBills>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPharmacyResaleBills>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPharmacyResaleBills>>,
+          TError,
+          Awaited<ReturnType<typeof listPharmacyResaleBills>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List standalone pharmacy resale bills */
+export function useListPharmacyResaleBills<TData = Awaited<ReturnType<typeof listPharmacyResaleBills>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPharmacyResaleBills>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List standalone pharmacy resale bills */
+export function useListPharmacyResaleBills<TData = Awaited<ReturnType<typeof listPharmacyResaleBills>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPharmacyResaleBills>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPharmacyResaleBillsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreatePharmacyResaleBillUrl = () => {
+
+
+
+
+  return `/api/pharmacy/resale-bills`
+}
+
+/**
+ * @summary Create a patient-linked pharmacy resale bill
+ */
+export const createPharmacyResaleBill = async (billInput: BillInput, options?: Parameters<typeof customFetch>[1]): Promise<RecordResponse> => {
+
+  return customFetch<RecordResponse>(getCreatePharmacyResaleBillUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(billInput)
+  }
+);}
+
+
+
+
+
+export const getCreatePharmacyResaleBillMutationKey = () => ['createPharmacyResaleBill'] as const;
+
+export const getCreatePharmacyResaleBillMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPharmacyResaleBill>>, TError,CreatePharmacyResaleBillMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createPharmacyResaleBill>>, TError,CreatePharmacyResaleBillMutationVariables, TContext> => {
+
+const mutationKey = getCreatePharmacyResaleBillMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createPharmacyResaleBill>>, CreatePharmacyResaleBillMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createPharmacyResaleBill(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreatePharmacyResaleBillMutationResult = NonNullable<Awaited<ReturnType<typeof createPharmacyResaleBill>>>
+    export type CreatePharmacyResaleBillMutationBody = BodyType<BillInput>
+    export type CreatePharmacyResaleBillMutationError = ErrorType<unknown>
+    export type CreatePharmacyResaleBillMutationVariables = {data: BodyType<BillInput>}
+
+    /** @summary Create a patient-linked pharmacy resale bill */
+export const useCreatePharmacyResaleBill = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPharmacyResaleBill>>, TError,CreatePharmacyResaleBillMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createPharmacyResaleBill>>,
+        TError,
+        CreatePharmacyResaleBillMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreatePharmacyResaleBillMutationOptions(options), queryClient);
+    }
+
+export const getAddPharmacyResaleBillPaymentUrl = (id: string,) => {
+
+
+
+
+  return `/api/pharmacy/resale-bills/${id}/payments`
+}
+
+/**
+ * @summary Record a payment on a pharmacy resale bill
+ */
+export const addPharmacyResaleBillPayment = async (id: string,
+    paymentInput: PaymentInput, options?: Parameters<typeof customFetch>[1]): Promise<RecordResponse> => {
+
+  return customFetch<RecordResponse>(getAddPharmacyResaleBillPaymentUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(paymentInput)
+  }
+);}
+
+
+
+
+
+export const getAddPharmacyResaleBillPaymentMutationKey = () => ['addPharmacyResaleBillPayment'] as const;
+
+export const getAddPharmacyResaleBillPaymentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addPharmacyResaleBillPayment>>, TError,AddPharmacyResaleBillPaymentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addPharmacyResaleBillPayment>>, TError,AddPharmacyResaleBillPaymentMutationVariables, TContext> => {
+
+const mutationKey = getAddPharmacyResaleBillPaymentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addPharmacyResaleBillPayment>>, AddPharmacyResaleBillPaymentMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  addPharmacyResaleBillPayment(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddPharmacyResaleBillPaymentMutationResult = NonNullable<Awaited<ReturnType<typeof addPharmacyResaleBillPayment>>>
+    export type AddPharmacyResaleBillPaymentMutationBody = BodyType<PaymentInput>
+    export type AddPharmacyResaleBillPaymentMutationError = ErrorType<unknown>
+    export type AddPharmacyResaleBillPaymentMutationVariables = {id: string;data: BodyType<PaymentInput>}
+
+    /** @summary Record a payment on a pharmacy resale bill */
+export const useAddPharmacyResaleBillPayment = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addPharmacyResaleBillPayment>>, TError,AddPharmacyResaleBillPaymentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof addPharmacyResaleBillPayment>>,
+        TError,
+        AddPharmacyResaleBillPaymentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddPharmacyResaleBillPaymentMutationOptions(options), queryClient);
+    }
+
+export const getReturnPharmacyResaleBillUrl = (id: string,) => {
+
+
+
+
+  return `/api/pharmacy/resale-bills/${id}/return`
+}
+
+/**
+ * @summary Return items from a pharmacy resale bill
+ */
+export const returnPharmacyResaleBill = async (id: string,
+    returnInput: ReturnInput, options?: Parameters<typeof customFetch>[1]): Promise<RecordResponse> => {
+
+  return customFetch<RecordResponse>(getReturnPharmacyResaleBillUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(returnInput)
+  }
+);}
+
+
+
+
+
+export const getReturnPharmacyResaleBillMutationKey = () => ['returnPharmacyResaleBill'] as const;
+
+export const getReturnPharmacyResaleBillMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof returnPharmacyResaleBill>>, TError,ReturnPharmacyResaleBillMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof returnPharmacyResaleBill>>, TError,ReturnPharmacyResaleBillMutationVariables, TContext> => {
+
+const mutationKey = getReturnPharmacyResaleBillMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof returnPharmacyResaleBill>>, ReturnPharmacyResaleBillMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  returnPharmacyResaleBill(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReturnPharmacyResaleBillMutationResult = NonNullable<Awaited<ReturnType<typeof returnPharmacyResaleBill>>>
+    export type ReturnPharmacyResaleBillMutationBody = BodyType<ReturnInput>
+    export type ReturnPharmacyResaleBillMutationError = ErrorType<unknown>
+    export type ReturnPharmacyResaleBillMutationVariables = {id: string;data: BodyType<ReturnInput>}
+
+    /** @summary Return items from a pharmacy resale bill */
+export const useReturnPharmacyResaleBill = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof returnPharmacyResaleBill>>, TError,ReturnPharmacyResaleBillMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof returnPharmacyResaleBill>>,
+        TError,
+        ReturnPharmacyResaleBillMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReturnPharmacyResaleBillMutationOptions(options), queryClient);
+    }
+
 export const getListBillsUrl = (params?: ListBillsParams,) => {
   const normalizedParams = new URLSearchParams();
 

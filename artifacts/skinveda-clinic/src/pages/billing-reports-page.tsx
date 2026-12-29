@@ -2,17 +2,23 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useAddBillPayment,
+  useAddPharmacyResaleBillPayment,
   useCreateBill,
+  useCreatePharmacyResaleBill,
   useCreatePrescriptionInvoices,
   useExportClinicData,
   useGetClinicSettings,
   useGetReport,
   useGetStock,
+  useGetPharmacyResaleStock,
   useListBills,
+  useListPharmacyResaleBills,
+  useListPharmacyResalePatients,
   useListMedicines,
   useListPatients,
   useListPrescriptions,
   useReturnBill,
+  useReturnPharmacyResaleBill,
   type BillInput,
   type GetReportParams,
 } from "@workspace/api-client-react";
@@ -169,7 +175,7 @@ function paymentDateFromUrl(): string {
   return isDateOnly(value) ? value : "";
 }
 
-export function BillingPage() {
+export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode?: boolean }) {
   const queryClient = useQueryClient();
   const [patientId, setPatientId] = useState("");
   const [walkInName, setWalkInName] = useState("");
@@ -204,37 +210,52 @@ export function BillingPage() {
     return { from: isDateOnly(from) ? from : fallback.from, to: isDateOnly(to) ? to : fallback.to };
   });
   const invoiceFilterKey = useRef(`${billRange.from}|${billRange.to}|${invoiceTab}|${paymentDate}|${search}|${statusFilter}`);
-  const patientsQuery = useListPatients({});
-  const prescriptionsQuery = useListPrescriptions({});
+  const patientsQuery = useListPatients({}, { query: { enabled: !pharmacyResaleMode } });
+  const resalePatientsQuery = useListPharmacyResalePatients({ query: { enabled: pharmacyResaleMode } });
+  const prescriptionsQuery = useListPrescriptions({}, { query: { enabled: !pharmacyResaleMode } });
   const medicinesQuery = useListMedicines({});
-  const stockQuery = useGetStock();
+  const stockQuery = useGetStock({ query: { enabled: !pharmacyResaleMode } });
+  const resaleStockQuery = useGetPharmacyResaleStock({ query: { enabled: pharmacyResaleMode } });
   const settingsQuery = useGetClinicSettings();
   const billsQuery = useListBills(invoiceTab === "payments" ? { paymentDate: paymentDate || todayString() } : billRange, {
-    query: { refetchInterval: 30_000, refetchOnWindowFocus: true },
+    query: { enabled: !pharmacyResaleMode, refetchInterval: 30_000, refetchOnWindowFocus: true },
+  });
+  const resaleBillsQuery = useListPharmacyResaleBills({
+    query: { enabled: pharmacyResaleMode, refetchInterval: 30_000, refetchOnWindowFocus: true },
   });
   const createBill = useCreateBill();
+  const createResaleBill = useCreatePharmacyResaleBill();
   const createPrescriptionInvoices = useCreatePrescriptionInvoices();
   const addPayment = useAddBillPayment();
+  const addResaleBillPayment = useAddPharmacyResaleBillPayment();
   const returnBill = useReturnBill();
-  const patientRows = rows(patientsQuery.data).filter((patient) => patient.archived !== true);
+  const returnResaleBill = useReturnPharmacyResaleBill();
+  const patientRows = pharmacyResaleMode
+    ? rows(resalePatientsQuery.data)
+    : rows(patientsQuery.data).filter((patient) => patient.archived !== true);
   const prescriptionRows = rows(prescriptionsQuery.data);
   const medicineRows = rows(medicinesQuery.data).filter((medicine) => medicine.active !== false);
-  const stockRows = rows(stockQuery.data);
+  const rawStockRows = pharmacyResaleMode ? rows(resaleStockQuery.data) : rows(stockQuery.data);
+  const stockRows = pharmacyResaleMode
+    ? rawStockRows.map((entry) => ({ ...record(entry.medicine), stockQuantity: entry.quantity, batches: entry.batches }))
+    : rawStockRows;
   const settings = record(settingsQuery.data);
   const allServiceRows = Array.isArray(settings.services) ? settings.services.map((value) => record(value)) : [];
   const serviceRows = allServiceRows.filter((service) => service.active !== false);
   const flatBatches = useMemo(() => stockRows.flatMap((entry) => Array.isArray(entry.batches) ? entry.batches as ApiRow[] : []), [stockRows]);
   const filterBills = (source: ApiRow[]) => source.filter((bill) => {
+    if (pharmacyResaleMode && invoiceTab === "register" && (text(bill.date) < billRange.from || text(bill.date) > billRange.to)) return false;
     if (invoiceTab !== "payments" && statusFilter === "all" && Array.isArray(bill.replacedByInvoiceNos) && bill.replacedByInvoiceNos.length > 0) return false;
     const patient = record(bill.patientId);
     const query = search.trim().toLowerCase();
     const searchable = [bill.invoiceNo, bill.previousInvoiceNo, patient.name, patient.patientId, patient.phone, bill.walkInName];
     return (!query || searchable.some((value) => text(value).toLowerCase().includes(query))) && (statusFilter === "all" || text(bill.status) === statusFilter);
   });
-  const filteredBills = sortInvoiceRows(filterBills(rows(billsQuery.data)));
+  const activeBillRows = pharmacyResaleMode ? rows(resaleBillsQuery.data) : rows(billsQuery.data);
+  const filteredBills = sortInvoiceRows(filterBills(activeBillRows));
   const displayedBills = filteredBills;
-  const displayedBillsLoading = billsQuery.isLoading;
-  const displayedBillsError = billsQuery.isError;
+  const displayedBillsLoading = pharmacyResaleMode ? resaleBillsQuery.isLoading : billsQuery.isLoading;
+  const displayedBillsError = pharmacyResaleMode ? resaleBillsQuery.isError : billsQuery.isError;
   const selectedPaymentDate = paymentDate || todayString();
   const paymentTransactions = filteredBills.flatMap((bill) => {
     const billPayments = Array.isArray(bill.payments) ? bill.payments as ApiRow[] : [];
@@ -244,6 +265,10 @@ export function BillingPage() {
   }).sort((left, right) => new Date(text(right.payment.paidAt)).getTime() - new Date(text(left.payment.paidAt)).getTime());
   const paymentPageData = paginate(paymentTransactions, invoicePage);
   const displayedPaymentTotal = paymentTransactions.reduce((sum, entry) => sum + number(entry.payment.amountPaise), 0);
+  const invoiceListPath = pharmacyResaleMode ? "/pharmacy/resale-bills" : "/billing";
+  const createPending = pharmacyResaleMode ? createResaleBill.isPending : createBill.isPending;
+  const paymentPending = pharmacyResaleMode ? addResaleBillPayment.isPending : addPayment.isPending;
+  const returnPending = pharmacyResaleMode ? returnResaleBill.isPending : returnBill.isPending;
   useEffect(() => {
     const key = `${billRange.from}|${billRange.to}|${invoiceTab}|${paymentDate}|${search}|${statusFilter}`;
     if (invoiceFilterKey.current === key) return;
@@ -265,10 +290,21 @@ export function BillingPage() {
     });
   }, [billRange.from, billRange.to, invoicePage, invoiceTab, paymentDate, search, statusFilter]);
   useEffect(() => {
-    const open = () => { setScreen("create"); setPatientId(""); setWalkInName(""); setPrescriptionId(""); setLines([emptyLine()]); setPayments([blankPayment()]); setBillDiscount(""); setError(""); setSuccess(""); };
+    const open = () => openCreateScreen();
     window.addEventListener("skinveda:new-invoice", open);
     return () => window.removeEventListener("skinveda:new-invoice", open);
   }, []);
+  function openCreateScreen() {
+    setScreen("create");
+    setPatientId("");
+    setWalkInName("");
+    setPrescriptionId("");
+    setLines([emptyLine()]);
+    setPayments([blankPayment()]);
+    setBillDiscount("");
+    setError("");
+    setSuccess("");
+  }
   function selectInvoiceTab(tab: "register" | "payments") {
     setInvoiceTab(tab);
     const url = new URL(window.location.href);
@@ -332,7 +368,9 @@ export function BillingPage() {
     event.preventDefault();
     setError("");
     setSuccess("");
-    if (!patientId && !walkInName.trim()) return setError("Choose a patient or enter a walk-in customer name.");
+    if (pharmacyResaleMode && !patientId) return setError("Choose a patient for this pharmacy resale bill.");
+    if (!pharmacyResaleMode && !patientId && !walkInName.trim()) return setError("Choose a patient or enter a walk-in customer name.");
+    if (pharmacyResaleMode && (prescriptionId || lines.some((line) => line.type !== "medicine"))) return setError("Pharmacy resale bills can include medicine items only and cannot use a prescription.");
     if (!prescriptionId && lines.some((line) => line.type === "medicine" ? !line.medicineId : !line.serviceId)) return setError("Choose a medicine or clinic service for each line.");
     if (prescriptionId) {
       const prescription = prescriptionRows.find((item) => text(item._id) === prescriptionId);
@@ -375,12 +413,15 @@ export function BillingPage() {
       })),
       payments: billPayments,
     };
-    createBill.mutate({ data }, {
+    const createMutation = pharmacyResaleMode ? createResaleBill : createBill;
+    createMutation.mutate({ data }, {
       onSuccess: (result) => {
         const saved = record(result);
         const patient = patientRows.find((entry) => text(entry._id) === patientId);
         setSelectedBill({ ...saved, patientId: patient ?? saved.patientId });
-        setSuccess(`Invoice ${text(record(result).invoiceNo)} created. The server calculated GST and updated stock.`);
+        setSuccess(pharmacyResaleMode
+          ? `Pharmacy resale bill ${text(record(result).invoiceNo)} created. The server calculated GST and updated stock.`
+          : `Invoice ${text(record(result).invoiceNo)} created. The server calculated GST and updated stock.`);
         setLines([emptyLine()]);
         setPayments([blankPayment()]);
         setBillDiscount("");
@@ -415,9 +456,15 @@ export function BillingPage() {
     if (action.type === "payment") {
       const amountPaise = Math.round(amount * 100);
       if (amountPaise > number(action.bill.duePaise)) return setError("Payment exceeds the outstanding balance.");
-      addPayment.mutate({ id: text(action.bill._id), data: { payments: [{ mode: actionMode, amountPaise, paidAt: actionPaymentDate }] } }, { onSuccess: () => done(amountPaise === number(action.bill.duePaise) ? "Invoice fully paid and payment recorded." : "Partial payment recorded for this invoice."), onError: fail });
+      const payload = { id: text(action.bill._id), data: { payments: [{ mode: actionMode, amountPaise, paidAt: actionPaymentDate }] } };
+      const options = { onSuccess: () => done(amountPaise === number(action.bill.duePaise) ? "Invoice fully paid and payment recorded." : "Partial payment recorded for this invoice."), onError: fail };
+      if (pharmacyResaleMode) addResaleBillPayment.mutate(payload, options);
+      else addPayment.mutate(payload, options);
     } else {
-      returnBill.mutate({ id: text(action.bill._id), data: { items: [{ batchId: text(action.line?.batchId), quantity: amount }], reason: actionReason.trim() } }, { onSuccess: () => done("Return recorded and stock restored. Any refund due is shown in the register."), onError: fail });
+      const payload = { id: text(action.bill._id), data: { items: [{ batchId: text(action.line?.batchId), quantity: amount }], reason: actionReason.trim() } };
+      const options = { onSuccess: () => done("Return recorded and stock restored. Any refund due is shown in the register."), onError: fail };
+      if (pharmacyResaleMode) returnResaleBill.mutate(payload, options);
+      else returnBill.mutate(payload, options);
     }
   }
 
@@ -467,7 +514,7 @@ export function BillingPage() {
     }
     const grouped = [...groups.entries()];
     const page = paginate(grouped, invoicePage);
-    const categories = ["Consultation", "Procedure", "Medicines"] as const;
+    const categories = pharmacyResaleMode ? ["Medicines"] : ["Consultation", "Procedure", "Medicines"];
     return <><div className="table-scroll billing-register-scroll"><table className="data-table billing-register-table"><thead><tr><th>Date</th><th>Patient ID</th><th>Patient</th>{categories.map((category) => <th key={category}>{category}</th>)}<th>Total</th><th>Payment status</th></tr></thead><tbody>
       {page.items.map(([key, bills]) => {
         const first = bills[0]!;
@@ -497,7 +544,7 @@ export function BillingPage() {
 
   function renderPaymentHistory() {
     if (displayedBillsLoading) return <LoadingBlock />;
-    if (displayedBillsError) return <ErrorNotice error={billsQuery.error} fallback="Payment history could not be loaded." />;
+    if (displayedBillsError) return <ErrorNotice error={pharmacyResaleMode ? resaleBillsQuery.error : billsQuery.error} fallback="Payment history could not be loaded." />;
     if (paymentTransactions.length === 0) {
       return <EmptyState title="No payments on this date" detail="Choose another payment date or change the search and invoice status filters." />;
     }
@@ -528,15 +575,15 @@ export function BillingPage() {
     <div className="billing-page">
       {error && <div className="mb-4"><ErrorNotice error={error} fallback="Billing action could not be completed." /></div>}
       {success && <div className="mb-4"><Notice type="success">{success}</Notice></div>}
-      {screen === "action" && action?.type === "return" && <Panel title="Return medicine" detail={`Invoice ${text(action.bill.invoiceNo)}`} action={<BackButton fallback="/billing" label="Back to invoices" onClick={() => { setScreen("list"); setAction(null); setError(""); }} />}>
+      {screen === "action" && action?.type === "return" && <Panel title="Return medicine" detail={`Invoice ${text(action.bill.invoiceNo)}`} action={<BackButton fallback={invoiceListPath} label="Back to invoices" onClick={() => { setScreen("list"); setAction(null); setError(""); }} />}>
         {action.type === "return" && <div className="mb-4"><Notice type="warning">Returning {text(action.line?.name)} restores stock. Any refund is handled separately.</Notice></div>}
         <form onSubmit={submitAction} className="max-w-xl space-y-4">
           {action.type === "return" && <Field label={`Return quantity, billed ${number(action.line?.quantity)}`}><input className="input-control" type="number" required min="1" step="1" value={actionAmount} onChange={(event) => setActionAmount(event.target.value)} /></Field>}
           <Field label="Reason"><textarea className="input-control min-h-[80px] py-3" required value={actionReason} onChange={(event) => setActionReason(event.target.value)} /></Field>
-          <Button type="submit" variant="primary" disabled={returnBill.isPending}>Confirm return</Button>
+          <Button type="submit" variant="primary" disabled={returnPending}>Confirm return</Button>
         </form>
       </Panel>}
-      {action?.type === "payment" && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !addPayment.isPending) { setAction(null); setError(""); } }}>
+      {action?.type === "payment" && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !paymentPending) { setAction(null); setError(""); } }}>
         <section role="dialog" aria-modal="true" aria-labelledby="payment-dialog-title" className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
           <div className="mb-5"><h2 id="payment-dialog-title" className="text-xl font-semibold">Record invoice payment</h2><p className="mt-1 text-sm text-muted-foreground">Invoice {text(action.bill.invoiceNo)} · Outstanding {money(number(action.bill.duePaise))}</p></div>
           <form onSubmit={submitAction} className="space-y-4">
@@ -546,18 +593,19 @@ export function BillingPage() {
             <Field label="Payment method"><Select value={actionMode} onChange={(value) => setActionMode(value as typeof actionMode)}><option>Cash</option><option>UPI</option><option>Card</option></Select></Field>
             <p className="rounded-lg bg-[#f3f7f4] px-4 py-3 text-sm">This payment applies only to this {invoiceCategoryLabel(action.bill, allServiceRows).toLowerCase()} invoice.</p>
             {error && <ErrorNotice error={error} fallback="Payment could not be recorded." />}
-            <div className="flex justify-end gap-2"><Button type="button" onClick={() => { setAction(null); setError(""); }} disabled={addPayment.isPending}>Cancel</Button><Button type="submit" variant="primary" disabled={addPayment.isPending}>{addPayment.isPending ? "Saving…" : actionEnteredPaise === actionDuePaise ? "Confirm full payment" : "Record partial payment"}</Button></div>
+            <div className="flex justify-end gap-2"><Button type="button" onClick={() => { setAction(null); setError(""); }} disabled={paymentPending}>Cancel</Button><Button type="submit" variant="primary" disabled={paymentPending}>{paymentPending ? "Saving…" : actionEnteredPaise === actionDuePaise ? "Confirm full payment" : "Record partial payment"}</Button></div>
           </form>
         </section>
       </div>}
-      {screen === "create" && <Panel title="Create invoice" detail="Prescription invoices are split by category. Medicine lines use the selected pharmacy batch MRP, including tax." action={<BackButton fallback="/billing" label="Back to invoices" onClick={() => { setScreen("list"); setError(""); }} />}>
+      {screen === "create" && <Panel title={pharmacyResaleMode ? "Create pharmacy resale bill" : "Create invoice"} detail={pharmacyResaleMode ? "Create a standalone medicine bill for a selected patient. This bill is not linked to a prescription." : "Prescription invoices are split by category. Medicine lines use the selected pharmacy batch MRP, including tax."} action={<BackButton fallback={invoiceListPath} label="Back to invoices" onClick={() => { setScreen("list"); setError(""); }} />}>
           <form onSubmit={submit} className="space-y-4">
+             {pharmacyResaleMode && <Notice type="info">This bill is recorded separately from prescription invoices. Choose a patient and add medicine items only.</Notice>}
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Patient"><Select value={patientId} onChange={(value) => { setPatientId(value); setPrescriptionId(""); }}><option value="">Walk-in / no patient selected</option>{patientRows.map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}{demoSuffix(patient.isDemo)}</option>)}</Select></Field>
-              {!patientId && <Field label="Walk-in customer name"><input className="input-control" value={walkInName} onChange={(event) => setWalkInName(event.target.value)} /></Field>}
+               <Field label="Patient"><Select value={patientId} onChange={(value) => { setPatientId(value); setPrescriptionId(""); }}><option value="">{pharmacyResaleMode ? "Select patient" : "Walk-in / no patient selected"}</option>{patientRows.map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}{demoSuffix(patient.isDemo)}</option>)}</Select></Field>
+               {!pharmacyResaleMode && !patientId && <Field label="Walk-in customer name"><input className="input-control" value={walkInName} onChange={(event) => setWalkInName(event.target.value)} /></Field>}
             </div>
-            <Field label="Create from saved prescription (optional)"><Select value={prescriptionId} onChange={loadPrescription}><option value="">Choose a prescription</option>{prescriptionRows.map((prescription) => <option key={text(prescription._id)} value={text(prescription._id)}>{text(record(prescription.patientId).name, "Patient")} · {displayDate(prescription.createdLocalDate)} · {text(prescription.diagnosis, "Prescription")}</option>)}</Select></Field>
-            {prescriptionId ? <div className="space-y-3">
+             {!pharmacyResaleMode && <Field label="Create from saved prescription (optional)"><Select value={prescriptionId} onChange={loadPrescription}><option value="">Choose a prescription</option>{prescriptionRows.map((prescription) => <option key={text(prescription._id)} value={text(prescription._id)}>{text(record(prescription.patientId).name, "Patient")} · {displayDate(prescription.createdLocalDate)} · {text(prescription.diagnosis, "Prescription")}</option>)}</Select></Field>}
+             {!pharmacyResaleMode && prescriptionId ? <div className="space-y-3">
               <Notice type="info">Saved prescriptions create separate Consultation, Procedure and Medicines invoices where applicable. Record payment on each invoice after creation.</Notice>
               <div className="rounded-xl border border-border bg-[#fbfaf7] p-4">
                 <h3 className="text-sm font-semibold">Saved prescription items</h3>
@@ -572,11 +620,11 @@ export function BillingPage() {
             </div> : <div className="space-y-3">
               {lines.map((line, index) => <div key={index} className="rounded-xl border border-border bg-[#fbfaf7] p-3">
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  <Field label="Line type"><Select value={line.type} onChange={(value) => updateLine(index, { type: value as LineDraft["type"], medicineId: "", serviceId: "", batchId: "" })}><option value="medicine">Medicine</option><option value="service">Clinic service</option></Select></Field>
+                   {!pharmacyResaleMode && <Field label="Line type"><Select value={line.type} onChange={(value) => updateLine(index, { type: value as LineDraft["type"], medicineId: "", serviceId: "", batchId: "" })}><option value="medicine">Medicine</option><option value="service">Clinic service</option></Select></Field>}
                   {line.type === "medicine" ? <>
                     <Field label="Medicine"><Select value={line.medicineId} onChange={(value) => chooseMedicine(index, value)}><option value="">Choose medicine</option>{medicineRows.map((medicine) => <option key={text(medicine._id)} value={text(medicine._id)}>{text(medicine.name)} · stock {number(medicine.stockQuantity)}{demoSuffix(medicine.isDemo)}</option>)}</Select></Field>
                     <Field label="Batch (optional; FEFO if blank)"><Select value={line.batchId} onChange={(value) => updateLine(index, { batchId: value })}><option value="">Earliest expiry available</option>{flatBatches.filter((batch) => text(batch.medicineId) === line.medicineId).map((batch) => <option key={text(batch._id)} value={text(batch._id)} disabled={number(batch.quantity) <= 0 || text(batch.expiry) < todayString()}>{text(batch.batchNo)} · exp {displayDate(batch.expiry)} · qty {number(batch.quantity)} · MRP {money(number(batch.mrpPaise))}</option>)}</Select></Field>
-                  </> : <Field label="Clinic service"><Select value={line.serviceId} onChange={(value) => chooseService(index, value)}><option value="">Choose service</option>{serviceRows.map((service) => <option key={text(service.id)} value={text(service.id)}>{text(service.name)} · {money(number(service.feePaise))}</option>)}</Select></Field>}
+                   </> : !pharmacyResaleMode && <Field label="Clinic service"><Select value={line.serviceId} onChange={(value) => chooseService(index, value)}><option value="">Choose service</option>{serviceRows.map((service) => <option key={text(service.id)} value={text(service.id)}>{text(service.name)} · {money(number(service.feePaise))}</option>)}</Select></Field>}
                   <Field label="Quantity"><input className="input-control" type="number" min="1" value={line.quantity} onChange={(event) => updateLine(index, { quantity: Math.max(1, Number(event.target.value)) })} /></Field>
                   <Field label="Line discount (₹)"><input className="input-control" type="number" min="0" step="0.01" value={line.discountPaise / 100} onChange={(event) => updateLine(index, { discountPaise: Math.round(Number(event.target.value) * 100) })} /></Field>
                 </div>
@@ -594,14 +642,14 @@ export function BillingPage() {
                 {payments.length > 1 && <button type="button" className="self-end pb-3 text-[11px] font-semibold text-destructive" onClick={() => setPayments((current) => current.filter((_, paymentIndex) => paymentIndex !== index))}>Remove</button>}
               </div>)}
             </div>}
-            <Button type="submit" variant="primary" disabled={createBill.isPending || createPrescriptionInvoices.isPending}><ReceiptText size={15} />{createPrescriptionInvoices.isPending ? "Creating category invoices…" : prescriptionId ? "Create separate invoices" : "Create invoice"}</Button>
+             <Button type="submit" variant="primary" disabled={createPending || createPrescriptionInvoices.isPending}><ReceiptText size={15} />{createPrescriptionInvoices.isPending ? "Creating category invoices…" : pharmacyResaleMode ? "Create resale bill" : prescriptionId ? "Create separate invoices" : "Create invoice"}</Button>
           </form>
         </Panel>}
       {screen === "view" && selectedBill && <div className="billing-preview-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setScreen("list"); }}><section role="dialog" aria-modal="true" aria-labelledby="invoice-preview-title" className="billing-preview-dialog">
         <div className="rx-preview-toolbar"><h2 id="invoice-preview-title">Invoice preview</h2><div className="rx-preview-actions"><Button type="button" onClick={() => window.print()}><Printer size={15} />Print</Button><Button type="button" onClick={() => setScreen("list")}>Close</Button></div></div>
         <div className="billing-preview-canvas"><article className="billing-preview-paper">
         <header className="billing-preview-letterhead"><img src={skinVedaLogo} alt="SkinVeda clinic logo" /><div><strong>{text(printClinic.name, "SkinVeda Skin, Hair and Laser Clinic")}</strong><p>{text(printClinic.address)}</p><p>{text(printClinic.phone)}</p>{text(printClinic.gstin) && <p>GSTIN: {text(printClinic.gstin)}</p>}</div></header>
-        <div className="billing-preview-heading"><div><h2>{invoiceCategoryLabel(selectedBill, allServiceRows)} invoice</h2><p>{text(record(selectedBill.patientId).name, text(selectedBill.walkInName, "Walk-in"))}</p></div><div><strong>{text(selectedBill.invoiceNo)}</strong><p>{displayDate(selectedBill.date)}</p></div></div>
+        <div className="billing-preview-heading"><div><h2>{pharmacyResaleMode ? "Pharmacy resale bill" : `${invoiceCategoryLabel(selectedBill, allServiceRows)} invoice`}</h2><p>{text(record(selectedBill.patientId).name, text(selectedBill.walkInName, "Walk-in"))}</p></div><div><strong>{text(selectedBill.invoiceNo)}</strong><p>{displayDate(selectedBill.date)}</p></div></div>
         {number(selectedBill.duePaise) > 0 && selectedBill.status !== "Cancelled" && <div className="my-4"><Button type="button" data-testid={`pay-invoice-${text(selectedBill._id)}`} onClick={() => addBillPayment(selectedBill)}><CreditCard size={15} />Record payment</Button></div>}
         {selectedBill.status !== "Cancelled" && selectedBill.status !== "Returned" && Array.isArray(selectedBill.lines) && (selectedBill.lines as ApiRow[]).filter((line) => line.type === "medicine").map((line, index) => <Button key={index} type="button" className="my-2 mr-2" data-testid={`return-medicine-${text(selectedBill._id)}-${index}`} onClick={() => recordReturn(selectedBill, line)}><RotateCcw size={15} />Return {text(line.name, "medicine")}</Button>)}
         <div className="table-scroll"><table className="data-table"><thead><tr><th>Item</th><th>Quantity</th><th>Rate</th><th>GST</th><th>Amount</th></tr></thead><tbody>{(Array.isArray(selectedBill.lines) ? selectedBill.lines as ApiRow[] : []).map((line, index) => <tr key={index}><td>{text(line.name)}{Boolean(line.priceIncludesGst) && <span className="block text-xs text-muted-foreground">MRP (tax included)</span>}</td><td>{number(line.quantity)}</td><td>{money(number(line.unitPricePaise))}{Boolean(line.priceIncludesGst) && <span className="block text-xs text-muted-foreground">MRP</span>}</td><td>{money(number(line.gstPaise))}{Boolean(line.priceIncludesGst) && <span className="block text-xs text-muted-foreground">included</span>}</td><td>{money(number(line.totalPaise))}</td></tr>)}</tbody></table></div>
@@ -610,7 +658,11 @@ export function BillingPage() {
         </div>
          {Array.isArray(selectedBill.payments) && selectedBill.payments.length > 0 && <div className="mt-5 border-t pt-4"><h3 className="mb-2 text-sm font-semibold">Payment history</h3><div className="space-y-2">{(selectedBill.payments as ApiRow[]).map((payment, index) => <div key={index} className="flex flex-wrap justify-between gap-2 border-b py-2 text-sm"><span>{displayDate(text(payment.paidAt).slice(0, 10))} · {text(payment.mode)}</span><strong>{money(number(payment.amountPaise))}</strong></div>)}</div></div>}
         </article></div></section></div>}
-      {(screen === "list" || screen === "view") && <Panel title={invoiceTab === "register" ? "Invoice register" : "Payment history"} detail={invoiceTab === "payments" ? "Payments are grouped by the date they were recorded, not the invoice date." : undefined}>
+      {(screen === "list" || screen === "view") && <Panel
+        title={pharmacyResaleMode ? (invoiceTab === "register" ? "Pharmacy resale bills" : "Resale bill payments") : (invoiceTab === "register" ? "Invoice register" : "Payment history")}
+        detail={invoiceTab === "payments" ? "Payments are grouped by the date they were recorded, not the invoice date." : pharmacyResaleMode ? "Standalone patient-linked medicine bills, separate from prescription invoices." : undefined}
+        action={pharmacyResaleMode ? <Button type="button" variant="primary" data-testid="create-pharmacy-resale-bill" onClick={openCreateScreen}><Plus size={14} />New resale bill</Button> : undefined}
+      >
         <div className="billing-tabs mb-5 flex flex-wrap gap-2 border-b border-border" role="tablist" aria-label="Invoice views">
           <button type="button" role="tab" aria-selected={invoiceTab === "register"} data-testid="tab-all-invoices" onClick={() => selectInvoiceTab("register")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "register" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Invoices</button>
           <button type="button" role="tab" aria-selected={invoiceTab === "payments"} data-testid="tab-payment-history" onClick={() => selectInvoiceTab("payments")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "payments" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Payment history</button>
@@ -623,8 +675,8 @@ export function BillingPage() {
         </div>
         {invoiceTab === "payments" ? renderPaymentHistory()
           : displayedBillsLoading ? <LoadingBlock />
-            : displayedBillsError ? <ErrorNotice error={billsQuery.error} fallback="Bills could not be loaded." />
-              : displayedBills.length === 0 ? <EmptyState title="No matching invoices" detail="Change the filters or create an invoice." />
+            : displayedBillsError ? <ErrorNotice error={pharmacyResaleMode ? resaleBillsQuery.error : billsQuery.error} fallback={pharmacyResaleMode ? "Pharmacy resale bills could not be loaded." : "Bills could not be loaded."} />
+              : displayedBills.length === 0 ? <EmptyState title={pharmacyResaleMode ? "No matching resale bills" : "No matching invoices"} detail={pharmacyResaleMode ? "Change the filters or create a pharmacy resale bill." : "Change the filters or create an invoice."} />
                 : renderRegister(displayedBills)}
       </Panel>}
       {selectedBill && <PrintPortal paperSize={text(record(settings.printPreferences).prescriptionPaper, "A4")}><div className="print-only invoice-paper rx-prescription rx-branded-invoice">

@@ -76,7 +76,9 @@ function preloadRoute(href: string) {
     ? loadDashboardPage
     : path === "/patients" || path.startsWith("/patients/") || path === "/appointments" || path === "/prescriptions"
       ? loadClinicalPages
-      : path === "/pharmacy"
+      : path === "/pharmacy/resale-bills"
+        ? loadBillingPages
+        : path === "/pharmacy"
         ? loadPharmacyPage
         : path === "/reports"
           ? loadReportsPage
@@ -156,6 +158,7 @@ function AppRoutes() {
         <Route path="/prescription-review" component={PrescriptionReviewRoute} />
         <Route path="/prescription-review/:id" component={PrescriptionReviewRoute} />
         {DIGITAL_WORKSPACE_ENABLED && <Route path="/handwritten-prescriptions" component={HandwrittenPrescriptionsRoute} />}
+        <Route path="/pharmacy/resale-bills" component={PharmacyResaleBillsRoute} />
         <Route path="/pharmacy" component={PharmacyRoute} />
         <Route path="/billing" component={BillingRoute} />
         <Route path="/reports" component={ReportsRoute} />
@@ -308,6 +311,7 @@ function PrescriptionReviewRoute() { return <ProtectedRoute requiredModule="pres
 function HandwrittenPrescriptionsRoute() { return <ProtectedRoute requiredModule="prescriptions" profile="doctor"><HandwrittenPrescriptionsPage /></ProtectedRoute>; }
 function PharmacyRoute() { return <ProtectedRoute requiredModule="pharmacy"><PharmacyPage /></ProtectedRoute>; }
 function BillingRoute() { return <ProtectedRoute requiredModule="billing"><BillingPage /></ProtectedRoute>; }
+function PharmacyResaleBillsRoute() { return <ProtectedRoute requiredModule="pharmacyResale"><BillingPage pharmacyResaleMode /></ProtectedRoute>; }
 function ReportsRoute() { return <ProtectedRoute requiredModule="reports"><ReportsPage /></ProtectedRoute>; }
 
 function hasModule(session: AdminSession, module: ClinicModule): boolean {
@@ -330,6 +334,7 @@ function firstAllowedRoute(session: AdminSession): string {
         ]
       : [['prescriptions', '/prescriptions'] as [ClinicModule, string]]),
     ['pharmacy', '/pharmacy'],
+    ['pharmacyResale', '/pharmacy/resale-bills'],
     ['billing', '/billing'],
     ['reports', '/reports'],
   ];
@@ -348,6 +353,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
     { href: '/prescriptions', label: 'Prescriptions', icon: prescriptionsNavIcon },
     { href: '/prescription-review', label: 'Prescription Review', icon: prescriptionsNavIcon },
     ...(DIGITAL_WORKSPACE_ENABLED ? [{ href: '/handwritten-prescriptions', label: 'Digital', icon: handwrittenNavIcon }] : []),
+    { href: '/pharmacy/resale-bills', label: 'Resale Bills', icon: pharmacyNavIcon },
     { href: '/pharmacy', label: 'Pharmacy', icon: pharmacyNavIcon },
     { href: '/billing', label: 'Billing', icon: billingNavIcon },
     { href: '/reports', label: 'Reports', icon: reportsNavIcon },
@@ -360,6 +366,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
     '/prescriptions': 'prescriptions',
     '/prescription-review': 'prescriptionReview',
     '/handwritten-prescriptions': 'prescriptions',
+    '/pharmacy/resale-bills': 'pharmacyResale',
     '/pharmacy': 'pharmacy',
     '/billing': 'billing',
     '/reports': 'reports',
