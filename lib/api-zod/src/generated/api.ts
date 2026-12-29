@@ -214,6 +214,37 @@ export const ChangeAdminPasswordResponse = zod.object({
 
 
 /**
+ * Requires the one-time recovery code configured as ACCOUNT_RECOVERY_CODE. The code can be used once per environment database.
+ * @summary Reset the passwords for all three retained clinic accounts
+ */
+export const recoverClinicAccountsBodyRecoveryCodeMin = 32;
+export const recoverClinicAccountsBodyRecoveryCodeMax = 256;
+
+export const recoverClinicAccountsBodyAdminPasswordMin = 12;
+export const recoverClinicAccountsBodyAdminPasswordMax = 200;
+
+export const recoverClinicAccountsBodyDoctorPasswordMin = 12;
+export const recoverClinicAccountsBodyDoctorPasswordMax = 200;
+
+export const recoverClinicAccountsBodyReceptionPasswordMin = 12;
+export const recoverClinicAccountsBodyReceptionPasswordMax = 200;
+
+
+
+export const RecoverClinicAccountsBody = zod.object({
+  "recoveryCode": zod.string().min(recoverClinicAccountsBodyRecoveryCodeMin).max(recoverClinicAccountsBodyRecoveryCodeMax),
+  "adminPassword": zod.string().min(recoverClinicAccountsBodyAdminPasswordMin).max(recoverClinicAccountsBodyAdminPasswordMax),
+  "doctorPassword": zod.string().min(recoverClinicAccountsBodyDoctorPasswordMin).max(recoverClinicAccountsBodyDoctorPasswordMax),
+  "receptionPassword": zod.string().min(recoverClinicAccountsBodyReceptionPasswordMin).max(recoverClinicAccountsBodyReceptionPasswordMax)
+})
+
+export const RecoverClinicAccountsResponse = zod.object({
+  "success": zod.boolean(),
+  "message": zod.string()
+})
+
+
+/**
  * @summary Read receptionist account settings
  */
 export const GetReceptionistAccountResponse = zod.object({
