@@ -36,6 +36,7 @@ A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic, built in phas
 ## Architecture decisions
 
 - Only the first admin record is initialized from Secrets; later restarts do not reset its password.
+- Staff accounts are optional during bootstrap; the clinic can start with only the administrator and clinic settings.
 - The one-time login consolidation moves the approved legacy Reception login into Managed staff, removes other unapproved login accounts, and records completion so startup never recreates the legacy login. Clinic and patient records are not part of this cleanup.
 - Administrator and managed staff sessions use separate cookies and a per-tab active role, so signing into or out of one account type does not replace another role's session. The one-time migration revokes the old Reception session.
 - The administrator can change the display name and login username in Settings after confirming the current password. During the approved login consolidation, both stored Admin identifiers are set to the retained Admin login and existing sessions are revoked.
