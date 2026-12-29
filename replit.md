@@ -9,7 +9,7 @@ A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic, built in phas
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- Required Replit Secrets: `MONGODB_URI`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `JWT_SECRET`; invoice extraction also needs `OPENAI_API_KEY`. Madhuri Receptionist’s account is bootstrapped once when both `RECEPTIONIST_USERNAME` and `RECEPTIONIST_PASSWORD` are set.
+- Required Replit Secrets: `MONGODB_URI`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `JWT_SECRET`; invoice extraction also needs `OPENAI_API_KEY`. `RECEPTIONIST_USERNAME` and `RECEPTIONIST_PASSWORD` bootstrap the legacy Reception login only before its one-time migration into Managed staff.
 - Product data is stored in MongoDB Atlas through Mongoose. The template's PostgreSQL library is not used by this app.
 
 ## Stack
@@ -18,7 +18,7 @@ A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic, built in phas
 - Web app: React, Vite, Tailwind CSS, Wouter, TanStack Query, React Hook Form
 - API: Express 5, REST routes, Helmet, cookie sessions
 - Database: MongoDB Atlas with Mongoose
-- Authentication: a master administrator, the legacy receptionist login, and administrator-managed Reception/Doctor accounts; bcrypt password hashes, 12-hour httpOnly JWT cookies, and server-enforced module grants
+- Authentication: a master administrator and administrator-managed Reception/Doctor accounts; bcrypt password hashes, 12-hour httpOnly JWT cookies, and server-enforced module grants
 - Validation and API codegen: Zod schemas and Orval from `lib/api-spec/openapi.yaml`
 - Build: Vite frontend and esbuild API bundle
 
@@ -34,9 +34,9 @@ A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic, built in phas
 ## Architecture decisions
 
 - Only the first admin record is initialized from Secrets; later restarts do not reset its password.
-- Madhuri Receptionist’s account is initialized once from its Secrets; later username/password changes are stored as a password hash in Atlas and are not reset on restart.
-- Administrator, legacy receptionist, and managed staff sessions use separate cookies and a per-tab active role, so signing into or out of one account type does not replace another role's session.
-- The administrator can change the display name and login username in Settings after confirming the current password; the original `ADMIN_EMAIL` remains a valid sign-in identifier and bootstrap does not overwrite saved profile edits.
+- The one-time login consolidation moves the approved legacy Reception login into Managed staff, removes other unapproved login accounts, and records completion so startup never recreates the legacy login. Clinic and patient records are not part of this cleanup.
+- Administrator and managed staff sessions use separate cookies and a per-tab active role, so signing into or out of one account type does not replace another role's session. The one-time migration revokes the old Reception session.
+- The administrator can change the display name and login username in Settings after confirming the current password. During the approved login consolidation, both stored Admin identifiers are set to the retained Admin login and existing sessions are revoked.
 - Staff module grants and account status are loaded from MongoDB on every request; editing access, resetting a password, or disabling an account revokes existing sessions. The administrator remains the master account and cannot be restricted by module grants.
 - Prescription review and prescription authoring are separate grants; Admin may assign either or both to Reception, but prescription deletion remains Admin-only.
 - Keep protected session checks role-specific and compare each token's session version with its account record; do not cache this check in a way that delays logout or password-change revocation.

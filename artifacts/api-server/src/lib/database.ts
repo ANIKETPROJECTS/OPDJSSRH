@@ -2,10 +2,19 @@ import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import { logger } from "./logger";
 import { AdminModel, ReceptionistAccountModel, StaffAccountModel } from "../modules/accounts/models";
+import { AccountLoginMigrationModel } from "../modules/system/models";
 import { PatientModel } from "../modules/clinical/models";
 import { ClinicSettingsModel } from "../modules/settings/models";
+import {
+  RETAINED_ADMIN_LOGIN,
+  RETAINED_DOCTOR_LOGIN,
+  RETAINED_RECEPTION_LOGIN,
+  isLegacyReceptionLogin,
+  receptionistModulesForMigration,
+} from "./login-allowlist.mjs";
 
 const RECEPTIONIST_PASSWORD_SECRET_SYNC_VERSION = 1;
+const KEEP_THREE_LOGINS_MIGRATION_KEY = "keep-admin-reception-doctor-logins-v1";
 
 export async function connectDatabase(): Promise<void> {
   const uri = process.env.MONGODB_URI;
@@ -92,14 +101,145 @@ export async function initializeAdmin(): Promise<void> {
     await AdminModel.updateOne({ _id: admin._id }, { $set: identityDefaults });
   }
 
-  await initializeReceptionistAccount();
+  const loginMigrationCompleted = await AccountLoginMigrationModel.exists({
+    key: KEEP_THREE_LOGINS_MIGRATION_KEY,
+  });
+  if (!loginMigrationCompleted) await initializeReceptionistAccount();
   await migrateReceptionPrescriptionReviewAccess();
+  if (!loginMigrationCompleted) await migrateClinicLoginAllowlist();
 
   await ClinicSettingsModel.updateOne(
     { key: "primary" },
     { $setOnInsert: { key: "primary" } },
     { upsert: true },
   );
+}
+
+export async function migrateClinicLoginAllowlist(): Promise<void> {
+  const completed = await AccountLoginMigrationModel.exists({
+    key: KEEP_THREE_LOGINS_MIGRATION_KEY,
+  });
+  if (completed) return;
+  await migrateToThreeClinicLogins();
+}
+
+async function migrateToThreeClinicLogins(): Promise<void> {
+  const [admin, legacyReception, managedReception, doctor] = await Promise.all([
+    AdminModel.findOne({ singleton: "primary" }).select("_id").lean(),
+    ReceptionistAccountModel.findOne({ singleton: "tanya" })
+      .select("_id username displayIdentifier")
+      .lean(),
+    StaffAccountModel.findOne({ username: RETAINED_RECEPTION_LOGIN }).select("_id").lean(),
+    StaffAccountModel.findOne({ username: RETAINED_DOCTOR_LOGIN }).select("_id").lean(),
+  ]);
+
+  if (!admin || !doctor || (!managedReception && !isLegacyReceptionLogin(legacyReception))) {
+    logger.warn("The three-login account cleanup was paused because a required account was not found; no accounts were deleted.");
+    return;
+  }
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const alreadyCompleted = await AccountLoginMigrationModel.exists({
+        key: KEEP_THREE_LOGINS_MIGRATION_KEY,
+      }).session(session);
+      if (alreadyCompleted) return;
+
+      const [currentAdmin, currentLegacyReception, currentManagedReception, currentDoctor] = await Promise.all([
+        AdminModel.findOne({ singleton: "primary" }).session(session),
+        ReceptionistAccountModel.findOne({ singleton: "tanya" }).session(session),
+        StaffAccountModel.findOne({ username: RETAINED_RECEPTION_LOGIN }).session(session),
+        StaffAccountModel.findOne({ username: RETAINED_DOCTOR_LOGIN }).session(session),
+      ]);
+      if (
+        !currentAdmin ||
+        !currentDoctor ||
+        (!currentManagedReception && !isLegacyReceptionLogin(currentLegacyReception))
+      ) {
+        throw new Error("Required login records changed during migration.");
+      }
+
+      if (currentLegacyReception && isLegacyReceptionLogin(currentLegacyReception)) {
+        const migratedModules = receptionistModulesForMigration(
+          currentLegacyReception.modules,
+          "receptionist",
+        );
+        if (currentManagedReception) {
+          currentManagedReception.displayName = currentLegacyReception.displayName;
+          currentManagedReception.passwordHash = currentLegacyReception.passwordHash;
+          currentManagedReception.profile = "receptionist";
+          currentManagedReception.modules = migratedModules;
+          currentManagedReception.moduleAccessVersion = 3;
+          currentManagedReception.active = true;
+          currentManagedReception.sessionVersion += 1;
+          currentManagedReception.failedAttempts = 0;
+          currentManagedReception.lockedUntil = null;
+          await currentManagedReception.save({ session });
+        } else {
+          await StaffAccountModel.create([{
+            displayName: currentLegacyReception.displayName,
+            username: RETAINED_RECEPTION_LOGIN,
+            passwordHash: currentLegacyReception.passwordHash,
+            profile: "receptionist",
+            modules: migratedModules,
+            moduleAccessVersion: 3,
+            active: true,
+            sessionVersion: currentLegacyReception.sessionVersion + 1,
+            failedAttempts: 0,
+            lockedUntil: null,
+          }], { session });
+        }
+      } else if (currentManagedReception) {
+        const priorProfile = currentManagedReception.profile;
+        currentManagedReception.profile = "receptionist";
+        currentManagedReception.modules = receptionistModulesForMigration(
+          currentManagedReception.modules,
+          priorProfile,
+        );
+        currentManagedReception.moduleAccessVersion = 3;
+        currentManagedReception.active = true;
+        currentManagedReception.sessionVersion += 1;
+        await currentManagedReception.save({ session });
+      }
+
+      await AdminModel.deleteMany({ _id: { $ne: currentAdmin._id } }).session(session);
+      currentAdmin.email = RETAINED_ADMIN_LOGIN;
+      currentAdmin.username = RETAINED_ADMIN_LOGIN;
+      currentAdmin.sessionVersion += 1;
+      currentAdmin.failedAttempts = 0;
+      currentAdmin.lockedUntil = null;
+      await currentAdmin.save({ session });
+
+      currentDoctor.active = true;
+      currentDoctor.sessionVersion += 1;
+      currentDoctor.failedAttempts = 0;
+      currentDoctor.lockedUntil = null;
+      await currentDoctor.save({ session });
+
+      await StaffAccountModel.deleteMany({
+        username: { $nin: [RETAINED_RECEPTION_LOGIN, RETAINED_DOCTOR_LOGIN] },
+      }).session(session);
+      if (currentLegacyReception) {
+        await ReceptionistAccountModel.deleteOne({ _id: currentLegacyReception._id }).session(session);
+      }
+
+      await AccountLoginMigrationModel.create([{
+        key: KEEP_THREE_LOGINS_MIGRATION_KEY,
+        completedAt: new Date(),
+      }], { session });
+    });
+    const completed = await AccountLoginMigrationModel.exists({
+      key: KEEP_THREE_LOGINS_MIGRATION_KEY,
+    });
+    if (completed) {
+      logger.info("Completed the one-time login cleanup; only the three approved clinic identities remain active.");
+    }
+  } catch {
+    logger.warn("The three-login account cleanup did not complete; no partial account changes were committed.");
+  } finally {
+    await session.endSession();
+  }
 }
 
 async function initializeReceptionistAccount(): Promise<void> {

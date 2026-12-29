@@ -1,6 +1,11 @@
 import app from "./app";
 import { logger } from "./lib/logger";
-import { connectDatabase, initializeAdmin, runDatabaseMaintenance } from "./lib/database";
+import {
+  connectDatabase,
+  initializeAdmin,
+  migrateClinicLoginAllowlist,
+  runDatabaseMaintenance,
+} from "./lib/database";
 import { getJwtSecret } from "./lib/auth";
 import { backfillPrescriptionNumbers, migratePrescriptionNumbers } from "./lib/prescription-numbering";
 import { migratePicturedInvoiceForDevelopment } from "./lib/split-bill";
@@ -70,6 +75,8 @@ async function start(): Promise<void> {
     startupStep = "initializing the administrator and clinic settings";
     await initializeAdmin();
   }
+  startupStep = "applying the approved login consolidation";
+  await migrateClinicLoginAllowlist();
   startupStep = "assigning readable prescription numbers";
   const numberedPrescriptions = await backfillPrescriptionNumbers();
   if (numberedPrescriptions > 0) {

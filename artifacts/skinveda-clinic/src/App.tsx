@@ -9,11 +9,11 @@ import {
 import { Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import {
   ACTIVE_SESSION_ROLE_KEY,
-  getGetAdminSessionQueryKey, getGetClinicSettingsQueryKey, getGetReceptionistAccountQueryKey,
+  getGetAdminSessionQueryKey, getGetClinicSettingsQueryKey,
   getListPatientsQueryKey, getListStaffUsersQueryKey,
   setActiveSessionRole,
-  useChangeAdminPassword, useGetAdminSession, useGetClinicSettings, useGetReceptionistAccount,
-  useLoginAdmin, useLogoutAdmin, useUpdateClinicSettings, useUpdateReceptionistAccount,
+  useChangeAdminPassword, useGetAdminSession, useGetClinicSettings,
+  useLoginAdmin, useLogoutAdmin, useUpdateClinicSettings,
   useCreateStaffUser, useListStaffUsers, useUpdateStaffUser, useUpdateAdminProfile,
 } from '@workspace/api-client-react';
 import type { AdminSession, ClinicModule, ClinicSettings, ClinicService, StaffUser } from '@workspace/api-client-react';
@@ -23,7 +23,7 @@ import { getCurrentAppRoute, routeWithSource } from '@/lib/navigation';
 import { BackButton } from '@/components/back-button';
 import { hasSafeReturnRoute } from '@/lib/navigation';
 import { Select } from '@/components/clinic-ui';
-import { ModuleAccessFields, StaffUserManagement } from '@/components/staff-user-management';
+import { StaffUserManagement } from '@/components/staff-user-management';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { DIGITAL_WORKSPACE_ENABLED } from '@/lib/feature-flags';
@@ -701,7 +701,7 @@ function SettingsPage({ session }: { session: AdminSession }) {
           <button type="submit" data-testid="button-save-settings" disabled={update.isPending} className="button-primary ml-auto min-w-[158px]">{update.isPending ? <><span className="mini-loader" /> Saving…</> : <><Check size={16} /> Save settings</>}</button>
         </div>
       </form>
-      <ReceptionistAccountPanel />
+      <p className="mt-5 text-xs leading-5 text-muted-foreground">Reception sign-in is managed with other staff accounts below.</p>
       <StaffUserManagement />
     </div>
   );
@@ -847,79 +847,6 @@ function PasswordPanel() {
       {success && <p role="status" data-testid="status-password-success" className="mt-4 flex items-center gap-2 text-xs font-medium text-primary"><Check size={15} /> Password changed. Use the new password the next time you sign in.</p>}
       <button type="submit" data-testid="button-change-password" disabled={changePassword.isPending || !currentPassword || !newPassword || !confirmPassword} className="button-secondary mt-5">{changePassword.isPending ? <><span className="mini-loader" /> Updating…</> : <><KeyRound size={15} /> Update password</>}</button>
     </form>
-  </section>;
-}
-
-function ReceptionistAccountPanel() {
-  const account = useGetReceptionistAccount({ query: { retry: false } });
-  const update = useUpdateReceptionistAccount();
-  const queryClient = useQueryClient();
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [modules, setModules] = useState<ClinicModule[]>([]);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState(false);
-  const accountStatus = account.error && typeof account.error === 'object' && 'status' in account.error
-    ? account.error.status
-    : undefined;
-
-  useEffect(() => {
-    if (account.data) {
-      setUsername(account.data.username);
-      setModules(account.data.modules);
-    }
-  }, [account.data?.username, account.data?.modules]);
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError('');
-    setSuccess(false);
-    const normalizedUsername = username.trim().toLowerCase();
-    if (normalizedUsername.length < 3 || normalizedUsername.length > 120 || /[\u0000-\u001f\u007f]/.test(normalizedUsername)) {
-      setError('Use 3–120 characters without line breaks or control characters.');
-      return;
-    }
-    if (password && password.length < 12) {
-      setError('A new password must be at least 12 characters.');
-      return;
-    }
-    if (modules.length === 0) {
-      setError('Select at least one module for the Reception account.');
-      return;
-    }
-    update.mutate({ data: { username: normalizedUsername, modules, ...(password ? { password } : {}) } }, {
-      onSuccess: (saved) => {
-        setUsername(saved.username);
-        setPassword('');
-        setSuccess(true);
-        void queryClient.invalidateQueries({ queryKey: getGetReceptionistAccountQueryKey() });
-      },
-      onError: (reason) => setError(errorText(reason, 'Receptionist credentials could not be updated.')),
-    });
-  }
-
-  return <section className="panel mt-5 p-5 md:p-7">
-    <PanelHeading title="Receptionist account" description="Manage Madhuri Receptionist’s sign-in username and password. The password is never displayed." />
-    {account.isLoading ? <div className="skeleton mt-5 h-12 rounded-lg" /> : account.isError && accountStatus === 404 ? <div className="mt-5 rounded-lg border border-dashed border-border bg-[#fbfaf7] p-4">
-      <p className="text-sm font-semibold">Madhuri Receptionist’s account is not initialized.</p>
-      <p className="mt-1 text-xs leading-5 text-muted-foreground">Set RECEPTIONIST_USERNAME and RECEPTIONIST_PASSWORD in Replit Secrets (username 3–120 characters; password at least 12 characters), then restart the API server. The account is created once, and saved credential changes are not reset on restart.</p>
-    </div> : account.isError ? <div className="mt-5 rounded-lg border border-border p-4">
-      <p role="alert" className="text-sm font-semibold">Receptionist account settings could not be loaded.</p>
-      <p className="mt-1 text-xs text-muted-foreground">{errorText(account.error, 'Try again in a moment.')}</p>
-      <button type="button" className="button-secondary mt-3" onClick={() => account.refetch()}>Retry</button>
-    </div> : <form onSubmit={submit} className="mt-5">
-      <div className="grid gap-4 md:grid-cols-2">
-        <Field label="Username" htmlFor="receptionist-username"><input id="receptionist-username" data-testid="input-receptionist-username" className="input-control" autoComplete="username" minLength={3} maxLength={120} value={username} onChange={(event) => setUsername(event.target.value)} required /></Field>
-        <Field label="New password" htmlFor="receptionist-password"><input id="receptionist-password" data-testid="input-receptionist-password" className="input-control" type="password" autoComplete="new-password" minLength={12} maxLength={200} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Leave blank to keep current password" /></Field>
-      </div>
-      <fieldset className="mt-5">
-        <legend className="mb-2 text-xs font-semibold text-foreground">Allowed modules</legend>
-        <ModuleAccessFields modules={modules} testPrefix="receptionist-module" profile="receptionist" onChange={setModules} />
-      </fieldset>
-      {error && <p role="alert" data-testid="status-receptionist-account-error" className="mt-4 text-xs text-destructive">{error}</p>}
-      {success && <p role="status" data-testid="status-receptionist-account-saved" className="mt-4 text-xs font-medium text-primary">The Reception account was updated. Existing sessions were signed out.</p>}
-      <button type="submit" data-testid="button-save-receptionist-account" disabled={update.isPending || account.isLoading || username.trim().length < 3} className="button-secondary mt-5">{update.isPending ? <><span className="mini-loader" /> Updating…</> : <><KeyRound size={15} /> Save receptionist account</>}</button>
-    </form>}
   </section>;
 }
 

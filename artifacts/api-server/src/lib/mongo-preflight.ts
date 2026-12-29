@@ -2,8 +2,10 @@ import mongoose from "mongoose";
 import {
   AdminModel,
   ReceptionistAccountModel,
+  StaffAccountModel,
 } from "../modules/accounts/models";
 import { ClinicSettingsModel } from "../modules/settings/models";
+import { RETAINED_RECEPTION_LOGIN } from "./login-allowlist.mjs";
 
 export type MongoPreflightResult = {
   databaseName: string;
@@ -45,6 +47,7 @@ export async function verifyMongoPreflight(
   const transactionCollection = [
     AdminModel.collection.collectionName,
     ReceptionistAccountModel.collection.collectionName,
+    StaffAccountModel.collection.collectionName,
     ClinicSettingsModel.collection.collectionName,
   ].find((name) => knownCollections.has(name));
 
@@ -63,9 +66,13 @@ export async function verifyMongoPreflight(
     }
   }
 
-  const [administrator, receptionist, clinicSettings] = await Promise.all([
+  const [administrator, legacyReceptionist, managedReceptionist, clinicSettings] = await Promise.all([
     AdminModel.exists({ singleton: "primary" }),
     ReceptionistAccountModel.exists({ singleton: "tanya" }),
+    StaffAccountModel.exists({
+      username: RETAINED_RECEPTION_LOGIN,
+      profile: "receptionist",
+    }),
     ClinicSettingsModel.exists({ key: "primary" }),
   ]);
 
@@ -75,7 +82,7 @@ export async function verifyMongoPreflight(
     isWritablePrimary: true,
     transactionReadVerified,
     administratorExists: Boolean(administrator),
-    receptionistExists: Boolean(receptionist),
+    receptionistExists: Boolean(legacyReceptionist || managedReceptionist),
     clinicSettingsExist: Boolean(clinicSettings),
   };
 }
