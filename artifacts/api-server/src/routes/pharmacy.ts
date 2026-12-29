@@ -35,6 +35,8 @@ import {
 import { createBillInSession, type InvoiceCategory } from "../lib/bill-creation";
 import { splitUnpaidBillInSession } from "../lib/split-bill";
 
+import { batchPricing } from "../lib/pack-units";
+
 const router: IRouter = Router();
 
 function invalid(res: Response, message: string): void {
@@ -165,7 +167,7 @@ router.get("/medicines", async (req, res): Promise<void> => {
       { manufacturer: new RegExp(escaped, "i") },
     ];
   }
-  const medicines = await MedicineModel.find(filter).sort({ name: 1 }).limit(500).lean();
+  const medicines = await MedicineModel.find(filter).sort({ name: 1 }).limit(5000).lean();
   const today = clinicDate();
   const stock = await BatchModel.aggregate([
     { $match: { expiry: { $gte: today } } },
@@ -367,6 +369,7 @@ router.post("/purchases", async (req, res): Promise<void> => {
       freeQuantity: number;
       hsn: string;
       packSize: string;
+      unitsPerPack: number;
       purchaseRatePaise: number;
       mrpPaise: number;
       ptrPaise: number | null;
@@ -394,7 +397,7 @@ router.post("/purchases", async (req, res): Promise<void> => {
         medicine = matches[0] ?? null;
         if (!medicine) {
           if (!item.category) throw Object.assign(new Error(`Choose a category for ${item.medicineName}.`), {statusCode: 400});
-          [medicine] = await MedicineModel.create([{name:item.medicineName, category:item.category, unit:"unit", packSize:1, hsn:item.hsn}], {session});
+          [medicine] = await MedicineModel.create([{name:item.medicineName, category:item.category, unit:"unit", packSize:item.unitsPerPack, hsn:item.hsn}], {session});
         }
       }
       if (!medicine || !medicine.active) throw Object.assign(new Error("Choose an active medicine for every purchase line."), { statusCode: 400 });
@@ -470,6 +473,7 @@ router.post("/purchases", async (req, res): Promise<void> => {
       [{
         supplierId: supplier._id,
         invoiceNo: parsed.data.invoiceNo,
+        grnNo: parsed.data.grnNo,
         date: parsed.data.date,
         dueDate: parsed.data.dueDate,
          items: adjustedLines,
@@ -497,11 +501,17 @@ router.post("/purchases", async (req, res): Promise<void> => {
       if (batch && batch.expiry !== item.expiry) {
         throw Object.assign(new Error("A batch number already exists with a different expiry date."), { statusCode: 409 });
       }
+      const units = (item.quantity + item.freeQuantity) * item.unitsPerPack;
+      const stockDetails = {
+        ...batchPricing(item, item.unitsPerPack),
+        supplierId: supplier._id,
+        grnNo: parsed.data.grnNo,
+        supplierInvoiceNo: parsed.data.invoiceNo,
+        receivedDate: parsed.data.date,
+      };
       if (batch) {
-        batch.quantity += item.quantity + item.freeQuantity;
-        batch.purchaseRatePaise = item.purchaseRatePaise;
-        batch.mrpPaise = item.mrpPaise;
-        batch.sellingPricePaise = item.sellingPricePaise;
+        batch.quantity += units;
+        batch.set(stockDetails);
         batch.ptrPaise = item.ptrPaise;
         batch.ptsPaise = item.ptsPaise;
         await batch.save({ session });
@@ -511,10 +521,8 @@ router.post("/purchases", async (req, res): Promise<void> => {
             medicineId: item.medicineId,
             batchNo: item.batchNo,
             expiry: item.expiry,
-            quantity: item.quantity + item.freeQuantity,
-            purchaseRatePaise: item.purchaseRatePaise,
-            mrpPaise: item.mrpPaise,
-            sellingPricePaise: item.sellingPricePaise,
+            quantity: units,
+            ...stockDetails,
             ptrPaise: item.ptrPaise,
             ptsPaise: item.ptsPaise,
           }],
@@ -526,7 +534,7 @@ router.post("/purchases", async (req, res): Promise<void> => {
           medicineId: item.medicineId,
           batchId: batch._id,
           type: "purchase",
-          quantityChange: item.quantity + item.freeQuantity,
+          quantityChange: units,
           referenceId: purchase[0]._id,
         }],
         { session },
@@ -583,12 +591,12 @@ router.post("/purchases/:id/return", async (req, res): Promise<void> => {
     for (const item of parsed.data.items) {
       const batch = await BatchModel.findById(item.batchId).session(session);
       if (!batch) throw Object.assign(new Error("A returned batch was not found."), { statusCode: 404 });
-      const lines = (purchase.items as Array<{ medicineId: unknown; batchNo: string; quantity: number; freeQuantity: number; totalPaise: number }>).filter(
+      const lines = (purchase.items as Array<{ medicineId: unknown; batchNo: string; quantity: number; freeQuantity: number; unitsPerPack?: number; totalPaise: number }>).filter(
         (entry) => String(entry.medicineId) === String(batch.medicineId) && entry.batchNo === batch.batchNo,
       );
       const batchKey = String(batch._id);
       const previously = alreadyReturned.get(batchKey) ?? 0;
-      const purchasedQuantity = lines.reduce((sum, line) => sum + line.quantity + line.freeQuantity, 0);
+      const purchasedQuantity = lines.reduce((sum, line) => sum + (line.quantity + line.freeQuantity) * (line.unitsPerPack || 1), 0);
       const lineTotal = lines.reduce((sum, line) => sum + line.totalPaise, 0);
       const allowed = purchasedQuantity - previously;
       if (item.quantity > allowed || batch.quantity < item.quantity) {
@@ -851,7 +859,7 @@ router.get("/pharmacy/resale-stock", async (_req, res): Promise<void> => {
       .sort({ name: 1 })
       .lean(),
     BatchModel.find({ expiry: { $gte: today }, quantity: { $gt: 0 } })
-      .select("_id medicineId batchNo expiry quantity mrpPaise createdAt")
+      .select("_id medicineId batchNo expiry quantity mrpPaise packSize packMrpPaise createdAt")
       .sort({ expiry: 1, createdAt: 1 })
       .lean(),
   ]);

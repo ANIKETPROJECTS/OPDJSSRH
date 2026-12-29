@@ -14,6 +14,8 @@ export interface PurchaseInput {
   newSupplier?: SupplierInput;
   invoiceExtractionId?: string;
   invoiceNo: string;
+  /** @maxLength 40 */
+  grnNo?: string;
   date: Date;
   /** @nullable */
   dueDate?: Date | null;

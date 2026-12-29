@@ -136,7 +136,9 @@ router.get("/reports", async (req, res): Promise<void> => {
       const medicineBatches = batches.filter((batch) => String(batch.medicineId) === String(medicine._id));
       const physicalQuantity = medicineBatches.reduce((sum, batch) => sum + batch.quantity, 0);
       const quantity = medicineBatches.filter((batch) => batch.expiry >= today).reduce((sum, batch) => sum + batch.quantity, 0);
-      const valuationPaise = medicineBatches.reduce((sum, batch) => sum + batch.quantity * batch.purchaseRatePaise, 0);
+      const valuationPaise = medicineBatches.reduce((sum, batch) => sum + (batch.packRatePaise == null
+        ? batch.quantity * batch.purchaseRatePaise
+        : Math.round(batch.quantity * batch.packRatePaise / (batch.packSize || 1))), 0);
       return {
         medicineId: String(medicine._id),
         medicine: medicine.name,

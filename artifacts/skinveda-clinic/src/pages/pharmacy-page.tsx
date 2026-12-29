@@ -29,6 +29,7 @@ import { Pagination, paginate } from "../components/pagination";
 import { InvoiceImport, type InvoiceData, type InvoiceImportHandle } from "../components/invoice-import";
 import { PhoneInvoiceUploadDialog } from "../components/phone-invoice-upload-dialog";
 import { BackButton } from "../components/back-button";
+import { StockReport } from "../components/stock-report";
 import { getCurrentAppRoute, replaceCurrentQueryState, routeWithSource } from "../lib/navigation";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
 import {
@@ -53,7 +54,7 @@ import {
   todayString,
 } from "../components/clinic-ui";
 
-type Tab = "inventory" | "medicines" | "suppliers" | "purchases" | "expired";
+type Tab = "report" | "inventory" | "medicines" | "suppliers" | "purchases" | "expired";
 type PharmacyScreen = "list" | "medicine" | "supplier" | "supplier-detail" | "purchase" | "invoice-import" | "invoice-detail" | "inventory-detail" | "inventory-ledger";
 type MedicineReturnTarget = { tab: Tab; screen: PharmacyScreen };
 type PurchaseLineDraft = {
@@ -62,6 +63,7 @@ type PurchaseLineDraft = {
   category: string;
   hsn: string;
   packSize: string;
+  unitsPerPack: number;
   batchNo: string;
   expiry: string;
   quantity: number;
@@ -88,7 +90,7 @@ const emptyMedicine = (): MedicineInput => ({
 });
 const emptySupplier = (): SupplierInput => ({ name: "", contactPerson: "", phone: "", contactPersons: [""], phoneNumbers: [""], gstin: "", drugLicence: "", fssaiLicence: "", email: "", address: "" });
 const emptyLine = (): PurchaseLineDraft => ({
-  medicineId: "", medicineName: "", category: "", hsn: "", packSize: "", batchNo: "", expiry: "", quantity: 1, freeQuantity: 0,
+  medicineId: "", medicineName: "", category: "", hsn: "", packSize: "", unitsPerPack: 1, batchNo: "", expiry: "", quantity: 1, freeQuantity: 0,
   purchaseRatePaise: 0, mrpPaise: 0, ptrPaise: 0, ptsPaise: 0, sellingPricePaise: 0, discountPercent: 0, discountPaise: 0, discountMode: "amount", gstPercent: 0,
   cgstPercent: 0, sgstPercent: 0, igstPercent: 0, cgstPaise: 0, sgstPaise: 0,
 });
@@ -182,7 +184,7 @@ export function PharmacyPage() {
   const invoiceImportRef = useRef<InvoiceImportHandle>(null);
   const [tab, setTab] = useState<Tab>(() => {
     const value = new URLSearchParams(window.location.search).get("tab");
-    return ["inventory", "medicines", "suppliers", "purchases", "expired"].includes(value ?? "") ? value as Tab : "inventory";
+    return ["report", "inventory", "medicines", "suppliers", "purchases", "expired"].includes(value ?? "") ? value as Tab : "inventory";
   });
   const [screen, setScreen] = useState<PharmacyScreen>("list");
   const [phoneInvoiceDialogOpen, setPhoneInvoiceDialogOpen] = useState(false);
@@ -219,6 +221,7 @@ export function PharmacyPage() {
   const [extractionId, setExtractionId] = useState("");
   const [extractionWarnings, setExtractionWarnings] = useState<string[]>([]);
   const [invoiceNo, setInvoiceNo] = useState("");
+  const [grnNo, setGrnNo] = useState("");
   const [purchaseDate, setPurchaseDate] = useState(todayString());
   const [purchaseDueDate, setPurchaseDueDate] = useState("");
   const [purchaseLines, setPurchaseLines] = useState<PurchaseLineDraft[]>([emptyLine()]);
@@ -354,7 +357,7 @@ export function PharmacyPage() {
   }
   function newManualPurchase() {
     setExtractionId(""); setExtractedSupplier(null); setExtractionWarnings([]);
-    setPurchaseSupplierId(""); setInvoiceNo(""); setPurchaseDate(todayString()); setPurchaseDueDate("");
+    setPurchaseSupplierId(""); setInvoiceNo(""); setGrnNo(""); setPurchaseDate(todayString()); setPurchaseDueDate("");
     setPurchaseLines([emptyLine()]); setPurchasePaymentStatus("Unpaid"); setPurchasePaymentDate(todayString()); setPurchaseBillDiscountPaise(0);
     setPurchaseOtherTaxPaise(0); setPurchaseRoundOffPaise(0); setFormError("");
     setScreen("purchase");
@@ -554,7 +557,7 @@ export function PharmacyPage() {
     const gst = number(medicine?.gstPercent);
     const category = text(medicine?.category);
     updatePurchaseLine(index, {
-      medicineId, category, hsn: text(medicine?.hsn), packSize: medicine?.packSize == null ? "" : String(medicine.packSize),
+      medicineId, category, hsn: text(medicine?.hsn), packSize: medicine?.packSize == null ? "" : String(medicine.packSize), unitsPerPack: number(medicine?.packSize, 1),
       gstPercent: gst, cgstPercent: gst / 2, sgstPercent: gst / 2, igstPercent: 0,
     });
   }
@@ -597,7 +600,7 @@ export function PharmacyPage() {
       if (!name || item.rate == null || item.quantity == null || !expiry(item.expiry_date)) warnings.push(`Check the medicine name, quantity, rate and expiry on item ${index + 1}.`);
       if (item.cgst_percentage == null || item.sgst_percentage == null) warnings.push(`Check the CGST and SGST amounts on item ${index + 1}.`);
       return {...emptyLine(), medicineId:match ? text(match._id) : matches.length > 1 ? "" : "__new__", medicineName:name,
-        category:match ? text(match.category) : "", hsn:item.hsn_code ?? "", packSize:item.pack_size ?? "", expiry:expiry(item.expiry_date),
+        category:match ? text(match.category) : "", hsn:item.hsn_code ?? "", packSize:item.pack_size ?? "", unitsPerPack:number(match?.packSize, 1), expiry:expiry(item.expiry_date),
         quantity:item.quantity ?? 1, freeQuantity:item.free_quantity ?? 0, purchaseRatePaise:toPaise(item.rate), mrpPaise:toPaise(item.mrp),
         ptrPaise:toPaise(item.ptr), discountPaise:discount, discountPercent:item.discount_percentage ?? (gross ? discount / gross * 100 : 0),
         discountMode:item.discount_percentage != null ? "percent" as const : "amount" as const,
@@ -609,7 +612,7 @@ export function PharmacyPage() {
     const extractedDiscount = Math.max(0, toPaise(data.invoice_totals.discount ?? data.tax_summary.total_discount) - lines.reduce((sum, line) => sum + line.discountPaise, 0));
     const calculated = lines.reduce((sum, line) => sum + line.quantity * line.purchaseRatePaise - line.discountPaise + line.cgstPaise + line.sgstPaise, 0) - extractedDiscount + toPaise(data.tax_summary.other_tax) + toPaise(data.invoice_totals.round_off);
     if (data.invoice_totals.grand_total != null && Math.abs(calculated - toPaise(data.invoice_totals.grand_total)) > 1) warnings.push("The calculated total differs from the invoice total. Check the line items, tax, discounts and round off.");
-    setExtractionId(id); setInvoiceNo(data.invoice_details.invoice_number ?? "");
+    setExtractionId(id); setGrnNo(""); setInvoiceNo(data.invoice_details.invoice_number ?? "");
     setPurchaseDate(data.invoice_details.invoice_date ?? ""); setPurchaseDueDate(data.invoice_details.due_date ?? "");
     setPurchasePaymentStatus("Unpaid"); setPurchasePaymentDate(todayString());
     setPurchaseLines(lines.length ? lines : [emptyLine()]);
@@ -639,6 +642,7 @@ export function PharmacyPage() {
       newSupplier: purchaseSupplierId === "__new__" ? extractedSupplier ?? undefined : undefined,
       invoiceExtractionId: extractionId || undefined,
       invoiceNo: invoiceNo.trim(),
+      grnNo: grnNo.trim(),
       date: purchaseDate,
       dueDate: purchaseDueDate || null,
       items: purchaseLines.map((item) => ({
@@ -662,6 +666,7 @@ export function PharmacyPage() {
       onSuccess: () => {
         setSuccess("Purchase recorded and stock updated.");
         setInvoiceNo("");
+        setGrnNo("");
         setExtractionId(""); setExtractedSupplier(null); setExtractionWarnings([]);
         setPurchaseDueDate("");
         setPurchaseLines([emptyLine()]);
@@ -794,7 +799,7 @@ export function PharmacyPage() {
   }
 
   const tabs: Array<{ id: Tab; label: string }> = [
-    { id: "inventory", label: "Inventory" }, { id: "medicines", label: "Medicine master" },
+    { id: "inventory", label: "Inventory" }, { id: "report", label: "Stock report" }, { id: "medicines", label: "Medicine master" },
     { id: "suppliers", label: "Suppliers" }, { id: "purchases", label: "Purchases" }, { id: "expired", label: "Expired" },
   ];
 
@@ -939,6 +944,9 @@ export function PharmacyPage() {
         </>}
         {tab === "suppliers" && <Button type="button" variant="primary" onClick={() => { setEditingSupplierId(""); setSupplierDraft(emptySupplier()); setScreen("supplier"); }}>Add supplier</Button>}
       </div>}
+      {tab === "report" && screen === "list" && (
+        stockQuery.isLoading || suppliersQuery.isLoading ? <LoadingBlock /> : stockQuery.isError ? <ErrorNotice error={stockQuery.error} fallback="Stock report could not be loaded." /> : <StockReport stock={stockRows} suppliers={supplierRows} />
+      )}
       {tab === "inventory" && screen === "list" && (
         <Panel className="pharmacy-list-panel">
           {stockQuery.isLoading ? <LoadingBlock /> : stockQuery.isError ? <ErrorNotice error={stockQuery.error} fallback="Inventory could not be loaded." /> : filteredStock.length === 0 ? <EmptyState title="No matching inventory" detail="Change the filters or record a supplier purchase." /> : <>
@@ -1003,7 +1011,7 @@ export function PharmacyPage() {
                     <td className="font-medium">{displayInventoryBatchNumber(batch, selectedInventoryMedicine, selectedInventoryBatches)}</td>
                     <td className="whitespace-nowrap">{displayDate(batch.expiry)}{expired && <span className="ml-2 text-xs font-medium text-destructive">Expired</span>}</td>
                     <td className={number(batch.quantity) <= number(selectedInventoryMedicine.reorderLevel) ? "font-semibold text-destructive" : "font-medium"}>{number(batch.quantity)} {text(selectedInventoryMedicine.unit)}</td>
-                    <td className="whitespace-nowrap">{money(number(batch.mrpPaise))}</td>
+                    <td className="whitespace-nowrap">{money(number(batch.mrpPaise))} / unit{number(batch.packSize, 1) > 1 && <span className="block text-xs text-muted-foreground">{money(number(batch.packMrpPaise))} per pack of {number(batch.packSize)}</span>}</td>
                     <td><div className="flex flex-wrap gap-1.5">
                       <Button type="button" className="pharmacy-icon-action" aria-label={`Add stock to batch ${text(batch.batchNo)}`} title="Add stock" onClick={() => openInventoryAdjustment(batch, "add")}><Plus size={18} aria-hidden="true" /></Button>
                       <Button type="button" className="pharmacy-icon-action" aria-label={`Remove stock from batch ${text(batch.batchNo)}`} title="Remove stock" onClick={() => openInventoryAdjustment(batch, "remove")}><Minus size={18} aria-hidden="true" /></Button>
@@ -1186,6 +1194,7 @@ export function PharmacyPage() {
               {extractionId && <div className="rounded-lg border border-primary/30 bg-primary/5 p-4 text-sm"><strong>Invoice details are ready to review.</strong> Matching suppliers and medicines were selected automatically. New entries are created when you save the purchase. Check all amounts against the invoice. <button type="button" className="font-semibold text-primary underline" onClick={() => void openInvoiceFile(extractionId)}>View uploaded invoice</button>{extractionWarnings.length > 0 && <ul className="mt-2 list-disc pl-5">{extractionWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}</div>}
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <Field label="Supplier"><Select value={purchaseSupplierId} onChange={(value) => {setPurchaseSupplierId(value); setFormError("");}}><option value="">Choose supplier</option>{extractedSupplier && purchaseSupplierId === "__new__" && <option value="__new__">{extractedSupplier.name || "Enter supplier name"} (new)</option>}{supplierRows.map((supplier) => <option key={text(supplier._id)} value={text(supplier._id)}>{text(supplier.name)}</option>)}</Select></Field>
+                <Field label="GRN No (optional)"><input className="input-control" maxLength={40} value={grnNo} onChange={(event) => setGrnNo(event.target.value)} /></Field>
                 <Field label="Supplier invoice number"><input className="input-control" value={invoiceNo} onChange={(event) => {setInvoiceNo(event.target.value); setFormError("");}} /></Field>
                 <Field label="Purchase date"><input className="input-control" type="date" value={purchaseDate} onChange={(event) => setPurchaseDate(event.target.value)} /></Field>
                 <Field label="Due date"><input className="input-control" type="date" value={purchaseDueDate} onChange={(event) => setPurchaseDueDate(event.target.value)} /></Field>
@@ -1205,8 +1214,9 @@ export function PharmacyPage() {
                     <Field label="Category"><Select value={line.category === "__custom__" || (line.category !== "" && !knownMedicineCategories.includes(line.category)) ? "__custom__" : line.category} onChange={(value) => updatePurchaseLine(index, {category:value === "__custom__" ? "__custom__" : value})}><option value="">Choose category</option>{knownMedicineCategories.map((category) => <option key={category} value={category}>{category}</option>)}<option value="__custom__">Add new type…</option></Select></Field>
                     {(line.category === "__custom__" || (line.category !== "" && !knownMedicineCategories.includes(line.category))) && <Field label="New medicine type"><input className="input-control" maxLength={80} placeholder="Enter category" value={line.category === "__custom__" ? "" : line.category} onChange={(event) => updatePurchaseLine(index, {category:event.target.value})} /></Field>}
                     <Field label="HSN"><input className="input-control" value={line.hsn} onChange={(event) => updatePurchaseLine(index, {hsn:event.target.value})} /></Field>
-                    <Field label="Quantity"><input className="input-control" type="number" min="1" step="1" value={line.quantity} onChange={(event) => updatePurchaseLine(index, {quantity:Number(event.target.value)})} /></Field>
-                    <Field label="Free quantity"><input className="input-control" type="number" min="0" step="1" value={line.freeQuantity} onChange={(event) => updatePurchaseLine(index, {freeQuantity:Number(event.target.value)})} /></Field>
+                    <Field label="Units per pack"><input className="input-control" type="number" min="1" step="1" required value={line.unitsPerPack} onChange={(event) => updatePurchaseLine(index, {unitsPerPack:Number(event.target.value)})} /></Field>
+                    <Field label="Quantity (packs)"><input className="input-control" type="number" min="1" step="1" value={line.quantity} onChange={(event) => updatePurchaseLine(index, {quantity:Number(event.target.value)})} /></Field>
+                    <Field label="Free quantity (packs)"><input className="input-control" type="number" min="0" step="1" value={line.freeQuantity} onChange={(event) => updatePurchaseLine(index, {freeQuantity:Number(event.target.value)})} /></Field>
                     <Field label="Pack"><input className="input-control" placeholder="e.g. 40ML" value={line.packSize} onChange={(event) => updatePurchaseLine(index, {packSize:event.target.value})} /></Field>
                     <Field label="Batch"><input className="input-control" value="Generated when purchase is saved" readOnly /></Field>
                     <Field label="Expiry"><input className="input-control" type="month" value={line.expiry.slice(0, 7)} onChange={(event) => { const [year, month] = event.target.value.split("-").map(Number); const expiry = year && month ? new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10) : ""; updatePurchaseLine(index, {expiry}); }} /></Field>

@@ -15,6 +15,11 @@ export type PurchaseInputItemsItem = {
   hsn?: string;
   /** @maxLength 80 */
   packSize?: string;
+  /**
+     * @minimum 1
+     * @maximum 100000
+     */
+  unitsPerPack?: number;
   batchNo?: string;
   expiry: Date;
   /** @minimum 1 */

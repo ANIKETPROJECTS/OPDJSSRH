@@ -1367,11 +1367,16 @@ export const createPurchaseBodyNewSupplierPhoneNumbersMax = 20;
 
 export const createPurchaseBodyNewSupplierEmailMax = 160;
 
+export const createPurchaseBodyGrnNoMax = 40;
+
 export const createPurchaseBodyItemsItemCategoryMax = 80;
 
 export const createPurchaseBodyItemsItemHsnMax = 20;
 
 export const createPurchaseBodyItemsItemPackSizeMax = 80;
+
+export const createPurchaseBodyItemsItemUnitsPerPackMin = 1;
+export const createPurchaseBodyItemsItemUnitsPerPackMax = 100000;
 
 export const createPurchaseBodyItemsItemQuantityMin = 1;
 
@@ -1432,6 +1437,7 @@ export const CreatePurchaseBody = zod.object({
 }).optional(),
   "invoiceExtractionId": zod.string().optional(),
   "invoiceNo": zod.string(),
+  "grnNo": zod.string().max(createPurchaseBodyGrnNoMax).optional(),
   "date": zod.coerce.date(),
   "dueDate": zod.coerce.date().nullish(),
   "items": zod.array(zod.object({
@@ -1440,6 +1446,7 @@ export const CreatePurchaseBody = zod.object({
   "category": zod.string().max(createPurchaseBodyItemsItemCategoryMax).optional(),
   "hsn": zod.string().max(createPurchaseBodyItemsItemHsnMax).optional(),
   "packSize": zod.string().max(createPurchaseBodyItemsItemPackSizeMax).optional(),
+  "unitsPerPack": zod.int().min(createPurchaseBodyItemsItemUnitsPerPackMin).max(createPurchaseBodyItemsItemUnitsPerPackMax).optional(),
   "batchNo": zod.string().optional(),
   "expiry": zod.coerce.date(),
   "quantity": zod.int().min(createPurchaseBodyItemsItemQuantityMin),

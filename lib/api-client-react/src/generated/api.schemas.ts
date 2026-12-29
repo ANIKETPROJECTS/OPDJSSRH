@@ -338,6 +338,11 @@ export type PurchaseInputItemsItem = {
   hsn?: string;
   /** @maxLength 80 */
   packSize?: string;
+  /**
+     * @minimum 1
+     * @maximum 100000
+     */
+  unitsPerPack?: number;
   batchNo?: string;
   expiry: string;
   /** @minimum 1 */
@@ -417,6 +422,8 @@ export interface PurchaseInput {
   newSupplier?: SupplierInput;
   invoiceExtractionId?: string;
   invoiceNo: string;
+  /** @maxLength 40 */
+  grnNo?: string;
   date: string;
   /** @nullable */
   dueDate?: string | null;

@@ -1,3 +1,4 @@
+import { batchPricing } from "../lib/pack-units";
 import { createHash, randomBytes } from "node:crypto";
 import { Router, type IRouter, type RequestHandler } from "express";
 import mongoose from "mongoose";
@@ -309,6 +310,7 @@ router.post("/pharmacy/invoice-extraction/:id/commit", async (req, res) => {
           medicineId: medicine!._id, medicineName: medicine!.name, batchNo: required(item.batch_number, `batch number for ${name}`),
           expiry: expiryDate(item.expiry_date), quantity, freeQuantity, purchaseRatePaise:rate,
           category: medicine!.category, hsn:item.hsn_code ?? medicine!.hsn, packSize:item.pack_size ?? "",
+          unitsPerPack: medicine!.packSize || 1,
           mrpPaise:mrp, ptrPaise:item.ptr === null ? null : amount(item.ptr, `PTR for ${name}`),
           ptsPaise:item.pts === null ? null : amount(item.pts, `PTS for ${name}`),
           sellingPricePaise:item.ptr === null ? mrp : amount(item.ptr, `PTR for ${name}`),
@@ -366,16 +368,17 @@ router.post("/pharmacy/invoice-extraction/:id/commit", async (req, res) => {
       for (const line of lines) {
         let batch = await BatchModel.findOne({medicineId:line.medicineId, batchNo:line.batchNo}).session(session);
         if (batch && batch.expiry !== line.expiry) throw bad(`Batch ${line.batchNo} already has a different expiry.`, 409);
+        const units = (line.quantity! + line.freeQuantity) * line.unitsPerPack;
+        const stockDetails = {...batchPricing(line, line.unitsPerPack), supplierId:supplier!._id, supplierInvoiceNo:invoiceNo, receivedDate:date};
         if (batch) {
-          batch.quantity += line.quantity! + line.freeQuantity;
-          batch.purchaseRatePaise = line.purchaseRatePaise; batch.mrpPaise = line.mrpPaise;
-          batch.sellingPricePaise = line.sellingPricePaise;
+          batch.quantity += units;
+          batch.set(stockDetails);
           batch.ptrPaise = line.ptrPaise; batch.ptsPaise = line.ptsPaise;
           await batch.save({session});
         } else {
-          [batch] = await BatchModel.create([{medicineId:line.medicineId, batchNo:line.batchNo, expiry:line.expiry, quantity:line.quantity! + line.freeQuantity, purchaseRatePaise:line.purchaseRatePaise, mrpPaise:line.mrpPaise, ptrPaise:line.ptrPaise, ptsPaise:line.ptsPaise, sellingPricePaise:line.sellingPricePaise}], {session});
+          [batch] = await BatchModel.create([{medicineId:line.medicineId, batchNo:line.batchNo, expiry:line.expiry, quantity:units, ...stockDetails, ptrPaise:line.ptrPaise, ptsPaise:line.ptsPaise}], {session});
         }
-        await StockMovementModel.create([{medicineId:line.medicineId, batchId:batch!._id, type:"purchase", quantityChange:line.quantity! + line.freeQuantity, referenceId:purchase!._id}], {session});
+        await StockMovementModel.create([{medicineId:line.medicineId, batchId:batch!._id, type:"purchase", quantityChange:units, referenceId:purchase!._id}], {session});
       }
       doc.purchaseId = purchase!._id;
       doc.data = data;
