@@ -304,7 +304,7 @@ function PatientNewRoute() { return <ProtectedRoute requiredModule="patients"><P
 function PatientsRoute() { return <ProtectedRoute requiredModule="patients"><PatientsPage /></ProtectedRoute>; }
 function AppointmentsRoute() { return <ProtectedRoute requiredModule="appointments"><AppointmentsPage /></ProtectedRoute>; }
 function PrescriptionsRoute() { return <ProtectedRoute requiredModule="prescriptions"><PrescriptionsPage /></ProtectedRoute>; }
-function PrescriptionReviewRoute() { return <ProtectedRoute requiredModule="prescriptionReview" profile="receptionist"><PrescriptionReviewPage /></ProtectedRoute>; }
+function PrescriptionReviewRoute() { return <ProtectedRoute requiredModule="prescriptionReview" denyProfile="doctor"><PrescriptionReviewPage /></ProtectedRoute>; }
 function HandwrittenPrescriptionsRoute() { return <ProtectedRoute requiredModule="prescriptions" profile="doctor"><HandwrittenPrescriptionsPage /></ProtectedRoute>; }
 function PharmacyRoute() { return <ProtectedRoute requiredModule="pharmacy"><PharmacyPage /></ProtectedRoute>; }
 function BillingRoute() { return <ProtectedRoute requiredModule="billing"><BillingPage /></ProtectedRoute>; }
@@ -346,7 +346,7 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
     { href: '/patients', label: 'Patients', icon: patientsNavIcon },
     { href: '/appointments', label: 'Appointments', icon: appointmentsNavIcon },
     { href: '/prescriptions', label: 'Prescriptions', icon: prescriptionsNavIcon },
-    { href: '/prescription-review', label: 'Prescription review', icon: prescriptionsNavIcon },
+    { href: '/prescription-review', label: 'Prescription Review', icon: prescriptionsNavIcon },
     ...(DIGITAL_WORKSPACE_ENABLED ? [{ href: '/handwritten-prescriptions', label: 'Digital', icon: handwrittenNavIcon }] : []),
     { href: '/pharmacy', label: 'Pharmacy', icon: pharmacyNavIcon },
     { href: '/billing', label: 'Billing', icon: billingNavIcon },
@@ -365,7 +365,6 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
     '/reports': 'reports',
   };
   const links = allLinks.filter((item) => {
-    if (session.role === 'admin') return item.href !== '/prescription-review';
     if (item.href === '/settings') return true;
     if (!DIGITAL_WORKSPACE_ENABLED && item.href === '/handwritten-prescriptions') return false;
     if (session.profile === 'receptionist' && item.href === '/handwritten-prescriptions') return false;
