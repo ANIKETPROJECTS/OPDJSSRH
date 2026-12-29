@@ -18,7 +18,6 @@ export * from './billInput';
 export * from './billLineInput';
 export * from './billLineInputType';
 export * from './billMedicineProvidedInput';
-export * from './clinicAccountRecoveryInput';
 export * from './clinicDetails';
 export * from './clinicHours';
 export * from './clinicModule';

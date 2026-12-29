@@ -13,7 +13,7 @@ import {
   getListPatientsQueryKey, getListStaffUsersQueryKey,
   setActiveSessionRole,
   useChangeAdminPassword, useGetAdminSession, useGetClinicSettings,
-  useLoginAdmin, useLogoutAdmin, useRecoverClinicAccounts, useUpdateClinicSettings,
+  useLoginAdmin, useLogoutAdmin, useUpdateClinicSettings,
   useCreateStaffUser, useListStaffUsers, useUpdateStaffUser, useUpdateAdminProfile,
 } from '@workspace/api-client-react';
 import type { AdminSession, ClinicModule, ClinicSettings, ClinicService, StaffUser } from '@workspace/api-client-react';
@@ -28,7 +28,6 @@ import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { DIGITAL_WORKSPACE_ENABLED } from '@/lib/feature-flags';
 import NotFound from '@/pages/not-found';
-import AccountRecoveryPage from '@/pages/account-recovery-page';
 import PhoneInvoiceUploadPage from '@/pages/phone-invoice-upload-page';
 import skinVedaLogo from '@assets/image_1796997899164.png';
 import deskNavIcon from '@assets/dashboard_1796999572589.png';
@@ -144,7 +143,6 @@ function AppRoutes() {
     <RoutedErrorBoundary resetKey={location}>
       <Switch>
         <Route path="/login" component={LoginPage} />
-        <Route path="/recover" component={AccountRecoveryPage} />
         <Route path="/receptionist" component={LoginPage} />
         <Route path="/invoice-phone-upload" component={PhoneInvoiceUploadPage} />
         <Route path="/" component={DeskRoute} />
@@ -249,9 +247,6 @@ function LoginPage() {
                 {login.isPending ? <><span className="mini-loader" /> Signing in…</> : lockSeconds > 0 ? <>Try again in {formatCountdown(lockSeconds)}</> : <>Sign in <ArrowRight size={17} /></>}
               </button>
             </form>
-            <Link href="/recover" className="mt-5 inline-flex text-sm font-semibold text-primary underline-offset-4 hover:underline">
-              Forgot all passwords? Recover account access
-            </Link>
             {session.isLoading && <div className="mt-5 h-1 animate-pulse rounded bg-secondary" aria-label="Checking session" />}
           </div>
         </div>

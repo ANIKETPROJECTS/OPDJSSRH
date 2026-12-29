@@ -3,7 +3,6 @@ import mongoose from "mongoose";
 import { Router, type IRouter } from "express";
 import {
   GetAdminSessionResponse,
-  RecoverClinicAccountsBody,
   UpdateAdminProfileBody,
   ChangeAdminPasswordBody,
   ChangeAdminPasswordResponse,
@@ -27,22 +26,11 @@ import {
 } from "../lib/auth";
 import { AdminModel, ReceptionistAccountModel, StaffAccountModel } from "../modules/accounts/models";
 import { allClinicModules, type ClinicModule } from "../lib/auth";
-import { AccountLoginMigrationModel } from "../modules/system/models";
-import {
-  RETAINED_ADMIN_LOGIN,
-  RETAINED_DOCTOR_LOGIN,
-  RETAINED_RECEPTION_LOGIN,
-} from "../lib/login-allowlist.mjs";
-import { recoveryCodeMatches } from "../lib/password-recovery.mjs";
 
 const router: IRouter = Router();
 const MAX_FAILED_ATTEMPTS = 15;
 const LOCK_DURATION_MS = 15 * 60 * 1000;
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync("skinveda-invalid-login-sentinel", 12);
-const PASSWORD_RECOVERY_MIGRATION_KEY = "retained-three-account-password-recovery-v1";
-
-class RecoveryAlreadyUsedError extends Error {}
-class RecoveryAccountsUnavailableError extends Error {}
 
 router.post("/login", async (req, res): Promise<void> => {
   const parsed = LoginAdminBody.safeParse(req.body);
@@ -171,111 +159,6 @@ router.post("/login", async (req, res): Promise<void> => {
     profile,
     modules,
   }));
-});
-
-router.post("/recover", async (req, res): Promise<void> => {
-  const parsed = RecoverClinicAccountsBody.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: "Enter the recovery code and three passwords of at least 12 characters." });
-    return;
-  }
-
-  const configuredCode = process.env.ACCOUNT_RECOVERY_CODE;
-  if (!configuredCode || Buffer.byteLength(configuredCode, "utf8") < 32) {
-    res.status(503).json({ error: "Account recovery is not configured for this environment." });
-    return;
-  }
-  if (!recoveryCodeMatches(parsed.data.recoveryCode, configuredCode)) {
-    res.status(401).json({ error: "The recovery code is invalid or has already been used." });
-    return;
-  }
-
-  const existingRecovery = await AccountLoginMigrationModel.exists({
-    key: PASSWORD_RECOVERY_MIGRATION_KEY,
-  });
-  if (existingRecovery) {
-    res.status(409).json({ error: "This recovery code has already been used in this environment." });
-    return;
-  }
-
-  const [adminPasswordHash, doctorPasswordHash, receptionistPasswordHash] = await Promise.all([
-    bcrypt.hash(parsed.data.adminPassword, 12),
-    bcrypt.hash(parsed.data.doctorPassword, 12),
-    bcrypt.hash(parsed.data.receptionPassword, 12),
-  ]);
-
-  const session = await mongoose.startSession();
-  try {
-    await session.withTransaction(async () => {
-      const alreadyRecovered = await AccountLoginMigrationModel.findOne({
-        key: PASSWORD_RECOVERY_MIGRATION_KEY,
-      }).session(session).lean();
-      if (alreadyRecovered) throw new RecoveryAlreadyUsedError();
-
-      const admin = await AdminModel.findOne({
-        singleton: "primary",
-        email: RETAINED_ADMIN_LOGIN,
-      }).select("_id").session(session).lean();
-      const doctor = await StaffAccountModel.findOne({
-        username: RETAINED_DOCTOR_LOGIN,
-      }).select("_id").session(session).lean();
-      const receptionist = await StaffAccountModel.findOne({
-        username: RETAINED_RECEPTION_LOGIN,
-      }).select("_id").session(session).lean();
-      if (!admin || !doctor || !receptionist) {
-        throw new RecoveryAccountsUnavailableError();
-      }
-
-      await AdminModel.updateOne(
-        { _id: admin._id },
-        {
-          $set: { passwordHash: adminPasswordHash, failedAttempts: 0, lockedUntil: null },
-          $inc: { sessionVersion: 1 },
-        },
-        { session },
-      );
-      await StaffAccountModel.updateOne(
-        { _id: doctor._id },
-        {
-          $set: { passwordHash: doctorPasswordHash, failedAttempts: 0, lockedUntil: null },
-          $inc: { sessionVersion: 1 },
-        },
-        { session },
-      );
-      await StaffAccountModel.updateOne(
-        { _id: receptionist._id },
-        {
-          $set: { passwordHash: receptionistPasswordHash, failedAttempts: 0, lockedUntil: null },
-          $inc: { sessionVersion: 1 },
-        },
-        { session },
-      );
-
-      await AccountLoginMigrationModel.create([{
-        key: PASSWORD_RECOVERY_MIGRATION_KEY,
-        completedAt: new Date(),
-      }], { session });
-    });
-  } catch (error) {
-    if (error instanceof RecoveryAlreadyUsedError || (
-      typeof error === "object" && error !== null && "code" in error && error.code === 11000
-    )) {
-      res.status(409).json({ error: "This recovery code has already been used in this environment." });
-      return;
-    }
-    if (error instanceof RecoveryAccountsUnavailableError) {
-      res.status(409).json({ error: "The three retained accounts are not ready for recovery in this environment." });
-      return;
-    }
-    throw error;
-  } finally {
-    await session.endSession();
-  }
-
-  res.json({
-    success: true,
-    message: "All three passwords were reset. Sign in again with the new passwords.",
-  });
 });
 
 router.use(requireSession);

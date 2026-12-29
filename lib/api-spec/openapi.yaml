@@ -268,33 +268,6 @@ paths:
           description: Current password or new password is invalid
         "401":
           description: No valid session
-  /auth/recover:
-    post:
-      operationId: recoverClinicAccounts
-      tags: [auth]
-      summary: Reset the passwords for all three retained clinic accounts
-      description: Requires the one-time recovery code configured as ACCOUNT_RECOVERY_CODE. The code can be used once per environment database.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ClinicAccountRecoveryInput"
-      responses:
-        "200":
-          description: All retained account passwords were reset
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SuccessMessage"
-        "400":
-          description: Recovery form fields are invalid
-        "401":
-          description: Recovery code is invalid or has already been used
-        "409":
-          description: Recovery code was already used or retained accounts are unavailable
-        "503":
-          description: Recovery is not configured in this environment
   /auth/receptionist:
     get:
       operationId: getReceptionistAccount
@@ -1937,14 +1910,6 @@ components:
           type: string
           minLength: 12
       required: [currentPassword, newPassword]
-    ClinicAccountRecoveryInput:
-      type: object
-      properties:
-        recoveryCode: { type: string, minLength: 32, maxLength: 256 }
-        adminPassword: { type: string, minLength: 12, maxLength: 200 }
-        doctorPassword: { type: string, minLength: 12, maxLength: 200 }
-        receptionPassword: { type: string, minLength: 12, maxLength: 200 }
-      required: [recoveryCode, adminPassword, doctorPassword, receptionPassword]
     ClinicDetails:
       type: object
       properties:

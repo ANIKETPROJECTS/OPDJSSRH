@@ -723,29 +723,6 @@ export interface PasswordChangeInput {
   newPassword: string;
 }
 
-export interface ClinicAccountRecoveryInput {
-  /**
-     * @minLength 32
-     * @maxLength 256
-     */
-  recoveryCode: string;
-  /**
-     * @minLength 12
-     * @maxLength 200
-     */
-  adminPassword: string;
-  /**
-     * @minLength 12
-     * @maxLength 200
-     */
-  doctorPassword: string;
-  /**
-     * @minLength 12
-     * @maxLength 200
-     */
-  receptionPassword: string;
-}
-
 export interface ClinicDetails {
   name: string;
   address: string;

@@ -31,7 +31,6 @@ import type {
   AppointmentStatusInput,
   BillInput,
   BillMedicineProvidedInput,
-  ClinicAccountRecoveryInput,
   ClinicPrintAssetUpload,
   ClinicPrintAssetUploadInput,
   ClinicSettings,
@@ -1195,82 +1194,6 @@ export const useChangeAdminPassword = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getChangeAdminPasswordMutationOptions(options), queryClient);
-    }
-
-export const getRecoverClinicAccountsUrl = () => {
-
-
-
-
-  return `/api/auth/recover`
-}
-
-/**
- * Requires the one-time recovery code configured as ACCOUNT_RECOVERY_CODE. The code can be used once per environment database.
- * @summary Reset the passwords for all three retained clinic accounts
- */
-export const recoverClinicAccounts = async (clinicAccountRecoveryInput: ClinicAccountRecoveryInput, options?: Parameters<typeof customFetch>[1]): Promise<SuccessMessage> => {
-
-  return customFetch<SuccessMessage>(getRecoverClinicAccountsUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(clinicAccountRecoveryInput)
-  }
-);}
-
-
-
-
-
-export const getRecoverClinicAccountsMutationKey = () => ['recoverClinicAccounts'] as const;
-
-export const getRecoverClinicAccountsMutationOptions = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recoverClinicAccounts>>, TError,RecoverClinicAccountsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof recoverClinicAccounts>>, TError,RecoverClinicAccountsMutationVariables, TContext> => {
-
-const mutationKey = getRecoverClinicAccountsMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recoverClinicAccounts>>, RecoverClinicAccountsMutationVariables> = (props) => {
-          const {data} = props ?? {};
-
-          return  recoverClinicAccounts(data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type RecoverClinicAccountsMutationResult = NonNullable<Awaited<ReturnType<typeof recoverClinicAccounts>>>
-    export type RecoverClinicAccountsMutationBody = BodyType<ClinicAccountRecoveryInput>
-    export type RecoverClinicAccountsMutationError = ErrorType<void>
-    export type RecoverClinicAccountsMutationVariables = {data: BodyType<ClinicAccountRecoveryInput>}
-
-    /**
- * Requires the one-time recovery code configured as ACCOUNT_RECOVERY_CODE. The code can be used once per environment database.
- * @summary Reset the passwords for all three retained clinic accounts
- */
-export const useRecoverClinicAccounts = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recoverClinicAccounts>>, TError,RecoverClinicAccountsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof recoverClinicAccounts>>,
-        TError,
-        RecoverClinicAccountsMutationVariables,
-        TContext
-      > => {
-      return useMutation(getRecoverClinicAccountsMutationOptions(options), queryClient);
     }
 
 export const getGetReceptionistAccountUrl = () => {

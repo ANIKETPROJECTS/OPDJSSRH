@@ -1,4 +1,5 @@
 - [Node CLI bundling](node-cli-bundling.md) — Mongoose scripts should keep Node dependencies external and use CommonJS output to avoid ESM dynamic-require failures.
+- [Orval under Node 20](orval-node20-compat.md) — If Orval codegen fails on missing `Map.groupBy`, use a temporary Node preload polyfill for that invocation.
 - [Clinic billing categories](clinic-billing-categories.md) — Keep Consultation, Procedure, and Medicines as separate invoices with independent payments; map “Other” services to Procedure.
 - [Issued invoice protection](issued-invoice-protection.md) — Preserve issued bills; unpaid medicine opt-outs are not returns, and stock is deducted at final billing.
 - [Clinic service tax policy](clinic-service-tax-policy.md) — Configured clinic services have no GST on new bills; retain medicine GST and historical bill values.
@@ -11,4 +12,3 @@
 - [Square-corner interface](square-corner-interface.md) — Use sharp square corners throughout SkinVeda; avoid rounded cards and controls.
 - [Clinic dropdowns](clinic-dropdowns.md) — Use app-styled dropdown menus throughout SkinVeda instead of browser-native select menus.
 - [Staff module access](staff-module-access.md) — Keep Admin unrestricted; Reception may receive authoring and review grants separately, while deletion remains Admin-only.
-- [One-time password recovery](one-time-password-recovery.md) — Recover all retained logins together using a secret code and a single MongoDB transaction; each database accepts it once.

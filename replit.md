@@ -11,7 +11,7 @@ A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic, built in phas
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- Required Replit Secrets: `MONGODB_URI` and `JWT_SECRET`. `ADMIN_EMAIL` and `ADMIN_PASSWORD` are needed only when the database has no administrator. Invoice extraction also needs `OPENAI_API_KEY`. `RECEPTIONIST_USERNAME` and `RECEPTIONIST_PASSWORD` bootstrap the legacy Reception login only before its one-time migration into Managed staff. For emergency recovery, temporarily set a random `ACCOUNT_RECOVERY_CODE` of at least 32 characters; it can reset all three retained login passwords once per database. Remove the recovery secret after development and production recovery are complete.
+- Required Replit Secrets: `MONGODB_URI` and `JWT_SECRET`. `ADMIN_EMAIL` and `ADMIN_PASSWORD` are needed only when the database has no administrator. Invoice extraction also needs `OPENAI_API_KEY`. `RECEPTIONIST_USERNAME` and `RECEPTIONIST_PASSWORD` bootstrap the legacy Reception login only before its one-time migration into Managed staff.
 - Product data is stored in MongoDB Atlas through Mongoose. The template's PostgreSQL library is not used by this app.
 
 ## Stack
