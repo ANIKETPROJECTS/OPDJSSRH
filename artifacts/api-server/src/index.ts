@@ -37,20 +37,19 @@ async function start(): Promise<void> {
     isDevelopment ? null : "rs0",
     isDevelopment ? null : "PLOTCRM",
   );
-  const hasExistingClinicRecords =
+  const hasAnyClinicRecords =
     preflight.administratorExists ||
     preflight.receptionistExists ||
     preflight.clinicSettingsExist;
-  const hasAllExistingClinicRecords =
+  const hasAdministratorAndClinicSettings =
     preflight.administratorExists &&
-    preflight.receptionistExists &&
     preflight.clinicSettingsExist;
-  if (hasExistingClinicRecords && !hasAllExistingClinicRecords) {
+  if (hasAnyClinicRecords && !hasAdministratorAndClinicSettings) {
     throw new Error(
       "Existing clinic account or settings records are incomplete; startup stopped without reinitializing them.",
     );
   }
-  if (hasExistingClinicRecords && !preflight.transactionReadVerified) {
+  if (hasAnyClinicRecords && !preflight.transactionReadVerified) {
     throw new Error(
       "MongoDB transaction verification did not complete; startup stopped before changing clinic data.",
     );
@@ -69,8 +68,8 @@ async function start(): Promise<void> {
   );
   startupStep = "applying safe database maintenance";
   await runDatabaseMaintenance();
-  if (hasAllExistingClinicRecords) {
-    logger.info("Preserved existing administrator and receptionist records");
+  if (hasAdministratorAndClinicSettings) {
+    logger.info("Preserved existing administrator and clinic settings records");
   } else {
     startupStep = "initializing the administrator and clinic settings";
     await initializeAdmin();
