@@ -6,15 +6,17 @@ A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic, built in phas
 
 - `pnpm --filter @workspace/api-server run dev` — run the API server (MongoDB Atlas required)
 - `pnpm --filter @workspace/skinveda-clinic run dev` — run the clinic web app
+- In Replit, start `artifacts/skinveda-clinic: web` and `artifacts/api-server: API Server`; the clinic opens at `/` and its API is routed under `/api`.
+- API startup connects to the configured MongoDB database and runs maintenance and one-time data migrations. Use a development/test database when setting up or testing this project.
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- Required Replit Secrets: `MONGODB_URI`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `JWT_SECRET`; invoice extraction also needs `OPENAI_API_KEY`. `RECEPTIONIST_USERNAME` and `RECEPTIONIST_PASSWORD` bootstrap the legacy Reception login only before its one-time migration into Managed staff. For emergency recovery, temporarily set a random `ACCOUNT_RECOVERY_CODE` of at least 32 characters; it can reset all three retained login passwords once per database. Remove the recovery secret after development and production recovery are complete.
+- Required Replit Secrets: `MONGODB_URI` and `JWT_SECRET`. `ADMIN_EMAIL` and `ADMIN_PASSWORD` are needed only when the database has no administrator. Invoice extraction also needs `OPENAI_API_KEY`. `RECEPTIONIST_USERNAME` and `RECEPTIONIST_PASSWORD` bootstrap the legacy Reception login only before its one-time migration into Managed staff. For emergency recovery, temporarily set a random `ACCOUNT_RECOVERY_CODE` of at least 32 characters; it can reset all three retained login passwords once per database. Remove the recovery secret after development and production recovery are complete.
 - Product data is stored in MongoDB Atlas through Mongoose. The template's PostgreSQL library is not used by this app.
 
 ## Stack
 
-- pnpm workspaces, Node.js 24, TypeScript 5.9
+- pnpm workspaces, Node.js 20, TypeScript 5.9
 - Web app: React, Vite, Tailwind CSS, Wouter, TanStack Query, React Hook Form
 - API: Express 5, REST routes, Helmet, cookie sessions
 - Database: MongoDB Atlas with Mongoose
