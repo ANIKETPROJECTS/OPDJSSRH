@@ -11,5 +11,6 @@
 - [Patient phone country code](patient-phone-country-code.md) — Patient phone entry defaults to India’s +91 country code.
 - [Square-corner interface](square-corner-interface.md) — Use sharp square corners throughout SkinVeda; avoid rounded cards and controls.
 - [Clinic dropdowns](clinic-dropdowns.md) — Use app-styled dropdown menus throughout SkinVeda instead of browser-native select menus.
+- [Success notification placement](success-notification-placement.md) — Show success feedback as temporary bottom-right toasts across SkinVeda; keep errors inline.
 - [Staff module access](staff-module-access.md) — Keep Admin unrestricted; Reception may receive authoring and review grants separately, while deletion remains Admin-only.
 - [Pharmacy stock units](pharmacy-stock-units.md) — stock and billing in single units, pack prices kept alongside; preview and live share one database.

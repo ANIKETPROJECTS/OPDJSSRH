@@ -44,6 +44,7 @@ import {
   StatusPill,
   displayDate,
   errorMessage,
+  notifySuccess,
   money,
   number,
   record,
@@ -202,7 +203,6 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
   const [invoicePage, setInvoicePage] = useState(() => Math.max(1, Number(new URLSearchParams(window.location.search).get("page")) || 1));
   const [prescriptionId, setPrescriptionId] = useState("");
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
   const [billRange, setBillRange] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     const fallback = { from: `${todayString().slice(0, 7)}-01`, to: todayString() };
@@ -304,7 +304,6 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
     setPayments([blankPayment()]);
     setBillDiscount("");
     setError("");
-    setSuccess("");
   }
   function selectInvoiceTab(tab: "register" | "payments") {
     setInvoiceTab(tab);
@@ -373,7 +372,6 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    setSuccess("");
     if (pharmacyResaleMode && !patientId) return setError("Choose a patient for this pharmacy resale bill.");
     if (!pharmacyResaleMode && !patientId && !walkInName.trim()) return setError("Choose a patient or enter a walk-in customer name.");
     if (pharmacyResaleMode && (prescriptionId || lines.some((line) => line.type !== "medicine"))) return setError("Pharmacy resale bills can include medicine items only and cannot use a prescription.");
@@ -391,7 +389,7 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
       createPrescriptionInvoices.mutate({ id: prescriptionId, data: { includeMedicines } }, {
         onSuccess: (result) => {
           const createdCount = rows(result).length;
-          setSuccess(`Created ${createdCount} separate category invoice${createdCount === 1 ? "" : "s"}. Record payment on each invoice individually.`);
+          notifySuccess(`Created ${createdCount} separate category invoice${createdCount === 1 ? "" : "s"}. Record payment on each invoice individually.`);
           setLines([emptyLine()]);
           setPayments([blankPayment()]);
           setBillDiscount("");
@@ -431,7 +429,7 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
         const saved = record(result);
         const patient = patientRows.find((entry) => text(entry._id) === patientId);
         setSelectedBill({ ...saved, patientId: patient ?? saved.patientId });
-        setSuccess(pharmacyResaleMode
+        notifySuccess(pharmacyResaleMode
           ? `Pharmacy resale bill ${text(record(result).invoiceNo)} created. The server calculated GST and updated stock.`
           : `Invoice ${text(record(result).invoiceNo)} created. The server calculated GST and updated stock.`);
         setLines([emptyLine()]);
@@ -463,7 +461,7 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
     if (action.type === "payment" && Math.abs(amount * 100 - Math.round(amount * 100)) > 0.0001) return setError("Enter a payment amount with up to two decimal places.");
     if (action.type === "return" && !actionReason.trim()) return setError("Enter a reason.");
     if (action.type === "payment" && !/^\d{4}-\d{2}-\d{2}$/.test(actionPaymentDate)) return setError("Choose a valid payment date.");
-    const done = (message: string) => { setSuccess(message); setScreen("list"); setAction(null); setSelectedBill(null); void queryClient.invalidateQueries(); };
+    const done = (message: string) => { notifySuccess(message); setScreen("list"); setAction(null); setSelectedBill(null); void queryClient.invalidateQueries(); };
     const fail = (failure: unknown) => setError(errorMessage(failure, "Billing action could not be completed."));
     if (action.type === "payment") {
       const amountPaise = Math.round(amount * 100);
@@ -589,7 +587,6 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
   return pageFrame(
     <div className="billing-page">
       {error && <div className="mb-4"><ErrorNotice error={error} fallback="Billing action could not be completed." /></div>}
-      {success && <div className="mb-4"><Notice type="success">{success}</Notice></div>}
       {screen === "action" && action?.type === "return" && <Panel title="Return medicine" detail={`Invoice ${text(action.bill.invoiceNo)}`} action={<BackButton fallback={invoiceListPath} label="Back to invoices" onClick={() => { setScreen("list"); setAction(null); setError(""); }} />}>
         {action.type === "return" && <div className="mb-4"><Notice type="warning">Returning {text(action.line?.name)} restores stock. Any refund is handled separately.</Notice></div>}
         <form onSubmit={submitAction} className="max-w-xl space-y-4">

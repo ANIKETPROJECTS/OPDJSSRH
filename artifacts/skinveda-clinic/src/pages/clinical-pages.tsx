@@ -74,6 +74,7 @@ import {
   StatusPill,
   displayDate,
   errorMessage,
+  notifySuccess,
   number,
   record,
   rows,
@@ -605,7 +606,6 @@ export function AppointmentsPage() {
   const [form, setForm] = useState<AppointmentInput>({ ...blankAppointment(), isWalkIn: false });
   const [editingId, setEditingId] = useState("");
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState("");
   const [statusError, setStatusError] = useState("");
   const [cancellationTarget, setCancellationTarget] = useState<{ id: string; patientName: string } | null>(null);
   const [pendingDeleteAppointment, setPendingDeleteAppointment] = useState<{ id: string; patientName: string; date: string; time: string } | null>(null);
@@ -740,7 +740,6 @@ export function AppointmentsPage() {
 
   async function saveAppointment() {
     setError("");
-    setSaved("");
     const submittedPhone = patientPhone;
     const submittedName = patientName.trim();
     const submittedGender = patientGender;
@@ -801,7 +800,7 @@ export function AppointmentsPage() {
       const variables = { ...form, patientId, isWalkIn: false };
       if (editingId) await updateAppointment.mutateAsync({ id: editingId, data: variables });
       else await createAppointment.mutateAsync({ data: variables });
-      setSaved(editingId ? "Appointment rescheduled." : "Appointment saved.");
+      notifySuccess(editingId ? "Appointment rescheduled." : "Appointment saved.");
       setDate(form.date);
       setSection("schedule");
       setFormOpen(false);
@@ -845,7 +844,7 @@ export function AppointmentsPage() {
       return;
     }
     updateStatus.mutate({ id, data: { status, reason: "" } }, {
-      onSuccess: () => { setStatusError(""); void queryClient.invalidateQueries(); },
+      onSuccess: () => { setStatusError(""); notifySuccess("Appointment status updated."); void queryClient.invalidateQueries(); },
       onError: (mutationError) => setStatusError(errorMessage(mutationError, "Appointment status could not be changed.")),
     });
   }
@@ -860,6 +859,7 @@ export function AppointmentsPage() {
       onSuccess: () => {
         setStatusError("");
         setCancellationTarget(null);
+        notifySuccess("Appointment cancelled.");
         void queryClient.invalidateQueries();
       },
       onError: (mutationError) => setStatusError(errorMessage(mutationError, "Appointment status could not be changed.")),
@@ -881,7 +881,7 @@ export function AppointmentsPage() {
       onSuccess: () => {
         setPendingDeleteAppointment(null);
         setDeleteAppointmentError("");
-        setSaved("Appointment deleted.");
+        notifySuccess("Appointment deleted.");
         void queryClient.invalidateQueries();
       },
       onError: (mutationError) => setDeleteAppointmentError(errorMessage(mutationError, "Appointment could not be deleted.")),
@@ -972,7 +972,6 @@ export function AppointmentsPage() {
             </div>
           </div>
         </div>
-        {saved && <div className="mb-4"><Notice type="success">{saved}</Notice></div>}
         {statusError && <div className="mb-4"><ErrorNotice error={statusError} fallback="Status could not be changed." /></div>}
         {view !== "day" && !appointmentsQuery.isLoading && !appointmentsQuery.isError && <div className="appointment-calendar-scroll"><div className="appointment-calendar">
           <div className="appointment-calendar-weekdays">{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => <div key={day} className="appointment-calendar-weekday">{day}</div>)}</div>
@@ -1151,7 +1150,6 @@ export function PrescriptionsPage() {
   const [selectedTreatmentWeekdays, setSelectedTreatmentWeekdays] = useState<number[]>([]);
   const [treatmentSlot, setTreatmentSlot] = useState("");
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState("");
   const patientsQuery = useListPatients({});
   const prescriptionsQuery = useListPrescriptions(filterPatientId ? { patientId: filterPatientId } : {}, { query: { enabled: Boolean(sessionQuery.data && !doctorOnly) } });
   const patientPrescriptionsQuery = useListPrescriptions({ patientId }, { query: { enabled: (formOpen || showPrescriptionForm) && Boolean(patientId) } });
@@ -1230,7 +1228,6 @@ export function PrescriptionsPage() {
       resetForm();
       setPatientId("");
       setError("");
-      setSaved("");
       setFormOpen(true);
     };
     window.addEventListener("skinveda:new-prescription", open);
@@ -1302,7 +1299,6 @@ export function PrescriptionsPage() {
   }
   function repeatLast() {
     setError("");
-    setSaved("");
     if (!patientId) return setError("Choose a patient before repeating their last prescription.");
     const latest = previousPrescriptions[0];
     if (!latest) return setError("No previous prescription is available for this patient.");
@@ -1315,7 +1311,6 @@ export function PrescriptionsPage() {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    setSaved("");
     const completedItems = items.filter((item) => item.medicineName.trim());
     const cleanComplaints = normalizeBulletPoints(complaints);
     const cleanFindings = normalizeBulletPoints(findings);
@@ -1366,7 +1361,7 @@ export function PrescriptionsPage() {
       onSuccess: (result) => {
         const treatmentAppointments = record(result).treatmentAppointments;
         const sessionCount = Array.isArray(treatmentAppointments) ? treatmentAppointments.length : 0;
-        setSaved(sessionCount
+        notifySuccess(sessionCount
           ? `Prescription saved. ${sessionCount} treatment session appointments booked.`
           : "Prescription saved.");
         void queryClient.invalidateQueries();
@@ -1449,7 +1444,6 @@ export function PrescriptionsPage() {
     <div className="prescription-page prescription-module">
       {!showPrescriptionForm && <PageTitle title={prescriptionListType === "handwritten" ? "Digital" : "Prescriptions"} />}
       {!showPrescriptionForm && DIGITAL_WORKSPACE_ENABLED && <PrescriptionAreaTabs active={prescriptionListType} onChange={setPrescriptionListType} />}
-      {saved && !showPrescriptionForm && <div className="mb-4"><Notice type="success">{saved}</Notice></div>}
       {error && !showPrescriptionForm && <div className="mb-4"><ErrorNotice error={error} fallback="Prescription details could not be loaded." /></div>}
       {showPrescriptionForm && <div className="prescription-editor">
         <PageTitle title={editingId ? "Edit prescription" : "New prescription"} />
@@ -1668,7 +1662,6 @@ export function PrescriptionsPage() {
             />
           </section>
           {error && <ErrorNotice error={error} fallback="Prescription could not be saved." />}
-          {saved && <Notice type="success">{saved}</Notice>}
           <div className="prescription-form-actions"><Button variant="primary" type="submit" disabled={createPrescription.isPending || updatePrescription.isPending}><ClipboardPlus size={16} />{editingId ? "Save version" : "Save prescription"}</Button><Button type="button" onClick={leaveForm}>Cancel</Button></div>
         </form>
       </div>}

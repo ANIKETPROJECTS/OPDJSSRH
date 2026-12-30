@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, CheckCircle2, LoaderCircle } from "lucide-react";
 import { uploadInvoiceFromPhone } from "@workspace/api-client-react";
-import { Button, Notice, Panel, errorMessage } from "../components/clinic-ui";
+import { Button, Notice, Panel, errorMessage, notifySuccess } from "../components/clinic-ui";
 
 type UploadState = "checking" | "ready" | "uploading" | "uploaded" | "error";
 
@@ -63,6 +63,7 @@ export default function PhoneInvoiceUploadPage() {
         { file },
         { headers: { "X-Phone-Upload-Token": token } },
       );
+      notifySuccess("Photo sent to the pharmacy desk.");
       currentState.current = "uploaded";
       setState("uploaded");
     } catch (uploadError) {
@@ -123,7 +124,6 @@ export default function PhoneInvoiceUploadPage() {
           )}
           {state === "uploaded" && (
             <>
-              <Notice type="success">Photo sent to the pharmacy desk.</Notice>
               <div className="mt-4 flex items-center gap-2 text-sm font-medium text-primary">
                 <CheckCircle2 size={17} /> You can close this page.
               </div>

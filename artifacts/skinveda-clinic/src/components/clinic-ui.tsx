@@ -7,6 +7,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./ui/select";
+import { toast } from "../hooks/use-toast";
 
 export type ApiRow = Record<string, unknown>;
 
@@ -177,6 +178,10 @@ export function Notice({ children, type = "info" }: { children: ReactNode; type?
   const tone = type === "error" ? "notice-error" : type === "success" ? "notice-success" : type === "warning" ? "notice-warning" : "notice-info";
   const Icon = type === "success" ? CheckCircle2 : type === "warning" || type === "error" ? AlertTriangle : null;
   return <div className={`notice ${tone}`} role={type === "error" ? "alert" : "status"}>{Icon && <Icon size={16} className="shrink-0" />}{children}</div>;
+}
+
+export function notifySuccess(message: string) {
+  toast({ title: message, variant: "success", duration: 5000 });
 }
 
 export function StatusPill({ value }: { value: string }) {

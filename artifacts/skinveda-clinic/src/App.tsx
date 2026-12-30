@@ -22,7 +22,7 @@ import { RouteLink as Link } from '@/components/route-link';
 import { getCurrentAppRoute, routeWithSource } from '@/lib/navigation';
 import { BackButton } from '@/components/back-button';
 import { hasSafeReturnRoute } from '@/lib/navigation';
-import { Select } from '@/components/clinic-ui';
+import { notifySuccess, Select } from '@/components/clinic-ui';
 import { StaffUserManagement } from '@/components/staff-user-management';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -488,7 +488,6 @@ function SettingsPage({ session }: { session: AdminSession }) {
   const [draft, setDraft] = useState<ClinicSettings | null>(null);
   const [serviceDraft, setServiceDraft] = useState<{ name: string; fee: string; category: 'consultation' | 'procedure' }>({ name: '', fee: '', category: 'consultation' });
   const [formError, setFormError] = useState('');
-  const [saved, setSaved] = useState(false);
   const [serviceError, setServiceError] = useState('');
   const [assetError, setAssetError] = useState('');
   const [assetBusy, setAssetBusy] = useState<'signature' | 'stamp' | null>(null);
@@ -502,12 +501,10 @@ function SettingsPage({ session }: { session: AdminSession }) {
 
   const updateGroup = <K extends keyof ClinicSettings>(key: K, value: ClinicSettings[K]) => {
     setDraft((current) => current ? { ...current, [key]: value } : current);
-    setSaved(false);
   };
   function changeField(group: 'clinic' | 'doctor', key: string, value: string) {
     if (!draft) return;
     setDraft({ ...draft, [group]: { ...draft[group], [key]: value } } as ClinicSettings);
-    setSaved(false);
   }
   function saveSettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -525,7 +522,7 @@ function SettingsPage({ session }: { session: AdminSession }) {
       onSuccess: (data) => {
         setDraft(structuredClone(data));
         queryClient.setQueryData(getGetClinicSettingsQueryKey(), data);
-        setSaved(true);
+        notifySuccess('Clinic settings saved successfully.');
       },
       onError: (error) => setFormError(errorText(error, 'Settings could not be saved. Please try again.')),
     });
@@ -701,7 +698,6 @@ function SettingsPage({ session }: { session: AdminSession }) {
           </div>
         </section>
         {formError && <div role="alert" data-testid="status-settings-error" className="notice notice-error">{formError}</div>}
-        {saved && <div role="status" data-testid="status-settings-saved" className="notice notice-success"><Check size={16} /> Clinic settings saved successfully.</div>}
         <div className="sticky bottom-3 z-[5] flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-white/95 p-3 shadow-md backdrop-blur md:px-5">
           <p className="hidden text-xs text-muted-foreground sm:block">Your changes are not saved until you select Save settings.</p>
           <button type="submit" data-testid="button-save-settings" disabled={update.isPending} className="button-primary ml-auto min-w-[158px]">{update.isPending ? <><span className="mini-loader" /> Saving…</> : <><Check size={16} /> Save settings</>}</button>
@@ -757,7 +753,6 @@ function AdminProfilePanel({ session }: { session: AdminSession }) {
   const [username, setUsername] = useState(session.identifier);
   const [currentPassword, setCurrentPassword] = useState('');
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState(false);
 
   useEffect(() => {
     setDisplayName(session.displayName);
@@ -767,7 +762,6 @@ function AdminProfilePanel({ session }: { session: AdminSession }) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
-    setSuccess(false);
     const cleanName = displayName.trim();
     const cleanUsername = username.trim().toLowerCase();
     if (!cleanName || cleanName.length > 120) {
@@ -784,7 +778,7 @@ function AdminProfilePanel({ session }: { session: AdminSession }) {
       onSuccess: (updatedSession) => {
         queryClient.setQueryData(getGetAdminSessionQueryKey(), updatedSession);
         setCurrentPassword('');
-        setSuccess(true);
+        notifySuccess('Administrator details updated.');
       },
       onError: (reason) => setError(errorText(reason, 'Administrator details could not be updated.')),
     });
@@ -806,7 +800,6 @@ function AdminProfilePanel({ session }: { session: AdminSession }) {
         </Field>
       </div>
       {error && <p role="alert" data-testid="status-admin-profile-error" className="mt-4 text-xs text-destructive">{error}</p>}
-      {success && <p role="status" data-testid="status-admin-profile-success" className="mt-4 flex items-center gap-2 text-xs font-medium text-primary"><Check size={15} /> Administrator details updated.</p>}
       <button type="submit" data-testid="button-save-admin-profile" disabled={updateProfile.isPending || !displayName.trim() || username.trim().length < 3 || !currentPassword} className="button-secondary mt-5">
         {updateProfile.isPending ? <><span className="mini-loader" /> Updating…</> : <><Check size={15} /> Save administrator details</>}
       </button>
@@ -829,15 +822,13 @@ function PasswordPanel() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState(false);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
-    setSuccess(false);
     if (newPassword.length < 12) return setError('Your new password must be at least 12 characters.');
     if (newPassword !== confirmPassword) return setError('The new passwords do not match.');
     changePassword.mutate({ data: { currentPassword, newPassword } }, {
-      onSuccess: () => { setCurrentPassword(''); setNewPassword(''); setConfirmPassword(''); setSuccess(true); },
+      onSuccess: () => { setCurrentPassword(''); setNewPassword(''); setConfirmPassword(''); notifySuccess('Password changed. Use the new password the next time you sign in.'); },
       onError: (reason) => setError(errorText(reason, 'Password could not be changed. Check your current password and try again.')),
     });
   }
@@ -850,7 +841,6 @@ function PasswordPanel() {
         <Field label="Confirm new password" htmlFor="confirm-password"><input id="confirm-password" data-testid="input-confirm-password" className="input-control" type="password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required /></Field>
       </div>
       {error && <p role="alert" data-testid="status-password-error" className="mt-4 text-xs text-destructive">{error}</p>}
-      {success && <p role="status" data-testid="status-password-success" className="mt-4 flex items-center gap-2 text-xs font-medium text-primary"><Check size={15} /> Password changed. Use the new password the next time you sign in.</p>}
       <button type="submit" data-testid="button-change-password" disabled={changePassword.isPending || !currentPassword || !newPassword || !confirmPassword} className="button-secondary mt-5">{changePassword.isPending ? <><span className="mini-loader" /> Updating…</> : <><KeyRound size={15} /> Update password</>}</button>
     </form>
   </section>;

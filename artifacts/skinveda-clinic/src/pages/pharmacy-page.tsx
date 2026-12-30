@@ -46,6 +46,7 @@ import {
   StatusPill,
   displayDate,
   errorMessage,
+  notifySuccess,
   money,
   number,
   record,
@@ -236,7 +237,6 @@ export function PharmacyPage() {
   const [inventoryDetailView, setInventoryDetailView] = useState<"current" | "expired">(() => new URLSearchParams(window.location.search).get("inventoryView") === "expired" ? "expired" : "current");
   const [listPage, setListPage] = useState(() => Math.max(1, Number(new URLSearchParams(window.location.search).get("page")) || 1));
   const [formError, setFormError] = useState("");
-  const [success, setSuccess] = useState("");
   const listFilterKey = useRef(`${inventoryDetailView}|${inventoryFilter}|${categoryFilter}|${medicineStatusFilter}|${supplierLicenceFilter}|${purchaseStatusFilter}|${screen}|${search}|${selectedInventoryMedicineId}|${selectedSupplierId}|${tab}`);
   const medicinesQuery = useListMedicines({ includeInactive: true });
   const stockQuery = useGetStock();
@@ -369,7 +369,6 @@ export function PharmacyPage() {
     setTab("purchases");
     setScreen("purchase");
     setFormError("");
-    setSuccess("");
   }
   function openNewMedicine() {
     setMedicineDraft(emptyMedicine());
@@ -386,11 +385,10 @@ export function PharmacyPage() {
   function saveMedicine(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError("");
-    setSuccess("");
     const mutation = editingMedicineId ? updateMedicine : createMedicine;
     mutation.mutate((editingMedicineId ? { id: editingMedicineId, data: medicineDraft } : { data: medicineDraft }) as never, {
       onSuccess: (result) => {
-        setSuccess(editingMedicineId ? "Medicine details saved." : "Medicine added.");
+        notifySuccess(editingMedicineId ? "Medicine details saved." : "Medicine added.");
         if (returnToPurchaseLine !== null) {
           const id = text(record(result)._id);
           updatePurchaseLine(returnToPurchaseLine, { medicineId: id, category: medicineDraft.category, hsn: medicineDraft.hsn ?? "" });
@@ -453,7 +451,7 @@ export function PharmacyPage() {
     updateMedicine.mutate({ id, data }, {
       onSuccess: () => {
         setMedicineToDeactivate(null);
-        setSuccess(active ? "Medicine restored to the active catalog." : "Medicine removed from the active catalog.");
+        notifySuccess(active ? "Medicine restored to the active catalog." : "Medicine removed from the active catalog.");
         refresh();
       },
       onError: (error) => setFormError(errorMessage(error, "Medicine status could not be changed.")),
@@ -489,7 +487,7 @@ export function PharmacyPage() {
     const data = { ...supplierDraft, drugLicence: "", contactPersons, phoneNumbers, contactPerson: contactPersons[0] ?? "", phone: phoneNumbers[0] ?? "" };
     mutation.mutate((editingSupplierId ? { id: editingSupplierId, data } : { data }) as never, {
       onSuccess: (result) => {
-        setSupplierDraft(emptySupplier()); setEditingSupplierId(""); setSuccess("Supplier saved.");
+        setSupplierDraft(emptySupplier()); setEditingSupplierId(""); notifySuccess("Supplier saved.");
         if (returnToPurchaseSupplier) {
           setPurchaseSupplierId(text(record(result)._id));
           setReturnToPurchaseSupplier(false); setTab("purchases"); setScreen("purchase");
@@ -623,7 +621,6 @@ export function PharmacyPage() {
   function savePurchase(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError("");
-    setSuccess("");
     if (!purchaseSupplierId || (purchaseSupplierId === "__new__" && !extractedSupplier?.name.trim())) return setFormError("Choose a supplier or enter the supplier name.");
     if (!invoiceNo.trim()) return setFormError("Enter the supplier invoice number.");
     const missingMedicine = purchaseLines.findIndex((item) => !item.medicineId || (item.medicineId === "__new__" && !item.medicineName.trim()));
@@ -664,7 +661,7 @@ export function PharmacyPage() {
     };
     createPurchase.mutate({ data }, {
       onSuccess: () => {
-        setSuccess("Purchase recorded and stock updated.");
+        notifySuccess("Purchase recorded and stock updated.");
         setInvoiceNo("");
         setGrnNo("");
         setExtractionId(""); setExtractedSupplier(null); setExtractionWarnings([]);
@@ -689,13 +686,11 @@ export function PharmacyPage() {
     setActionAmount("");
     setActionReason("");
     setFormError("");
-    setSuccess("");
     setScreen("inventory-detail");
   }
   function openInventoryLedger() {
     setSelectedLedgerId(selectedInventoryMedicineId);
     setFormError("");
-    setSuccess("");
     setScreen("inventory-ledger");
   }
   function openSupplierDetails(supplier: ApiRow) {
@@ -757,7 +752,6 @@ export function PharmacyPage() {
     setActionAmount("");
     setActionReason("");
     setFormError("");
-    setSuccess("");
   }
   function submitInventoryAdjustment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -773,7 +767,7 @@ export function PharmacyPage() {
         setActionAmount("");
         setActionReason("");
         setFormError("");
-        setSuccess(`${action.type === "add" ? "Stock added to" : "Stock removed from"} the batch.`);
+        notifySuccess(`${action.type === "add" ? "Stock added to" : "Stock removed from"} the batch.`);
         refresh();
       },
       onError: (error) => setFormError(errorMessage(error, "Stock could not be updated.")),
@@ -793,7 +787,7 @@ export function PharmacyPage() {
     setFormError("");
     if (!Number.isFinite(amount) || amount <= 0) return setFormError("Enter a valid positive amount.");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(actionPaymentDate)) return setFormError("Choose a valid payment date.");
-    const done = (message: string) => { setSuccess(message); returnToSupplierOrList(); setAction(null); refresh(); };
+    const done = (message: string) => { notifySuccess(message); returnToSupplierOrList(); setAction(null); refresh(); };
     const failed = (error: unknown) => setFormError(errorMessage(error, "The action could not be completed."));
     addPurchasePayment.mutate({ id: action.id, data: { payments: [{ mode: actionMode, amountPaise: action.limit ?? 0, paidAt: actionPaymentDate }] } }, { onSuccess: () => done("Purchase marked paid and payment recorded."), onError: failed });
   }
@@ -805,9 +799,8 @@ export function PharmacyPage() {
 
   return pageFrame(
     <div className="pharmacy-module">
-       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3"><nav aria-label="Pharmacy sections" className="flex flex-wrap gap-2">{tabs.map((item) => <button type="button" key={item.id} data-testid={`tab-pharmacy-${item.id}`} onClick={() => { setTab(item.id); setScreen("list"); setSearch(""); setSupplierReturnId(""); setFormError(""); setSuccess(""); }} className={`tab-button ${(tab === item.id && screen === "list") || (item.id === "inventory" && (screen === "inventory-detail" || screen === "inventory-ledger")) || (item.id === "suppliers" && (screen === "supplier" || screen === "supplier-detail")) ? "tab-button-active" : ""}`}>{item.label}{item.id === "expired" && expiredBatchRows.length > 0 ? ` (${expiredBatchRows.length})` : ""}</button>)}{canManageResaleBills && <button type="button" data-testid="tab-pharmacy-resale-bills" onClick={() => setLocation(routeWithSource("/pharmacy/resale-bills", getCurrentAppRoute()))} className="tab-button">Resale Bills</button>}</nav></div>
+       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3"><nav aria-label="Pharmacy sections" className="flex flex-wrap gap-2">{tabs.map((item) => <button type="button" key={item.id} data-testid={`tab-pharmacy-${item.id}`} onClick={() => { setTab(item.id); setScreen("list"); setSearch(""); setSupplierReturnId(""); setFormError(""); }} className={`tab-button ${(tab === item.id && screen === "list") || (item.id === "inventory" && (screen === "inventory-detail" || screen === "inventory-ledger")) || (item.id === "suppliers" && (screen === "supplier" || screen === "supplier-detail")) ? "tab-button-active" : ""}`}>{item.label}{item.id === "expired" && expiredBatchRows.length > 0 ? ` (${expiredBatchRows.length})` : ""}</button>)}{canManageResaleBills && <button type="button" data-testid="tab-pharmacy-resale-bills" onClick={() => setLocation(routeWithSource("/pharmacy/resale-bills", getCurrentAppRoute()))} className="tab-button">Resale Bills</button>}</nav></div>
       {formError && <div className="mb-4"><ErrorNotice error={formError} fallback="The request could not be completed." /></div>}
-      {success && <div className="mb-4"><Notice type="success">{success}</Notice></div>}
       {tab === "purchases" && <>
         <InvoiceImport
           ref={invoiceImportRef}

@@ -7,7 +7,7 @@ import {
   useUpdateStaffUser,
 } from "@workspace/api-client-react";
 import type { ClinicModule, StaffUser } from "@workspace/api-client-react";
-import { Select } from "./clinic-ui";
+import { notifySuccess, Select } from "./clinic-ui";
 
 const STAFF_MODULE_OPTIONS: { value: ClinicModule; label: string }[] = [
   { value: "dashboard", label: "Desk" },
@@ -94,7 +94,6 @@ export function StaffUserManagement() {
   const [draft, setDraft] = useState<StaffDraft>(EMPTY_DRAFT);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState(false);
 
   function startEditing(user: StaffUser) {
     setEditingId(user.id);
@@ -107,7 +106,6 @@ export function StaffUserManagement() {
       active: user.active,
     });
     setError("");
-    setSaved(false);
   }
 
   function resetForm() {
@@ -119,7 +117,6 @@ export function StaffUserManagement() {
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    setSaved(false);
     const displayName = draft.displayName.trim();
     const username = draft.username.trim().toLowerCase();
     if (!displayName || displayName.length > 120) {
@@ -151,7 +148,7 @@ export function StaffUserManagement() {
       ...(draft.password ? { password: draft.password } : {}),
     };
     const onSuccess = () => {
-      setSaved(true);
+      notifySuccess("Staff account saved. Any existing session was signed out.");
       setDraft(EMPTY_DRAFT);
       setEditingId(null);
       void queryClient.invalidateQueries({ queryKey: getListStaffUsersQueryKey() });
@@ -230,7 +227,6 @@ export function StaffUserManagement() {
           Allow this user to sign in
         </label>}
         {error && <p role="alert" data-testid="status-staff-user-error" className="mt-4 text-sm text-destructive">{error}</p>}
-        {saved && <p role="status" data-testid="status-staff-user-saved" className="mt-4 text-sm font-medium text-primary">Staff account saved. Any existing session was signed out.</p>}
         <div className="mt-4 flex flex-wrap gap-2">
           <button type="submit" data-testid="button-save-staff-user" disabled={createUser.isPending || updateUser.isPending} className="button-primary">
             {createUser.isPending || updateUser.isPending ? "Saving…" : editingId ? "Save staff account" : "Create staff account"}
