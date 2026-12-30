@@ -921,8 +921,9 @@ router.post("/pharmacy/resale-bills", async (req, res): Promise<void> => {
     || parsed.data.walkInName.trim()
     || parsed.data.prescriptionId
     || parsed.data.lines.some((line) => line.type !== "medicine")
+    || parsed.data.lines.some((line) => !line.batchId)
   ) {
-    invalid(res, "Choose a patient and medicine items only. Pharmacy resale bills cannot use a prescription or walk-in customer.");
+    invalid(res, "Choose a patient, a batch for every medicine item, and medicine items only. Pharmacy resale bills cannot use a prescription or walk-in customer.");
     return;
   }
   const result = await transaction(async (session) => {

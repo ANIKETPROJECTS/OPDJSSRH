@@ -371,6 +371,7 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
     if (pharmacyResaleMode && !patientId) return setError("Choose a patient for this pharmacy resale bill.");
     if (!pharmacyResaleMode && !patientId && !walkInName.trim()) return setError("Choose a patient or enter a walk-in customer name.");
     if (pharmacyResaleMode && (prescriptionId || lines.some((line) => line.type !== "medicine"))) return setError("Pharmacy resale bills can include medicine items only and cannot use a prescription.");
+    if (pharmacyResaleMode && lines.some((line) => !line.medicineId || !line.batchId)) return setError("Choose a medicine and batch for each resale bill item.");
     if (!prescriptionId && lines.some((line) => line.type === "medicine" ? !line.medicineId : !line.serviceId)) return setError("Choose a medicine or clinic service for each line.");
     if (prescriptionId) {
       const prescription = prescriptionRows.find((item) => text(item._id) === prescriptionId);
@@ -597,11 +598,10 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
           </form>
         </section>
       </div>}
-      {screen === "create" && <Panel title={pharmacyResaleMode ? "Create pharmacy resale bill" : "Create invoice"} detail={pharmacyResaleMode ? "Create a standalone medicine bill for a selected patient. This bill is not linked to a prescription." : "Prescription invoices are split by category. Medicine lines use the selected pharmacy batch MRP, including tax."} action={<BackButton fallback={invoiceListPath} label="Back to invoices" onClick={() => { setScreen("list"); setError(""); }} />}>
+      {screen === "create" && <Panel title={pharmacyResaleMode ? "Create pharmacy resale bill" : "Create invoice"} detail={pharmacyResaleMode ? undefined : "Prescription invoices are split by category. Medicine lines use the selected pharmacy batch MRP, including tax."} action={<BackButton fallback={invoiceListPath} label="Back to invoices" onClick={() => { setScreen("list"); setError(""); }} />}>
           <form onSubmit={submit} className="space-y-4">
-             {pharmacyResaleMode && <Notice type="info">This bill is recorded separately from prescription invoices. Choose a patient and add medicine items only.</Notice>}
-            <div className="grid gap-3 sm:grid-cols-2">
-               <Field label="Patient"><Select value={patientId} onChange={(value) => { setPatientId(value); setPrescriptionId(""); }}><option value="">{pharmacyResaleMode ? "Select patient" : "Walk-in / no patient selected"}</option>{patientRows.map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}{demoSuffix(patient.isDemo)}</option>)}</Select></Field>
+             <div className={pharmacyResaleMode ? "resale-patient-grid" : "grid gap-3 sm:grid-cols-2"}>
+                <Field className={pharmacyResaleMode ? "resale-patient-field" : ""} label="Patient"><Select value={patientId} onChange={(value) => { setPatientId(value); setPrescriptionId(""); }}><option value="">{pharmacyResaleMode ? "Select patient" : "Walk-in / no patient selected"}</option>{patientRows.map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}{demoSuffix(patient.isDemo)}</option>)}</Select></Field>
                {!pharmacyResaleMode && !patientId && <Field label="Walk-in customer name"><input className="input-control" value={walkInName} onChange={(event) => setWalkInName(event.target.value)} /></Field>}
             </div>
              {!pharmacyResaleMode && <Field label="Create from saved prescription (optional)"><Select value={prescriptionId} onChange={loadPrescription}><option value="">Choose a prescription</option>{prescriptionRows.map((prescription) => <option key={text(prescription._id)} value={text(prescription._id)}>{text(record(prescription.patientId).name, "Patient")} · {displayDate(prescription.createdLocalDate)} · {text(prescription.diagnosis, "Prescription")}</option>)}</Select></Field>}
@@ -618,22 +618,32 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
                 })}</div>
               </div>
             </div> : <div className="space-y-3">
-              {lines.map((line, index) => <div key={index} className="rounded-xl border border-border bg-[#fbfaf7] p-3">
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {lines.map((line, index) => {
+                const selectedMedicine = medicineRows.find((medicine) => text(medicine._id) === line.medicineId);
+                const selectedBatch = flatBatches.find((batch) => text(batch._id) === line.batchId);
+                return <div key={index} className={pharmacyResaleMode ? "resale-bill-line" : "rounded-xl border border-border bg-[#fbfaf7] p-3"}>
+                <div className={pharmacyResaleMode ? "resale-bill-line-grid" : "grid gap-3 sm:grid-cols-2 lg:grid-cols-3"}>
                    {!pharmacyResaleMode && <Field label="Line type"><Select value={line.type} onChange={(value) => updateLine(index, { type: value as LineDraft["type"], medicineId: "", serviceId: "", batchId: "" })}><option value="medicine">Medicine</option><option value="service">Clinic service</option></Select></Field>}
                   {line.type === "medicine" ? <>
-                    <Field label="Medicine"><Select value={line.medicineId} onChange={(value) => chooseMedicine(index, value)}><option value="">Choose medicine</option>{medicineRows.map((medicine) => <option key={text(medicine._id)} value={text(medicine._id)}>{text(medicine.name)} · stock {number(medicine.stockQuantity)}{demoSuffix(medicine.isDemo)}</option>)}</Select></Field>
-                    <Field label="Batch (optional; FEFO if blank)"><Select value={line.batchId} onChange={(value) => updateLine(index, { batchId: value })}><option value="">Earliest expiry available</option>{flatBatches.filter((batch) => text(batch.medicineId) === line.medicineId).map((batch) => <option key={text(batch._id)} value={text(batch._id)} disabled={number(batch.quantity) <= 0 || text(batch.expiry) < todayString()}>{text(batch.batchNo)} · exp {displayDate(batch.expiry)} · qty {number(batch.quantity)} · MRP {money(number(batch.mrpPaise))} per unit</option>)}</Select></Field>
+                     <Field label="Medicine"><Select value={line.medicineId} onChange={(value) => chooseMedicine(index, value)}><option value="">Choose medicine</option>{medicineRows.map((medicine) => <option key={text(medicine._id)} value={text(medicine._id)}>{text(medicine.name)}{pharmacyResaleMode ? "" : ` · stock ${number(medicine.stockQuantity)}`}{demoSuffix(medicine.isDemo)}</option>)}</Select></Field>
+                     {pharmacyResaleMode && <div className="resale-stock-summary" aria-live="polite"><span>Available quantity</span><strong>{line.medicineId ? `${number(selectedBatch?.quantity, number(selectedMedicine?.stockQuantity))} units${selectedBatch ? " in selected batch" : " total"}` : "Select a medicine"}</strong></div>}
+                     <Field label={pharmacyResaleMode ? "Batch" : "Batch (optional; FEFO if blank)"}><Select value={line.batchId} onChange={(value) => updateLine(index, { batchId: value })}><option value="">{pharmacyResaleMode ? "Select batch" : "Earliest expiry available"}</option>{flatBatches.filter((batch) => text(batch.medicineId) === line.medicineId).map((batch) => <option key={text(batch._id)} value={text(batch._id)} disabled={number(batch.quantity) <= 0 || text(batch.expiry) < todayString()}>{text(batch.batchNo)} · exp {displayDate(batch.expiry)} · qty {number(batch.quantity)} · MRP {money(number(batch.mrpPaise))} per unit</option>)}</Select></Field>
                    </> : !pharmacyResaleMode && <Field label="Clinic service"><Select value={line.serviceId} onChange={(value) => chooseService(index, value)}><option value="">Choose service</option>{serviceRows.map((service) => <option key={text(service.id)} value={text(service.id)}>{text(service.name)} · {money(number(service.feePaise))}</option>)}</Select></Field>}
-                  <Field label={line.type === "medicine" ? "Quantity (units)" : "Quantity"}><input className="input-control" type="number" min="1" value={line.quantity} onChange={(event) => updateLine(index, { quantity: Math.max(1, Number(event.target.value)) })} /></Field>
+                   <Field label={line.type === "medicine" ? pharmacyResaleMode ? "Quantity" : "Quantity (units)" : "Quantity"}><input className="input-control" type="number" min="1" max={pharmacyResaleMode && selectedBatch ? number(selectedBatch.quantity) : undefined} step="1" value={line.quantity} onChange={(event) => updateLine(index, { quantity: Math.max(1, Number(event.target.value)) })} /></Field>
                   <Field label="Line discount (₹)"><input className="input-control" type="number" min="0" step="0.01" value={line.discountPaise / 100} onChange={(event) => updateLine(index, { discountPaise: Math.round(Number(event.target.value) * 100) })} /></Field>
                 </div>
                 {lines.length > 1 && <button className="mt-2 text-[11px] font-semibold text-destructive" type="button" onClick={() => setLines((current) => current.filter((_, lineIndex) => lineIndex !== index))}>Remove line</button>}
-              </div>)}
+              </div>;
+              })}
               <Button type="button" onClick={() => setLines((current) => [...current, emptyLine()])}><Plus size={14} />Add line</Button>
             </div>}
-            {!prescriptionId && <Field label="Invoice discount (₹)"><input className="input-control max-w-xs" type="number" min="0" step="0.01" value={billDiscount} onChange={(event) => setBillDiscount(event.target.value)} /></Field>}
-            <div className="rounded-lg bg-[#f3f7f4] px-4 py-3"><p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Estimated total</p><p className="mt-1 text-xl font-bold text-primary">{money(Math.max(0, calculateEstimate()))}</p><p className="mt-1 text-[10px] text-muted-foreground">Final total, GST and discount allocation are verified by the server.</p></div>
+            {pharmacyResaleMode ? <div className="resale-bill-summary">
+              <Field label="Invoice discount (₹)"><input className="input-control" type="number" min="0" step="0.01" value={billDiscount} onChange={(event) => setBillDiscount(event.target.value)} /></Field>
+              <div className="resale-total-card"><span>Estimated total</span><strong>{money(Math.max(0, calculateEstimate()))}</strong></div>
+            </div> : <>
+              {!prescriptionId && <Field label="Invoice discount (₹)"><input className="input-control max-w-xs" type="number" min="0" step="0.01" value={billDiscount} onChange={(event) => setBillDiscount(event.target.value)} /></Field>}
+              <div className="rounded-lg bg-[#f3f7f4] px-4 py-3"><p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Estimated total</p><p className="mt-1 text-xl font-bold text-primary">{money(Math.max(0, calculateEstimate()))}</p><p className="mt-1 text-[10px] text-muted-foreground">Final total, GST and discount allocation are verified by the server.</p></div>
+            </>}
             {!prescriptionId && <div className="space-y-2">
               <div className="flex items-center justify-between"><h3 className="text-xs font-bold">Payments</h3><Button type="button" onClick={() => setPayments((current) => [...current, blankPayment()])}><Plus size={13} />Add split payment</Button></div>
               {payments.map((payment, index) => <div key={index} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
