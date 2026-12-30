@@ -363,6 +363,11 @@ router.post("/appointments", async (req, res): Promise<void> => {
     invalid(res, parsed.error.issues[0]?.message ?? "Review the appointment details.");
     return;
   }
+  const serviceError = await validateActiveServiceIds(parsed.data.serviceIds ?? []);
+  if (serviceError) {
+    invalid(res, serviceError);
+    return;
+  }
   const patient = await PatientModel.findById(parsed.data.patientId).select("_id archived");
   if (!patient || patient.archived) {
     res.status(404).json({ error: "Choose an active patient." });
@@ -413,6 +418,13 @@ router.put("/appointments/:id", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Appointment not found." });
     return;
   }
+  const existingServiceIds = new Set(existing.serviceIds ?? []);
+  const newlySelectedServiceIds = (parsed.data.serviceIds ?? []).filter((id) => !existingServiceIds.has(id));
+  const serviceError = await validateActiveServiceIds(newlySelectedServiceIds);
+  if (serviceError) {
+    invalid(res, serviceError);
+    return;
+  }
   if (existing.treatmentPrescriptionId && String(existing.patientId) !== parsed.data.patientId) {
     res.status(409).json({ error: "A treatment session must stay with the patient whose prescription created it." });
     return;
@@ -446,6 +458,7 @@ router.put("/appointments/:id", async (req, res): Promise<void> => {
   existing.slot = isWalkIn ? null : parsed.data.slot!;
   existing.scheduledSlot = isWalkIn ? null : parsed.data.slot!;
   existing.type = parsed.data.type;
+  if (parsed.data.serviceIds !== undefined) existing.serviceIds = parsed.data.serviceIds;
   existing.note = parsed.data.note;
   existing.isWalkIn = isWalkIn;
   existing.history.push({ action: "Rescheduled", status: existing.status, date: parsed.data.date, slot: isWalkIn ? null : parsed.data.slot, at: new Date() });

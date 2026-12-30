@@ -74,6 +74,7 @@ import {
   StatusPill,
   displayDate,
   errorMessage,
+  money,
   notifySuccess,
   number,
   record,
@@ -141,6 +142,7 @@ const blankAppointment = (): AppointmentInput => ({
   date: todayString(),
   slot: null,
   type: "New consultation",
+  serviceIds: [],
   note: "",
   isWalkIn: true,
 });
@@ -647,6 +649,7 @@ export function AppointmentsPage() {
   });
   const appointmentsQuery = useListAppointments(range);
   const patientsQuery = useListPatients({});
+  const clinicSettingsQuery = useGetClinicSettings();
   const followupsQuery = useListFollowups(followupRange);
   const createAppointment = useCreateAppointment();
   const createPatient = useCreatePatient();
@@ -655,6 +658,17 @@ export function AppointmentsPage() {
   const deleteAppointment = useDeleteAppointment();
   const updateStatus = useUpdateAppointmentStatus();
   const activePatients = rows(patientsQuery.data).filter((patient) => patient.archived !== true);
+  const clinicServices = Array.isArray(record(clinicSettingsQuery.data).services)
+    ? (record(clinicSettingsQuery.data).services as unknown[]).map(record)
+    : [];
+  const selectedAppointmentServices = clinicServices.filter((service) => (form.serviceIds ?? []).includes(text(service.id)));
+  const clinicServicesById = new Map(clinicServices.map((service) => [text(service.id), service]));
+  const serviceIdsForAppointment = (appointment: ApiRow) => Array.isArray(appointment.serviceIds)
+    ? (appointment.serviceIds as unknown[]).map((id) => text(id)).filter(Boolean)
+    : [];
+  const servicesForAppointment = (appointment: ApiRow) => serviceIdsForAppointment(appointment)
+      .map((id) => clinicServicesById.get(id))
+      .filter((service): service is ApiRow => Boolean(service));
   const matchedAppointmentPatient = useMemo(() => {
     if (!/^\d{10}$/.test(patientPhone)) return null;
     const digits = (value: unknown) => text(value).replace(/\D/g, "");
@@ -668,6 +682,7 @@ export function AppointmentsPage() {
       patient.name,
       patient.phone,
       appointment.type,
+      ...servicesForAppointment(appointment).map((service) => service.name),
       appointment.note,
       appointment.status,
       appointment.date,
@@ -822,6 +837,7 @@ export function AppointmentsPage() {
       date: text(appointment.date, todayString()),
       slot: text(appointment.slot) || null,
       type: (text(appointment.type) === "Laser session" ? "Procedure" : text(appointment.type, "New consultation")) as AppointmentInput["type"],
+      serviceIds: Array.isArray(appointment.serviceIds) ? appointment.serviceIds.map((id: unknown) => text(id)).filter(Boolean) : [],
       note: text(appointment.note),
       isWalkIn: appointment.isWalkIn === true,
     });
@@ -942,6 +958,35 @@ export function AppointmentsPage() {
                   <Field label="Time"><input className="input-control !rounded-none" type="time" required value={form.slot ?? ""} onChange={(event) => setForm((current) => ({ ...current, slot: event.target.value || null }))} /></Field>
                 </div>
                 <div className="md:col-span-2">
+                  <Field label="Services for this visit">
+                    <div className="space-y-3">
+                      {clinicSettingsQuery.isLoading
+                        ? <p className="text-sm text-muted-foreground">Loading clinic services…</p>
+                        : clinicSettingsQuery.isError
+                          ? <div className="space-y-2"><ErrorNotice error={clinicSettingsQuery.error} fallback="Clinic services could not be loaded." /><Button type="button" onClick={() => void clinicSettingsQuery.refetch()}>Retry clinic services</Button></div>
+                          : <ClinicServiceSelector
+                            services={clinicServices}
+                            selectedIds={form.serviceIds ?? []}
+                            testId="appointment-service"
+                            compact
+                            showPrices
+                            keepOpenOnSelect
+                            onToggle={(id, selected) => setForm((current) => {
+                              const next = new Set(current.serviceIds ?? []);
+                              if (selected) next.add(id);
+                              else next.delete(id);
+                              return { ...current, serviceIds: [...next] };
+                            })}
+                          />}
+                      {selectedAppointmentServices.length > 0 && <div className="flex flex-wrap gap-2" aria-label="Selected appointment services" data-testid="selected-appointment-services">
+                        {selectedAppointmentServices.map((service) => <span key={text(service.id)} className="inline-flex min-h-8 items-center gap-1.5 border border-[#dfe7df] bg-[#f7faf6] px-2.5 text-xs font-medium">
+                          {displayServiceName(service.name)} <span className="font-mono text-primary">{money(number(service.feePaise))}</span>
+                        </span>)}
+                      </div>}
+                    </div>
+                  </Field>
+                </div>
+                <div className="md:col-span-2">
                   <Field label="Appointment note"><textarea className="input-control appointment-note-textarea !rounded-none" rows={3} value={form.note} onChange={(event) => setForm((current) => ({ ...current, note: event.target.value }))} /></Field>
                 </div>
               </div>
@@ -986,11 +1031,17 @@ export function AppointmentsPage() {
           <div className="table-scroll appointment-table-scroll"><table className="data-table appointment-table"><thead><tr><th>Date</th><th>Time</th><th>Patient</th><th>Visit</th><th>Notes</th><th>Status</th><th>Actions</th></tr></thead><tbody>
           {appointmentPageData.items.map((appointment) => {
             const patient = record(appointment.patientId);
+            const appointmentServices = servicesForAppointment(appointment);
+            const prescriptionRoute = routeWithSource(routeWithQuery("/prescriptions", {
+              patientId: text(patient._id),
+              appointmentId: text(appointment._id),
+              serviceIds: appointmentServices.map((service) => text(service.id)).join(","),
+            }), appointmentSourceRoute);
             return <tr key={text(appointment._id)}>
               <td>{displayDate(appointment.date)}</td>
               <td>{text(appointment.slot) || text(appointment.scheduledSlot) || (appointment.isWalkIn ? text(appointment.token, "Walk-in") : "—")}</td>
               <td><Link href={routeWithSource(`/patients/${text(patient._id)}`, appointmentSourceRoute)} className="font-semibold hover:text-primary">{text(patient.name, "Unknown patient")}</Link> <DemoTag value={patient.isDemo || appointment.isDemo} />{Array.isArray(patient.allergies) && patient.allergies.length > 0 && <div className="mt-1 text-sm font-semibold text-destructive">Allergies: {(patient.allergies as string[]).join(", ")}</div>}</td>
-              <td>{text(appointment.type)}{number(appointment.sessionNumber) > 0 && <span className="mt-1 block text-xs font-semibold text-primary" data-testid={`text-treatment-session-${text(appointment._id)}`}>Session {number(appointment.sessionNumber)} of {number(appointment.sessionCount)}</span>}</td>
+              <td>{text(appointment.type)}{appointmentServices.length > 0 && <span className="mt-1 block text-xs text-muted-foreground" data-testid={`text-appointment-services-${text(appointment._id)}`}>{appointmentServices.map((service) => `${displayServiceName(service.name)} · ${money(number(service.feePaise))}`).join(", ")}</span>}{number(appointment.sessionNumber) > 0 && <span className="mt-1 block text-xs font-semibold text-primary" data-testid={`text-treatment-session-${text(appointment._id)}`}>Session {number(appointment.sessionNumber)} of {number(appointment.sessionCount)}</span>}</td>
               <td>{text(appointment.note) || "—"}</td>
               <td>{doctorOnly
                 ? <span className="font-medium">{text(appointment.status)}</span>
@@ -999,7 +1050,7 @@ export function AppointmentsPage() {
               <td>{doctorOnly
                 ? <div className="appointment-row-actions">
                   <Link
-                    href={routeWithSource(`/prescriptions?patientId=${encodeURIComponent(text(patient._id))}&appointmentId=${encodeURIComponent(text(appointment._id))}`, appointmentSourceRoute)}
+                    href={prescriptionRoute}
                     className="button-secondary"
                     aria-label={`Create prescription for ${text(patient.name, "patient")}`}
                     title="Create prescription"
@@ -1134,7 +1185,10 @@ export function PrescriptionsPage() {
   const [editingId, setEditingId] = useState("");
   const [selectedPrescription, setSelectedPrescription] = useState<ApiRow | null>(null);
   const [items, setItems] = useState<RxItemDraft[]>([emptyRxItem()]);
-  const [serviceIds, setServiceIds] = useState<string[]>([]);
+  const [serviceIds, setServiceIds] = useState<string[]>(() => {
+    const values = new URLSearchParams(window.location.search).get("serviceIds") ?? "";
+    return [...new Set(values.split(",").map((value) => value.trim()).filter(Boolean))];
+  });
   const [handwriting, setHandwriting] = useState<HandwritingStroke[]>([]);
   const [handwritingPages, setHandwritingPages] = useState<HandwritingStroke[][]>([]);
   const [loadingPrescriptionId, setLoadingPrescriptionId] = useState("");
@@ -1214,6 +1268,7 @@ export function PrescriptionsPage() {
     replaceCurrentQueryState({
       patientId: showPrescriptionForm ? patientId : filterPatientId,
       appointmentId: showPrescriptionForm ? appointmentId : null,
+      serviceIds: showPrescriptionForm && appointmentId ? serviceIds.join(",") : null,
       form: showPrescriptionForm ? "1" : null,
       search: searchPrescription,
       type: prescriptionListType,
@@ -1221,7 +1276,7 @@ export function PrescriptionsPage() {
       dateFrom,
       dateTo,
     });
-  }, [appointmentId, dateFrom, dateTo, filterPatientId, formOpen, patientId, prescriptionListType, prescriptionPage, searchPrescription, showPrescriptionForm]);
+  }, [appointmentId, dateFrom, dateTo, filterPatientId, formOpen, patientId, prescriptionListType, prescriptionPage, searchPrescription, serviceIds, showPrescriptionForm]);
 
   useEffect(() => {
     const open = () => {

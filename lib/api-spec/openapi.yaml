@@ -1590,6 +1590,11 @@ components:
         type:
           type: string
           enum: [New consultation, Follow-up, Procedure, Laser session]
+        serviceIds:
+          type: array
+          uniqueItems: true
+          maxItems: 100
+          items: { type: string, minLength: 1, maxLength: 100 }
         note: { type: string }
         isWalkIn: { type: boolean }
       required: [patientId, date, type]

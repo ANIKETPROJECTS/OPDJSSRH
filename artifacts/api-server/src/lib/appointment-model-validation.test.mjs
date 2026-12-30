@@ -12,10 +12,12 @@ test("scheduled appointments validate without a walk-in token", async () => {
     history: [{ action: "Booked", status: "Booked", date: "2026-12-17", slot: "09:00", at: new Date() }],
     token: "",
     type: "New consultation",
+    serviceIds: ["procedure-1", "consultation-1"],
     isWalkIn: false,
   });
 
   await assert.doesNotReject(appointment.validate());
+  assert.deepEqual(appointment.serviceIds, ["procedure-1", "consultation-1"]);
 });
 
 test("walk-in appointments keep their queue token", async () => {

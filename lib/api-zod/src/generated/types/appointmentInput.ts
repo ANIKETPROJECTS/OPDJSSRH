@@ -13,6 +13,12 @@ export interface AppointmentInput {
   /** @nullable */
   slot?: string | null;
   type: AppointmentInputType;
+  /**
+     * @maxItems 100
+     * @items.minLength 1
+     * @items.maxLength 100
+     */
+  serviceIds?: string[];
   note?: string;
   isWalkIn?: boolean;
 }

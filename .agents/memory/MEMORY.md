@@ -3,6 +3,7 @@
 - [Clinic billing categories](clinic-billing-categories.md) — Keep Consultation, Procedure, and Medicines as separate invoices with independent payments; map “Other” services to Procedure.
 - [Issued invoice protection](issued-invoice-protection.md) — Preserve issued bills; unpaid medicine opt-outs are not returns, and stock is deducted at final billing.
 - [Clinic service tax policy](clinic-service-tax-policy.md) — Configured clinic services have no GST on new bills; retain medicine GST and historical bill values.
+- [Appointment service capture](appointment-service-capture.md) — Reception selects exact clinic services during booking, and linked prescriptions start with those services selected.
 - [Prescription medicine prices](prescription-medicine-price-basis.md) — Default medicine invoice price is selected batch MRP; Reception may discount new invoices but cannot exceed MRP or alter issued bills.
 - [Reception prescription and billing permissions](reception-prescription-readonly.md) — Reception can edit unbilled doctor prescriptions but cannot delete them; protect records once invoices exist.
 - [Tablet use for clinic workflows](tablet-workspace.md) — Doctors and receptionists use SkinVeda on tablets, so every module needs touch-friendly portrait and landscape layouts.

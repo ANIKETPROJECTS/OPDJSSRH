@@ -690,11 +690,19 @@ export const ListAppointmentsResponse = zod.object({
 /**
  * @summary Book or add a walk-in appointment
  */
+export const createAppointmentBodyServiceIdsItemMin = 1;
+export const createAppointmentBodyServiceIdsItemMax = 100;
+
+export const createAppointmentBodyServiceIdsMax = 100;
+
+
+
 export const CreateAppointmentBody = zod.object({
   "patientId": zod.string(),
   "date": zod.coerce.date(),
   "slot": zod.string().nullish(),
   "type": zod.enum(['New consultation', 'Follow-up', 'Procedure', 'Laser session']),
+  "serviceIds": zod.array(zod.string().min(createAppointmentBodyServiceIdsItemMin).max(createAppointmentBodyServiceIdsItemMax)).max(createAppointmentBodyServiceIdsMax).optional(),
   "note": zod.string().optional(),
   "isWalkIn": zod.boolean().optional()
 })
@@ -722,11 +730,19 @@ export const UpdateAppointmentParams = zod.object({
   "id": zod.coerce.string()
 })
 
+export const updateAppointmentBodyServiceIdsItemMin = 1;
+export const updateAppointmentBodyServiceIdsItemMax = 100;
+
+export const updateAppointmentBodyServiceIdsMax = 100;
+
+
+
 export const UpdateAppointmentBody = zod.object({
   "patientId": zod.string(),
   "date": zod.coerce.date(),
   "slot": zod.string().nullish(),
   "type": zod.enum(['New consultation', 'Follow-up', 'Procedure', 'Laser session']),
+  "serviceIds": zod.array(zod.string().min(updateAppointmentBodyServiceIdsItemMin).max(updateAppointmentBodyServiceIdsItemMax)).max(updateAppointmentBodyServiceIdsMax).optional(),
   "note": zod.string().optional(),
   "isWalkIn": zod.boolean().optional()
 })

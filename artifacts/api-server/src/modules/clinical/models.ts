@@ -51,6 +51,7 @@ const appointmentSchema = new Schema(
       enum: ["New consultation", "Follow-up", "Procedure", "Laser session"],
       required: true,
     },
+    serviceIds: { type: [String], default: [] },
     status: {
       type: String,
       enum: ["Booked", "Waiting", "In consultation", "Completed", "Cancelled", "No-show"],
