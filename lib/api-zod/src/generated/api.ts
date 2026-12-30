@@ -1605,6 +1605,8 @@ export const createPharmacyResaleBillBodyDiscountPaiseMin = 0;
 
 export const createPharmacyResaleBillBodyLinesItemQuantityMin = 1;
 
+export const createPharmacyResaleBillBodyLinesItemUnitPricePaiseMin = 0;
+
 export const createPharmacyResaleBillBodyLinesItemDiscountPaiseMin = 0;
 
 export const createPharmacyResaleBillBodyPaymentsItemAmountPaiseMin = 1;
@@ -1622,6 +1624,7 @@ export const CreatePharmacyResaleBillBody = zod.object({
   "serviceId": zod.string().nullish(),
   "batchId": zod.string().nullish(),
   "quantity": zod.int().min(createPharmacyResaleBillBodyLinesItemQuantityMin),
+  "unitPricePaise": zod.int().min(createPharmacyResaleBillBodyLinesItemUnitPricePaiseMin).optional(),
   "discountPaise": zod.int().min(createPharmacyResaleBillBodyLinesItemDiscountPaiseMin).optional()
 })),
   "payments": zod.array(zod.object({
@@ -1703,6 +1706,8 @@ export const createBillBodyDiscountPaiseMin = 0;
 
 export const createBillBodyLinesItemQuantityMin = 1;
 
+export const createBillBodyLinesItemUnitPricePaiseMin = 0;
+
 export const createBillBodyLinesItemDiscountPaiseMin = 0;
 
 export const createBillBodyPaymentsItemAmountPaiseMin = 1;
@@ -1720,6 +1725,7 @@ export const CreateBillBody = zod.object({
   "serviceId": zod.string().nullish(),
   "batchId": zod.string().nullish(),
   "quantity": zod.int().min(createBillBodyLinesItemQuantityMin),
+  "unitPricePaise": zod.int().min(createBillBodyLinesItemUnitPricePaiseMin).optional(),
   "discountPaise": zod.int().min(createBillBodyLinesItemDiscountPaiseMin).optional()
 })),
   "payments": zod.array(zod.object({

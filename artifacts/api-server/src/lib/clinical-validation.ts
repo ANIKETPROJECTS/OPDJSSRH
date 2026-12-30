@@ -201,6 +201,7 @@ export const billLineInput = z.object({
   serviceId: z.string().nullable().optional(),
   batchId: z.string().nullable().optional(),
   quantity: z.number().int().positive().max(10000),
+  unitPricePaise: z.number().int().min(0).optional(),
   discountPaise: z.number().int().min(0).optional().default(0),
 });
 

@@ -58,10 +58,11 @@ type LineDraft = {
   serviceId: string;
   batchId: string;
   quantity: number;
+  unitPricePaise: number | null;
   discountPaise: number;
 };
 type PaymentDraft = { mode: "Cash" | "UPI" | "Card"; amount: string };
-const emptyLine = (): LineDraft => ({ type: "medicine", medicineId: "", serviceId: "", batchId: "", quantity: 1, discountPaise: 0 });
+const emptyLine = (): LineDraft => ({ type: "medicine", medicineId: "", serviceId: "", batchId: "", quantity: 1, unitPricePaise: null, discountPaise: 0 });
 const blankPayment = (): PaymentDraft => ({ mode: "Cash", amount: "" });
 const reportTypes = [
   ["collections", "Collections"],
@@ -331,7 +332,11 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
     setLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, ...patch } : line));
   }
   function chooseMedicine(index: number, medicineId: string) {
-    updateLine(index, { medicineId, batchId: "" });
+    updateLine(index, { medicineId, batchId: "", unitPricePaise: null });
+  }
+  function chooseBatch(index: number, batchId: string) {
+    const batch = flatBatches.find((entry) => text(entry._id) === batchId);
+    updateLine(index, { batchId, unitPricePaise: batchId && batch ? number(batch.mrpPaise) : null });
   }
   function chooseService(index: number, serviceId: string) {
     updateLine(index, { serviceId, medicineId: "", batchId: "" });
@@ -356,10 +361,11 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
       serviceId: "",
       batchId: "",
       quantity: Math.max(1, number(item.quantity, 1)),
+      unitPricePaise: null,
       discountPaise: 0,
     }));
     const selectedServiceIds = Array.isArray(prescription.serviceIds) ? prescription.serviceIds.map((id) => text(id)) : [];
-    const serviceLines: LineDraft[] = selectedServiceIds.filter((id) => serviceRows.some((service) => text(service.id) === id)).map((id) => ({ type: "service", medicineId: "", serviceId: id, batchId: "", quantity: 1, discountPaise: 0 }));
+    const serviceLines: LineDraft[] = selectedServiceIds.filter((id) => serviceRows.some((service) => text(service.id) === id)).map((id) => ({ type: "service", medicineId: "", serviceId: id, batchId: "", quantity: 1, unitPricePaise: null, discountPaise: 0 }));
     if (rxItems.length > medicineLines.length || selectedServiceIds.length > serviceLines.length) setError("Some prescription items or services are unavailable and were skipped. Review the invoice before saving.");
     const billLines = [...serviceLines, ...medicineLines];
     setLines(billLines.length ? billLines : [emptyLine()]);
@@ -372,6 +378,10 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
     if (!pharmacyResaleMode && !patientId && !walkInName.trim()) return setError("Choose a patient or enter a walk-in customer name.");
     if (pharmacyResaleMode && (prescriptionId || lines.some((line) => line.type !== "medicine"))) return setError("Pharmacy resale bills can include medicine items only and cannot use a prescription.");
     if (pharmacyResaleMode && lines.some((line) => !line.medicineId || !line.batchId)) return setError("Choose a medicine and batch for each resale bill item.");
+    if (pharmacyResaleMode && lines.some((line) => {
+      const batch = flatBatches.find((entry) => text(entry._id) === line.batchId);
+      return line.unitPricePaise === null || line.unitPricePaise < 0 || !batch || line.unitPricePaise > number(batch.mrpPaise);
+    })) return setError("Enter a unit price at or below the selected batch MRP.");
     if (!prescriptionId && lines.some((line) => line.type === "medicine" ? !line.medicineId : !line.serviceId)) return setError("Choose a medicine or clinic service for each line.");
     if (prescriptionId) {
       const prescription = prescriptionRows.find((item) => text(item._id) === prescriptionId);
@@ -410,7 +420,8 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
         serviceId: line.type === "service" ? line.serviceId : null,
         batchId: line.batchId || null,
         quantity: line.quantity,
-        discountPaise: line.discountPaise,
+        discountPaise: pharmacyResaleMode ? 0 : line.discountPaise,
+        ...(pharmacyResaleMode ? { unitPricePaise: line.unitPricePaise ?? 0 } : {}),
       })),
       payments: billPayments,
     };
@@ -475,7 +486,10 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
       const service = serviceRows.find((item) => text(item.id) === line.serviceId);
       const batch = line.batchId ? flatBatches.find((item) => text(item._id) === line.batchId) : flatBatches.filter((item) => text(item.medicineId) === line.medicineId && text(item.expiry) >= todayString() && number(item.quantity) >= line.quantity).sort((a, b) => text(a.expiry).localeCompare(text(b.expiry)) || text(a.createdAt).localeCompare(text(b.createdAt)))[0];
       const priceIncludesGst = line.type === "medicine";
-      const gross = (priceIncludesGst ? number(batch?.mrpPaise) : number(service?.feePaise)) * line.quantity;
+      const unitPricePaise = priceIncludesGst
+        ? pharmacyResaleMode ? line.unitPricePaise ?? number(batch?.mrpPaise) : number(batch?.mrpPaise)
+        : number(service?.feePaise);
+      const gross = unitPricePaise * line.quantity;
       return { base: Math.max(0, gross - Math.min(gross, line.discountPaise)), gst: priceIncludesGst ? number(medicine?.gstPercent) : number(service?.gstPercent), priceIncludesGst };
     });
     const baseTotal = bases.reduce((sum, line) => sum + line.base, 0);
@@ -617,20 +631,24 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
                   return <div key={index} className="flex justify-between gap-3 border-b py-2 text-sm"><span>{category} · {name} · Qty {line.quantity}</span><span>{line.type === "service" ? money(number(service?.feePaise)) : ""}</span></div>;
                 })}</div>
               </div>
-            </div> : <div className="space-y-3">
+            </div> : <div className={pharmacyResaleMode ? "resale-lines" : "space-y-3"}>
               {lines.map((line, index) => {
-                const selectedMedicine = medicineRows.find((medicine) => text(medicine._id) === line.medicineId);
+                const selectedStock = stockRows.find((medicine) => text(medicine._id) === line.medicineId);
                 const selectedBatch = flatBatches.find((batch) => text(batch._id) === line.batchId);
+                const unitPricePaise = line.unitPricePaise ?? number(selectedBatch?.mrpPaise);
                 return <div key={index} className={pharmacyResaleMode ? "resale-bill-line" : "rounded-xl border border-border bg-[#fbfaf7] p-3"}>
                 <div className={pharmacyResaleMode ? "resale-bill-line-grid" : "grid gap-3 sm:grid-cols-2 lg:grid-cols-3"}>
-                   {!pharmacyResaleMode && <Field label="Line type"><Select value={line.type} onChange={(value) => updateLine(index, { type: value as LineDraft["type"], medicineId: "", serviceId: "", batchId: "" })}><option value="medicine">Medicine</option><option value="service">Clinic service</option></Select></Field>}
+                   {!pharmacyResaleMode && <Field label="Line type"><Select value={line.type} onChange={(value) => updateLine(index, { type: value as LineDraft["type"], medicineId: "", serviceId: "", batchId: "", unitPricePaise: null })}><option value="medicine">Medicine</option><option value="service">Clinic service</option></Select></Field>}
                   {line.type === "medicine" ? <>
-                     <Field label="Medicine"><Select value={line.medicineId} onChange={(value) => chooseMedicine(index, value)}><option value="">Choose medicine</option>{medicineRows.map((medicine) => <option key={text(medicine._id)} value={text(medicine._id)}>{text(medicine.name)}{pharmacyResaleMode ? "" : ` · stock ${number(medicine.stockQuantity)}`}{demoSuffix(medicine.isDemo)}</option>)}</Select></Field>
-                     {pharmacyResaleMode && <div className="resale-stock-summary" aria-live="polite"><span>Available quantity</span><strong>{line.medicineId ? `${number(selectedBatch?.quantity, number(selectedMedicine?.stockQuantity))} units${selectedBatch ? " in selected batch" : " total"}` : "Select a medicine"}</strong></div>}
-                     <Field label={pharmacyResaleMode ? "Batch" : "Batch (optional; FEFO if blank)"}><Select value={line.batchId} onChange={(value) => updateLine(index, { batchId: value })}><option value="">{pharmacyResaleMode ? "Select batch" : "Earliest expiry available"}</option>{flatBatches.filter((batch) => text(batch.medicineId) === line.medicineId).map((batch) => <option key={text(batch._id)} value={text(batch._id)} disabled={number(batch.quantity) <= 0 || text(batch.expiry) < todayString()}>{text(batch.batchNo)} · exp {displayDate(batch.expiry)} · qty {number(batch.quantity)} · MRP {money(number(batch.mrpPaise))} per unit</option>)}</Select></Field>
+                      <Field label="Medicine"><Select value={line.medicineId} onChange={(value) => chooseMedicine(index, value)}><option value="">Choose medicine</option>{medicineRows.map((medicine) => <option key={text(medicine._id)} value={text(medicine._id)}>{text(medicine.name)}{pharmacyResaleMode ? "" : ` · stock ${number(medicine.stockQuantity)}`}{demoSuffix(medicine.isDemo)}</option>)}</Select></Field>
+                      {pharmacyResaleMode && <div className="resale-stock-summary" aria-live="polite"><span>Available</span><strong>{line.medicineId ? `${number(selectedBatch?.quantity, number(selectedStock?.stockQuantity))} units` : "—"}</strong></div>}
+                      <Field label={pharmacyResaleMode ? "Batch" : "Batch (optional; FEFO if blank)"}><Select value={line.batchId} onChange={(value) => pharmacyResaleMode ? chooseBatch(index, value) : updateLine(index, { batchId: value })}><option value="">{pharmacyResaleMode ? "Select batch" : "Earliest expiry available"}</option>{flatBatches.filter((batch) => text(batch.medicineId) === line.medicineId).map((batch) => <option key={text(batch._id)} value={text(batch._id)} disabled={number(batch.quantity) <= 0 || text(batch.expiry) < todayString()}>{text(batch.batchNo)} · exp {displayDate(batch.expiry)} · {number(batch.quantity)} units · MRP {money(number(batch.mrpPaise))}</option>)}</Select></Field>
                    </> : !pharmacyResaleMode && <Field label="Clinic service"><Select value={line.serviceId} onChange={(value) => chooseService(index, value)}><option value="">Choose service</option>{serviceRows.map((service) => <option key={text(service.id)} value={text(service.id)}>{text(service.name)} · {money(number(service.feePaise))}</option>)}</Select></Field>}
                    <Field label={line.type === "medicine" ? pharmacyResaleMode ? "Quantity" : "Quantity (units)" : "Quantity"}><input className="input-control" type="number" min="1" max={pharmacyResaleMode && selectedBatch ? number(selectedBatch.quantity) : undefined} step="1" value={line.quantity} onChange={(event) => updateLine(index, { quantity: Math.max(1, Number(event.target.value)) })} /></Field>
-                  <Field label="Line discount (₹)"><input className="input-control" type="number" min="0" step="0.01" value={line.discountPaise / 100} onChange={(event) => updateLine(index, { discountPaise: Math.round(Number(event.target.value) * 100) })} /></Field>
+                   {pharmacyResaleMode ? <>
+                     <Field label="Unit price (₹)"><input className="input-control" type="number" min="0" max={selectedBatch ? number(selectedBatch.mrpPaise) / 100 : undefined} step="0.01" value={line.unitPricePaise === null ? "" : (line.unitPricePaise / 100).toFixed(2)} onChange={(event) => updateLine(index, { unitPricePaise: event.target.value === "" ? null : Math.round(Number(event.target.value) * 100) })} /></Field>
+                     <div className="resale-line-amount" aria-live="polite"><span>Amount</span><strong>{money(unitPricePaise * line.quantity)}</strong></div>
+                   </> : <Field label="Line discount (₹)"><input className="input-control" type="number" min="0" step="0.01" value={line.discountPaise / 100} onChange={(event) => updateLine(index, { discountPaise: Math.round(Number(event.target.value) * 100) })} /></Field>}
                 </div>
                 {lines.length > 1 && <button className="mt-2 text-[11px] font-semibold text-destructive" type="button" onClick={() => setLines((current) => current.filter((_, lineIndex) => lineIndex !== index))}>Remove line</button>}
               </div>;
@@ -639,7 +657,7 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
             </div>}
             {pharmacyResaleMode ? <div className="resale-bill-summary">
               <Field label="Invoice discount (₹)"><input className="input-control" type="number" min="0" step="0.01" value={billDiscount} onChange={(event) => setBillDiscount(event.target.value)} /></Field>
-              <div className="resale-total-card"><span>Estimated total</span><strong>{money(Math.max(0, calculateEstimate()))}</strong></div>
+              <div className="resale-total-card"><span>Final total</span><strong>{money(Math.max(0, calculateEstimate()))}</strong></div>
             </div> : <>
               {!prescriptionId && <Field label="Invoice discount (₹)"><input className="input-control max-w-xs" type="number" min="0" step="0.01" value={billDiscount} onChange={(event) => setBillDiscount(event.target.value)} /></Field>}
               <div className="rounded-lg bg-[#f3f7f4] px-4 py-3"><p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Estimated total</p><p className="mt-1 text-xl font-bold text-primary">{money(Math.max(0, calculateEstimate()))}</p><p className="mt-1 text-[10px] text-muted-foreground">Final total, GST and discount allocation are verified by the server.</p></div>

@@ -980,14 +980,11 @@ select.input-control {
 .billing-page .panel > form { max-width: 100%; }
 .billing-page .resale-patient-grid { display: grid; gap: 14px; }
 .billing-page .resale-patient-field { width: min(100%, 760px); }
-.billing-page .resale-bill-line {
-  border: 1px solid #dfe5e1;
-  background: #fff;
-  padding: 16px;
-}
+.billing-page .resale-lines { display: grid; gap: 12px; }
+.billing-page .resale-bill-line { min-width: 0; }
 .billing-page .resale-bill-line-grid {
   display: grid;
-  grid-template-columns: minmax(210px, 2.2fr) minmax(130px, 1fr) minmax(190px, 1.8fr) minmax(105px, .8fr) minmax(130px, 1.2fr);
+  grid-template-columns: minmax(190px, 2.5fr) minmax(90px, .9fr) minmax(170px, 2.1fr) minmax(85px, .8fr) minmax(105px, 1.2fr) minmax(110px, 1.1fr);
   align-items: end;
   gap: 14px;
 }
@@ -997,23 +994,30 @@ select.input-control {
   min-height: 52px;
   flex-direction: column;
   justify-content: center;
-  border: 1px solid #dfe5e1;
-  background: #f5f8f5;
-  padding: 6px 10px;
+  padding: 2px 0;
 }
 .billing-page .resale-stock-summary span,
+.billing-page .resale-line-amount span,
 .billing-page .resale-total-card span {
   color: #53615a;
   font-size: 12px;
   font-weight: 600;
   line-height: 1.4;
 }
-.billing-page .resale-stock-summary strong {
+.billing-page .resale-stock-summary strong,
+.billing-page .resale-line-amount strong {
   overflow-wrap: anywhere;
   color: #111827;
   font-size: 14px;
   font-weight: 600;
   line-height: 1.35;
+}
+.billing-page .resale-line-amount {
+  display: flex;
+  min-width: 0;
+  min-height: 52px;
+  flex-direction: column;
+  justify-content: center;
 }
 .billing-page .resale-bill-summary {
   display: grid;
@@ -1026,7 +1030,6 @@ select.input-control {
   min-height: 82px;
   flex-direction: column;
   justify-content: center;
-  border: 1px solid #dce6df;
   background: #f5f8f5;
   padding: 12px 16px;
 }
@@ -1138,16 +1141,11 @@ select.input-control {
   .billing-page .panel > form .grid[class*="grid-cols-3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 960px) {
-  .billing-page .resale-bill-line-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .billing-page .resale-bill-line-grid > :first-child,
-  .billing-page .resale-bill-line-grid > :nth-child(3) { grid-column: span 2; }
+  .billing-page .resale-bill-line-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 767px) {
   .billing-page .resale-bill-line-grid,
   .billing-page .resale-bill-summary { grid-template-columns: minmax(0, 1fr); }
-  .billing-page .resale-bill-line-grid > :first-child,
-  .billing-page .resale-bill-line-grid > :nth-child(3) { grid-column: auto; }
-  .billing-page .resale-bill-line { padding: 12px; }
 }
 
 .patient-phone-input { display: flex; min-height: 52px; align-items: stretch; overflow: hidden; border: 1px solid #cfd4db; border-radius: 8px; background: #fff; }

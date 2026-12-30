@@ -496,6 +496,8 @@ export interface BillLineInput {
   /** @minimum 1 */
   quantity: number;
   /** @minimum 0 */
+  unitPricePaise?: number;
+  /** @minimum 0 */
   discountPaise?: number;
 }
 

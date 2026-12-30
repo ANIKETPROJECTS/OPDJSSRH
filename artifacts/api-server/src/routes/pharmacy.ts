@@ -922,14 +922,19 @@ router.post("/pharmacy/resale-bills", async (req, res): Promise<void> => {
     || parsed.data.prescriptionId
     || parsed.data.lines.some((line) => line.type !== "medicine")
     || parsed.data.lines.some((line) => !line.batchId)
+    || parsed.data.lines.some((line) => line.unitPricePaise === undefined)
   ) {
-    invalid(res, "Choose a patient, a batch for every medicine item, and medicine items only. Pharmacy resale bills cannot use a prescription or walk-in customer.");
+    invalid(res, "Choose a patient, a batch and unit price for every medicine item. Pharmacy resale bills cannot use a prescription or walk-in customer.");
     return;
+  }
+  const unitPriceOverrides = new Map<(typeof parsed.data.lines)[number], number>();
+  for (const line of parsed.data.lines) {
+    if (line.unitPricePaise !== undefined) unitPriceOverrides.set(line, line.unitPricePaise);
   }
   const result = await transaction(async (session) => {
     const patient = await PatientModel.findById(parsed.data.patientId).session(session);
     if (!patient || patient.archived) throw Object.assign(new Error("Choose an active patient."), { statusCode: 404 });
-    return createBillInSession(parsed.data, session, undefined, "mrpInclusive", false, undefined, true);
+    return createBillInSession(parsed.data, session, undefined, "mrpInclusive", false, unitPriceOverrides, true);
   });
   res.status(201).json(result);
 });
@@ -1248,6 +1253,10 @@ router.post("/bills", async (req, res): Promise<void> => {
   }
   if (parsed.data.prescriptionId) {
     invalid(res, "Prescription billing must use the separate category invoice workflow.");
+    return;
+  }
+  if (parsed.data.lines.some((line) => line.unitPricePaise !== undefined)) {
+    invalid(res, "Unit price overrides are only supported for pharmacy resale bills.");
     return;
   }
   const result = await transaction(async (session) => {
