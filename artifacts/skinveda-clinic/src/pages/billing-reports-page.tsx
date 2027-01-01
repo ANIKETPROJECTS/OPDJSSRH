@@ -591,6 +591,11 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
     </>;
   }
 
+  const canRecordPreviewPayment = Boolean(selectedBill && number(selectedBill.duePaise) > 0 && selectedBill.status !== "Cancelled");
+  const returnableMedicineLines = selectedBill && Array.isArray(selectedBill.lines)
+    ? (selectedBill.lines as ApiRow[]).filter((line) => line.type === "medicine" && Boolean(text(line.batchId)))
+    : [];
+
   return pageFrame(
     <div className="billing-page">
       {error && <div className="mb-4"><ErrorNotice error={error} fallback="Billing action could not be completed." /></div>}
@@ -602,7 +607,7 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
           <Button type="submit" variant="primary" disabled={returnPending}>Confirm return</Button>
         </form>
       </Panel>}
-      {action?.type === "payment" && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !paymentPending) { setAction(null); setError(""); } }}>
+      {action?.type === "payment" && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !paymentPending) { setAction(null); setError(""); } }}>
         <section role="dialog" aria-modal="true" aria-labelledby="payment-dialog-title" className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
           <div className="mb-5"><h2 id="payment-dialog-title" className="text-xl font-semibold">Record invoice payment</h2><p className="mt-1 text-sm text-muted-foreground">Invoice {text(action.bill.invoiceNo)} · Outstanding {money(number(action.bill.duePaise))}</p></div>
           <form onSubmit={submitAction} className="space-y-4">
@@ -698,17 +703,19 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
           </form>
         </Panel>}
       {screen === "view" && selectedBill && <div className="billing-preview-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setScreen("list"); }}><section role="dialog" aria-modal="true" aria-labelledby="invoice-preview-title" className="billing-preview-dialog">
-        <div className="rx-preview-toolbar"><h2 id="invoice-preview-title">Invoice preview</h2><div className="rx-preview-actions"><Button type="button" onClick={() => window.print()}><Printer size={15} />Print</Button><Button type="button" onClick={() => setScreen("list")}>Close</Button></div></div>
+        <div className="rx-preview-toolbar">
+          <div><h2 id="invoice-preview-title">Invoice preview</h2><p>{text(selectedBill.invoiceNo)} · {displayDate(selectedBill.date)}</p></div>
+          <div className="rx-preview-actions"><Button type="button" onClick={() => window.print()}><Printer size={15} />Print</Button><Button type="button" onClick={() => setScreen("list")}>Close</Button></div>
+        </div>
+        {(canRecordPreviewPayment || (selectedBill.status !== "Cancelled" && selectedBill.status !== "Returned" && returnableMedicineLines.length > 0)) && <div className="billing-preview-actionbar">
+          {canRecordPreviewPayment && <Button type="button" data-testid={`pay-invoice-${text(selectedBill._id)}`} onClick={() => addBillPayment(selectedBill)}><CreditCard size={15} />Record payment</Button>}
+          {selectedBill.status !== "Cancelled" && selectedBill.status !== "Returned" && returnableMedicineLines.map((line, index) => <Button key={index} type="button" data-testid={`return-medicine-${text(selectedBill._id)}-${index}`} onClick={() => recordReturn(selectedBill, line)}><RotateCcw size={15} />Return {text(line.name, "medicine")}</Button>)}
+        </div>}
         <div className="billing-preview-canvas"><article className="billing-preview-paper">
         <header className="billing-preview-letterhead"><img src={skinVedaLogo} alt="SkinVeda clinic logo" /><div><strong>{text(printClinic.name, "SkinVeda Skin, Hair and Laser Clinic")}</strong><p>{text(printClinic.address)}</p><p>{text(printClinic.phone)}</p>{text(printClinic.gstin) && <p>GSTIN: {text(printClinic.gstin)}</p>}</div></header>
-        <div className="billing-preview-heading"><div><h2>{pharmacyResaleMode ? "Pharmacy resale bill" : `${invoiceCategoryLabel(selectedBill, allServiceRows)} invoice`}</h2><p>{text(record(selectedBill.patientId).name, text(selectedBill.walkInName, "Walk-in"))}</p></div><div><strong>{text(selectedBill.invoiceNo)}</strong><p>{displayDate(selectedBill.date)}</p></div></div>
-        {number(selectedBill.duePaise) > 0 && selectedBill.status !== "Cancelled" && <div className="my-4"><Button type="button" data-testid={`pay-invoice-${text(selectedBill._id)}`} onClick={() => addBillPayment(selectedBill)}><CreditCard size={15} />Record payment</Button></div>}
-        {selectedBill.status !== "Cancelled" && selectedBill.status !== "Returned" && Array.isArray(selectedBill.lines) && (selectedBill.lines as ApiRow[]).filter((line) => line.type === "medicine").map((line, index) => <Button key={index} type="button" className="my-2 mr-2" data-testid={`return-medicine-${text(selectedBill._id)}-${index}`} onClick={() => recordReturn(selectedBill, line)}><RotateCcw size={15} />Return {text(line.name, "medicine")}</Button>)}
+        <div className="billing-preview-heading"><div><h2>{pharmacyResaleMode ? "Pharmacy resale bill" : `${invoiceCategoryLabel(selectedBill, allServiceRows)} invoice`}</h2><p>{text(record(selectedBill.patientId).name, text(selectedBill.walkInName, "Walk-in"))}</p><p className="billing-preview-patient-meta">{[text(record(selectedBill.patientId).patientId), text(record(selectedBill.patientId).phone)].filter(Boolean).join(" · ")}</p></div><div><strong>{text(selectedBill.invoiceNo)}</strong><p>{displayDate(selectedBill.date)}</p></div></div>
         <div className="table-scroll"><table className="data-table"><thead><tr><th>Item</th><th>Quantity</th><th>Rate</th><th>GST</th><th>Amount</th></tr></thead><tbody>{(Array.isArray(selectedBill.lines) ? selectedBill.lines as ApiRow[] : []).map((line, index) => <tr key={index}><td>{text(line.name)}{Boolean(line.priceIncludesGst) && <span className="block text-xs text-muted-foreground">MRP (tax included)</span>}</td><td>{number(line.quantity)}</td><td>{money(number(line.unitPricePaise))}{Boolean(line.priceIncludesGst) && <span className="block text-xs text-muted-foreground">MRP</span>}</td><td>{money(number(line.gstPaise))}{Boolean(line.priceIncludesGst) && <span className="block text-xs text-muted-foreground">included</span>}</td><td>{money(number(line.totalPaise))}</td></tr>)}</tbody></table></div>
-        <div className="mt-5 flex flex-wrap gap-x-8 gap-y-2 text-sm"><span>Category: <strong>{invoiceCategoryLabel(selectedBill, allServiceRows)}</strong></span><span>Total: <strong>{money(number(selectedBill.totalPaise))}</strong></span><span>Paid: <strong>{money(number(selectedBill.paidPaise))}</strong></span><span>Due: <strong>{money(number(selectedBill.duePaise))}</strong></span><span>Status: <strong>{text(selectedBill.status)}</strong></span>
-          {Array.isArray(selectedBill.lines) && (selectedBill.lines as ApiRow[]).some((line) => line.type === "medicine") && <span data-testid={`status-admin-medicines-provided-${text(selectedBill._id)}`}>Medicine handoff: <strong>{selectedBill.medicinesProvided ? "Provided" : "Pending"}</strong>{Boolean(selectedBill.medicinesProvided) && Boolean(text(selectedBill.medicinesProvidedAt)) && <span className="ml-1 text-muted-foreground">on {displayDate(text(selectedBill.medicinesProvidedAt))}</span>}</span>}
-        </div>
-         {Array.isArray(selectedBill.payments) && selectedBill.payments.length > 0 && <div className="mt-5 border-t pt-4"><h3 className="mb-2 text-sm font-semibold">Payment history</h3><div className="space-y-2">{(selectedBill.payments as ApiRow[]).map((payment, index) => <div key={index} className="flex flex-wrap justify-between gap-2 border-b py-2 text-sm"><span>{displayDate(text(payment.paidAt).slice(0, 10))} · {text(payment.mode)}</span><strong>{money(number(payment.amountPaise))}</strong></div>)}</div></div>}
+        <div className="billing-preview-totals"><p><span>Discount</span><strong>{money(number(selectedBill.discountPaise))}</strong></p><p><span>GST</span><strong>{money(number(selectedBill.gstPaise))}</strong></p><p className="billing-preview-grand-total"><span>Total</span><strong>{money(number(selectedBill.totalPaise))}</strong></p><p><span>Paid</span><strong>{money(number(selectedBill.paidPaise))}</strong></p><p><span>Due</span><strong>{money(number(selectedBill.duePaise))}</strong></p><p><span>Status</span><strong>{text(selectedBill.status)}</strong></p></div>
         </article></div></section></div>}
       {(screen === "list" || screen === "view") && <Panel
         title={pharmacyResaleMode ? (invoiceTab === "register" ? "Pharmacy resale bills" : "Resale bill payments") : (invoiceTab === "register" ? "Invoice register" : "Payment history")}
