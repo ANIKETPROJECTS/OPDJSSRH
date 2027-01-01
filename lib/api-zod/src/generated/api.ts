@@ -697,6 +697,16 @@ export const createAppointmentBodyServiceIdsItemMax = 100;
 
 export const createAppointmentBodyServiceIdsMax = 100;
 
+export const createAppointmentBodyReferralSourceMax = 120;
+
+export const createAppointmentBodyDoctorNameMax = 120;
+
+export const createAppointmentBodyBookingKeyMax = 100;
+
+export const createAppointmentBodyBookingPaymentDiscountPaiseMin = 0;
+
+export const createAppointmentBodyBookingPaymentTotalPaiseMin = 0;
+
 
 
 export const CreateAppointmentBody = zod.object({
@@ -706,10 +716,27 @@ export const CreateAppointmentBody = zod.object({
   "type": zod.enum(['New consultation', 'Follow-up', 'Procedure', 'Laser session']),
   "serviceIds": zod.array(zod.string().min(createAppointmentBodyServiceIdsItemMin).max(createAppointmentBodyServiceIdsItemMax)).max(createAppointmentBodyServiceIdsMax).optional(),
   "note": zod.string().optional(),
-  "isWalkIn": zod.boolean().optional()
+  "isWalkIn": zod.boolean().optional(),
+  "referralSource": zod.string().max(createAppointmentBodyReferralSourceMax).optional(),
+  "doctorName": zod.string().max(createAppointmentBodyDoctorNameMax).optional(),
+  "bookingKey": zod.string().max(createAppointmentBodyBookingKeyMax).optional(),
+  "bookingPayment": zod.object({
+  "mode": zod.enum(['Cash', 'UPI', 'Card', 'Credit', 'Debit', 'Bank transfer']),
+  "discountPaise": zod.int().min(createAppointmentBodyBookingPaymentDiscountPaiseMin),
+  "totalPaise": zod.int().min(createAppointmentBodyBookingPaymentTotalPaiseMin)
+}).optional()
 })
 
 export const CreateAppointmentResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary List referral sources and available doctors
+ */
+export const GetAppointmentOptionsResponse = zod.object({
+  "referralSources": zod.array(zod.string()),
+  "doctors": zod.array(zod.string())
+})
 
 
 /**
@@ -737,6 +764,16 @@ export const updateAppointmentBodyServiceIdsItemMax = 100;
 
 export const updateAppointmentBodyServiceIdsMax = 100;
 
+export const updateAppointmentBodyReferralSourceMax = 120;
+
+export const updateAppointmentBodyDoctorNameMax = 120;
+
+export const updateAppointmentBodyBookingKeyMax = 100;
+
+export const updateAppointmentBodyBookingPaymentDiscountPaiseMin = 0;
+
+export const updateAppointmentBodyBookingPaymentTotalPaiseMin = 0;
+
 
 
 export const UpdateAppointmentBody = zod.object({
@@ -746,7 +783,15 @@ export const UpdateAppointmentBody = zod.object({
   "type": zod.enum(['New consultation', 'Follow-up', 'Procedure', 'Laser session']),
   "serviceIds": zod.array(zod.string().min(updateAppointmentBodyServiceIdsItemMin).max(updateAppointmentBodyServiceIdsItemMax)).max(updateAppointmentBodyServiceIdsMax).optional(),
   "note": zod.string().optional(),
-  "isWalkIn": zod.boolean().optional()
+  "isWalkIn": zod.boolean().optional(),
+  "referralSource": zod.string().max(updateAppointmentBodyReferralSourceMax).optional(),
+  "doctorName": zod.string().max(updateAppointmentBodyDoctorNameMax).optional(),
+  "bookingKey": zod.string().max(updateAppointmentBodyBookingKeyMax).optional(),
+  "bookingPayment": zod.object({
+  "mode": zod.enum(['Cash', 'UPI', 'Card', 'Credit', 'Debit', 'Bank transfer']),
+  "discountPaise": zod.int().min(updateAppointmentBodyBookingPaymentDiscountPaiseMin),
+  "totalPaise": zod.int().min(updateAppointmentBodyBookingPaymentTotalPaiseMin)
+}).optional()
 })
 
 export const UpdateAppointmentResponse = zod.record(zod.string(), zod.unknown())

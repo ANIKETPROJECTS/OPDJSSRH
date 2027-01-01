@@ -53,6 +53,9 @@ const appointmentSchema = new Schema(
       required: true,
     },
     serviceIds: { type: [String], default: [] },
+    referralSource: { type: String, trim: true, default: "" },
+    doctorName: { type: String, trim: true, default: "" },
+    bookingKey: { type: String },
     status: {
       type: String,
       enum: ["Booked", "Waiting", "In consultation", "Completed", "Cancelled", "No-show"],
@@ -70,6 +73,7 @@ appointmentSchema.index(
   { date: 1, slot: 1 },
   { unique: true, partialFilterExpression: { slot: { $type: "string" } } },
 );
+appointmentSchema.index({ bookingKey: 1 }, { unique: true, partialFilterExpression: { bookingKey: { $type: "string" } } });
 
 const prescriptionItemSchema = new Schema(
   {

@@ -42,6 +42,7 @@ const billSchema = new Schema(
     patientId: { type: Schema.Types.ObjectId, ref: "Patient", default: null, index: true },
     walkInName: { type: String, default: "" },
     prescriptionId: { type: Schema.Types.ObjectId, ref: "Prescription", default: null },
+    appointmentId: { type: Schema.Types.ObjectId, ref: "Appointment", default: null, index: true },
     pharmacyResale: { type: Boolean, required: true, default: false, index: true },
     splitFromInvoiceNo: { type: String, default: "" },
     replacedByInvoiceNos: { type: [String], default: [] },

@@ -180,6 +180,11 @@ export interface PatientCreateInput {
   notes?: string;
 }
 
+export interface AppointmentOptions {
+  referralSources: string[];
+  doctors: string[];
+}
+
 export type AppointmentInputType = typeof AppointmentInputType[keyof typeof AppointmentInputType];
 
 
@@ -189,6 +194,26 @@ export const AppointmentInputType = {
   Procedure: 'Procedure',
   Laser_session: 'Laser session',
 } as const;
+
+export type AppointmentPaymentInputMode = typeof AppointmentPaymentInputMode[keyof typeof AppointmentPaymentInputMode];
+
+
+export const AppointmentPaymentInputMode = {
+  Cash: 'Cash',
+  UPI: 'UPI',
+  Card: 'Card',
+  Credit: 'Credit',
+  Debit: 'Debit',
+  Bank_transfer: 'Bank transfer',
+} as const;
+
+export interface AppointmentPaymentInput {
+  mode: AppointmentPaymentInputMode;
+  /** @minimum 0 */
+  discountPaise: number;
+  /** @minimum 0 */
+  totalPaise: number;
+}
 
 export interface AppointmentInput {
   patientId: string;
@@ -204,6 +229,13 @@ export interface AppointmentInput {
   serviceIds?: string[];
   note?: string;
   isWalkIn?: boolean;
+  /** @maxLength 120 */
+  referralSource?: string;
+  /** @maxLength 120 */
+  doctorName?: string;
+  /** @maxLength 100 */
+  bookingKey?: string;
+  bookingPayment?: AppointmentPaymentInput;
 }
 
 export type AppointmentStatusInputStatus = typeof AppointmentStatusInputStatus[keyof typeof AppointmentStatusInputStatus];

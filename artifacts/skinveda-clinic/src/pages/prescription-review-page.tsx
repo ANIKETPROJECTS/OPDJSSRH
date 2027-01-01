@@ -385,7 +385,19 @@ export function PrescriptionReviewPage() {
                   <tbody>
                   {visiblePrescriptionPage.items.map((row) => {
                     const id = text(row._id);
-                    const bills = billForPrescription.get(id) ?? [];
+                    const appointmentId = readId(row.appointmentId);
+                    const appointmentBills = rows(billsQuery.data).filter((bill) => appointmentId && text(bill.appointmentId) === appointmentId && text(bill.status) === "Paid");
+                    const billedServiceIds = new Set(appointmentBills.flatMap((bill) => Array.isArray(bill.lines) ? bill.lines.map((line: unknown) => text(record(line).serviceId)) : []).filter(Boolean));
+                    const rowServiceIds = Array.isArray(row.serviceIds) ? row.serviceIds.map(String) : [];
+                    const fullyPaidAppointmentBills = appointmentBills.filter((bill) => {
+                      const category = text(bill.invoiceCategory);
+                      const categoryIds = rowServiceIds.filter((serviceId) => {
+                        const service = services.find((item) => text(item.id) === serviceId);
+                        return service && (text(service.category) === "consultation" ? "consultation" : "procedure") === category;
+                      });
+                      return categoryIds.length > 0 && categoryIds.every((serviceId) => billedServiceIds.has(serviceId));
+                    });
+                    const bills = [...(billForPrescription.get(id) ?? []), ...fullyPaidAppointmentBills];
                     return <PrescriptionRow
                       key={id}
                       prescription={row}
@@ -504,6 +516,7 @@ export function PrescriptionReviewPage() {
                     key={text(prescription._id)}
                     patientId={readId(prescription.patientId)}
                     prescriptionId={text(prescription._id)}
+                    appointmentId={readId(prescription.appointmentId)}
                     items={billingItems}
                     settings={settings}
                     serviceIds={billingServiceIds}

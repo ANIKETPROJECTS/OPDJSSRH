@@ -27,9 +27,10 @@ function invoiceCategoryLabel(invoice: ApiRow): string {
   return category === "consultation" ? "Consultation" : category === "medicine" ? "Medicines" : category === "procedure" || category === "other" ? "Procedure" : "Mixed / legacy invoice";
 }
 
-export function PrescriptionBilling({ patientId, prescriptionId, items, settings, serviceIds, billingRevision = 0, mode = "doctor", draftDirty = false }: {
+export function PrescriptionBilling({ patientId, prescriptionId, appointmentId = "", items, settings, serviceIds, billingRevision = 0, mode = "doctor", draftDirty = false }: {
   patientId: string;
   prescriptionId: string;
+  appointmentId?: string;
   items: Item[];
   settings: ApiRow;
   serviceIds: string[];
@@ -67,6 +68,9 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
   const services = Array.isArray(settings.services) ? settings.services.map(record).filter((service) => service.active !== false) : [];
   const batches = useMemo(() => rows(stockQuery.data).flatMap((entry) => Array.isArray(entry.batches) ? entry.batches.map(record) : []), [stockQuery.data]);
   const existingInvoices = rows(billsQuery.data).filter((bill) => text(bill.prescriptionId) === prescriptionId && bill.status !== "Cancelled");
+  const appointmentInvoices = rows(billsQuery.data).filter((bill) => appointmentId && text(bill.appointmentId) === appointmentId && text(bill.status) === "Paid");
+  const paidServiceIds = new Set(appointmentInvoices.flatMap((bill) => Array.isArray(bill.lines) ? bill.lines.map((line: unknown) => text(record(line).serviceId)) : []).filter(Boolean));
+  const unpaidServiceIds = serviceIds.filter((id) => !paidServiceIds.has(id));
   const invoices = created?.prescriptionId === prescriptionId ? created.items : existingInvoices;
   const outstandingInvoices = invoices.filter((invoice) => number(invoice.duePaise) > 0 && !["Cancelled", "Returned"].includes(text(invoice.status)));
   const totalOutstandingPaise = outstandingInvoices.reduce((total, invoice) => total + number(invoice.duePaise), 0);
@@ -116,7 +120,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
   ));
   const missingCatalog = clinicMedicineItems.filter(({ item }) => !item.medicineId);
   const billable = clinicMedicineItems.filter(({ item }) => item.medicineId);
-  const selectedServices = services.filter((service) => serviceIds.includes(text(service.id)));
+  const selectedServices = services.filter((service) => unpaidServiceIds.includes(text(service.id)));
   const estimates = billable.map(({ item, index }) => {
     const medicineBatches = batches
       .filter((row) => text(row.medicineId) === item.medicineId && text(row.expiry) >= todayString())
@@ -147,7 +151,7 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
     if (draftDirty) return setError("Save the current reception edits before creating invoices.");
     if (purchaseChoicesLocked) return setError("Billing has already been issued for this prescription.");
     if (invoices.length) return setError("Active invoices already exist for this prescription.");
-    if (selectedServices.length !== serviceIds.length) return setError("A selected clinic service is no longer active. Update and save the prescription before billing.");
+    if (selectedServices.length !== unpaidServiceIds.length) return setError("A selected clinic service is no longer active. Update and save the prescription before billing.");
     if (mode === "receptionist" && missingCatalog.length) return setError("Select a pharmacy catalog item for each medicine the patient will buy from the clinic.");
     if (mode === "doctor" && includeMedicines && missingCatalog.length) return setError("Select a catalog medicine for each item, or exclude medicines from this invoice.");
     if (clinicMedicineItems.length > 0 && estimates.some((entry) => !entry.batch)) return setError("There is not enough unexpired stock in a single batch for one or more clinic medicines.");
@@ -290,6 +294,13 @@ export function PrescriptionBilling({ patientId, prescriptionId, items, settings
     <div className="flex flex-wrap items-center gap-3">
       <h3 id="prescription-billing-title" className="text-lg font-semibold">Invoices</h3>
     </div>
+    {appointmentInvoices.length > 0 && <div className="mt-3 border border-border p-3" data-testid="appointment-paid-invoices">
+      <p className="font-semibold">Paid at appointment booking</p>
+      {appointmentInvoices.map((invoice) => <p className="text-sm" key={text(invoice._id)}>
+        {text(invoice.invoiceNo)} · {invoiceCategoryLabel(invoice)} · {money(number(invoice.totalPaise))} paid
+      </p>)}
+      <p className="text-sm text-muted-foreground">These services will not be invoiced again.</p>
+    </div>}
     {!prescriptionId && <p className="mt-3 text-sm">Save the current prescription to enable invoicing.</p>}
 
     {mode === "receptionist" && outstandingInvoices.length > 1 && <div className="prescription-bulk-payment-bar" data-testid="panel-prescription-bulk-payment">

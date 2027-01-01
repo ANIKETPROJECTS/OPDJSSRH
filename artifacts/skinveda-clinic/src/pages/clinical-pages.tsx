@@ -11,6 +11,7 @@ import {
   useCreatePatient,
   useCreatePrescription,
   useGetClinicSettings,
+  useGetAppointmentOptions,
   useGetPatient,
   useGetPatientHistory,
   useListAppointments,
@@ -151,6 +152,8 @@ const blankAppointment = (): AppointmentInput => ({
   serviceIds: [],
   note: "",
   isWalkIn: true,
+  doctorName: "Megha Patil",
+  referralSource: "",
 });
 
 function appointmentTypeFromServices(
@@ -631,6 +634,10 @@ export function AppointmentsPage() {
   const [patientAge, setPatientAge] = useState<number | null>(null);
   const [patientAddress, setPatientAddress] = useState("");
   const [form, setForm] = useState<AppointmentInput>({ ...blankAppointment(), isWalkIn: false });
+  const [newReferral, setNewReferral] = useState(false);
+  const [paymentMode, setPaymentMode] = useState<"Cash" | "UPI" | "Card" | "Credit" | "Debit" | "Bank transfer">("Cash");
+  const [discount, setDiscount] = useState("");
+  const bookingKey = useRef(crypto.randomUUID());
   const [editingId, setEditingId] = useState("");
   const [error, setError] = useState("");
   const [statusError, setStatusError] = useState("");
@@ -675,6 +682,7 @@ export function AppointmentsPage() {
   const appointmentsQuery = useListAppointments(range);
   const patientsQuery = useListPatients({});
   const clinicSettingsQuery = useGetClinicSettings();
+  const appointmentOptionsQuery = useGetAppointmentOptions();
   const followupsQuery = useListFollowups(followupRange);
   const createAppointment = useCreateAppointment();
   const createPatient = useCreatePatient();
@@ -687,6 +695,10 @@ export function AppointmentsPage() {
     ? (record(clinicSettingsQuery.data).services as unknown[]).map(record)
     : [];
   const selectedAppointmentServices = clinicServices.filter((service) => (form.serviceIds ?? []).includes(text(service.id)));
+  const bookingGross = selectedAppointmentServices.reduce((sum, service) => sum + number(service.feePaise), 0);
+  const discountAmount = discount.trim() === "" ? 0 : Number(discount);
+  const discountPaise = Math.round(discountAmount * 100);
+  const discountValid = Number.isFinite(discountAmount) && discountAmount >= 0 && Number.isSafeInteger(discountPaise) && Math.abs(discountAmount * 100 - discountPaise) < 0.00001 && discountPaise <= bookingGross;
   const clinicServicesById = new Map(clinicServices.map((service) => [text(service.id), service]));
   const serviceIdsForAppointment = (appointment: ApiRow) => Array.isArray(appointment.serviceIds)
     ? (appointment.serviceIds as unknown[]).map((id) => text(id)).filter(Boolean)
@@ -770,6 +782,7 @@ export function AppointmentsPage() {
   useEffect(() => {
     const open = () => {
       setEditingId(""); setError(""); setPatientPhone(""); setPatientName(""); setPatientTitle(""); setPatientGender(null); setPatientAge(null); setPatientAddress("");
+      setNewReferral(false); setPaymentMode("Cash"); setDiscount(""); bookingKey.current = crypto.randomUUID();
       setForm({ ...blankAppointment(), date, isWalkIn: false }); setFormOpen(true);
     };
     window.addEventListener("skinveda:new-appointment", open);
@@ -787,8 +800,10 @@ export function AppointmentsPage() {
     const submittedGender = patientGender;
     const submittedAge = patientAge;
     const submittedAddress = patientAddress.trim();
-    if (!form.date || !form.slot) return setError("Choose an appointment date and time.");
+    if (!form.date) return setError("Choose an appointment date.");
     if (!form.serviceIds?.length) return setError("Select at least one consultation or procedure for this appointment.");
+    if (!editingId && !discountValid) return setError("Enter a valid discount that does not exceed the service total.");
+    if (!form.doctorName?.trim()) return setError("Choose a doctor.");
     if (!editingId && !/^\d{10}$/.test(submittedPhone)) return setError("Enter a valid 10-digit phone number.");
     if (!editingId && !submittedName) return setError("Enter the patient name.");
     if (!editingId && !submittedTitle) return setError("Choose a patient title before saving the appointment.");
@@ -849,6 +864,10 @@ export function AppointmentsPage() {
         patientId,
         type: appointmentTypeFromServices(form.serviceIds ?? [], clinicServices, form.type),
         isWalkIn: false,
+        ...(!editingId ? {
+          bookingKey: bookingKey.current,
+          bookingPayment: { mode: paymentMode, discountPaise, totalPaise: bookingGross - discountPaise },
+        } : {}),
       };
       if (editingId) await updateAppointment.mutateAsync({ id: editingId, data: variables });
       else await createAppointment.mutateAsync({ data: variables });
@@ -877,6 +896,9 @@ export function AppointmentsPage() {
       serviceIds: Array.isArray(appointment.serviceIds) ? appointment.serviceIds.map((id: unknown) => text(id)).filter(Boolean) : [],
       note: text(appointment.note),
       isWalkIn: appointment.isWalkIn === true,
+      doctorName: text(appointment.doctorName, "Megha Patil"),
+      referralSource: text(appointment.referralSource),
+      bookingKey: text(appointment.bookingKey) || undefined,
     });
     setPatientPhone(text(patient.phone).replace(/\D/g, "").slice(-10));
     setPatientName(text(patient.name));
@@ -884,6 +906,7 @@ export function AppointmentsPage() {
     setPatientGender((text(patient.gender) || null) as PatientInput["gender"]);
     setPatientAge(typeof patient.age === "number" ? patient.age : null);
     setPatientAddress(text(patient.address));
+    setNewReferral(false);
     setFormOpen(true);
     setError("");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -979,11 +1002,30 @@ export function AppointmentsPage() {
             </section>
             <section className="space-y-4">
               <h2 className="appointment-form-section-title">Appointment details</h2>
+              {appointmentOptionsQuery.isError && <div className="space-y-2"><ErrorNotice error={appointmentOptionsQuery.error} fallback="Doctor and reference choices could not be loaded." /><Button type="button" onClick={() => void appointmentOptionsQuery.refetch()}>Retry choices</Button></div>}
               <div className="grid gap-5 md:grid-cols-2">
                 <div className="appointment-date-time-group md:col-span-2">
                   <Field label="Date"><input className="input-control !rounded-none" type="date" required value={form.date} onChange={(event) => setForm((current) => ({ ...current, date: event.target.value, slot: null }))} /></Field>
-                  <Field label="Time"><input className="input-control !rounded-none" type="time" required value={form.slot ?? ""} onChange={(event) => setForm((current) => ({ ...current, slot: event.target.value || null }))} /></Field>
+                  <Field label="Time (optional)"><input className="input-control !rounded-none" type="time" value={form.slot ?? ""} onChange={(event) => setForm((current) => ({ ...current, slot: event.target.value || null }))} /></Field>
                 </div>
+                <Field label="Doctor">
+                  <Select value={form.doctorName ?? "Megha Patil"} onChange={(value) => setForm((current) => ({ ...current, doctorName: value }))}>
+                    {[...new Set(["Megha Patil", ...(appointmentOptionsQuery.data?.doctors ?? []), form.doctorName ?? ""])].filter(Boolean).map((doctor) => <option key={doctor} value={doctor}>{doctor}</option>)}
+                  </Select>
+                </Field>
+                <Field label="Reference">
+                  <div className="space-y-2">
+                    <Select value={newReferral ? "__new__" : (form.referralSource ?? "")} onChange={(value) => {
+                      setNewReferral(value === "__new__");
+                      setForm((current) => ({ ...current, referralSource: value === "__new__" ? "" : value }));
+                    }}>
+                      <option value="">Not provided</option>
+                      {[...new Set(["Doctor", "Friend", "Google", ...(appointmentOptionsQuery.data?.referralSources ?? []), ...(!newReferral && form.referralSource ? [form.referralSource] : [])])].map((source) => <option key={source} value={source}>{source}</option>)}
+                      <option value="__new__">Add new reference</option>
+                    </Select>
+                    {newReferral && <input className="input-control" maxLength={120} aria-label="New reference" placeholder="Enter reference" value={form.referralSource ?? ""} onChange={(event) => setForm((current) => ({ ...current, referralSource: event.target.value }))} />}
+                  </div>
+                </Field>
                 <div className="md:col-span-2">
                   <Field label="Services for this visit">
                     <div className="space-y-3">
@@ -998,6 +1040,7 @@ export function AppointmentsPage() {
                             compact
                             showPrices
                             keepOpenOnSelect
+                            disabled={Boolean(editingId && form.bookingKey)}
                             onToggle={(id, selected) => setForm((current) => {
                               const next = new Set(current.serviceIds ?? []);
                               if (selected) next.add(id);
@@ -1005,6 +1048,7 @@ export function AppointmentsPage() {
                               return { ...current, serviceIds: [...next] };
                             })}
                           />}
+                      {editingId && form.bookingKey && <p className="text-sm text-muted-foreground">Paid services cannot be changed while rescheduling.</p>}
                       {selectedAppointmentServices.length > 0 && <div className="flex flex-wrap gap-2" aria-label="Selected appointment services" data-testid="selected-appointment-services">
                         {selectedAppointmentServices.map((service) => <span key={text(service.id)} className="inline-flex min-h-8 items-center gap-1.5 border border-[#dfe7df] bg-[#f7faf6] px-2.5 text-xs font-medium">
                           {displayServiceName(service.name)} <span className="font-mono text-primary">{money(number(service.feePaise))}</span>
@@ -1016,11 +1060,20 @@ export function AppointmentsPage() {
                 <div className="md:col-span-2">
                   <Field label="Appointment note"><textarea className="input-control appointment-note-textarea !rounded-none" rows={3} value={form.note} onChange={(event) => setForm((current) => ({ ...current, note: event.target.value }))} /></Field>
                 </div>
+                {!editingId && <div className="md:col-span-2 space-y-3 border-t border-border pt-4">
+                  <h2 className="appointment-form-section-title">Payment at booking</h2>
+                  <div className="grid gap-5 md:grid-cols-2">
+                    <Field label="Discount (₹)"><input className="input-control" type="number" min="0" step="0.01" value={discount} onChange={(event) => setDiscount(event.target.value)} /></Field>
+                    <Field label="Payment method"><Select value={paymentMode} onChange={(value) => setPaymentMode(value as typeof paymentMode)}><option>Cash</option><option>UPI</option><option>Card</option><option>Credit</option><option>Debit</option><option>Bank transfer</option></Select></Field>
+                  </div>
+                  <p className="text-sm">Service total: <strong>{money(bookingGross)}</strong> · Full payment to collect: <strong>{discountValid ? money(bookingGross - discountPaise) : "Invalid discount"}</strong></p>
+                  <p className="text-sm text-muted-foreground">Saving records the full payment for the selected services.</p>
+                </div>}
               </div>
             </section>
             {error && <ErrorNotice error={error} fallback="Appointment could not be saved." />}
             <div className="appointment-form-actions flex flex-wrap gap-3 border-t border-border pt-4">
-              <Button type="submit" variant="primary" disabled={createPatient.isPending || updatePatient.isPending || createAppointment.isPending || updateAppointment.isPending || clinicSettingsQuery.isLoading || clinicSettingsQuery.isError || (!editingId && (patientsQuery.isLoading || patientsQuery.isError))}><Plus size={16} />{editingId ? "Save changes" : "Save appointment"}</Button>
+              <Button type="submit" variant="primary" disabled={createPatient.isPending || updatePatient.isPending || createAppointment.isPending || updateAppointment.isPending || clinicSettingsQuery.isLoading || clinicSettingsQuery.isError || appointmentOptionsQuery.isLoading || appointmentOptionsQuery.isError || (!editingId && (patientsQuery.isLoading || patientsQuery.isError))}><Plus size={16} />{editingId ? "Save changes" : "Save appointment"}</Button>
               <Button type="button" onClick={() => { setEditingId(""); setError(""); setFormOpen(false); }}>Cancel</Button>
             </div>
           </form>
@@ -1071,7 +1124,7 @@ export function AppointmentsPage() {
               <td>{appointmentServices.length > 0
                 ? <span data-testid={`text-appointment-services-${text(appointment._id)}`}>{appointmentServices.map((service) => displayServiceName(service.name)).join(", ")}</span>
                 : "—"}{number(appointment.sessionNumber) > 0 && <span className="mt-1 block text-xs font-semibold text-primary" data-testid={`text-treatment-session-${text(appointment._id)}`}>Session {number(appointment.sessionNumber)} of {number(appointment.sessionCount)}</span>}</td>
-              <td>{text(appointment.note) || "—"}</td>
+              <td>{text(appointment.note) || "—"}{text(appointment.doctorName) && <div className="text-xs text-muted-foreground">Doctor: {text(appointment.doctorName)}</div>}{text(appointment.referralSource) && <div className="text-xs text-muted-foreground">Reference: {text(appointment.referralSource)}</div>}</td>
               <td>{doctorOnly
                 ? <span className="font-medium">{text(appointment.status)}</span>
                 : <Select aria-label={`Status for ${patientDisplayName(patient, "patient")}`} className="appointment-status-select" value={text(appointment.status)} onChange={(value) => changeStatus(text(appointment._id), value as AppointmentStatusInput["status"])} disabled={updateStatus.isPending}><option>Booked</option><option>Waiting</option><option>In consultation</option><option>Completed</option><option>Cancelled</option><option>No-show</option></Select>}
@@ -1127,7 +1180,7 @@ export function AppointmentsPage() {
       )}
       {cancellationTarget && <ConfirmationDialog
         title={`Cancel appointment for ${cancellationTarget.patientName}?`}
-        description="Enter the reason for cancellation. This reason will be saved with the appointment."
+        description="Enter the reason for cancellation. Issued invoices and recorded payments remain unchanged; cancelling does not issue a refund."
         confirmLabel={updateStatus.isPending ? "Cancelling…" : "Cancel appointment"}
         cancelLabel="Keep appointment"
         onCancel={() => {

@@ -967,7 +967,13 @@ router.post("/prescriptions/:id/invoices", async (req, res): Promise<void> => {
     if (!settings) throw new Error("Clinic settings are not available.");
 
     const services = settings.services as Array<{ id: string; category?: string; active: boolean }>;
-    const serviceIds = Array.isArray(prescription.serviceIds) ? [...new Set(prescription.serviceIds.map(String))] : [];
+    const paidAppointmentBills = prescription.appointmentId
+      ? await BillModel.find({ appointmentId: prescription.appointmentId, status: "Paid" }).select("lines").session(session).lean()
+      : [];
+    const paidServiceIds = new Set(paidAppointmentBills.flatMap((bill) => bill.lines.map((line: { serviceId?: string }) => String(line.serviceId ?? ""))).filter(Boolean));
+    const serviceIds = Array.isArray(prescription.serviceIds)
+      ? [...new Set(prescription.serviceIds.map(String))].filter((id) => !paidServiceIds.has(id))
+      : [];
     const selectedServices = serviceIds.map((id) => services.find((service) => service.id === id));
     if (selectedServices.some((service) => !service || !service.active)) {
       throw Object.assign(new Error("A selected clinic service is no longer active. Update the prescription before invoicing."), { statusCode: 400 });
@@ -1038,7 +1044,7 @@ router.post("/prescriptions/:id/invoices", async (req, res): Promise<void> => {
       );
     }
     if (groups.size === 0 && requestedClinicIndexes === undefined) {
-      throw Object.assign(new Error("This prescription has no services or medicines to invoice."), { statusCode: 400 });
+      throw Object.assign(new Error("This prescription has no unpaid services or medicines to invoice."), { statusCode: 400 });
     }
     if (groups.size > 0) prescription.billingRevision = Math.max(0, Number(prescription.billingRevision) || 0) + 1;
     if (groups.size > 0 || requestedClinicIndexes !== undefined) await prescription.save({ session });

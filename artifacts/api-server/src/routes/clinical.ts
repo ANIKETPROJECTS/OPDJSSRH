@@ -10,6 +10,9 @@ import {
 import { BillModel, ReturnModel } from "../modules/billing/models";
 import { StockMovementModel } from "../modules/pharmacy/models";
 import { ClinicSettingsModel } from "../modules/settings/models";
+import { StaffAccountModel } from "../modules/accounts/models";
+import { createBillInSession, type InvoiceCategory } from "../lib/bill-creation";
+import { allocateAppointmentDiscount } from "../lib/appointment-payment.mjs";
 import {
   appointmentInput,
   appointmentStatusInput,
@@ -331,6 +334,16 @@ router.patch("/patients/:id/archive", async (req, res): Promise<void> => {
   res.json({ success: true, message: "Patient archived. Their history remains available." });
 });
 
+router.get("/appointments/options", async (_req, res): Promise<void> => {
+  const [sources, doctors] = await Promise.all([
+    AppointmentModel.distinct("referralSource", { referralSource: { $nin: ["", null] } }),
+    StaffAccountModel.find({ profile: "doctor", active: true }).select("displayName").lean(),
+  ]);
+  const referralSources = [...new Set(["Doctor", "Friend", "Google", ...sources.map(String).filter(Boolean)])];
+  const doctorNames = [...new Set(["Megha Patil", ...doctors.map((doctor) => doctor.displayName).filter(Boolean)])];
+  res.json({ referralSources, doctors: doctorNames });
+});
+
 router.get("/appointments/slots", async (req, res): Promise<void> => {
   const date = typeof req.query.date === "string" ? req.query.date : "";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
@@ -365,6 +378,24 @@ router.post("/appointments", async (req, res): Promise<void> => {
     invalid(res, parsed.error.issues[0]?.message ?? "Review the appointment details.");
     return;
   }
+  if (!parsed.data.bookingKey || !parsed.data.bookingPayment || !parsed.data.serviceIds?.length) {
+    invalid(res, "Select services and record full payment before booking.");
+    return;
+  }
+  if (!parsed.data.doctorName || (parsed.data.doctorName !== "Megha Patil" &&
+    !await StaffAccountModel.exists({ profile: "doctor", active: true, displayName: parsed.data.doctorName }))) {
+    invalid(res, "Choose an available doctor.");
+    return;
+  }
+  const prior = await AppointmentModel.findOne({ bookingKey: parsed.data.bookingKey }).lean();
+  if (prior) {
+    if (String(prior.patientId) !== parsed.data.patientId) {
+      res.status(409).json({ error: "This booking request has already been used." });
+      return;
+    }
+    res.status(201).json(serialize(prior));
+    return;
+  }
   const serviceError = await validateActiveServiceIds(parsed.data.serviceIds ?? []);
   if (serviceError) {
     invalid(res, serviceError);
@@ -387,25 +418,59 @@ router.post("/appointments", async (req, res): Promise<void> => {
       return;
     }
   }
-  const token = isWalkIn
-    ? `W-${String(await nextSequence(`walkin:${parsed.data.date}`)).padStart(3, "0")}`
-    : "";
+  const session = await mongoose.startSession();
   try {
-    const appointment = await AppointmentModel.create({
-      ...parsed.data,
-      slot: isWalkIn ? null : parsed.data.slot,
-      scheduledSlot: isWalkIn ? null : parsed.data.slot,
-      history: [{ action: "Booked", status: "Booked", date: parsed.data.date, slot: isWalkIn ? null : parsed.data.slot, at: new Date() }],
-      token,
-      isWalkIn,
+    let result: unknown;
+    await session.withTransaction(async () => {
+      const settings = await ClinicSettingsModel.findOne({ key: "primary" }).session(session).lean();
+      const services = (settings?.services ?? []) as Array<{ id: string; category: string; feePaise: number; active: boolean }>;
+      const chosen = parsed.data.serviceIds!.map((id) => services.find((service) => service.id === id && service.active));
+      if (chosen.some((service) => !service)) throw Object.assign(new Error("A selected service is no longer available."), { statusCode: 400 });
+      const selected = chosen.filter((service): service is NonNullable<typeof service> => Boolean(service));
+      const gross = selected.reduce((sum, service) => sum + service.feePaise, 0);
+      const payment = parsed.data.bookingPayment!;
+      if (payment.discountPaise > gross || payment.totalPaise !== gross - payment.discountPaise) {
+        throw Object.assign(new Error("Service prices or the discount changed. Review the total and try again."), { statusCode: 400 });
+      }
+      const token = isWalkIn ? `W-${String(await nextSequence(`walkin:${parsed.data.date}`, session)).padStart(3, "0")}` : "";
+      const [appointment] = await AppointmentModel.create([{
+        ...parsed.data,
+        slot: isWalkIn ? null : parsed.data.slot,
+        scheduledSlot: isWalkIn ? null : parsed.data.slot,
+        history: [{ action: "Booked", status: "Booked", date: parsed.data.date, slot: isWalkIn ? null : parsed.data.slot, at: new Date() }],
+        token,
+        isWalkIn,
+      }], { session });
+      const categoryNames: InvoiceCategory[] = ["consultation", "procedure"];
+      const consultationGross = selected.filter((service) => service.category === "consultation").reduce((sum, service) => sum + service.feePaise, 0);
+      const discounts = allocateAppointmentDiscount(consultationGross, gross - consultationGross, payment.discountPaise);
+      for (const category of categoryNames) {
+        const group = selected.filter((service) => (service.category === "consultation" ? "consultation" : "procedure") === category);
+        if (!group.length) continue;
+        const groupGross = group.reduce((sum, service) => sum + service.feePaise, 0);
+        const groupDiscount = discounts[category as "consultation" | "procedure"];
+        const total = groupGross - groupDiscount;
+        const bill = await createBillInSession({
+          patientId: parsed.data.patientId, walkInName: "", prescriptionId: null,
+          discountPaise: groupDiscount,
+          lines: group.map((service) => ({ type: "service" as const, serviceId: service.id, quantity: 1, discountPaise: 0 })),
+          payments: total > 0 ? [{ mode: payment.mode, amountPaise: total }] : [],
+        }, session, category);
+        await BillModel.updateOne({ _id: bill._id }, { $set: { appointmentId: appointment._id } }, { session });
+      }
+      result = serialize(appointment.toObject());
     });
-    res.status(201).json(serialize(appointment.toObject()));
+    res.status(201).json(result);
   } catch (error) {
     if (error && typeof error === "object" && "code" in error && error.code === 11000) {
+      const duplicate = await AppointmentModel.findOne({ bookingKey: parsed.data.bookingKey, patientId: parsed.data.patientId }).lean();
+      if (duplicate) { res.status(201).json(serialize(duplicate)); return; }
       res.status(409).json({ error: "This appointment slot was just booked. Choose another time." });
       return;
     }
     throw error;
+  } finally {
+    await session.endSession();
   }
 });
 
@@ -421,6 +486,12 @@ router.put("/appointments/:id", async (req, res): Promise<void> => {
     return;
   }
   const existingServiceIds = new Set(existing.serviceIds ?? []);
+  if (await BillModel.exists({ appointmentId: existing._id }) &&
+    (String(existing.patientId) !== parsed.data.patientId ||
+      JSON.stringify([...existingServiceIds].sort()) !== JSON.stringify([...(parsed.data.serviceIds ?? [])].sort()))) {
+    res.status(409).json({ error: "Paid appointment services cannot be changed while rescheduling." });
+    return;
+  }
   const newlySelectedServiceIds = (parsed.data.serviceIds ?? []).filter((id) => !existingServiceIds.has(id));
   const serviceError = await validateActiveServiceIds(newlySelectedServiceIds);
   if (serviceError) {
@@ -460,6 +531,8 @@ router.put("/appointments/:id", async (req, res): Promise<void> => {
   existing.slot = isWalkIn ? null : parsed.data.slot!;
   existing.scheduledSlot = isWalkIn ? null : parsed.data.slot!;
   existing.type = parsed.data.type;
+  if (parsed.data.referralSource !== undefined) existing.referralSource = parsed.data.referralSource;
+  if (parsed.data.doctorName !== undefined) existing.doctorName = parsed.data.doctorName;
   if (parsed.data.serviceIds !== undefined) existing.serviceIds = parsed.data.serviceIds;
   existing.note = parsed.data.note;
   existing.isWalkIn = isWalkIn;
@@ -479,11 +552,15 @@ router.delete("/appointments/:id", async (req, res): Promise<void> => {
 
   const session = await mongoose.startSession();
   try {
-    let outcome: "deleted" | "missing" | "has-prescription" = "missing";
+    let outcome: "deleted" | "missing" | "has-prescription" | "has-invoice" = "missing";
     await session.withTransaction(async () => {
       outcome = "missing";
       const appointment = await AppointmentModel.findById(req.params.id).select("_id treatmentPrescriptionId").session(session).lean();
       if (!appointment) return;
+      if (await BillModel.exists({ appointmentId: appointment._id }).session(session)) {
+        outcome = "has-invoice";
+        return;
+      }
 
       const linkedPrescription = appointment.treatmentPrescriptionId
         || await PrescriptionModel.exists({ appointmentId: appointment._id }).session(session);
@@ -502,6 +579,10 @@ router.delete("/appointments/:id", async (req, res): Promise<void> => {
     }
     if (outcome === "has-prescription") {
       res.status(409).json({ error: "This appointment has a linked prescription and cannot be deleted. Cancel it to preserve the clinical record." });
+      return;
+    }
+    if (outcome === "has-invoice") {
+      res.status(409).json({ error: "This appointment has an issued invoice and cannot be deleted." });
       return;
     }
     res.json({ success: true, message: "Appointment record permanently deleted." });

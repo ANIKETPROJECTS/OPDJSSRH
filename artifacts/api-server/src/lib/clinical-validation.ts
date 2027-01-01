@@ -33,6 +33,14 @@ export const appointmentInput = z.object({
     .refine((ids) => ids === undefined || new Set(ids).size === ids.length, "Choose each clinic service only once."),
   note: z.string().trim().max(1000).optional().default(""),
   isWalkIn: z.boolean().optional().default(false),
+  referralSource: z.string().trim().max(120).optional(),
+  doctorName: z.string().trim().max(120).optional(),
+  bookingKey: z.string().min(1).max(100).optional(),
+  bookingPayment: z.object({
+    mode: z.enum(["Cash", "UPI", "Card", "Credit", "Debit", "Bank transfer"]),
+    discountPaise: z.number().int().min(0),
+    totalPaise: z.number().int().min(0),
+  }).optional(),
 });
 
 export const appointmentStatusInput = z.object({

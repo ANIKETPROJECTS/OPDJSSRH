@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AppointmentInputType } from './appointmentInputType';
+import type { AppointmentPaymentInput } from './appointmentPaymentInput';
 
 export interface AppointmentInput {
   patientId: string;
@@ -21,4 +22,11 @@ export interface AppointmentInput {
   serviceIds?: string[];
   note?: string;
   isWalkIn?: boolean;
+  /** @maxLength 120 */
+  referralSource?: string;
+  /** @maxLength 120 */
+  doctorName?: string;
+  /** @maxLength 100 */
+  bookingKey?: string;
+  bookingPayment?: AppointmentPaymentInput;
 }

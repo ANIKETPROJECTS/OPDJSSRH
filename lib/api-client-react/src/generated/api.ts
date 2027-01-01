@@ -28,6 +28,7 @@ import type {
   AdminProfileInput,
   AdminSession,
   AppointmentInput,
+  AppointmentOptions,
   AppointmentStatusInput,
   BillInput,
   BillMedicineProvidedInput,
@@ -2714,6 +2715,107 @@ export const useCreateAppointment = <TError = ErrorType<unknown>,
       > => {
       return useMutation(getCreateAppointmentMutationOptions(options), queryClient);
     }
+
+export const getGetAppointmentOptionsUrl = () => {
+
+
+
+
+  return `/api/appointments/options`
+}
+
+/**
+ * @summary List referral sources and available doctors
+ */
+export const getAppointmentOptions = async ( options?: Parameters<typeof customFetch>[1]): Promise<AppointmentOptions> => {
+
+  return customFetch<AppointmentOptions>(getGetAppointmentOptionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAppointmentOptionsQueryKey = () => {
+    return [
+    `/api/appointments/options`
+    ] as const;
+    }
+
+
+export const getGetAppointmentOptionsQueryOptions = <TData = Awaited<ReturnType<typeof getAppointmentOptions>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAppointmentOptions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAppointmentOptionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAppointmentOptions>>> = ({ signal }) => getAppointmentOptions({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAppointmentOptions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAppointmentOptionsQueryResult = NonNullable<Awaited<ReturnType<typeof getAppointmentOptions>>>
+export type GetAppointmentOptionsQueryError = ErrorType<unknown>
+
+
+/** @summary List referral sources and available doctors */
+export function useGetAppointmentOptions<TData = Awaited<ReturnType<typeof getAppointmentOptions>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAppointmentOptions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAppointmentOptions>>,
+          TError,
+          Awaited<ReturnType<typeof getAppointmentOptions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List referral sources and available doctors */
+export function useGetAppointmentOptions<TData = Awaited<ReturnType<typeof getAppointmentOptions>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAppointmentOptions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAppointmentOptions>>,
+          TError,
+          Awaited<ReturnType<typeof getAppointmentOptions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List referral sources and available doctors */
+export function useGetAppointmentOptions<TData = Awaited<ReturnType<typeof getAppointmentOptions>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAppointmentOptions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List referral sources and available doctors */
+export function useGetAppointmentOptions<TData = Awaited<ReturnType<typeof getAppointmentOptions>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAppointmentOptions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAppointmentOptionsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetAppointmentSlotsUrl = (params: GetAppointmentSlotsParams,) => {
   const normalizedParams = new URLSearchParams();
