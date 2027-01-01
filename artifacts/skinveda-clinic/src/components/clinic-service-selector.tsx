@@ -1,10 +1,121 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { money, number, record, text, type ApiRow } from "@/components/clinic-ui";
 
 export function displayServiceName(value: unknown): string {
   const name = text(value);
   return name.trim().toLocaleLowerCase() === "consultation" ? "Consultation" : name;
+}
+
+function ServiceCategoryDropdown({
+  category,
+  services,
+  selectedIds,
+  disabled,
+  compact,
+  showPrices,
+  testId,
+  renderOption,
+}: {
+  category: "consultation" | "procedure";
+  services: ApiRow[];
+  selectedIds: string[];
+  disabled: boolean;
+  compact: boolean;
+  showPrices: boolean;
+  testId: string;
+  renderOption: (service: ApiRow, closeOnSelect: boolean, closeMenu: () => void) => ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [menuPosition, setMenuPosition] = useState<CSSProperties>({});
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const selectedCount = services.filter((service) => selectedIds.includes(text(service.id))).length;
+  const label = category === "consultation"
+    ? showPrices ? "Consultations" : "Consultation"
+    : showPrices ? "Procedures" : "Procedure";
+  const singularLabel = category === "consultation" ? "Consultation" : "Procedure";
+  const filteredServices = services.filter((service) => text(service.name).toLowerCase().includes(search.trim().toLowerCase()));
+
+  function positionMenu() {
+    const summary = detailsRef.current?.querySelector("summary");
+    if (!summary) return;
+    const anchor = summary.getBoundingClientRect();
+    const width = Math.min(340, window.innerWidth - 24);
+    const left = Math.max(12, Math.min(anchor.left, window.innerWidth - width - 12));
+    const below = Math.max(0, window.innerHeight - anchor.bottom - 16);
+    const above = Math.max(0, anchor.top - 16);
+    const openAbove = below < 260 && above > below;
+    const availableHeight = openAbove ? above : below;
+    const height = Math.max(120, Math.min(320, availableHeight));
+    const top = openAbove
+      ? Math.max(8, anchor.top - height - 8)
+      : Math.min(window.innerHeight - height - 8, anchor.bottom + 8);
+    setMenuPosition({ position: "fixed", left, top, width, maxHeight: height });
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (event.target instanceof Node && !detailsRef.current?.contains(event.target)) setOpen(false);
+    };
+    const closeOnPageScroll = (event: Event) => {
+      if (event.target instanceof Node && detailsRef.current?.contains(event.target)) return;
+      setOpen(false);
+    };
+    const closeOnResize = () => setOpen(false);
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    document.addEventListener("scroll", closeOnPageScroll, true);
+    window.addEventListener("resize", closeOnResize);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsidePointer);
+      document.removeEventListener("scroll", closeOnPageScroll, true);
+      window.removeEventListener("resize", closeOnResize);
+    };
+  }, [open]);
+
+  return <details
+    ref={detailsRef}
+    className={`relative shrink-0 ${compact ? "w-[180px]" : "w-[190px]"}`}
+    open={open}
+    onToggle={(event) => {
+      const nextOpen = event.currentTarget.open;
+      setOpen(nextOpen);
+      if (!nextOpen) setSearch("");
+    }}
+  >
+    <summary
+      className={`clinic-service-procedure-trigger flex h-[46px] w-full min-w-0 cursor-pointer list-none items-center gap-2 overflow-hidden border px-3 py-2 text-[15px] font-semibold transition hover:bg-[#f6f8f4] [&::-webkit-details-marker]:hidden ${selectedCount ? "border-[#b8d2c1] bg-[#edf5ef] text-[#254f43]" : "border-[#dfe7df] bg-white text-[#31483e]"} ${disabled ? "pointer-events-none opacity-60" : ""}`}
+      aria-label={`${singularLabel} menu, ${selectedCount} selected`}
+      aria-disabled={disabled}
+      data-testid={`${testId}-${category}-dropdown`}
+      onClick={() => { if (!open && !disabled) positionMenu(); }}
+    >
+      <span className="min-w-0 flex-1 truncate">{label}{selectedCount ? ` (${selectedCount})` : ""}</span>
+      <ChevronDown className={`shrink-0 transition-transform ${open ? "rotate-180" : ""}`} size={15} aria-hidden="true" />
+    </summary>
+    <div role="group" aria-label={`Available ${category} services`} className="clinic-service-procedure-menu z-[100] border border-[#dfe7df] bg-white p-2 shadow-xl" style={menuPosition}>
+      <label className="clinic-service-procedure-search">
+        <span className="sr-only">Search {category} services</span>
+        <input
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}
+          placeholder={`Search ${category} services…`}
+          aria-label={`Search ${category} services`}
+          data-testid={`${testId}-${category}-search`}
+        />
+      </label>
+      <div className="clinic-service-procedure-options">
+        {services.length === 0
+          ? <p className="p-3 text-sm text-muted-foreground">No active {category} services in Clinic Settings.</p>
+          : filteredServices.length
+            ? filteredServices.map((service) => renderOption(service, true, () => setOpen(false)))
+            : <p className="p-3 text-sm text-muted-foreground">No {category} services match your search.</p>}
+      </div>
+    </div>
+  </details>;
 }
 
 export function ClinicServiceSelector({
@@ -26,54 +137,11 @@ export function ClinicServiceSelector({
   keepOpenOnSelect?: boolean;
   testId?: string;
 }) {
-  const [proceduresOpen, setProceduresOpen] = useState(false);
-  const [procedureSearch, setProcedureSearch] = useState("");
-  const [procedureMenuPosition, setProcedureMenuPosition] = useState<CSSProperties>({});
-  const proceduresRef = useRef<HTMLDetailsElement>(null);
   const active = services.map(record).filter((service) => service.active !== false);
   const consultations = active.filter((service) => text(service.category) === "consultation");
   const procedures = active.filter((service) => text(service.category) !== "consultation");
-  const selectedProcedures = procedures.filter((service) => selectedIds.includes(text(service.id)));
-  const filteredProcedures = procedures.filter((service) => text(service.name).toLowerCase().includes(procedureSearch.trim().toLowerCase()));
 
-  function positionProcedureMenu() {
-    const summary = proceduresRef.current?.querySelector("summary");
-    if (!summary) return;
-    const anchor = summary.getBoundingClientRect();
-    const width = Math.min(340, window.innerWidth - 24);
-    const left = Math.max(12, Math.min(anchor.left, window.innerWidth - width - 12));
-    const below = Math.max(0, window.innerHeight - anchor.bottom - 16);
-    const above = Math.max(0, anchor.top - 16);
-    const openAbove = below < 260 && above > below;
-    const availableHeight = openAbove ? above : below;
-    const height = Math.max(120, Math.min(320, availableHeight));
-    const top = openAbove
-      ? Math.max(8, anchor.top - height - 8)
-      : Math.min(window.innerHeight - height - 8, anchor.bottom + 8);
-    setProcedureMenuPosition({ position: "fixed", left, top, width, maxHeight: height });
-  }
-
-  useEffect(() => {
-    if (!proceduresOpen) return;
-    const closeOnOutsidePointer = (event: PointerEvent) => {
-      if (event.target instanceof Node && !proceduresRef.current?.contains(event.target)) setProceduresOpen(false);
-    };
-    const closeOnPageScroll = (event: Event) => {
-      if (event.target instanceof Node && proceduresRef.current?.contains(event.target)) return;
-      setProceduresOpen(false);
-    };
-    const closeOnResize = () => setProceduresOpen(false);
-    document.addEventListener("pointerdown", closeOnOutsidePointer);
-    document.addEventListener("scroll", closeOnPageScroll, true);
-    window.addEventListener("resize", closeOnResize);
-    return () => {
-      document.removeEventListener("pointerdown", closeOnOutsidePointer);
-      document.removeEventListener("scroll", closeOnPageScroll, true);
-      window.removeEventListener("resize", closeOnResize);
-    };
-  }, [proceduresOpen]);
-
-  const option = (service: ApiRow, closeOnSelect = false) => {
+  const option = (service: ApiRow, closeOnSelect = false, closeMenu: () => void = () => {}) => {
     const id = text(service.id);
     const fee = number(service.feePaise);
     const total = fee;
@@ -99,7 +167,7 @@ export function ClinicServiceSelector({
         data-testid={`${testId}-checkbox-${id}`}
         onChange={(event) => {
           onToggle(id, event.target.checked);
-          if (closeOnSelect && !keepOpenOnSelect) setProceduresOpen(false);
+          if (closeOnSelect && !keepOpenOnSelect) closeMenu();
         }}
       />
       <span className={compact ? "min-w-0 flex-1 truncate font-semibold" : "min-w-0 flex-1"}>
@@ -115,49 +183,26 @@ export function ClinicServiceSelector({
 
   return <div className={compact ? "flex max-w-full flex-wrap items-center gap-1.5" : "space-y-3"} data-testid={`${testId}-selector`}>
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Consultation and procedure services">
-      {!compact && !showPrices && consultations.length > 0 && <span className="w-full text-xs font-semibold text-muted-foreground">Consultation</span>}
-      {consultations.map((service) => option(service))}
-      <details
-        ref={proceduresRef}
-        className={`relative shrink-0 ${compact ? "w-[180px]" : "w-[190px]"}`}
-        open={proceduresOpen}
-        onToggle={(event) => {
-          const open = event.currentTarget.open;
-          setProceduresOpen(open);
-          if (!open) setProcedureSearch("");
-        }}
-      >
-        <summary
-          className={`clinic-service-procedure-trigger flex h-[46px] w-full min-w-0 cursor-pointer list-none items-center gap-2 overflow-hidden border px-3 py-2 text-[15px] font-semibold transition hover:bg-[#f6f8f4] [&::-webkit-details-marker]:hidden ${selectedProcedures.length ? "border-[#b8d2c1] bg-[#edf5ef] text-[#254f43]" : "border-[#dfe7df] bg-white text-[#31483e]"} ${disabled ? "pointer-events-none opacity-60" : ""}`}
-          aria-label={`Procedure menu, ${selectedProcedures.length} selected`}
-          data-testid={`${testId}-procedure-dropdown`}
-          onClick={() => { if (!proceduresOpen) positionProcedureMenu(); }}
-        >
-          <span className="min-w-0 flex-1 truncate">{showPrices ? "Procedures" : "Procedure"}{selectedProcedures.length ? ` (${selectedProcedures.length})` : ""}</span>
-          <ChevronDown className={`shrink-0 transition-transform ${proceduresOpen ? "rotate-180" : ""}`} size={15} aria-hidden="true" />
-        </summary>
-        <div role="group" aria-label="Available procedures" className="clinic-service-procedure-menu z-[100] border border-[#dfe7df] bg-white p-2 shadow-xl" style={procedureMenuPosition}>
-          <label className="clinic-service-procedure-search">
-            <span className="sr-only">Search procedures</span>
-            <input
-              type="search"
-              value={procedureSearch}
-              onChange={(event) => setProcedureSearch(event.target.value)}
-              onKeyDown={(event) => { if (event.key === "Escape") setProceduresOpen(false); }}
-              placeholder="Search procedures…"
-              aria-label="Search procedures"
-              data-testid={`${testId}-procedure-search`}
-            />
-          </label>
-          <div className="clinic-service-procedure-options">
-            {procedures.length === 0
-              ? <p className="p-3 text-sm text-muted-foreground">No active procedures in Clinic Settings.</p>
-              : filteredProcedures.length
-                ? filteredProcedures.map((service) => option(service, true))
-                : <p className="p-3 text-sm text-muted-foreground">No procedures match your search.</p>}
-          </div>
-        </div>
-      </details>
+      {consultations.length > 0 && <ServiceCategoryDropdown
+        category="consultation"
+        services={consultations}
+        selectedIds={selectedIds}
+        disabled={disabled}
+        compact={compact}
+        showPrices={showPrices}
+        testId={testId}
+        renderOption={option}
+      />}
+      {procedures.length > 0 && <ServiceCategoryDropdown
+        category="procedure"
+        services={procedures}
+        selectedIds={selectedIds}
+        disabled={disabled}
+        compact={compact}
+        showPrices={showPrices}
+        testId={testId}
+        renderOption={option}
+      />}
       {consultations.length === 0 && procedures.length === 0 && <p className="text-xs text-muted-foreground">No active services in Clinic Settings.</p>}
     </div>
   </div>;

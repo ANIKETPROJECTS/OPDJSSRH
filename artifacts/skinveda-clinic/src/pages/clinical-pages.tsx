@@ -147,6 +147,17 @@ const blankAppointment = (): AppointmentInput => ({
   isWalkIn: true,
 });
 
+function appointmentTypeFromServices(
+  serviceIds: string[],
+  services: ApiRow[],
+  fallback: AppointmentInput["type"],
+): AppointmentInput["type"] {
+  const selected = services.filter((service) => serviceIds.includes(text(service.id)));
+  if (selected.some((service) => text(service.category).toLowerCase() !== "consultation")) return "Procedure";
+  if (selected.some((service) => /follow[- ]?up/i.test(text(service.name)))) return "Follow-up";
+  return selected.length ? "New consultation" : fallback;
+}
+
 function pageFrame(children: ReactNode) {
   return <div className="w-full px-6 pb-12 pt-6 md:px-10">{children}</div>;
 }
@@ -761,6 +772,7 @@ export function AppointmentsPage() {
     const submittedAge = patientAge;
     const submittedAddress = patientAddress.trim();
     if (!form.date || !form.slot) return setError("Choose an appointment date and time.");
+    if (!form.serviceIds?.length) return setError("Select at least one consultation or procedure for this appointment.");
     if (!editingId && !/^\d{10}$/.test(submittedPhone)) return setError("Enter a valid 10-digit phone number.");
     if (!editingId && !submittedName) return setError("Enter the patient name.");
     let patientId = form.patientId;
@@ -812,7 +824,12 @@ export function AppointmentsPage() {
         }
       }
       if (!patientId) return setError("Choose a patient.");
-      const variables = { ...form, patientId, isWalkIn: false };
+      const variables = {
+        ...form,
+        patientId,
+        type: appointmentTypeFromServices(form.serviceIds ?? [], clinicServices, form.type),
+        isWalkIn: false,
+      };
       if (editingId) await updateAppointment.mutateAsync({ id: editingId, data: variables });
       else await createAppointment.mutateAsync({ data: variables });
       notifySuccess(editingId ? "Appointment rescheduled." : "Appointment saved.");
@@ -940,20 +957,7 @@ export function AppointmentsPage() {
             <section className="space-y-4">
               <h2 className="appointment-form-section-title">Appointment details</h2>
               <div className="grid gap-5 md:grid-cols-2">
-                <Field label="Appointment type"><ClinicDropdown
-                  className="appointment-type-dropdown"
-                  ariaLabel="Appointment type"
-                  testId="appointment-type-dropdown"
-                  placeholder="Choose appointment type"
-                  value={form.type}
-                  options={[
-                    { value: "New consultation", label: "Consultation" },
-                    { value: "Procedure", label: "Procedure" },
-                    { value: "Follow-up", label: "Follow-up" },
-                  ]}
-                  onChange={(value) => setForm((current) => ({ ...current, type: value as AppointmentInput["type"] }))}
-                /></Field>
-                <div className="appointment-date-time-group">
+                <div className="appointment-date-time-group md:col-span-2">
                   <Field label="Date"><input className="input-control !rounded-none" type="date" required value={form.date} onChange={(event) => setForm((current) => ({ ...current, date: event.target.value, slot: null }))} /></Field>
                   <Field label="Time"><input className="input-control !rounded-none" type="time" required value={form.slot ?? ""} onChange={(event) => setForm((current) => ({ ...current, slot: event.target.value || null }))} /></Field>
                 </div>
@@ -993,7 +997,7 @@ export function AppointmentsPage() {
             </section>
             {error && <ErrorNotice error={error} fallback="Appointment could not be saved." />}
             <div className="appointment-form-actions flex flex-wrap gap-3 border-t border-border pt-4">
-              <Button type="submit" variant="primary" disabled={createPatient.isPending || updatePatient.isPending || createAppointment.isPending || updateAppointment.isPending || (!editingId && (patientsQuery.isLoading || patientsQuery.isError))}><Plus size={16} />{editingId ? "Save changes" : "Save appointment"}</Button>
+              <Button type="submit" variant="primary" disabled={createPatient.isPending || updatePatient.isPending || createAppointment.isPending || updateAppointment.isPending || clinicSettingsQuery.isLoading || clinicSettingsQuery.isError || (!editingId && (patientsQuery.isLoading || patientsQuery.isError))}><Plus size={16} />{editingId ? "Save changes" : "Save appointment"}</Button>
               <Button type="button" onClick={() => { setEditingId(""); setError(""); setFormOpen(false); }}>Cancel</Button>
             </div>
           </form>
