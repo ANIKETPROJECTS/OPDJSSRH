@@ -619,6 +619,10 @@ export function AppointmentsPage() {
   const sessionQuery = useGetAdminSession();
   const doctorOnly = sessionQuery.data?.profile === "doctor";
   const isAdmin = sessionQuery.data?.role === "admin";
+  const canDeleteAppointments = isAdmin || (
+    (sessionQuery.data?.role === "receptionist" || sessionQuery.data?.profile === "receptionist") &&
+    sessionQuery.data.modules.includes("appointments")
+  );
   const [view, setView] = useState<"day" | "week" | "month">(() => {
     const initial = new URLSearchParams(window.location.search).get("view");
     return initial === "week" || initial === "month" ? initial : "day";
@@ -681,7 +685,7 @@ export function AppointmentsPage() {
     followupSearch,
     range: null,
   });
-  const appointmentsQuery = useListAppointments(range);
+  const appointmentsQuery = useListAppointments({ ...range, hidePrescribed: true });
   const patientsQuery = useListPatients({});
   const clinicSettingsQuery = useGetClinicSettings();
   const appointmentOptionsQuery = useGetAppointmentOptions();
@@ -873,7 +877,7 @@ export function AppointmentsPage() {
       };
       if (editingId) await updateAppointment.mutateAsync({ id: editingId, data: variables });
       else await createAppointment.mutateAsync({ data: variables });
-      notifySuccess(editingId ? "Appointment rescheduled." : "Appointment saved.");
+      notifySuccess(editingId ? "Appointment updated." : "Appointment saved.");
       setDate(form.date);
       setSection("schedule");
       setFormOpen(false);
@@ -951,7 +955,7 @@ export function AppointmentsPage() {
       id: text(appointment._id),
       patientName: patientDisplayName(patient, "this patient"),
       date: text(appointment.date),
-      time: text(appointment.slot) || text(appointment.scheduledSlot) || (appointment.isWalkIn ? text(appointment.token, "Walk-in") : ""),
+      time: text(appointment.slot) || text(appointment.scheduledSlot),
     });
   }
   function confirmDeleteAppointment() {
@@ -972,7 +976,7 @@ export function AppointmentsPage() {
       {formOpen ? (
         <section className="space-y-5" data-testid="appointment-form-page">
           <PageTitle
-            title={editingId ? "Reschedule appointment" : "New appointment"}
+            title={editingId ? "Edit appointment" : "New appointment"}
           />
           <form onSubmit={save} className="space-y-6">
             <section className="space-y-4">
@@ -1050,7 +1054,7 @@ export function AppointmentsPage() {
                               return { ...current, serviceIds: [...next] };
                             })}
                           />}
-                      {editingId && form.bookingKey && <p className="text-sm text-muted-foreground">Paid services cannot be changed while rescheduling.</p>}
+                      {editingId && form.bookingKey && <p className="text-sm text-muted-foreground">Paid services cannot be changed while editing.</p>}
                       {selectedAppointmentServices.length > 0 && <div className="flex flex-wrap gap-2" aria-label="Selected appointment services" data-testid="selected-appointment-services">
                         {selectedAppointmentServices.map((service) => <span key={text(service.id)} className="inline-flex min-h-8 items-center gap-1.5 border border-[#dfe7df] bg-[#f7faf6] px-2.5 text-xs font-medium">
                           {displayServiceName(service.name)} <span className="font-mono text-primary">{money(number(service.feePaise))}</span>
@@ -1106,7 +1110,7 @@ export function AppointmentsPage() {
             const day = new Date(`${range.from}T12:00:00Z`); day.setUTCDate(day.getUTCDate() + index);
             const dayKey = day.toISOString().slice(0, 10);
             const dayAppointments = appointmentFilteredRows.filter((item) => text(item.date) === dayKey);
-            return <button key={dayKey} type="button" aria-label={`${displayDate(dayKey)}, ${dayAppointments.length} appointments`} onClick={() => { setDate(dayKey); setView("day"); }} className={`appointment-calendar-day${dayKey === date ? " is-selected" : ""}${view === "month" && dayKey.slice(0, 7) !== date.slice(0, 7) ? " is-outside-month" : ""}`}><span className="appointment-calendar-day-number">{day.getUTCDate()}</span>{dayAppointments.slice(0, 2).map((item) => <span key={text(item._id)} className="appointment-calendar-day-event">{text(item.slot) || text(item.token, "Walk-in")} · {patientDisplayName(record(item.patientId))}{number(item.sessionNumber) > 0 ? ` · ${number(item.sessionNumber)}/${number(item.sessionCount)}` : ""}</span>)}{dayAppointments.length > 2 && <span className="appointment-calendar-day-more">+{dayAppointments.length - 2} more</span>}</button>;
+            return <button key={dayKey} type="button" aria-label={`${displayDate(dayKey)}, ${dayAppointments.length} appointments`} onClick={() => { setDate(dayKey); setView("day"); }} className={`appointment-calendar-day${dayKey === date ? " is-selected" : ""}${view === "month" && dayKey.slice(0, 7) !== date.slice(0, 7) ? " is-outside-month" : ""}`}><span className="appointment-calendar-day-number">{day.getUTCDate()}</span>{dayAppointments.slice(0, 2).map((item) => <span key={text(item._id)} className="appointment-calendar-day-event">{text(item.slot) || text(item.scheduledSlot) || "N/A"} · {patientDisplayName(record(item.patientId))}{number(item.sessionNumber) > 0 ? ` · ${number(item.sessionNumber)}/${number(item.sessionCount)}` : ""}</span>)}{dayAppointments.length > 2 && <span className="appointment-calendar-day-more">+{dayAppointments.length - 2} more</span>}</button>;
           })}</div>
         </div></div>}
         {appointmentsQuery.isLoading ? <LoadingBlock /> : appointmentsQuery.isError ? <ErrorNotice error={appointmentsQuery.error} fallback="Appointments could not be loaded." /> : appointmentFilteredRows.length === 0 ? <EmptyState title={appointmentSearch ? "No matching appointments" : "No appointments in this range"} detail={appointmentSearch ? "Try a different patient name, phone, visit type, or note." : "Select New appointment to book a visit or add a walk-in."} /> : <>
@@ -1121,12 +1125,12 @@ export function AppointmentsPage() {
             }), appointmentSourceRoute);
             return <tr key={text(appointment._id)}>
               <td>{displayDate(appointment.date)}</td>
-              <td>{text(appointment.slot) || text(appointment.scheduledSlot) || (appointment.isWalkIn ? text(appointment.token, "Walk-in") : "—")}</td>
+              <td>{text(appointment.slot) || text(appointment.scheduledSlot) || "N/A"}</td>
               <td><Link href={routeWithSource(`/patients/${text(patient._id)}`, appointmentSourceRoute)} className="font-semibold hover:text-primary">{patientDisplayName(patient, "Unknown patient")}</Link> <DemoTag value={patient.isDemo || appointment.isDemo} />{Array.isArray(patient.allergies) && patient.allergies.length > 0 && <div className="mt-1 text-sm font-semibold text-destructive">Allergies: {(patient.allergies as string[]).join(", ")}</div>}</td>
               <td>{appointmentServices.length > 0
                 ? <span data-testid={`text-appointment-services-${text(appointment._id)}`}>{appointmentServices.map((service) => displayServiceName(service.name)).join(", ")}</span>
                 : "—"}{number(appointment.sessionNumber) > 0 && <span className="mt-1 block text-xs font-semibold text-primary" data-testid={`text-treatment-session-${text(appointment._id)}`}>Session {number(appointment.sessionNumber)} of {number(appointment.sessionCount)}</span>}</td>
-              <td>{text(appointment.note) || "—"}{text(appointment.doctorName) && <div className="text-xs text-muted-foreground">Doctor: {text(appointment.doctorName)}</div>}{text(appointment.referralSource) && <div className="text-xs text-muted-foreground">Reference: {text(appointment.referralSource)}</div>}</td>
+              <td>{text(appointment.note) || "—"}</td>
               <td>{doctorOnly
                 ? <span className="font-medium">{text(appointment.status)}</span>
                 : <Select aria-label={`Status for ${patientDisplayName(patient, "patient")}`} className="appointment-status-select" value={text(appointment.status)} onChange={(value) => changeStatus(text(appointment._id), value as AppointmentStatusInput["status"])} disabled={updateStatus.isPending}><option>Booked</option><option>Waiting</option><option>In consultation</option><option>Completed</option><option>Cancelled</option><option>No-show</option></Select>}
@@ -1141,7 +1145,7 @@ export function AppointmentsPage() {
                     data-testid={`button-create-prescription-from-appointment-${text(appointment._id)}`}
                   ><img src={prescriptionsNavIcon} className="h-5 w-5 object-contain" alt="" aria-hidden="true" />Create prescription</Link>
                 </div>
-                : <div className="appointment-row-actions"><Button type="button" onClick={() => reschedule(appointment)} disabled={["Completed", "Cancelled"].includes(text(appointment.status))}>Reschedule</Button>{isAdmin && <button type="button" className="icon-button" aria-label={`Delete appointment for ${patientDisplayName(patient, "patient")}`} title="Delete appointment and linked records" disabled={deleteAppointment.isPending} onClick={() => requestAppointmentDelete(appointment)}><img src={`${import.meta.env.BASE_URL}icons/patient-delete.png`} className="h-5 w-5 object-contain" alt="" /></button>}</div>}
+                : <div className="appointment-row-actions"><Button type="button" data-testid={`button-edit-appointment-${text(appointment._id)}`} onClick={() => reschedule(appointment)} disabled={["Completed", "Cancelled"].includes(text(appointment.status))}>Edit</Button>{canDeleteAppointments && <button type="button" className="icon-button" aria-label={`Delete appointment for ${patientDisplayName(patient, "patient")}`} title="Delete appointment and linked records" data-testid={`button-delete-appointment-${text(appointment._id)}`} disabled={deleteAppointment.isPending} onClick={() => requestAppointmentDelete(appointment)}><img src={`${import.meta.env.BASE_URL}icons/patient-delete.png`} className="h-5 w-5 object-contain" alt="" /></button>}</div>}
               </td>
             </tr>;
           })}

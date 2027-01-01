@@ -596,6 +596,10 @@ paths:
         - in: query
           name: status
           schema: { type: string }
+        - in: query
+          name: hidePrescribed
+          description: Exclude appointments that already have a direct prescription; treatment-course sessions remain visible until individually prescribed.
+          schema: { type: boolean }
       responses:
         "200":
           description: Appointment records
@@ -678,7 +682,7 @@ paths:
         "404":
           description: Appointment not found
         "403":
-          description: Admin access required
+          description: Admin or Reception access with appointment module permission required
         "409":
           description: Linked records could not be safely resolved
   /appointments/{id}/status:

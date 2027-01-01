@@ -7,7 +7,7 @@ When an appointment belongs to a treatment course, deleting it removes every ses
 
 **Why:** The user explicitly chose to delete the entire treatment course and its linked bills when deleting an appointment.
 
-**How to apply:** Keep the cascade atomic and available only to Admin. Before confirmation, explain the full scope.
+**How to apply:** Allow Admin and Reception accounts with appointment-module access to use the atomic cascade. Before confirmation, explain the full scope.
 
 Preserve current batch quantities and stock movement totals when deleting billing records. Remove the deleted invoice links and invoice-specific movement text; do not silently add medicine back to stock.
 

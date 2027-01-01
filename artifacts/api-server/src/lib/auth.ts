@@ -1,7 +1,7 @@
 import type { RequestHandler } from "express";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 import { AdminModel, ReceptionistAccountModel, StaffAccountModel } from "../modules/accounts/models";
-import { canAccessPrescriptionAuthoring, isAdministratorRole } from "./auth-role.mjs";
+import { canAccessPrescriptionAuthoring, canDeleteAppointmentCascade, isAdministratorRole } from "./auth-role.mjs";
 import { sameOriginMutationAllowed } from "./same-origin-request.mjs";
 import {
   clearSessionCookieOptions,
@@ -160,6 +160,14 @@ export const requireSession: RequestHandler = async (req, res, next) => {
 export const requireAdmin: RequestHandler = (req, res, next) => {
   if (!isAdministratorRole(req.admin?.role)) {
     res.status(403).json({ error: "Administrator access is required." });
+    return;
+  }
+  next();
+};
+
+export const requireAdminOrReceptionist: RequestHandler = (req, res, next) => {
+  if (!canDeleteAppointmentCascade(req.admin?.role, req.admin?.profile)) {
+    res.status(403).json({ error: "Administrator or Reception access is required." });
     return;
   }
   next();

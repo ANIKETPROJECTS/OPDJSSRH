@@ -23,7 +23,7 @@ import {
   templateInput,
 } from "../lib/clinical-validation";
 import { addDays, clinicDate, nextPrescriptionNumber, nextSequence, serialize } from "../lib/clinic-utils";
-import { requireAdmin, requireDoctorOrAdmin, requirePrescriptionAuthoringAccess } from "../lib/auth";
+import { requireAdmin, requireAdminOrReceptionist, requireDoctorOrAdmin, requirePrescriptionAuthoringAccess } from "../lib/auth";
 import { treatmentSessionDates } from "../lib/treatment-sessions.mjs";
 const router: IRouter = Router();
 const appointmentStatuses = ["Booked", "Waiting", "In consultation", "Completed", "Cancelled", "No-show"];
@@ -370,7 +370,18 @@ router.get("/appointments", async (req, res): Promise<void> => {
     .sort({ date: 1, slot: 1, createdAt: 1 })
     .limit(1000)
     .lean();
-  res.json({ items: serialize(appointments), total: appointments.length });
+  const hidePrescribed = req.query.hidePrescribed === "true";
+  const prescribedAppointmentIds = hidePrescribed && appointments.length
+    ? new Set((await PrescriptionModel.distinct("appointmentId", {
+      appointmentId: { $in: appointments.map((appointment) => appointment._id) },
+    })).map(String))
+    : new Set<string>();
+  // Treatment-course sessions stay on the schedule until their own appointment
+  // receives a prescription; the shared course prescription alone does not hide them.
+  const visibleAppointments = hidePrescribed
+    ? appointments.filter((appointment) => !prescribedAppointmentIds.has(String(appointment._id)))
+    : appointments;
+  res.json({ items: serialize(visibleAppointments), total: visibleAppointments.length });
 });
 
 router.post("/appointments", async (req, res): Promise<void> => {
@@ -538,7 +549,7 @@ router.put("/appointments/:id", async (req, res): Promise<void> => {
   res.json(serialize(existing.toObject()));
 });
 
-router.delete("/appointments/:id", requireAdmin, async (req, res): Promise<void> => {
+router.delete("/appointments/:id", requireAdminOrReceptionist, async (req, res): Promise<void> => {
   const appointmentId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
   if (!validId(appointmentId)) {
     res.status(404).json({ error: "Appointment not found." });

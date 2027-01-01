@@ -5,7 +5,7 @@
 - [Clinic service tax policy](clinic-service-tax-policy.md) — Configured clinic services have no GST on new bills; retain medicine GST and historical bill values.
 - [Appointment service capture](appointment-service-capture.md) — Reception selects exact clinic services during booking, and linked prescriptions start with those services selected.
 - [Appointment payment policy](appointment-payment-policy.md) — Reception collects full payment, after discount, when booking appointments.
-- [Appointment deletion scope](appointment-deletion-scope.md) — Deleting a treatment appointment removes its full course and linked billing history while preserving physical stock movements.
+- [Appointment deletion scope](appointment-deletion-scope.md) — Admin and Reception may delete a full treatment course and billing history while stock movements remain reconciled.
 - [Prescription medicine prices](prescription-medicine-price-basis.md) — Default medicine invoice price is selected batch MRP; Reception may discount new invoices but cannot exceed MRP or alter issued bills.
 - [Reception prescription and billing permissions](reception-prescription-readonly.md) — Reception can edit unbilled doctor prescriptions but cannot delete them; protect records once invoices exist.
 - [Tablet use for clinic workflows](tablet-workspace.md) — Doctors and receptionists use SkinVeda on tablets, so every module needs touch-friendly portrait and landscape layouts.

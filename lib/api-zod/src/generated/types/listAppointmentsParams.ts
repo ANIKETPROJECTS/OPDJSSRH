@@ -10,4 +10,6 @@ export type ListAppointmentsParams = {
   from?: Date;
   to?: Date;
   status?: string;
+  /** Exclude appointments that already have a direct prescription; treatment-course sessions remain visible until individually prescribed. */
+  hidePrescribed?: boolean;
 };

@@ -680,7 +680,8 @@ export const GetPatientHistoryResponse = zod.object({
 export const ListAppointmentsQueryParams = zod.object({
   "from": zod.date().optional(),
   "to": zod.date().optional(),
-  "status": zod.coerce.string().optional()
+  "status": zod.coerce.string().optional(),
+  "hidePrescribed": zod.coerce.boolean().optional().describe('Exclude appointments that already have a direct prescription; treatment-course sessions remain visible until individually prescribed.')
 })
 
 export const ListAppointmentsResponse = zod.object({

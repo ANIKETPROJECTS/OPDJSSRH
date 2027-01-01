@@ -960,6 +960,8 @@ export type ListAppointmentsParams = {
   from?: string;
   to?: string;
   status?: string;
+  /** Exclude appointments that already have a direct prescription; treatment-course sessions remain visible until individually prescribed. */
+  hidePrescribed?: boolean;
 };
 
 export type GetAppointmentSlotsParams = {
