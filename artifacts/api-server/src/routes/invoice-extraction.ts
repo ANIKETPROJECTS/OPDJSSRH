@@ -27,9 +27,10 @@ const upload = multer({storage: multer.memoryStorage(), limits: {fileSize: 15 * 
 const bad = (message: string, statusCode = 400) => Object.assign(new Error(message), {statusCode});
 function extractionFailure(error: unknown): {message: string; statusCode: number; providerStatus?: number} {
   const detail = error && typeof error === "object" ? error as {statusCode?: number; providerStatus?: number} : {};
-  if (detail.providerStatus === 401 || detail.providerStatus === 403) return {message:"Google Vision denied access. Check the API key and Cloud Vision permissions.",statusCode:503,providerStatus:detail.providerStatus};
-  if (detail.providerStatus === 429) return {message:"Google Vision is temporarily rate limited or has reached its quota.",statusCode:503,providerStatus:429};
-  if (detail.statusCode === 503 && !detail.providerStatus) return {message:"Google Vision is not configured or is temporarily unavailable.",statusCode:503};
+  if (detail.providerStatus === 401 || detail.providerStatus === 403) return {message:"Datalab denied access. Check the Datalab API key and account access.",statusCode:503,providerStatus:detail.providerStatus};
+  if (detail.providerStatus === 429) return {message:"Datalab is temporarily rate limited or has reached its usage limit.",statusCode:503,providerStatus:429};
+  if (detail.statusCode === 504) return {message:"Datalab took too long to process the invoice. Try again.",statusCode:504};
+  if (detail.statusCode === 503 && !detail.providerStatus) return {message:"Datalab is not configured or is temporarily unavailable.",statusCode:503};
   return {message:"The invoice could not be read. Check the file and try again.",statusCode:422,providerStatus:detail.providerStatus};
 }
 const id = (value: string) => {

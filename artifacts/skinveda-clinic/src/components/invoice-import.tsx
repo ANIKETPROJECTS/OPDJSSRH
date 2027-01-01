@@ -80,7 +80,7 @@ export const InvoiceImport = forwardRef<InvoiceImportHandle, InvoiceImportProps>
     {visible && <Panel title="Upload supplier invoice" detail="The invoice will fill the purchase form for review before stock is updated." action={<BackButton fallback="/pharmacy" label="Back to purchases" onClick={onClose} disabled={busy} />}>
       {error && <Notice type="error">{error}</Notice>}
       <p role="note" className="mb-4 border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
-        The invoice is sent to Google Cloud Vision to read its text. Review all populated fields against the original before saving. Upload supplier invoices only, not patient records.
+        Datalab reads the supplier invoice and fills the purchase form. Review all populated fields against the original before saving. Upload supplier invoices only, not patient records.
       </p>
       <Button type="button" onClick={() => {
         if (!fileInputRef.current || busy) return;

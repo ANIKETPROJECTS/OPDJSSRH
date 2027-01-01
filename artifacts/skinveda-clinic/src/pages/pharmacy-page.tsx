@@ -572,7 +572,7 @@ export function PharmacyPage() {
       }
       return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
     };
-    const warnings: string[] = ["Google Vision reads text but can miss or misread fields. Verify every value against the original invoice before saving."];
+    const warnings: string[] = ["Automated extraction can miss or misread invoice details. Verify every value against the original invoice before saving."];
     const supplierData = data.supplier_details;
     const gst = normalize(supplierData.gstin);
     const gstMatches = gst ? supplierRows.filter((supplier) => normalize(supplier.gstin) === gst) : [];
