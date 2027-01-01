@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useAddBillPayment,
@@ -702,16 +703,24 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
              <Button type="submit" variant="primary" disabled={createPending || createPrescriptionInvoices.isPending}><ReceiptText size={15} />{createPrescriptionInvoices.isPending ? "Creating category invoices…" : pharmacyResaleMode ? "Create resale bill" : prescriptionId ? "Create separate invoices" : "Create invoice"}</Button>
           </form>
         </Panel>}
-      {screen === "view" && selectedBill && <div className="billing-preview-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setScreen("list"); }}><section role="dialog" aria-modal="true" aria-labelledby="invoice-preview-title" className="billing-preview-dialog">
-        <div className="rx-preview-toolbar">
-          <div><h2 id="invoice-preview-title">Invoice preview</h2><p>{text(selectedBill.invoiceNo)} · {displayDate(selectedBill.date)}</p></div>
-          <div className="rx-preview-actions"><Button type="button" onClick={() => window.print()}><Printer size={15} />Print</Button><Button type="button" onClick={() => setScreen("list")}>Close</Button></div>
-        </div>
-        {(canRecordPreviewPayment || (selectedBill.status !== "Cancelled" && selectedBill.status !== "Returned" && returnableMedicineLines.length > 0)) && <div className="billing-preview-actionbar">
-          {canRecordPreviewPayment && <Button type="button" data-testid={`pay-invoice-${text(selectedBill._id)}`} onClick={() => addBillPayment(selectedBill)}><CreditCard size={15} />Record payment</Button>}
-          {selectedBill.status !== "Cancelled" && selectedBill.status !== "Returned" && returnableMedicineLines.map((line, index) => <Button key={index} type="button" data-testid={`return-medicine-${text(selectedBill._id)}-${index}`} onClick={() => recordReturn(selectedBill, line)}><RotateCcw size={15} />Return {text(line.name, "medicine")}</Button>)}
-        </div>}
-        <div className="billing-preview-canvas"><div className="billing-preview-paper"><InvoiceReceipt bill={selectedBill} clinic={printClinic} category={pharmacyResaleMode ? "Medicines" : invoiceCategoryLabel(selectedBill, allServiceRows)} /></div></div></section></div>}
+      {screen === "view" && selectedBill && createPortal(
+        <div className="billing-preview-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setScreen("list"); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="invoice-preview-title" className="billing-preview-dialog">
+            <div className="rx-preview-toolbar">
+              <div><h2 id="invoice-preview-title">Invoice preview</h2><p>{text(selectedBill.invoiceNo)} · {displayDate(selectedBill.date)}</p></div>
+              <div className="rx-preview-actions"><Button type="button" onClick={() => window.print()}><Printer size={15} />Print</Button><Button type="button" onClick={() => setScreen("list")}>Close</Button></div>
+            </div>
+            {(canRecordPreviewPayment || (selectedBill.status !== "Cancelled" && selectedBill.status !== "Returned" && returnableMedicineLines.length > 0)) && <div className="billing-preview-actionbar">
+              {canRecordPreviewPayment && <Button type="button" data-testid={`pay-invoice-${text(selectedBill._id)}`} onClick={() => addBillPayment(selectedBill)}><CreditCard size={15} />Record payment</Button>}
+              {selectedBill.status !== "Cancelled" && selectedBill.status !== "Returned" && returnableMedicineLines.map((line, index) => <Button key={index} type="button" data-testid={`return-medicine-${text(selectedBill._id)}-${index}`} onClick={() => recordReturn(selectedBill, line)}><RotateCcw size={15} />Return {text(line.name, "medicine")}</Button>)}
+            </div>}
+            <div className="billing-preview-canvas">
+              <div className="billing-preview-paper"><InvoiceReceipt bill={selectedBill} clinic={printClinic} category={pharmacyResaleMode ? "Medicines" : invoiceCategoryLabel(selectedBill, allServiceRows)} /></div>
+            </div>
+          </section>
+        </div>,
+        document.body,
+      )}
       {(screen === "list" || screen === "view") && <Panel
         title={pharmacyResaleMode ? (invoiceTab === "register" ? "Pharmacy resale bills" : "Resale bill payments") : (invoiceTab === "register" ? "Invoice register" : "Payment history")}
         detail={invoiceTab === "payments" ? "Payments are grouped by the date they were recorded, not the invoice date." : pharmacyResaleMode ? "Standalone patient-linked medicine bills, separate from prescription invoices." : undefined}

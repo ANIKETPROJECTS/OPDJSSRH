@@ -1066,13 +1066,14 @@ select.input-control {
 .billing-page .rounded-xl.border-dashed {
   border-radius: 0 !important;
 }
-.billing-preview-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgb(0 0 0 / .45); padding: 16px; }
-.billing-page .billing-preview-dialog { display: flex; width: min(1120px, 100%); height: calc(100dvh - 32px); max-height: calc(100dvh - 32px); min-height: 0; flex-direction: column; overflow: hidden; background: #f0f3f1; padding: 0; }
+.billing-preview-backdrop { position: fixed; inset: 0; z-index: 1300; display: flex; align-items: center; justify-content: center; background: rgb(0 0 0 / .45); padding: 16px; }
+.billing-preview-dialog { display: flex; width: min(1280px, calc(100vw - 32px)); height: calc(100dvh - 32px); max-height: calc(100dvh - 32px); min-height: 0; flex-direction: column; overflow: hidden; border: 1px solid #d7ded9; border-radius: 0; background: #f0f3f1; padding: 0; }
 .billing-preview-dialog .rx-preview-toolbar { flex: 0 0 auto; }
 .billing-preview-actionbar { display: flex; flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-end; gap: 8px; border-bottom: 1px solid #d8e1dc; background: #fff; padding: 10px 20px; }
 .billing-preview-actionbar button { min-height: 40px; }
-.billing-preview-canvas { min-width: 0; min-height: 0; flex: 1 1 auto; overflow: auto; padding: 24px; overscroll-behavior: contain; }
-.billing-preview-paper { width: min(210mm, 100%); margin: 0 auto; background: white; padding: clamp(20px, 5vw, 48px); box-shadow: 0 2px 12px rgb(0 0 0 / .12); }
+.billing-preview-canvas { display: flex; min-width: 0; min-height: 0; flex: 1 1 auto; justify-content: center; overflow: auto; padding: 20px 24px; overscroll-behavior: contain; }
+.billing-preview-paper { width: min(1120px, 100%); margin: 0 auto; background: transparent; padding: 0; }
+.billing-preview-paper .receipt-document { padding: clamp(18px, 2vw, 28px); }
 .receipt-document { color: #171717; font: 13px/1.4 Arial, sans-serif; border: 1px solid #333; padding: 18px; background: #fff; overflow-wrap: anywhere; }
 .receipt-letterhead { display: grid; grid-template-columns: 145px 1fr; align-items: center; gap: 18px; margin-bottom: 12px; }
 .receipt-letterhead img { width: 145px; max-height: 85px; object-fit: contain; }
@@ -1438,7 +1439,7 @@ select.input-control {
   .rx-preview-toolbar { align-items: flex-start; padding: 14px; }
   .rx-preview-actions { justify-content: flex-start; }
   .billing-preview-backdrop { padding: max(12px, env(safe-area-inset-top)) 8px max(12px, env(safe-area-inset-bottom)); }
-  .billing-page .billing-preview-dialog { width: 100%; height: calc(100dvh - 24px); max-height: calc(100dvh - 24px); }
+  .billing-preview-dialog { width: calc(100vw - 16px); height: calc(100dvh - 24px); max-height: calc(100dvh - 24px); }
   .billing-preview-dialog .rx-preview-toolbar { align-items: flex-start; padding: 12px 14px; }
   .billing-preview-dialog .rx-preview-actions { justify-content: flex-start; }
   .billing-preview-actionbar { justify-content: flex-start; padding: 9px 14px; }
@@ -1447,8 +1448,8 @@ select.input-control {
   .billing-preview-letterhead { align-items: flex-start; flex-wrap: wrap; gap: 12px; }
   .billing-preview-letterhead img { width: 88px; }
   .billing-preview-heading { margin: 16px 0; }
-  .billing-page .billing-preview-paper .data-table th,
-  .billing-page .billing-preview-paper .data-table td { padding: 8px 5px; font-size: 11px; }
+  .billing-preview-paper .data-table th,
+  .billing-preview-paper .data-table td { padding: 8px 5px; font-size: 11px; }
   .rx-preview-warning { padding-right: 14px; padding-left: 14px; }
   .rx-document-canvas { padding: 12px; }
   .rx-document-preview { padding: 5vw; font-size: 11px; }
