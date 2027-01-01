@@ -152,6 +152,9 @@
   button, input, textarea, select { font: inherit; }
   button { cursor: pointer; }
 }
+input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button { margin: 0; -webkit-appearance: none; }
 
 .font-display { font-family: var(--app-font-serif); }
 .app-frame { min-height: 100dvh; background: #ffffff; }
