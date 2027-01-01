@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { RouteLink as Link } from "../components/route-link";
 import { useGetClinicSettings, useGetDashboard, useListAppointments } from "@workspace/api-client-react";
 import { Activity, ArrowRight, CalendarCheck, CalendarDays, ClipboardPlus, Clock3, FileText, Package2, PenLine, ReceiptText, RefreshCw, Users, Wallet, AlertTriangle } from "lucide-react";
-import { DemoTag, StatusPill, money, number, record, rows, text, todayString } from "@/components/clinic-ui";
+import { DemoTag, StatusPill, money, number, patientDisplayName, record, rows, text, todayString } from "@/components/clinic-ui";
 import { DIGITAL_WORKSPACE_ENABLED } from "@/lib/feature-flags";
 
 const refresh = { refetchInterval: 60_000, refetchOnWindowFocus: true };
@@ -83,7 +83,7 @@ export function DashboardPage({ isReceptionist = false }: { isReceptionist?: boo
             const slot = text(visit.slot) || text(visit.scheduledSlot);
             return <div key={text(visit._id)} className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-5 py-4 sm:grid-cols-[80px_minmax(0,1fr)_auto] sm:px-6">
               <div><p className="text-[15px] font-semibold">{slot || "Walk-in"}</p><p className="mt-1 text-[13px] text-muted-foreground">{slot ? "Scheduled" : text(visit.token, "No time")}</p></div>
-              <div className="min-w-0">{patientId ? <Link href={`/patients/${patientId}`} className="text-[15px] font-semibold hover:text-primary hover:underline">{text(patient.name, "Patient")}</Link> : <span className="text-[15px] font-semibold">{text(patient.name, "Patient")}</span>} <DemoTag value={visit.isDemo || patient.isDemo} /><p className="mt-1 truncate text-[13px] text-muted-foreground">{text(visit.type, "Appointment")}{text(patient.patientId) ? ` · ${text(patient.patientId)}` : ""}</p></div>
+              <div className="min-w-0">{patientId ? <Link href={`/patients/${patientId}`} className="text-[15px] font-semibold hover:text-primary hover:underline">{patientDisplayName(patient)}</Link> : <span className="text-[15px] font-semibold">{patientDisplayName(patient)}</span>} <DemoTag value={visit.isDemo || patient.isDemo} /><p className="mt-1 truncate text-[13px] text-muted-foreground">{text(visit.type, "Appointment")}{text(patient.patientId) ? ` · ${text(patient.patientId)}` : ""}</p></div>
               <div className="col-start-2 sm:col-auto"><StatusPill value={text(visit.status, "Booked")} /></div>
             </div>;
           })}{visits.length > 6 && <div className="px-6 py-3 text-sm text-muted-foreground">Showing 6 of {visits.length} appointments. <Link href="/appointments" className="font-semibold text-primary hover:underline">View all</Link></div>}</div>}

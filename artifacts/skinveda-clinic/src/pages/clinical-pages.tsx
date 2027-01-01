@@ -28,6 +28,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popove
 import type {
   AppointmentInput,
   AppointmentStatusInput,
+  PatientCreateInput,
   PatientInput,
   PrescriptionInput,
   HandwritingStroke,
@@ -77,15 +78,20 @@ import {
   money,
   notifySuccess,
   number,
+  patientDisplayName,
   record,
   rows,
   text,
   todayString,
 } from "../components/clinic-ui";
 
-const blankPatient = (): PatientInput => ({
+type PatientTitle = NonNullable<PatientInput["title"]>;
+type PatientDraft = Omit<PatientInput, "title"> & { title: PatientTitle | "" };
+
+const blankPatient = (): PatientDraft => ({
   name: "",
   phone: "",
+  title: "",
   gender: null,
   age: null,
   dob: "",
@@ -277,10 +283,11 @@ function treatmentDatesForPreview(firstDate: string, durationDays: number, frequ
   return dates;
 }
 
-function patientDraftFrom(patient: Record<string, unknown>): PatientInput {
+function patientDraftFrom(patient: Record<string, unknown>): PatientDraft {
   return {
     name: text(patient.name),
     phone: localIndianPhone(patient.phone),
+    title: text(patient.title) as PatientDraft["title"],
     gender: (text(patient.gender) || null) as PatientInput["gender"],
     age: typeof patient.age === "number" ? patient.age : null,
     dob: text(patient.dob),
@@ -413,9 +420,9 @@ export function PatientsPage() {
         <>
         <div className="table-scroll patient-directory-table-wrap"><table className="data-table patient-directory-table"><thead><tr><th>Patient ID</th><th>Name</th><th>Number</th><th>Gender</th><th>Actions</th></tr></thead><tbody>
           {patientPageData.items.map((patient) => <tr key={text(patient._id)}>
-            <td>{text(patient.patientId)}</td><td><Link href={routeWithSource(`/patients/${text(patient._id)}`, directoryRoute)} className="font-semibold hover:text-primary">{text(patient.name)}</Link> <DemoTag value={patient.isDemo} /></td>
+            <td>{text(patient.patientId)}</td><td><Link href={routeWithSource(`/patients/${text(patient._id)}`, directoryRoute)} className="font-semibold hover:text-primary">{patientDisplayName(patient)}</Link> <DemoTag value={patient.isDemo} /></td>
             <td>{displayIndianPhone(patient.phone)}</td><td>{text(patient.gender)}</td>
-            <td><div className="flex items-center gap-2">{[["view", routeWithSource(`/patients/${text(patient._id)}`, directoryRoute), "View"], ["edit", routeWithSource(`/patients/${text(patient._id)}/edit`, directoryRoute), "Edit"]].map(([icon, href, label]) => <Link key={icon} href={href!} className="icon-button" aria-label={`${label} ${text(patient.name)}`} title={label}><img src={`${import.meta.env.BASE_URL}icons/patient-${icon}.png`} className="h-5 w-5 object-contain" alt="" /></Link>)}<button type="button" className="icon-button" aria-label={`Delete ${text(patient.name)}`} title="Delete" disabled={deletePatient.isPending} onClick={() => removePatient(text(patient._id), text(patient.name))}><img src={`${import.meta.env.BASE_URL}icons/patient-delete.png`} className="h-5 w-5 object-contain" alt="" /></button></div></td>
+            <td><div className="flex items-center gap-2">{[["view", routeWithSource(`/patients/${text(patient._id)}`, directoryRoute), "View"], ["edit", routeWithSource(`/patients/${text(patient._id)}/edit`, directoryRoute), "Edit"]].map(([icon, href, label]) => <Link key={icon} href={href!} className="icon-button" aria-label={`${label} ${patientDisplayName(patient)}`} title={label}><img src={`${import.meta.env.BASE_URL}icons/patient-${icon}.png`} className="h-5 w-5 object-contain" alt="" /></Link>)}<button type="button" className="icon-button" aria-label={`Delete ${patientDisplayName(patient)}`} title="Delete" disabled={deletePatient.isPending} onClick={() => removePatient(text(patient._id), patientDisplayName(patient))}><img src={`${import.meta.env.BASE_URL}icons/patient-delete.png`} className="h-5 w-5 object-contain" alt="" /></button></div></td>
           </tr>)}
         </tbody></table></div>
         <Pagination total={patientRows.length} page={patientPageData.page} onPageChange={setPatientPage} id="patients" label="Patients" pageSize={PATIENTS_PER_PAGE} />
@@ -440,7 +447,7 @@ export function PatientsPage() {
 export function PatientFormPage({ id }: { id?: string }) {
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
-  const [draft, setDraft] = useState<PatientInput>(blankPatient());
+  const [draft, setDraft] = useState<PatientDraft>(blankPatient());
   const [loadedId, setLoadedId] = useState("");
   const [formError, setFormError] = useState("");
   const patientQuery = useGetPatient(id ?? "", { query: { enabled: Boolean(id), staleTime: 0, refetchOnWindowFocus: true } });
@@ -461,7 +468,7 @@ export function PatientFormPage({ id }: { id?: string }) {
     setDraft(patientDraftFrom(record(patientQuery.data)));
   }
 
-  function setField<K extends keyof PatientInput>(key: K, value: PatientInput[K]) {
+  function setField<K extends keyof PatientDraft>(key: K, value: PatientDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
   }
   useEffect(() => {
@@ -470,6 +477,7 @@ export function PatientFormPage({ id }: { id?: string }) {
       ...current,
       name: text(matchedPatient.name),
       phone: current.phone,
+      title: text(matchedPatient.title) as PatientDraft["title"],
       gender: (text(matchedPatient.gender) || null) as PatientInput["gender"],
       age: typeof matchedPatient.age === "number" ? matchedPatient.age : null,
       address: text(matchedPatient.address),
@@ -480,6 +488,7 @@ export function PatientFormPage({ id }: { id?: string }) {
     event.preventDefault();
     setFormError("");
     if (!draft.name.trim() || !draft.phone.trim()) return setFormError("Enter the patient name and phone number.");
+    if (!id && !matchedPatient && !draft.title) return setFormError("Choose a patient title before registering.");
     const storedPhone = text(record(patientQuery.data).phone).trim();
     const localPhone = localIndianPhone(draft.phone);
     const phoneUnchanged = Boolean(id && (draft.phone.trim() === storedPhone || localPhone === localIndianPhone(storedPhone)));
@@ -491,9 +500,11 @@ export function PatientFormPage({ id }: { id?: string }) {
       return;
     }
     const mutation = id ? updatePatient : createPatient;
-    const patientData: PatientInput = id
-      ? { ...draft, phone: storedIndianPhone(draft.phone), dob: draft.dob || null }
+    const { title, ...patientDetails } = draft;
+    const patientData: PatientInput | PatientCreateInput = id
+      ? { ...patientDetails, ...(title ? { title } : {}), phone: storedIndianPhone(draft.phone), dob: draft.dob || null }
       : {
+          title: title as PatientCreateInput["title"],
           name: draft.name.trim(),
           phone: storedIndianPhone(draft.phone),
           gender: draft.gender,
@@ -522,6 +533,7 @@ export function PatientFormPage({ id }: { id?: string }) {
       {id && patientQuery.isLoading ? <LoadingBlock /> : (
         <form onSubmit={savePatient} className="patient-editor-form space-y-5">
           <div className="patient-editor-fields grid gap-5 md:grid-cols-2">
+            <Field label="Title"><Select aria-label="Patient title" data-testid="select-patient-title" required={!id && !matchedPatient} value={draft.title} onChange={(value) => setField("title", value as PatientDraft["title"])}><option value="">Choose title</option><option value="Mr">Mr</option><option value="Mrs">Mrs</option><option value="Miss">Miss</option><option value="Baby">Baby</option></Select></Field>
             <Field label="Full name"><input className="input-control !rounded-none" autoComplete="name" value={draft.name} onChange={(event) => setField("name", event.target.value)} required /></Field>
             <Field label="Phone number">
               <div className="patient-phone-input">
@@ -557,7 +569,7 @@ export function PatientRecordPage({ id }: { id: string }) {
 
   return pageFrame(
     <>
-      <PageTitle title={text(activePatient.name, "Patient record")} action={canEditPatient ? <Link href={routeWithSource(`/patients/${id}/edit`, getCurrentAppRoute())} className="button-primary">Edit patient</Link> : undefined} />
+      <PageTitle title={patientDisplayName(activePatient, "Patient record")} action={canEditPatient ? <Link href={routeWithSource(`/patients/${id}/edit`, getCurrentAppRoute())} className="button-primary">Edit patient</Link> : undefined} />
       {patientQuery.isLoading ? <LoadingBlock /> : patientQuery.isError ? <ErrorNotice error={patientQuery.error} fallback="The patient could not be opened." /> : (
         <div className="space-y-6">
           <section className="rounded-xl border border-border bg-white p-5 shadow-sm md:p-7" aria-label="Patient registration details">
@@ -566,6 +578,7 @@ export function PatientRecordPage({ id }: { id: string }) {
               <DemoTag value={activePatient.isDemo} />
             </div>
             <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="rounded-lg border border-border bg-slate-50/70 p-4"><dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Title</dt><dd className="mt-2 text-sm font-medium">{text(activePatient.title) || "Not recorded"}</dd></div>
               <div className="rounded-lg border border-border bg-slate-50/70 p-4"><dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Phone number</dt><dd className="mt-2 break-all text-sm font-medium">{displayIndianPhone(activePatient.phone) || "Not recorded"}</dd></div>
               <div className="rounded-lg border border-border bg-slate-50/70 p-4"><dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Age</dt><dd className="mt-2 text-sm font-medium">{activePatient.age === 0 || typeof activePatient.age === "number" ? `${activePatient.age} years` : "Not recorded"}</dd></div>
               <div className="rounded-lg border border-border bg-slate-50/70 p-4"><dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Gender</dt><dd className="mt-2 text-sm font-medium">{text(activePatient.gender, "Not recorded")}</dd></div>
@@ -613,6 +626,7 @@ export function AppointmentsPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [patientPhone, setPatientPhone] = useState("");
   const [patientName, setPatientName] = useState("");
+  const [patientTitle, setPatientTitle] = useState<PatientDraft["title"]>("");
   const [patientGender, setPatientGender] = useState<PatientInput["gender"]>(null);
   const [patientAge, setPatientAge] = useState<number | null>(null);
   const [patientAddress, setPatientAddress] = useState("");
@@ -690,7 +704,7 @@ export function AppointmentsPage() {
     const patient = record(appointment.patientId);
     const query = appointmentSearch.trim().toLowerCase();
     return !query || [
-      patient.name,
+      patientDisplayName(patient),
       patient.phone,
       appointment.type,
       ...servicesForAppointment(appointment).map((service) => service.name),
@@ -705,7 +719,7 @@ export function AppointmentsPage() {
   const followupFilteredRows = followupRows.filter((followup) => {
     const patient = record(followup.patientId);
     const query = followupSearch.trim().toLowerCase();
-    return !query || [patient.name, patient.phone, followup.followUpDate]
+    return !query || [patientDisplayName(patient), patient.phone, followup.followUpDate]
       .some((value) => text(value).toLowerCase().includes(query));
   });
   const followupPageData = paginate(followupFilteredRows, followupPage, APPOINTMENTS_PER_PAGE);
@@ -746,6 +760,7 @@ export function AppointmentsPage() {
   useEffect(() => {
     if (!matchedAppointmentPatient) return;
     setPatientName(text(matchedAppointmentPatient.name));
+    setPatientTitle(text(matchedAppointmentPatient.title) as PatientDraft["title"]);
     setPatientGender((text(matchedAppointmentPatient.gender) || null) as PatientInput["gender"]);
     setPatientAge(typeof matchedAppointmentPatient.age === "number" ? matchedAppointmentPatient.age : null);
     setPatientAddress(text(matchedAppointmentPatient.address));
@@ -754,7 +769,7 @@ export function AppointmentsPage() {
 
   useEffect(() => {
     const open = () => {
-      setEditingId(""); setError(""); setPatientPhone(""); setPatientName(""); setPatientGender(null); setPatientAge(null); setPatientAddress("");
+      setEditingId(""); setError(""); setPatientPhone(""); setPatientName(""); setPatientTitle(""); setPatientGender(null); setPatientAge(null); setPatientAddress("");
       setForm({ ...blankAppointment(), date, isWalkIn: false }); setFormOpen(true);
     };
     window.addEventListener("skinveda:new-appointment", open);
@@ -768,6 +783,7 @@ export function AppointmentsPage() {
     setError("");
     const submittedPhone = patientPhone;
     const submittedName = patientName.trim();
+    const submittedTitle = patientTitle;
     const submittedGender = patientGender;
     const submittedAge = patientAge;
     const submittedAddress = patientAddress.trim();
@@ -775,6 +791,7 @@ export function AppointmentsPage() {
     if (!form.serviceIds?.length) return setError("Select at least one consultation or procedure for this appointment.");
     if (!editingId && !/^\d{10}$/.test(submittedPhone)) return setError("Enter a valid 10-digit phone number.");
     if (!editingId && !submittedName) return setError("Enter the patient name.");
+    if (!editingId && !submittedTitle) return setError("Choose a patient title before saving the appointment.");
     let patientId = form.patientId;
     let patientCreated = false;
     let patientUpdated = false;
@@ -789,6 +806,7 @@ export function AppointmentsPage() {
           const existingDraft = patientDraftFrom(matched);
           const updatedDraft: PatientInput = {
             ...existingDraft,
+            title: submittedTitle || (existingDraft.title || undefined),
             dob: existingDraft.dob || null,
             name: submittedName,
             phone: storedIndianPhone(submittedPhone),
@@ -798,6 +816,7 @@ export function AppointmentsPage() {
           };
           if (
             updatedDraft.name !== existingDraft.name ||
+            updatedDraft.title !== existingDraft.title ||
             updatedDraft.gender !== existingDraft.gender ||
             updatedDraft.age !== existingDraft.age ||
             updatedDraft.address !== existingDraft.address
@@ -808,6 +827,7 @@ export function AppointmentsPage() {
         } else {
           const result = record(await createPatient.mutateAsync({
             data: {
+              title: submittedTitle as PatientCreateInput["title"],
               name: submittedName,
               phone: storedIndianPhone(submittedPhone),
               gender: submittedGender,
@@ -860,6 +880,7 @@ export function AppointmentsPage() {
     });
     setPatientPhone(text(patient.phone).replace(/\D/g, "").slice(-10));
     setPatientName(text(patient.name));
+    setPatientTitle(text(patient.title) as PatientDraft["title"]);
     setPatientGender((text(patient.gender) || null) as PatientInput["gender"]);
     setPatientAge(typeof patient.age === "number" ? patient.age : null);
     setPatientAddress(text(patient.address));
@@ -870,7 +891,7 @@ export function AppointmentsPage() {
   function changeStatus(id: string, status: AppointmentStatusInput["status"]) {
     if (status === "Cancelled") {
       const appointment = rows(appointmentsQuery.data).find((item) => text(item._id) === id);
-      setCancellationTarget({ id, patientName: text(record(appointment?.patientId).name, "this patient") });
+      setCancellationTarget({ id, patientName: patientDisplayName(record(appointment?.patientId), "this patient") });
       setCancellationReason("");
       setCancellationReasonError("");
       setStatusError("");
@@ -903,7 +924,7 @@ export function AppointmentsPage() {
     setDeleteAppointmentError("");
     setPendingDeleteAppointment({
       id: text(appointment._id),
-      patientName: text(patient.name, "this patient"),
+      patientName: patientDisplayName(patient, "this patient"),
       date: text(appointment.date),
       time: text(appointment.slot) || text(appointment.scheduledSlot) || (appointment.isWalkIn ? text(appointment.token, "Walk-in") : ""),
     });
@@ -938,6 +959,7 @@ export function AppointmentsPage() {
                       const value = event.target.value.replace(/\D/g, "").slice(0, 10);
                       setPatientPhone(value);
                       setPatientName("");
+                      setPatientTitle("");
                       setPatientGender(null);
                       setPatientAge(null);
                       setPatientAddress("");
@@ -946,6 +968,7 @@ export function AppointmentsPage() {
                     }} />
                   </div>
                 </Field>
+                <Field label="Title"><Select aria-label="Patient title" data-testid="select-appointment-patient-title" required={!editingId} disabled={Boolean(editingId)} value={patientTitle} onChange={(value) => setPatientTitle(value as PatientDraft["title"])}><option value="">Choose title</option><option value="Mr">Mr</option><option value="Mrs">Mrs</option><option value="Miss">Miss</option><option value="Baby">Baby</option></Select></Field>
                 <Field label="Patient name"><input className="input-control !rounded-none" required value={patientName} disabled={Boolean(editingId)} onChange={(event) => setPatientName(event.target.value)} /></Field>
                 <Field label="Age"><input className="input-control patient-age-input !rounded-none" type="number" inputMode="numeric" min={0} max={120} step={1} value={patientAge ?? ""} disabled={Boolean(editingId)} onChange={(event) => setPatientAge(event.target.value === "" ? null : Number(event.target.value))} /></Field>
                 <Field label="Gender"><Select className="!rounded-none" value={patientGender ?? ""} disabled={Boolean(editingId)} onChange={(value) => setPatientGender((value || null) as PatientInput["gender"])}><option value="">Not recorded</option><option>Female</option><option>Male</option><option>Other</option></Select></Field>
@@ -1028,7 +1051,7 @@ export function AppointmentsPage() {
             const day = new Date(`${range.from}T12:00:00Z`); day.setUTCDate(day.getUTCDate() + index);
             const dayKey = day.toISOString().slice(0, 10);
             const dayAppointments = appointmentFilteredRows.filter((item) => text(item.date) === dayKey);
-            return <button key={dayKey} type="button" aria-label={`${displayDate(dayKey)}, ${dayAppointments.length} appointments`} onClick={() => { setDate(dayKey); setView("day"); }} className={`appointment-calendar-day${dayKey === date ? " is-selected" : ""}${view === "month" && dayKey.slice(0, 7) !== date.slice(0, 7) ? " is-outside-month" : ""}`}><span className="appointment-calendar-day-number">{day.getUTCDate()}</span>{dayAppointments.slice(0, 2).map((item) => <span key={text(item._id)} className="appointment-calendar-day-event">{text(item.slot) || text(item.token, "Walk-in")} · {text(record(item.patientId).name, "Patient")}{number(item.sessionNumber) > 0 ? ` · ${number(item.sessionNumber)}/${number(item.sessionCount)}` : ""}</span>)}{dayAppointments.length > 2 && <span className="appointment-calendar-day-more">+{dayAppointments.length - 2} more</span>}</button>;
+            return <button key={dayKey} type="button" aria-label={`${displayDate(dayKey)}, ${dayAppointments.length} appointments`} onClick={() => { setDate(dayKey); setView("day"); }} className={`appointment-calendar-day${dayKey === date ? " is-selected" : ""}${view === "month" && dayKey.slice(0, 7) !== date.slice(0, 7) ? " is-outside-month" : ""}`}><span className="appointment-calendar-day-number">{day.getUTCDate()}</span>{dayAppointments.slice(0, 2).map((item) => <span key={text(item._id)} className="appointment-calendar-day-event">{text(item.slot) || text(item.token, "Walk-in")} · {patientDisplayName(record(item.patientId))}{number(item.sessionNumber) > 0 ? ` · ${number(item.sessionNumber)}/${number(item.sessionCount)}` : ""}</span>)}{dayAppointments.length > 2 && <span className="appointment-calendar-day-more">+{dayAppointments.length - 2} more</span>}</button>;
           })}</div>
         </div></div>}
         {appointmentsQuery.isLoading ? <LoadingBlock /> : appointmentsQuery.isError ? <ErrorNotice error={appointmentsQuery.error} fallback="Appointments could not be loaded." /> : appointmentFilteredRows.length === 0 ? <EmptyState title={appointmentSearch ? "No matching appointments" : "No appointments in this range"} detail={appointmentSearch ? "Try a different patient name, phone, visit type, or note." : "Select New appointment to book a visit or add a walk-in."} /> : <>
@@ -1044,26 +1067,26 @@ export function AppointmentsPage() {
             return <tr key={text(appointment._id)}>
               <td>{displayDate(appointment.date)}</td>
               <td>{text(appointment.slot) || text(appointment.scheduledSlot) || (appointment.isWalkIn ? text(appointment.token, "Walk-in") : "—")}</td>
-              <td><Link href={routeWithSource(`/patients/${text(patient._id)}`, appointmentSourceRoute)} className="font-semibold hover:text-primary">{text(patient.name, "Unknown patient")}</Link> <DemoTag value={patient.isDemo || appointment.isDemo} />{Array.isArray(patient.allergies) && patient.allergies.length > 0 && <div className="mt-1 text-sm font-semibold text-destructive">Allergies: {(patient.allergies as string[]).join(", ")}</div>}</td>
+              <td><Link href={routeWithSource(`/patients/${text(patient._id)}`, appointmentSourceRoute)} className="font-semibold hover:text-primary">{patientDisplayName(patient, "Unknown patient")}</Link> <DemoTag value={patient.isDemo || appointment.isDemo} />{Array.isArray(patient.allergies) && patient.allergies.length > 0 && <div className="mt-1 text-sm font-semibold text-destructive">Allergies: {(patient.allergies as string[]).join(", ")}</div>}</td>
               <td>{appointmentServices.length > 0
                 ? <span data-testid={`text-appointment-services-${text(appointment._id)}`}>{appointmentServices.map((service) => displayServiceName(service.name)).join(", ")}</span>
                 : "—"}{number(appointment.sessionNumber) > 0 && <span className="mt-1 block text-xs font-semibold text-primary" data-testid={`text-treatment-session-${text(appointment._id)}`}>Session {number(appointment.sessionNumber)} of {number(appointment.sessionCount)}</span>}</td>
               <td>{text(appointment.note) || "—"}</td>
               <td>{doctorOnly
                 ? <span className="font-medium">{text(appointment.status)}</span>
-                : <Select aria-label={`Status for ${text(patient.name, "patient")}`} className="appointment-status-select" value={text(appointment.status)} onChange={(value) => changeStatus(text(appointment._id), value as AppointmentStatusInput["status"])} disabled={updateStatus.isPending}><option>Booked</option><option>Waiting</option><option>In consultation</option><option>Completed</option><option>Cancelled</option><option>No-show</option></Select>}
+                : <Select aria-label={`Status for ${patientDisplayName(patient, "patient")}`} className="appointment-status-select" value={text(appointment.status)} onChange={(value) => changeStatus(text(appointment._id), value as AppointmentStatusInput["status"])} disabled={updateStatus.isPending}><option>Booked</option><option>Waiting</option><option>In consultation</option><option>Completed</option><option>Cancelled</option><option>No-show</option></Select>}
               </td>
               <td>{doctorOnly
                 ? <div className="appointment-row-actions">
                   <Link
                     href={prescriptionRoute}
                     className="button-secondary"
-                    aria-label={`Create prescription for ${text(patient.name, "patient")}`}
+                    aria-label={`Create prescription for ${patientDisplayName(patient, "patient")}`}
                     title="Create prescription"
                     data-testid={`button-create-prescription-from-appointment-${text(appointment._id)}`}
                   ><img src={prescriptionsNavIcon} className="h-5 w-5 object-contain" alt="" aria-hidden="true" />Create prescription</Link>
                 </div>
-                : <div className="appointment-row-actions"><Button type="button" onClick={() => reschedule(appointment)} disabled={["Completed", "Cancelled"].includes(text(appointment.status))}>Reschedule</Button><button type="button" className="icon-button" aria-label={`Delete appointment for ${text(patient.name, "patient")}`} title="Delete appointment" disabled={deleteAppointment.isPending} onClick={() => requestAppointmentDelete(appointment)}><img src={`${import.meta.env.BASE_URL}icons/patient-delete.png`} className="h-5 w-5 object-contain" alt="" /></button></div>}
+                : <div className="appointment-row-actions"><Button type="button" onClick={() => reschedule(appointment)} disabled={["Completed", "Cancelled"].includes(text(appointment.status))}>Reschedule</Button><button type="button" className="icon-button" aria-label={`Delete appointment for ${patientDisplayName(patient, "patient")}`} title="Delete appointment" disabled={deleteAppointment.isPending} onClick={() => requestAppointmentDelete(appointment)}><img src={`${import.meta.env.BASE_URL}icons/patient-delete.png`} className="h-5 w-5 object-contain" alt="" /></button></div>}
               </td>
             </tr>;
           })}
@@ -1089,13 +1112,13 @@ export function AppointmentsPage() {
             const day = new Date(`${followupCalendarRange.from}T12:00:00Z`); day.setUTCDate(day.getUTCDate() + index);
             const dayKey = day.toISOString().slice(0, 10);
             const dayFollowups = followupFilteredRows.filter((item) => text(item.followUpDate) === dayKey);
-            return <button key={dayKey} type="button" aria-label={`${displayDate(dayKey)}, ${dayFollowups.length} follow-ups`} onClick={() => { setFollowupDate(dayKey); setFollowupView("day"); }} className={`appointment-calendar-day${dayKey === followupDate ? " is-selected" : ""}${followupView === "month" && dayKey.slice(0, 7) !== followupDate.slice(0, 7) ? " is-outside-month" : ""}`}><span className="appointment-calendar-day-number">{day.getUTCDate()}</span>{dayFollowups.slice(0, 2).map((item) => <span key={text(item._id)} className="appointment-calendar-day-event">Follow-up · {text(record(item.patientId).name, "Patient")}</span>)}{dayFollowups.length > 2 && <span className="appointment-calendar-day-more">+{dayFollowups.length - 2} more</span>}</button>;
+            return <button key={dayKey} type="button" aria-label={`${displayDate(dayKey)}, ${dayFollowups.length} follow-ups`} onClick={() => { setFollowupDate(dayKey); setFollowupView("day"); }} className={`appointment-calendar-day${dayKey === followupDate ? " is-selected" : ""}${followupView === "month" && dayKey.slice(0, 7) !== followupDate.slice(0, 7) ? " is-outside-month" : ""}`}><span className="appointment-calendar-day-number">{day.getUTCDate()}</span>{dayFollowups.slice(0, 2).map((item) => <span key={text(item._id)} className="appointment-calendar-day-event">Follow-up · {patientDisplayName(record(item.patientId))}</span>)}{dayFollowups.length > 2 && <span className="appointment-calendar-day-more">+{dayFollowups.length - 2} more</span>}</button>;
           })}</div>
         </div></div>}
         {followupsQuery.isLoading ? <LoadingBlock /> : followupsQuery.isError ? <ErrorNotice error={followupsQuery.error} fallback="Follow-ups could not be loaded." /> : followupFilteredRows.length === 0 ? <EmptyState title={followupSearch ? "No matching follow-ups" : "No follow-ups found"} detail={followupSearch ? "Try a different patient name or phone number." : "Choose another date or range."} /> : <>
           <div className="table-scroll appointment-table-scroll"><table className="data-table appointment-table appointment-followup-table"><thead><tr><th>Patient</th><th>Phone</th><th>Follow-up date</th></tr></thead><tbody>{followupPageData.items.map((followup) => {
           const patient = record(followup.patientId);
-          return <tr key={text(followup._id)}><td className="font-semibold">{text(patient.name)} <DemoTag value={followup.isDemo || patient.isDemo} /></td><td>{text(patient.phone)}</td><td>{displayDate(followup.followUpDate)}</td></tr>;
+          return <tr key={text(followup._id)}><td className="font-semibold">{patientDisplayName(patient)} <DemoTag value={followup.isDemo || patient.isDemo} /></td><td>{text(patient.phone)}</td><td>{displayDate(followup.followUpDate)}</td></tr>;
         })}</tbody></table></div>
           <Pagination total={followupFilteredRows.length} page={followupPageData.page} onPageChange={setFollowupPage} id="appointment-followups" label="Follow-ups" pageSize={APPOINTMENTS_PER_PAGE} />
         </>}
@@ -1220,7 +1243,7 @@ export function PrescriptionsPage() {
   const prescriptions = rows(prescriptionsQuery.data).filter((prescription) => {
     const patient = record(prescription.patientId);
     const query = searchPrescription.trim().toLowerCase();
-    const matches = !query || [patient.name, patient.patientId, patient.phone, prescription.diagnosis].some((value) => text(value).toLowerCase().includes(query));
+    const matches = !query || [patientDisplayName(patient), patient.patientId, patient.phone, prescription.diagnosis].some((value) => text(value).toLowerCase().includes(query));
     const isHandwritten = Boolean(prescription.hasHandwriting);
     const matchesType = prescriptionListType === "handwritten" ? isHandwritten : !isHandwritten;
     const date = text(prescription.createdLocalDate);
@@ -1238,7 +1261,7 @@ export function PrescriptionsPage() {
   const patientOptions = rows(patientsQuery.data)
     .filter((patient) => patient.archived !== true || text(patient._id) === patientId)
     .map((patient) => {
-      const name = text(patient.name, "Patient");
+      const name = patientDisplayName(patient);
       const patientNumber = text(patient.patientId);
       return {
         value: text(patient._id),
@@ -1761,16 +1784,16 @@ export function PrescriptionsPage() {
                return <tr key={text(prescription._id)}>
                  <td>{displayDate(prescription.createdLocalDate)}</td>
                  <td>{text(patient.patientId, "—")}</td>
-                 <td className="font-semibold">{text(patient.name, "Patient")} <DemoTag value={prescription.isDemo || patient.isDemo} /></td>
+                 <td className="font-semibold">{patientDisplayName(patient)} <DemoTag value={prescription.isDemo || patient.isDemo} /></td>
                  <td>{prescriptionTypeLabel(prescription, clinicServices)}</td>
                  <td><div className="prescription-table-actions">
-                   <button type="button" className="icon-button prescription-action-icon" aria-label={`View prescription for ${text(patient.name, "patient")}`} title="View" disabled={Boolean(loadingPrescriptionId)} aria-busy={loadingPrescriptionId === text(prescription._id)} data-testid={`button-view-prescription-${text(prescription._id)}`} onClick={() => void openPrescription(prescription, "view")}>
+                   <button type="button" className="icon-button prescription-action-icon" aria-label={`View prescription for ${patientDisplayName(patient, "patient")}`} title="View" disabled={Boolean(loadingPrescriptionId)} aria-busy={loadingPrescriptionId === text(prescription._id)} data-testid={`button-view-prescription-${text(prescription._id)}`} onClick={() => void openPrescription(prescription, "view")}>
                      {loadingPrescriptionId === text(prescription._id) ? <LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> : <img src={`${import.meta.env.BASE_URL}icons/patient-view.png`} className="h-5 w-5 object-contain" alt="" />}
                    </button>
-                   <button type="button" className="icon-button prescription-action-icon" aria-label={`Edit prescription for ${text(patient.name, "patient")}`} title={billed ? "Billed prescriptions are read-only" : "Edit"} disabled={Boolean(loadingPrescriptionId) || billed} data-testid={`button-edit-prescription-${text(prescription._id)}`} onClick={() => void openPrescription(prescription, "edit")}>
+                   <button type="button" className="icon-button prescription-action-icon" aria-label={`Edit prescription for ${patientDisplayName(patient, "patient")}`} title={billed ? "Billed prescriptions are read-only" : "Edit"} disabled={Boolean(loadingPrescriptionId) || billed} data-testid={`button-edit-prescription-${text(prescription._id)}`} onClick={() => void openPrescription(prescription, "edit")}>
                      <img src={`${import.meta.env.BASE_URL}icons/patient-edit.png`} className="h-5 w-5 object-contain" alt="" />
                    </button>
-                   <button type="button" className="icon-button prescription-action-icon" aria-label={`Print prescription for ${text(patient.name, "patient")}`} title="Print" disabled={Boolean(loadingPrescriptionId)} data-testid={`button-print-prescription-${text(prescription._id)}`} onClick={() => void openPrescription(prescription, "print")}>
+                   <button type="button" className="icon-button prescription-action-icon" aria-label={`Print prescription for ${patientDisplayName(patient, "patient")}`} title="Print" disabled={Boolean(loadingPrescriptionId)} data-testid={`button-print-prescription-${text(prescription._id)}`} onClick={() => void openPrescription(prescription, "print")}>
                      <Printer size={18} aria-hidden="true" />
                    </button>
                  </div></td>

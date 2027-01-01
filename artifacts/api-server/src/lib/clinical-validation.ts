@@ -2,11 +2,13 @@ import { z } from "zod/v4";
 
 const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const optionalText = z.string().trim().max(3000).optional().default("");
+const patientTitle = z.enum(["Mr", "Mrs", "Miss", "Baby"]);
 
 export const patientInput = z
   .object({
     name: z.string().trim().min(1).max(120),
     phone: z.string().trim().min(1).max(30),
+    title: patientTitle.optional(),
     gender: z.enum(["Female", "Male", "Other"]).nullable().optional().default(null),
     age: z.number().int().min(0).max(120).nullable().optional().default(null),
     dob: dateString.nullable().optional(),
@@ -20,6 +22,7 @@ export const patientInput = z
     referralSource: z.string().trim().max(120).optional().default(""),
     notes: optionalText,
   });
+export const patientCreateInput = patientInput.extend({ title: patientTitle });
 
 export const appointmentInput = z.object({
   patientId: z.string().min(1),

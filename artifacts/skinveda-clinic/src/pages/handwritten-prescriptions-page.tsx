@@ -21,11 +21,11 @@ import {
   SelectValue as PatientSelectValue,
 } from "@/components/ui/select";
 import {
-  Button, EmptyState, ErrorNotice, Notice, PageTitle, displayDate, errorMessage, number, record, rows, text, todayString, type ApiRow,
+  Button, EmptyState, ErrorNotice, Notice, PageTitle, displayDate, errorMessage, number, patientDisplayName, record, rows, text, todayString, type ApiRow,
 } from "@/components/clinic-ui";
 import skinVedaLogo from "@assets/image_1796997899164.png";
 
-type Patient = { id: string; code: string; name: string; gender: string; phone: string };
+type Patient = { id: string; code: string; title: string; name: string; gender: string; phone: string };
 type Editor = { id: string | null; patient: Patient | null; date: string; version: number; billed: boolean };
 type SavedSheetDelete = { id: string; patientName: string; version: number };
 type PendingLeave = { type: "new" } | { type: "open"; id: string } | { type: "navigate"; href: string };
@@ -33,7 +33,7 @@ const MAX_HANDWRITING_PAGES = 10;
 
 function toPatient(value: unknown): Patient {
   const p = record(value);
-  return { id: text(p._id) || (typeof value === "string" ? value : ""), code: text(p.patientId), name: text(p.name, "Patient"), gender: text(p.gender), phone: text(p.phone) };
+  return { id: text(p._id) || (typeof value === "string" ? value : ""), code: text(p.patientId), title: text(p.title), name: text(p.name), gender: text(p.gender), phone: text(p.phone) };
 }
 
 function toHandwritingPages(value: unknown, legacy: unknown): HandwritingStroke[][] {
@@ -65,7 +65,7 @@ function tabletWritingMode() {
 
 function SheetHeader({ info, editor, print = false, patientSlot }: { info: ReturnType<typeof clinicInfo>; editor: Editor; print?: boolean; patientSlot?: React.ReactNode }) {
   const mark = (f: { value: string; demo: boolean }) => f.value;
-  const p = editor.patient ?? { id: "", code: "", name: "", gender: "", phone: "" };
+  const p = editor.patient ?? { id: "", code: "", title: "", name: "", gender: "", phone: "" };
   return <div className={print ? "" : "select-none border-b border-[#cfdcd6] bg-[#fbfcfa]"} data-testid="sheet-header" style={print ? { borderBottom: "1px solid #cfdcd6", background: "#fbfcfa", paddingBottom: "2mm" } : undefined}>
     <div className={print ? "" : "grid grid-cols-[76px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-4 pt-4 sm:grid-cols-[100px_minmax(150px,1fr)_minmax(250px,auto)] sm:gap-4 md:px-6"} style={print ? { display: "grid", gridTemplateColumns: "27mm minmax(0,1fr) 65mm", alignItems: "center", gap: "4mm", padding: "4mm 6mm 0" } : undefined}>
       <img src={skinVedaLogo} alt="SkinVeda clinic logo" className={print ? "rx-clinic-logo" : "h-auto max-h-[72px] w-[100px] object-contain"} style={print ? { display: "block", width: "27mm", maxHeight: "18mm", objectFit: "contain" } : undefined} />
@@ -82,7 +82,7 @@ function SheetHeader({ info, editor, print = false, patientSlot }: { info: Retur
     </div>
     <div className={print ? "" : "mx-4 mb-2 mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-t border-[#dfe7e2] pt-3 text-sm sm:mx-6 md:mx-8"} style={print ? { display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: "3mm 8mm", margin: "3mm 6mm 2mm", paddingTop: "3mm", borderTop: "1px solid #dfe7e2", fontSize: "9pt" } : undefined} data-testid="sheet-patient">
       <div className="min-w-0">
-        {patientSlot ?? <p className={print ? "" : "font-semibold"}><b>Name:</b> {p.name}</p>}
+        {patientSlot ?? <p className={print ? "" : "font-semibold"}><b>Name:</b> {patientDisplayName(p)}</p>}
         <p className={print ? "" : "mt-0.5 text-xs text-muted-foreground"}>S/B: {mark(info.doctor)}</p>
         {(p.code || p.phone) && <p className={print ? "" : "mt-1 text-[11px] text-muted-foreground"}>{p.code && <>Patient ID: {p.code}</>}{p.code && p.phone && " · "}{p.phone && <>Phone: {p.phone}</>}</p>}
       </div>
@@ -146,7 +146,7 @@ export function HandwrittenPrescriptionsPage() {
 
   const patients = useMemo(() => rows(patientsQuery.data).filter((p) => p.archived !== true).map(toPatient).filter((p) => p.id), [patientsQuery.data]);
   const saved = useMemo(() => rows(listQuery.data), [listQuery.data]);
-  const visible = saved.filter((r) => { const p = toPatient(r.patientId); const q = filter.trim().toLowerCase(); return !q || p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q); });
+  const visible = saved.filter((r) => { const p = toPatient(r.patientId); const q = filter.trim().toLowerCase(); return !q || patientDisplayName(p).toLowerCase().includes(q) || p.code.toLowerCase().includes(q); });
   const info = clinicInfo(settingsQuery.data);
   const activeServices = settingsQuery.data?.services?.filter((service) => service.active) ?? [];
   const strokes = handwritingPages[currentPageIndex] ?? [];
@@ -333,7 +333,7 @@ export function HandwrittenPrescriptionsPage() {
         <PatientSelectContent position="popper" side="bottom" align="start" sideOffset={4} className="max-h-[min(20rem,var(--radix-select-content-available-height))] w-[var(--radix-select-trigger-width)] min-w-[260px] font-normal">
           {patients.map((p) => (
             <PatientSelectItem key={p.id} value={p.id} data-testid={`option-patient-${p.id}`} className="min-h-11 text-sm font-normal leading-5">
-              {p.name}{p.code ? ` (${p.code})` : ""}{p.phone ? ` · ${p.phone}` : ""}
+              {patientDisplayName(p)}{p.code ? ` (${p.code})` : ""}{p.phone ? ` · ${p.phone}` : ""}
             </PatientSelectItem>
           ))}
         </PatientSelectContent>
@@ -395,12 +395,12 @@ export function HandwrittenPrescriptionsPage() {
                   return <li key={id} className="flex items-stretch gap-2">
                     <button type="button" data-testid={`button-open-${id}`} disabled={Boolean(opening) || Boolean(deletingId) || saving} onClick={() => void openRecord(id)} className={`flex min-h-[60px] min-w-0 flex-1 items-center justify-between gap-2 border px-3 py-2 text-left transition ${active ? "border-primary bg-accent" : "border-border bg-white hover:border-[#9bbdaf]"}`}>
                       <span className="min-w-0">
-                        <span className="block truncate font-semibold">{p.name}</span>
+                        <span className="block truncate font-semibold">{patientDisplayName(p)}</span>
                         <span className="text-xs text-muted-foreground">{displayDate(r.createdLocalDate)}{p.code ? ` · ${p.code}` : ""} · v{number(r.version, 1)}{billed ? " · Billed · read-only" : ""}</span>
                       </span>
                       <span className="text-sm font-semibold text-primary">{opening === id ? "Opening" : billed ? "View" : "Edit"}</span>
                     </button>
-                    <Button type="button" variant="secondary" className="shrink-0 self-center !px-3 text-[#9e3932]" aria-label={`Delete saved sheet for ${p.name}`} title={billed ? "Billed sheets are read-only" : "Delete saved sheet"} data-testid={`button-delete-${id}`} disabled={Boolean(opening) || Boolean(deletingId) || saving || billed} onClick={() => setPendingDelete({ id, patientName: p.name, version: number(r.version, 1) })}><Trash2 size={16} /></Button>
+                    <Button type="button" variant="secondary" className="shrink-0 self-center !px-3 text-[#9e3932]" aria-label={`Delete saved sheet for ${patientDisplayName(p)}`} title={billed ? "Billed sheets are read-only" : "Delete saved sheet"} data-testid={`button-delete-${id}`} disabled={Boolean(opening) || Boolean(deletingId) || saving || billed} onClick={() => setPendingDelete({ id, patientName: patientDisplayName(p), version: number(r.version, 1) })}><Trash2 size={16} /></Button>
                   </li>;
                 })}</ul>}
         </div>

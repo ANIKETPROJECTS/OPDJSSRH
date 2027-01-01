@@ -743,7 +743,7 @@ router.get("/stock/:medicineId/ledger", async (req, res): Promise<void> => {
       .select("invoiceNo date supplierId")
       .lean(),
     BillModel.find({ _id: { $in: billIds } })
-      .populate("patientId", "name patientId")
+      .populate("patientId", "name title patientId")
       .select("invoiceNo date patientId walkInName")
       .lean(),
     BatchModel.find({ medicineId: req.params.medicineId, expiry: { $lt: today } })
@@ -823,7 +823,7 @@ router.get("/bills", async (req, res): Promise<void> => {
   }
   if (typeof req.query.patientId === "string" && validId(req.query.patientId)) filter.patientId = req.query.patientId;
   const bills = await BillModel.find(filter)
-    .populate("patientId", "patientId name phone")
+    .populate("patientId", "patientId title name phone")
     .sort({ date: -1, createdAt: -1 })
     .limit(1000)
     .lean();
@@ -844,7 +844,7 @@ router.get("/bills", async (req, res): Promise<void> => {
 
 router.get("/pharmacy/resale-patients", async (_req, res): Promise<void> => {
   const patients = await PatientModel.find({ archived: { $ne: true } })
-    .select("_id patientId name phone")
+    .select("_id patientId title name phone")
     .sort({ name: 1 })
     .limit(5000)
     .lean();
@@ -881,7 +881,7 @@ router.get("/pharmacy/resale-stock", async (_req, res): Promise<void> => {
 
 router.get("/pharmacy/resale-bills", async (_req, res): Promise<void> => {
   const bills = await BillModel.find({ pharmacyResale: true })
-    .populate("patientId", "patientId name phone")
+    .populate("patientId", "patientId title name phone")
     .sort({ date: -1, createdAt: -1 })
     .limit(1000)
     .lean();
@@ -1276,7 +1276,7 @@ router.get(["/bills/:id", "/pharmacy/resale-bills/:id"], async (req, res): Promi
     return;
   }
   const bill = await BillModel.findById(billId)
-    .populate("patientId", "patientId name phone")
+    .populate("patientId", "patientId title name phone")
     .lean();
   if (!bill || (req.path.startsWith("/pharmacy/resale-bills/") && !bill.pharmacyResale)) {
     res.status(404).json({ error: "Bill not found." });

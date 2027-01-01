@@ -80,6 +80,16 @@ export interface CollectionResponse {
   total: number;
 }
 
+export type PatientInputTitle = typeof PatientInputTitle[keyof typeof PatientInputTitle];
+
+
+export const PatientInputTitle = {
+  Mr: 'Mr',
+  Mrs: 'Mrs',
+  Miss: 'Miss',
+  Baby: 'Baby',
+} as const;
+
 /**
  * @nullable
  */
@@ -97,8 +107,59 @@ export interface PatientInput {
   name: string;
   /** @minLength 1 */
   phone: string;
+  title?: PatientInputTitle;
   /** @nullable */
   gender?: PatientInputGender;
+  /**
+     * @minimum 0
+     * @maximum 120
+     * @nullable
+     */
+  age?: number | null;
+  /** @nullable */
+  dob?: string | null;
+  /** @maxLength 1000 */
+  address?: string;
+  email?: string;
+  bloodGroup?: string;
+  allergies?: string[];
+  medicalHistory?: string;
+  currentMedicines?: string;
+  skinType?: string;
+  referralSource?: string;
+  notes?: string;
+}
+
+export type PatientCreateInputTitle = typeof PatientCreateInputTitle[keyof typeof PatientCreateInputTitle];
+
+
+export const PatientCreateInputTitle = {
+  Mr: 'Mr',
+  Mrs: 'Mrs',
+  Miss: 'Miss',
+  Baby: 'Baby',
+} as const;
+
+/**
+ * @nullable
+ */
+export type PatientCreateInputGender = typeof PatientCreateInputGender[keyof typeof PatientCreateInputGender] | null;
+
+
+export const PatientCreateInputGender = {
+  Female: 'Female',
+  Male: 'Male',
+  Other: 'Other',
+} as const;
+
+export interface PatientCreateInput {
+  /** @minLength 1 */
+  name: string;
+  /** @minLength 1 */
+  phone: string;
+  title: PatientCreateInputTitle;
+  /** @nullable */
+  gender?: PatientCreateInputGender;
   /**
      * @minimum 0
      * @maximum 120

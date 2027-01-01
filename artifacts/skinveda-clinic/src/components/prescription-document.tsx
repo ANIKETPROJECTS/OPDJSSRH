@@ -1,4 +1,4 @@
-import { displayDate, text, type ApiRow } from "./clinic-ui";
+import { displayDate, patientDisplayName, text, type ApiRow } from "./clinic-ui";
 import { HandwritingPreview } from "./prescription-handwriting";
 import type { HandwritingStroke } from "@workspace/api-client-react";
 import skinVedaLogo from "@assets/image_1796997899164.png";
@@ -69,7 +69,7 @@ export function PrescriptionDocument({
       <h3>Patient information</h3>
       <div className="rx-patient-grid">
         <div><span>Patient ID</span><strong>{text(patient.patientId, "—")}</strong></div>
-        <div><span>Patient name</span><strong>{text(patient.name, "Patient")}</strong></div>
+        <div><span>Patient name</span><strong>{patientDisplayName(patient)}</strong></div>
         <div><span>Gender</span><strong>{text(patient.gender, "—")}</strong></div>
         <div><span>Phone number</span><strong>{text(patient.phone, "—")}</strong></div>
       </div>

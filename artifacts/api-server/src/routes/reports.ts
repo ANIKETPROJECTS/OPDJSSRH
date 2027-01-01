@@ -178,7 +178,7 @@ router.get("/reports", async (req, res): Promise<void> => {
 
   if (type === "dues") {
     const [bills, purchases, suppliers, purchaseReturns] = await Promise.all([
-      BillModel.find({ duePaise: { $gt: 0 }, status: { $ne: "Cancelled" } }).populate("patientId", "patientId name").lean(),
+      BillModel.find({ duePaise: { $gt: 0 }, status: { $ne: "Cancelled" } }).populate("patientId", "patientId title name").lean(),
       PurchaseModel.find().populate("supplierId", "name").lean(),
       SupplierModel.find().select("_id name").lean(),
       ReturnModel.find({ type: "purchase" }).select("referenceId amountPaise").lean(),
@@ -203,7 +203,7 @@ router.get("/reports", async (req, res): Promise<void> => {
   }
 
   if (type === "appointments") {
-    const appointments = await AppointmentModel.find({ date: { $gte: from, $lte: to } }).populate("patientId", "patientId name").lean();
+    const appointments = await AppointmentModel.find({ date: { $gte: from, $lte: to } }).populate("patientId", "patientId title name").lean();
     const statusCounts = new Map<string, number>();
     const patientIds = [...new Set(appointments.map((appointment) =>
       String((appointment.patientId as unknown as { _id: mongoose.Types.ObjectId })._id ?? appointment.patientId),

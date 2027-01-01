@@ -25,6 +25,13 @@ export function text(value: unknown, fallback = ""): string {
   return typeof value === "string" ? value : fallback;
 }
 
+export function patientDisplayName(value: unknown, fallback = "Patient"): string {
+  const patient = record(value);
+  const name = text(patient.name).trim();
+  const title = text(patient.title).trim();
+  return [title, name].filter(Boolean).join(" ") || fallback;
+}
+
 export function number(value: unknown, fallback = 0): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }

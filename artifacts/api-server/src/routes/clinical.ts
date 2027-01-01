@@ -13,6 +13,7 @@ import { ClinicSettingsModel } from "../modules/settings/models";
 import {
   appointmentInput,
   appointmentStatusInput,
+  patientCreateInput,
   patientInput,
   prescriptionInput,
   templateInput,
@@ -157,6 +158,7 @@ router.get("/patients", async (req, res): Promise<void> => {
     filter.$or = [
       { patientId: new RegExp(escaped, "i") },
       { name: new RegExp(escaped, "i") },
+      { title: new RegExp(escaped, "i") },
       { phone: new RegExp(phoneSearch, "i") },
     ];
   }
@@ -179,7 +181,7 @@ router.get("/patients", async (req, res): Promise<void> => {
 });
 
 router.post("/patients", async (req, res): Promise<void> => {
-  const parsed = patientInput.safeParse(req.body);
+  const parsed = patientCreateInput.safeParse(req.body);
   if (!parsed.success) {
     invalid(res, parsed.error.issues[0]?.message ?? "Review the patient details.");
     return;
@@ -350,7 +352,7 @@ router.get("/appointments", async (req, res): Promise<void> => {
   const filter: Record<string, unknown> = { date: { $gte: from, $lte: to } };
   if (appointmentStatuses.includes(status)) filter.status = status;
   const appointments = await AppointmentModel.find(filter)
-    .populate("patientId", "patientId name dob phone allergies archived")
+    .populate("patientId", "patientId title name dob phone allergies archived")
     .sort({ date: 1, slot: 1, createdAt: 1 })
     .limit(1000)
     .lean();
@@ -554,7 +556,7 @@ router.get("/followups", async (req, res): Promise<void> => {
     followUpDate: { $gte: from, $lte: to },
   })
     .select("patientId followUpDate isDemo")
-    .populate("patientId", "patientId name phone isDemo")
+    .populate("patientId", "patientId title name phone isDemo")
     .sort({ followUpDate: 1 })
     .lean();
   res.json({ items: serialize(followups), total: followups.length });
@@ -573,7 +575,7 @@ router.get("/prescriptions", async (req, res): Promise<void> => {
   };
   const prescriptions = await PrescriptionModel.find(filter)
     .select("-handwriting -handwritingPages")
-    .populate("patientId", "patientId name phone allergies")
+    .populate("patientId", "patientId title name phone allergies")
     .sort({ createdAt: -1 })
     .limit(500)
     .lean();
@@ -773,7 +775,7 @@ router.get("/prescriptions/:id", async (req, res): Promise<void> => {
     return;
   }
   const prescription = await PrescriptionModel.findById(req.params.id)
-    .populate("patientId", "patientId name phone allergies")
+    .populate("patientId", "patientId title name phone allergies")
     .lean();
   if (!prescription) {
     res.status(404).json({ error: "Prescription not found." });

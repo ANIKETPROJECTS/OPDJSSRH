@@ -501,7 +501,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/PatientInput" }
+              schema: { $ref: "#/components/schemas/PatientCreateInput" }
       responses:
         "201":
           description: Registered patient
@@ -1568,6 +1568,7 @@ components:
       properties:
         name: { type: string, minLength: 1 }
         phone: { type: string, minLength: 1 }
+        title: { type: string, enum: [Mr, Mrs, Miss, Baby] }
         gender: { type: [string, "null"], enum: [Female, Male, Other, null] }
         age: { type: ["integer", "null"], minimum: 0, maximum: 120 }
         dob: { type: ["string", "null"], format: date }
@@ -1581,6 +1582,25 @@ components:
         referralSource: { type: string }
         notes: { type: string }
       required: [name, phone]
+    PatientCreateInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 1 }
+        phone: { type: string, minLength: 1 }
+        title: { type: string, enum: [Mr, Mrs, Miss, Baby] }
+        gender: { type: [string, "null"], enum: [Female, Male, Other, null] }
+        age: { type: ["integer", "null"], minimum: 0, maximum: 120 }
+        dob: { type: ["string", "null"], format: date }
+        address: { type: string, maxLength: 1000 }
+        email: { type: string }
+        bloodGroup: { type: string }
+        allergies: { type: array, items: { type: string } }
+        medicalHistory: { type: string }
+        currentMedicines: { type: string }
+        skinType: { type: string }
+        referralSource: { type: string }
+        notes: { type: string }
+      required: [name, phone, title]
     AppointmentInput:
       type: object
       properties:

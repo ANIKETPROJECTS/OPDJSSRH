@@ -6,12 +6,14 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PatientInputGender } from './patientInputGender';
+import type { PatientInputTitle } from './patientInputTitle';
 
 export interface PatientInput {
   /** @minLength 1 */
   name: string;
   /** @minLength 1 */
   phone: string;
+  title?: PatientInputTitle;
   /** @nullable */
   gender?: PatientInputGender;
   /**

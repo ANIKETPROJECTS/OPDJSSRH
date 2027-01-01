@@ -48,6 +48,7 @@ import {
   notifySuccess,
   money,
   number,
+  patientDisplayName,
   record,
   rows,
   text,
@@ -124,7 +125,7 @@ function sortInvoiceRows(source: ApiRow[]) {
     if (dateOrder) return dateOrder;
     const samePrescription = text(left.prescriptionId) && text(left.prescriptionId) === text(right.prescriptionId);
     if (samePrescription) return rank(left) - rank(right);
-    const nameOrder = text(record(left.patientId).name).localeCompare(text(record(right.patientId).name));
+    const nameOrder = patientDisplayName(record(left.patientId)).localeCompare(patientDisplayName(record(right.patientId)));
     return nameOrder || text(left.invoiceNo).localeCompare(text(right.invoiceNo));
   });
 }
@@ -250,7 +251,7 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
     if (invoiceTab !== "payments" && statusFilter === "all" && Array.isArray(bill.replacedByInvoiceNos) && bill.replacedByInvoiceNos.length > 0) return false;
     const patient = record(bill.patientId);
     const query = search.trim().toLowerCase();
-    const searchable = [bill.invoiceNo, bill.previousInvoiceNo, patient.name, patient.patientId, patient.phone, bill.walkInName];
+    const searchable = [bill.invoiceNo, bill.previousInvoiceNo, patientDisplayName(patient), patient.patientId, patient.phone, bill.walkInName];
     return (!query || searchable.some((value) => text(value).toLowerCase().includes(query))) && (statusFilter === "all" || text(bill.status) === statusFilter);
   });
   const activeBillRows = pharmacyResaleMode ? rows(resaleBillsQuery.data) : rows(billsQuery.data);
@@ -542,7 +543,7 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
         return <tr key={key}>
           <td>{displayDate(first.date)}</td>
           <td>{text(patient.patientId, "—")}</td>
-          <td>{text(patient.name, text(first.walkInName, "Walk-in"))} <DemoTag value={first.isDemo || patient.isDemo} /></td>
+          <td>{patientDisplayName(patient, text(first.walkInName, "Walk-in"))} <DemoTag value={first.isDemo || patient.isDemo} /></td>
           {categories.map((category) => {
             const categoryBills = bills.filter((bill) => {
               const label = invoiceCategoryLabel(bill, allServiceRows);
@@ -580,7 +581,7 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
           return <tr key={`${text(bill._id)}-${index}`}>
             <td>{paymentDateTimeLabel(payment.paidAt)}</td>
             <td><button type="button" className="billing-invoice-link" aria-label={`Open invoice ${text(bill.invoiceNo)}`} title="Open invoice" data-testid={`view-payment-invoice-${text(bill._id)}`} onClick={() => { setSelectedBill(bill); setScreen("view"); }}>{text(bill.invoiceNo)}</button></td>
-            <td>{text(patient.name, text(bill.walkInName, "Walk-in"))}</td>
+            <td>{patientDisplayName(patient, text(bill.walkInName, "Walk-in"))}</td>
             <td>{invoiceCategoryLabel(bill, allServiceRows)}</td>
             <td><strong>{money(number(payment.amountPaise))}</strong></td>
             <td>{text(payment.mode, "—")}</td>
@@ -628,8 +629,8 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
                   {pharmacyResaleMode ? <ClinicDropdown
                     options={patientRows.map((patient) => ({
                       value: text(patient._id),
-                      label: `${text(patient.patientId)} · ${text(patient.name)}${demoSuffix(patient.isDemo)}`,
-                      searchText: `${text(patient.patientId)} ${text(patient.name)} ${text(patient.phone)}`,
+                      label: `${text(patient.patientId)} · ${patientDisplayName(patient)}${demoSuffix(patient.isDemo)}`,
+                      searchText: `${text(patient.patientId)} ${patientDisplayName(patient)} ${text(patient.phone)}`,
                     }))}
                     value={patientId}
                     onChange={(value) => { setPatientId(value); setPrescriptionId(""); }}
@@ -642,12 +643,12 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
                     disabled={resalePatientsQuery.isLoading}
                   /> : <Select value={patientId} onChange={(value) => { setPatientId(value); setPrescriptionId(""); }}>
                     <option value="">Walk-in / no patient selected</option>
-                    {patientRows.map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}{demoSuffix(patient.isDemo)}</option>)}
+                    {patientRows.map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {patientDisplayName(patient)}{demoSuffix(patient.isDemo)}</option>)}
                   </Select>}
                 </Field>
                {!pharmacyResaleMode && !patientId && <Field label="Walk-in customer name"><input className="input-control" value={walkInName} onChange={(event) => setWalkInName(event.target.value)} /></Field>}
             </div>
-             {!pharmacyResaleMode && <Field label="Create from saved prescription (optional)"><Select value={prescriptionId} onChange={loadPrescription}><option value="">Choose a prescription</option>{prescriptionRows.map((prescription) => <option key={text(prescription._id)} value={text(prescription._id)}>{text(record(prescription.patientId).name, "Patient")} · {displayDate(prescription.createdLocalDate)} · {text(prescription.diagnosis, "Prescription")}</option>)}</Select></Field>}
+              {!pharmacyResaleMode && <Field label="Create from saved prescription (optional)"><Select value={prescriptionId} onChange={loadPrescription}><option value="">Choose a prescription</option>{prescriptionRows.map((prescription) => <option key={text(prescription._id)} value={text(prescription._id)}>{patientDisplayName(record(prescription.patientId))} · {displayDate(prescription.createdLocalDate)} · {text(prescription.diagnosis, "Prescription")}</option>)}</Select></Field>}
              {!pharmacyResaleMode && prescriptionId ? <div className="space-y-3">
               <Notice type="info">Saved prescriptions create separate Consultation, Procedure and Medicines invoices where applicable. Record payment on each invoice after creation.</Notice>
               <div className="rounded-xl border border-border bg-[#fbfaf7] p-4">
@@ -713,7 +714,7 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
         </div>}
         <div className="billing-preview-canvas"><article className="billing-preview-paper">
         <header className="billing-preview-letterhead"><img src={skinVedaLogo} alt="SkinVeda clinic logo" /><div><strong>{text(printClinic.name, "SkinVeda Skin, Hair and Laser Clinic")}</strong><p>{text(printClinic.address)}</p><p>{text(printClinic.phone)}</p>{text(printClinic.gstin) && <p>GSTIN: {text(printClinic.gstin)}</p>}</div></header>
-        <div className="billing-preview-heading"><div><h2>{pharmacyResaleMode ? "Pharmacy resale bill" : `${invoiceCategoryLabel(selectedBill, allServiceRows)} invoice`}</h2><p>{text(record(selectedBill.patientId).name, text(selectedBill.walkInName, "Walk-in"))}</p><p className="billing-preview-patient-meta">{[text(record(selectedBill.patientId).patientId), text(record(selectedBill.patientId).phone)].filter(Boolean).join(" · ")}</p></div><div><strong>{text(selectedBill.invoiceNo)}</strong><p>{displayDate(selectedBill.date)}</p></div></div>
+        <div className="billing-preview-heading"><div><h2>{pharmacyResaleMode ? "Pharmacy resale bill" : `${invoiceCategoryLabel(selectedBill, allServiceRows)} invoice`}</h2><p>{patientDisplayName(record(selectedBill.patientId), text(selectedBill.walkInName, "Walk-in"))}</p><p className="billing-preview-patient-meta">{[text(record(selectedBill.patientId).patientId), text(record(selectedBill.patientId).phone)].filter(Boolean).join(" · ")}</p></div><div><strong>{text(selectedBill.invoiceNo)}</strong><p>{displayDate(selectedBill.date)}</p></div></div>
         <div className="table-scroll"><table className="data-table"><thead><tr><th>Item</th><th>Quantity</th><th>Rate</th><th>GST</th><th>Amount</th></tr></thead><tbody>{(Array.isArray(selectedBill.lines) ? selectedBill.lines as ApiRow[] : []).map((line, index) => <tr key={index}><td>{text(line.name)}{Boolean(line.priceIncludesGst) && <span className="block text-xs text-muted-foreground">MRP (tax included)</span>}</td><td>{number(line.quantity)}</td><td>{money(number(line.unitPricePaise))}{Boolean(line.priceIncludesGst) && <span className="block text-xs text-muted-foreground">MRP</span>}</td><td>{money(number(line.gstPaise))}{Boolean(line.priceIncludesGst) && <span className="block text-xs text-muted-foreground">included</span>}</td><td>{money(number(line.totalPaise))}</td></tr>)}</tbody></table></div>
         <div className="billing-preview-totals"><p><span>Discount</span><strong>{money(number(selectedBill.discountPaise))}</strong></p><p><span>GST</span><strong>{money(number(selectedBill.gstPaise))}</strong></p><p className="billing-preview-grand-total"><span>Total</span><strong>{money(number(selectedBill.totalPaise))}</strong></p><p><span>Paid</span><strong>{money(number(selectedBill.paidPaise))}</strong></p><p><span>Due</span><strong>{money(number(selectedBill.duePaise))}</strong></p><p><span>Status</span><strong>{text(selectedBill.status)}</strong></p></div>
         </article></div></section></div>}
@@ -762,7 +763,7 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
         <section className="rx-section">
           <h3>Patient information</h3>
           <div className="rx-patient-grid">
-            <div className="rx-patient-name"><span>Patient name</span><strong>{text(record(selectedBill.patientId).name, text(selectedBill.walkInName, "Walk-in"))}</strong></div>
+            <div className="rx-patient-name"><span>Patient name</span><strong>{patientDisplayName(record(selectedBill.patientId), text(selectedBill.walkInName, "Walk-in"))}</strong></div>
             <div><span>Patient ID</span><strong>{text(record(selectedBill.patientId).patientId) || "—"}</strong></div>
             <div><span>Phone</span><strong>{text(record(selectedBill.patientId).phone) || "—"}</strong></div>
             <div><span>Payment status</span><strong>{text(selectedBill.status)}</strong></div>

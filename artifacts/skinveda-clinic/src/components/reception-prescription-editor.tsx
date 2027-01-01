@@ -1,4 +1,4 @@
-import { displayDate, record, text, type ApiRow } from "./clinic-ui";
+import { displayDate, patientDisplayName, record, text, type ApiRow } from "./clinic-ui";
 
 function Value({ label, value, testId }: { label: string; value: unknown; testId?: string }) {
   const content = text(value);
@@ -25,7 +25,7 @@ export function ReceptionPrescriptionDetail({ prescription, patient, services }:
   return <div className="prescription-review-details" data-testid="panel-review-prescription-details">
     <section className="prescription-review-section" data-testid="section-review-patient-editor">
       <dl className="prescription-review-patient-grid">
-        <Value label="Name" value={patient.name} testId="text-review-patient-name" />
+        <Value label="Name" value={patientDisplayName(patient)} testId="text-review-patient-name" />
         <Value label="Patient ID" value={patient.patientId} />
         <Value label="Phone" value={patient.phone} />
         <Value label="Gender" value={patient.gender} />

@@ -51,6 +51,7 @@ import type {
   LoginCredentials,
   MedicineInput,
   PasswordChangeInput,
+  PatientCreateInput,
   PatientInput,
   PaymentInput,
   PhoneInvoiceUploadInput,
@@ -2054,14 +2055,14 @@ export const getCreatePatientUrl = () => {
 /**
  * @summary Register a patient
  */
-export const createPatient = async (patientInput: PatientInput, options?: Parameters<typeof customFetch>[1]): Promise<RecordResponse> => {
+export const createPatient = async (patientCreateInput: PatientCreateInput, options?: Parameters<typeof customFetch>[1]): Promise<RecordResponse> => {
 
   return customFetch<RecordResponse>(getCreatePatientUrl(),
   {
     ...options,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(patientInput)
+    body: JSON.stringify(patientCreateInput)
   }
 );}
 
@@ -2099,9 +2100,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type CreatePatientMutationResult = NonNullable<Awaited<ReturnType<typeof createPatient>>>
-    export type CreatePatientMutationBody = BodyType<PatientInput>
+    export type CreatePatientMutationBody = BodyType<PatientCreateInput>
     export type CreatePatientMutationError = ErrorType<unknown>
-    export type CreatePatientMutationVariables = {data: BodyType<PatientInput>}
+    export type CreatePatientMutationVariables = {data: BodyType<PatientCreateInput>}
 
     /** @summary Register a patient */
 export const useCreatePatient = <TError = ErrorType<unknown>,

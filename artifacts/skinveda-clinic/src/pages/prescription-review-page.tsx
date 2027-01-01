@@ -40,6 +40,7 @@ import {
   ErrorNotice,
   LoadingBlock,
   displayDate,
+  patientDisplayName,
   record,
   rows,
   text,
@@ -90,7 +91,7 @@ function PrescriptionRow({
   onSelect: () => void;
 }) {
   const patient = record(prescription.patientId);
-  const patientName = text(patient.name, "Patient details unavailable");
+  const patientName = patientDisplayName(patient, "Patient details unavailable");
   const id = text(prescription._id);
   const patientCode = text(patient.patientId);
   const created = text(prescription.createdLocalDate) || text(prescription.createdAt);
@@ -160,7 +161,7 @@ function HandwrittenSheetPreview({ strokes, patient, settings, date, print = fal
         </div>
         <div className="mx-4 mb-2 mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-t border-[#dfe7e2] pt-3 text-sm sm:mx-6 md:mx-8" data-testid="preview-sheet-patient">
           <div className="min-w-0">
-            <p className="font-semibold"><b>Name:</b> {text(patient.name, "Patient details unavailable")}</p>
+            <p className="font-semibold"><b>Name:</b> {patientDisplayName(patient, "Patient details unavailable")}</p>
             <p className="mt-0.5 text-xs text-muted-foreground">S/B: {text(doctor.name)}</p>
             <p className="mt-1 text-[11px] text-muted-foreground">{text(patient.patientId) && <>Patient ID: {text(patient.patientId)}</>}{text(patient.patientId) && text(patient.phone) && " · "}{text(patient.phone) && <>Phone: {text(patient.phone)}</>}</p>
           </div>
@@ -263,7 +264,7 @@ export function PrescriptionReviewPage() {
       const patient = record(prescription.patientId);
       const prescriptionDate = text(prescription.createdLocalDate) || text(prescription.createdAt).slice(0, 10);
       const searchMatches = !searchNeedle || [
-        patient.name,
+        patientDisplayName(patient),
         patient.patientId,
         prescription.prescriptionNo,
         prescription._id,
