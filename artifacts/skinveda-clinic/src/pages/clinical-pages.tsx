@@ -40,7 +40,7 @@ import { ConfirmationDialog } from "../components/confirmation-dialog";
 import { Pagination, paginate } from "../components/pagination";
 import { BackButton } from "../components/back-button";
 import { RouteLink as Link } from "../components/route-link";
-import { emptyRxItem, PrescriptionMedicineEditor, type RxItemDraft } from "../components/prescription-medicine-editor";
+import { emptyRxItem, PrescriptionMedicineEditor, quantityFrom, type RxItemDraft } from "../components/prescription-medicine-editor";
 import { PrescriptionAreaTabs } from "../components/prescription-area-tabs";
 import { DIGITAL_WORKSPACE_ENABLED } from "@/lib/feature-flags";
 import { PatientHistory } from "../components/patient-history";
@@ -1377,8 +1377,8 @@ export function PrescriptionsPage() {
     const cleanFindings = normalizeBulletPoints(findings);
     const cleanDiagnosis = normalizeBulletPoints(diagnosis);
     const cleanAdvice = normalizeBulletPoints(advice);
-    const incompleteMedicine = completedItems.find((item) => !item.dose.trim() || !item.frequency.trim() || !item.duration.trim() || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 10000);
-    if (incompleteMedicine) return setError("Complete the dose, frequency, duration and quantity for each medicine.");
+    const incompleteMedicine = completedItems.find((item) => !item.dose.trim() || !item.frequency.trim() || !item.duration.trim());
+    if (incompleteMedicine) return setError("Complete the dose, frequency and duration for each medicine.");
     const cleanItems = completedItems.map((item) => ({
       medicineId: item.medicineId,
       medicineName: item.medicineName.trim(),
@@ -1386,14 +1386,14 @@ export function PrescriptionsPage() {
       frequency: item.frequency.trim(),
       timing: item.timing.trim(),
       duration: item.duration.trim(),
-      quantity: item.quantity,
+      quantity: quantityFrom(item.frequency, item.duration),
       instructions: item.instructions.trim(),
       purchaseSource: item.purchaseSource ?? "clinic",
     }));
     if (!patientId) return setError("Choose a patient.");
     if (treatmentScheduleEnabled && !editingId && !selectedClinicServices.some((service) => text(service.category) !== "consultation")) return setError("Choose a procedure for the treatment schedule.");
     if (treatmentScheduleEnabled && !editingId && (!treatmentSlot || treatmentDates.length === 0)) return setError("Choose valid session dates, course length and time.");
-    if (items.some((item) => !item.medicineName.trim() && (item.dose.trim() || item.timing.trim() || item.instructions.trim() || item.quantity !== 7 || item.frequency !== "1-0-0" || item.duration !== "7 days"))) return setError("Choose a medicine for each started medicine row.");
+    if (items.some((item) => !item.medicineName.trim() && (item.dose.trim() || item.timing.trim() || item.instructions.trim() || item.frequency !== "1-0-0" || item.duration !== "7 days"))) return setError("Choose a medicine for each started medicine row.");
     if (!cleanDiagnosis && !cleanComplaints && !cleanFindings && !cleanAdvice && cleanItems.length === 0 && !handwritingPages.some((page) => page.length > 0) && handwriting.length === 0 && serviceIds.length === 0) return setError("Add a clinical note, service, medicine or handwriting.");
     const data: PrescriptionInput = {
       patientId,
@@ -1596,9 +1596,9 @@ export function PrescriptionsPage() {
             </div>
             {DIGITAL_WORKSPACE_ENABLED && handwritingPages.some((page) => page.length > 0) && <p className="prescription-inline-note">This prescription includes handwriting. <Link className="font-semibold text-primary underline" href={routeWithSource(`/handwritten-prescriptions?prescriptionId=${encodeURIComponent(editingId)}`, getCurrentAppRoute())}>Open in Digital</Link></p>}
             <div className="prescription-clinical-grid">
+              <Field label="Diagnosis"><PrescriptionBulletTextarea rows={4} className="input-control prescription-clinical-textarea" value={diagnosis} onChange={setDiagnosis} data-testid="textarea-prescription-diagnosis" /></Field>
               <Field label="Complaints"><PrescriptionBulletTextarea rows={4} className="input-control prescription-clinical-textarea" value={complaints} onChange={setComplaints} data-testid="textarea-prescription-complaints" /></Field>
               <Field label="Findings"><PrescriptionBulletTextarea rows={4} className="input-control prescription-clinical-textarea" value={findings} onChange={setFindings} data-testid="textarea-prescription-findings" /></Field>
-              <Field label="Diagnosis"><PrescriptionBulletTextarea rows={4} className="input-control prescription-clinical-textarea" value={diagnosis} onChange={setDiagnosis} data-testid="textarea-prescription-diagnosis" /></Field>
               <Field label="Advice"><PrescriptionBulletTextarea rows={4} className="input-control prescription-clinical-textarea" value={advice} onChange={setAdvice} data-testid="textarea-prescription-advice" /></Field>
             </div>
           </section>

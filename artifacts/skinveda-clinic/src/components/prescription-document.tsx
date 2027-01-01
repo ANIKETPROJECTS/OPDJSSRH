@@ -1,4 +1,4 @@
-import { displayDate, number, text, type ApiRow } from "./clinic-ui";
+import { displayDate, text, type ApiRow } from "./clinic-ui";
 import { HandwritingPreview } from "./prescription-handwriting";
 import type { HandwritingStroke } from "@workspace/api-client-react";
 import skinVedaLogo from "@assets/image_1796997899164.png";
@@ -79,9 +79,9 @@ export function PrescriptionDocument({
     {(Boolean(prescription.complaints) || Boolean(prescription.findings) || Boolean(prescription.diagnosis) || services.length > 0) && <section className="rx-section">
       <h3>Consultation and assessment</h3>
       <div className="rx-clinical-grid">
+        {Boolean(prescription.diagnosis) && <div className="rx-detail"><span>Diagnosis</span><p>{text(prescription.diagnosis)}</p></div>}
         {Boolean(prescription.complaints) && <div className="rx-detail"><span>Chief complaints</span><p>{text(prescription.complaints)}</p></div>}
         {Boolean(prescription.findings) && <div className="rx-detail"><span>Examination findings</span><p>{text(prescription.findings)}</p></div>}
-        {Boolean(prescription.diagnosis) && <div className="rx-detail"><span>Diagnosis</span><p>{text(prescription.diagnosis)}</p></div>}
         {services.length > 0 && <div className="rx-detail"><span>Consultation and PROCEDURES</span><p>{services.map((service) => text(service.name).toUpperCase()).join(" · ")}</p></div>}
       </div>
     </section>}
@@ -89,7 +89,7 @@ export function PrescriptionDocument({
     <section className="rx-section rx-medicine-section">
       <div className="rx-section-title"><div><span className="rx-overline">Treatment plan</span><h3>Medicines</h3></div></div>
       {Array.isArray(prescription.items) && prescription.items.length > 0 ? <table className="rx-medicine-table">
-        <thead><tr><th>Medicine</th><th>Dose</th><th>Frequency</th><th>Timing</th><th>Duration</th><th>Qty</th><th>Instructions</th></tr></thead>
+        <thead><tr><th>Medicine</th><th>Dose</th><th>Frequency</th><th>Timing</th><th>Duration</th><th>Instructions</th></tr></thead>
         <tbody>{(prescription.items as unknown[]).map((value, index) => {
           const item = value && typeof value === "object" ? value as ApiRow : {};
           return <tr key={index}>
@@ -98,7 +98,6 @@ export function PrescriptionDocument({
             <td>{text(item.frequency) || "—"}</td>
             <td>{text(item.timing) || "—"}</td>
             <td>{text(item.duration) || "—"}</td>
-            <td className="rx-quantity">{number(item.quantity)}</td>
             <td>{text(item.instructions) || "—"}</td>
           </tr>;
         })}</tbody>

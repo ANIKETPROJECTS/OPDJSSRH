@@ -60,7 +60,7 @@ function readIds(key: string): string[] {
   }
 }
 
-function quantityFrom(frequency: string, duration: string): number {
+export function quantityFrom(frequency: string, duration: string): number {
   const weeks = duration.match(/(\d+)\s*weeks?/i);
   const months = duration.match(/(\d+)\s*months?/i);
   const days = weeks ? Number(weeks[1]) * 7 : months ? Number(months[1]) * 30 : Number(duration.match(/\d+/)?.[0] ?? 1);
@@ -179,7 +179,7 @@ export function PrescriptionMedicineEditor({
       const isCustomDuration = !DURATIONS.includes(item.duration);
       const isCustomTiming = Boolean(customTimingOpen[index]) || Boolean(item.timing && !TIMINGS.includes(item.timing));
       const rowStarted = Boolean(item.medicineName || item.dose.trim() || item.timing.trim() || item.instructions.trim())
-        || item.quantity !== 7 || item.frequency !== "1-0-0" || item.duration !== "7 days";
+        || item.frequency !== "1-0-0" || item.duration !== "7 days";
 
       return <article key={index} className="prescription-medicine-row" data-testid={`row-prescription-medicine-${index}`}>
         <div className="prescription-medicine-primary-grid">
@@ -297,9 +297,6 @@ export function PrescriptionMedicineEditor({
             {isCustomDuration && <input className="input-control mt-1.5" required value={item.duration} onChange={(event) => updateItem(index, "duration", event.target.value)} placeholder="e.g. 10 days" aria-label={`Custom duration for medicine ${index + 1}`} data-testid={`input-prescription-custom-duration-${index}`} />}
           </Field>
 
-          <Field label="Quantity">
-            <input className="input-control text-center" type="number" min="1" max="10000" step="1" required={Boolean(item.medicineName)} value={item.quantity || ""} onChange={(event) => updateItem(index, "quantity", event.target.value === "" ? 0 : Number(event.target.value))} aria-label={`Quantity for medicine ${index + 1}`} data-testid={`input-prescription-quantity-${index}`} />
-          </Field>
         </div>
 
         <div className="prescription-medicine-row-actions">
