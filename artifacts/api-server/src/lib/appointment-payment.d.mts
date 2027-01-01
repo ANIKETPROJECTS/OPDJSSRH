@@ -1,1 +1,2 @@
 export function allocateAppointmentDiscount(consultationPaise: number, procedurePaise: number, discountPaise: number): { consultation: number; procedure: number };
+export function planAppointmentInvoices<T extends { id: string; category: string; feePaise: number }>(services: T[], discountPaise: number): Array<{ category: "consultation" | "procedure"; services: T[]; grossPaise: number; discountPaise: number; totalPaise: number }>;

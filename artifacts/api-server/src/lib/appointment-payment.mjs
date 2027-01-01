@@ -13,3 +13,18 @@ export function allocateAppointmentDiscount(consultationPaise, procedurePaise, d
     : Math.floor(discountPaise * (consultationPaise / gross));
   return { consultation, procedure: discountPaise - consultation };
 }
+
+export function planAppointmentInvoices(services, discountPaise) {
+  const categories = ["consultation", "procedure"];
+  const grouped = categories.map((category) => ({
+    category,
+    services: services.filter((service) => (service.category === "consultation" ? "consultation" : "procedure") === category),
+  })).filter((group) => group.services.length > 0);
+  const grossFor = (category) => grouped.find((group) => group.category === category)?.services.reduce((sum, service) => sum + service.feePaise, 0) ?? 0;
+  const discounts = allocateAppointmentDiscount(grossFor("consultation"), grossFor("procedure"), discountPaise);
+  return grouped.map((group) => {
+    const grossPaise = group.services.reduce((sum, service) => sum + service.feePaise, 0);
+    const groupDiscountPaise = discounts[group.category];
+    return { ...group, grossPaise, discountPaise: groupDiscountPaise, totalPaise: grossPaise - groupDiscountPaise };
+  });
+}

@@ -11,8 +11,8 @@ import { BillModel, ReturnModel } from "../modules/billing/models";
 import { StockMovementModel } from "../modules/pharmacy/models";
 import { ClinicSettingsModel } from "../modules/settings/models";
 import { StaffAccountModel } from "../modules/accounts/models";
-import { createBillInSession, type InvoiceCategory } from "../lib/bill-creation";
-import { allocateAppointmentDiscount } from "../lib/appointment-payment.mjs";
+import { createBillInSession } from "../lib/bill-creation";
+import { planAppointmentInvoices } from "../lib/appointment-payment.mjs";
 import {
   appointmentInput,
   appointmentStatusInput,
@@ -441,21 +441,14 @@ router.post("/appointments", async (req, res): Promise<void> => {
         token,
         isWalkIn,
       }], { session });
-      const categoryNames: InvoiceCategory[] = ["consultation", "procedure"];
-      const consultationGross = selected.filter((service) => service.category === "consultation").reduce((sum, service) => sum + service.feePaise, 0);
-      const discounts = allocateAppointmentDiscount(consultationGross, gross - consultationGross, payment.discountPaise);
-      for (const category of categoryNames) {
-        const group = selected.filter((service) => (service.category === "consultation" ? "consultation" : "procedure") === category);
-        if (!group.length) continue;
-        const groupGross = group.reduce((sum, service) => sum + service.feePaise, 0);
-        const groupDiscount = discounts[category as "consultation" | "procedure"];
-        const total = groupGross - groupDiscount;
+      const invoicePlan = planAppointmentInvoices(selected, payment.discountPaise);
+      for (const group of invoicePlan) {
         const bill = await createBillInSession({
           patientId: parsed.data.patientId, walkInName: "", prescriptionId: null,
-          discountPaise: groupDiscount,
-          lines: group.map((service) => ({ type: "service" as const, serviceId: service.id, quantity: 1, discountPaise: 0 })),
-          payments: total > 0 ? [{ mode: payment.mode, amountPaise: total }] : [],
-        }, session, category);
+          discountPaise: group.discountPaise,
+          lines: group.services.map((service) => ({ type: "service" as const, serviceId: service.id, quantity: 1, discountPaise: 0 })),
+          payments: group.totalPaise > 0 ? [{ mode: payment.mode, amountPaise: group.totalPaise }] : [],
+        }, session, group.category);
         await BillModel.updateOne({ _id: bill._id }, { $set: { appointmentId: appointment._id } }, { session });
       }
       result = serialize(appointment.toObject());

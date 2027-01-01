@@ -8,6 +8,8 @@ import {
   SelectValue,
 } from "./ui/select";
 import { toast } from "../hooks/use-toast";
+export { errorMessage } from "../lib/error-message.mjs";
+import { errorMessage } from "../lib/error-message.mjs";
 
 export type ApiRow = Record<string, unknown>;
 
@@ -48,16 +50,6 @@ export function displayDate(value: unknown): string {
   const date = text(value);
   const [year, month, day] = date.split("-");
   return year && month && day ? `${day}/${month}/${year}` : date || "—";
-}
-
-export function errorMessage(error: unknown, fallback = "The request could not be completed."): string {
-  if (error && typeof error === "object" && "message" in error && typeof error.message === "string") {
-    const message = error.message;
-    const marker = ": ";
-    const index = message.indexOf(marker);
-    return index >= 0 && message.slice(0, index).includes("HTTP") ? message.slice(index + marker.length) : message;
-  }
-  return fallback;
 }
 
 export function PageTitle({
