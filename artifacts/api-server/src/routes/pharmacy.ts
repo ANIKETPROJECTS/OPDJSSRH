@@ -47,12 +47,18 @@ function validId(id: string): boolean {
   return mongoose.isValidObjectId(id);
 }
 
-async function receiptBatchDetails<T extends { lines?: Array<{ batchId?: unknown }> }>(bills: T[]) {
+async function receiptBatchDetails<T extends { lines?: Array<{ batchId?: unknown }>; prescriptionId?: unknown; appointmentId?: unknown }>(bills: T[]) {
   const ids = [...new Set(bills.flatMap((bill) => (bill.lines ?? []).map((line) => String(line.batchId ?? "")).filter(validId)))];
-  const batches = ids.length ? await BatchModel.find({ _id: { $in: ids } }).select("batchNo expiry").lean() : [];
+  const prescriptionIds = [...new Set(bills.map((bill) => String(bill.prescriptionId ?? "")).filter(validId))];
+  const [batches, prescriptions] = await Promise.all([
+    ids.length ? BatchModel.find({ _id: { $in: ids } }).select("batchNo expiry").lean() : [],
+    prescriptionIds.length ? PrescriptionModel.find({ _id: { $in: prescriptionIds } }).select("_id appointmentId").lean() : [],
+  ]);
   const byId = new Map(batches.map((batch) => [String(batch._id), { batchNo: batch.batchNo, expiry: batch.expiry }]));
+  const appointmentByPrescription = new Map(prescriptions.map((prescription) => [String(prescription._id), prescription.appointmentId ? String(prescription.appointmentId) : ""]));
   return bills.map((bill) => ({
     ...bill,
+    visitAppointmentId: String(bill.appointmentId ?? "") || appointmentByPrescription.get(String(bill.prescriptionId ?? "")) || null,
     lines: (bill.lines ?? []).map((line) => ({ ...line, batchDetails: byId.get(String(line.batchId ?? "")) ?? null })),
   }));
 }

@@ -30,6 +30,7 @@ import { BackButton } from "../components/back-button";
 import { ClinicDropdown } from "../components/clinic-dropdown";
 import { hasSafeReturnRoute, replaceCurrentQueryState } from "../lib/navigation";
 import { PrintPortal } from "../components/print-portal";
+import { groupInvoiceVisits } from "../lib/invoice-grouping.mjs";
 import {
   type ApiRow,
   Button,
@@ -531,13 +532,7 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
   }
 
   function renderRegister(invoiceRows: ApiRow[]) {
-    const groups = new Map<string, ApiRow[]>();
-    for (const bill of invoiceRows) {
-      const prescription = text(bill.prescriptionId, text(record(bill.prescriptionId)._id));
-      const key = prescription ? `prescription:${prescription}` : `invoice:${text(bill._id)}`;
-      groups.set(key, [...(groups.get(key) ?? []), bill]);
-    }
-    const grouped = [...groups.entries()];
+    const grouped = groupInvoiceVisits(invoiceRows);
     const page = paginate(grouped, invoicePage);
     const categories = pharmacyResaleMode ? ["Medicines"] : ["Consultation", "Procedure", "Medicines"];
     return <><div className="table-scroll billing-register-scroll"><table className="data-table billing-register-table"><thead><tr><th>Date</th><th>Patient ID</th><th>Patient</th>{categories.map((category) => <th key={category}>{category}</th>)}<th>Total</th><th>Payment status</th></tr></thead><tbody>
