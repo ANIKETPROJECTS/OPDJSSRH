@@ -27,6 +27,7 @@ import skinVedaLogo from "@assets/image_1796997899164.png";
 import { ConfirmationDialog } from "../components/confirmation-dialog";
 import { Pagination, paginate } from "../components/pagination";
 import { BackButton } from "../components/back-button";
+import { ClinicDropdown } from "../components/clinic-dropdown";
 import { hasSafeReturnRoute, replaceCurrentQueryState } from "../lib/navigation";
 import { PrintPortal } from "../components/print-portal";
 import {
@@ -612,7 +613,27 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
       {screen === "create" && <Panel title={pharmacyResaleMode ? "Create pharmacy resale bill" : "Create invoice"} detail={pharmacyResaleMode ? undefined : "Prescription invoices are split by category. Medicine lines use the selected pharmacy batch MRP, including tax."} action={<BackButton fallback={invoiceListPath} label="Back to invoices" onClick={() => { setScreen("list"); setError(""); }} />}>
           <form onSubmit={submit} className="space-y-4">
              <div className={pharmacyResaleMode ? "resale-patient-grid" : "grid gap-3 sm:grid-cols-2"}>
-                <Field className={pharmacyResaleMode ? "resale-patient-field" : ""} label="Patient"><Select value={patientId} onChange={(value) => { setPatientId(value); setPrescriptionId(""); }}><option value="">{pharmacyResaleMode ? "Select patient" : "Walk-in / no patient selected"}</option>{patientRows.map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}{demoSuffix(patient.isDemo)}</option>)}</Select></Field>
+                <Field className={pharmacyResaleMode ? "resale-patient-field" : ""} label="Patient">
+                  {pharmacyResaleMode ? <ClinicDropdown
+                    options={patientRows.map((patient) => ({
+                      value: text(patient._id),
+                      label: `${text(patient.patientId)} · ${text(patient.name)}${demoSuffix(patient.isDemo)}`,
+                      searchText: `${text(patient.patientId)} ${text(patient.name)} ${text(patient.phone)}`,
+                    }))}
+                    value={patientId}
+                    onChange={(value) => { setPatientId(value); setPrescriptionId(""); }}
+                    placeholder={resalePatientsQuery.isLoading ? "Loading patients…" : "Select patient"}
+                    searchable
+                    searchPlaceholder="Search by patient name, ID or phone"
+                    emptyMessage={resalePatientsQuery.isError ? "Patients could not be loaded." : "No patients match your search."}
+                    ariaLabel="Select patient"
+                    testId="select-resale-patient"
+                    disabled={resalePatientsQuery.isLoading}
+                  /> : <Select value={patientId} onChange={(value) => { setPatientId(value); setPrescriptionId(""); }}>
+                    <option value="">Walk-in / no patient selected</option>
+                    {patientRows.map((patient) => <option key={text(patient._id)} value={text(patient._id)}>{text(patient.patientId)} · {text(patient.name)}{demoSuffix(patient.isDemo)}</option>)}
+                  </Select>}
+                </Field>
                {!pharmacyResaleMode && !patientId && <Field label="Walk-in customer name"><input className="input-control" value={walkInName} onChange={(event) => setWalkInName(event.target.value)} /></Field>}
             </div>
              {!pharmacyResaleMode && <Field label="Create from saved prescription (optional)"><Select value={prescriptionId} onChange={loadPrescription}><option value="">Choose a prescription</option>{prescriptionRows.map((prescription) => <option key={text(prescription._id)} value={text(prescription._id)}>{text(record(prescription.patientId).name, "Patient")} · {displayDate(prescription.createdLocalDate)} · {text(prescription.diagnosis, "Prescription")}</option>)}</Select></Field>}
