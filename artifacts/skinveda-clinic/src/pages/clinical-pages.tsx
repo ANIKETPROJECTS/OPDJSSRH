@@ -618,6 +618,7 @@ export function AppointmentsPage() {
   const [date, setDate] = useState(() => new URLSearchParams(window.location.search).get("date") || todayString());
   const sessionQuery = useGetAdminSession();
   const doctorOnly = sessionQuery.data?.profile === "doctor";
+  const isAdmin = sessionQuery.data?.role === "admin";
   const [view, setView] = useState<"day" | "week" | "month">(() => {
     const initial = new URLSearchParams(window.location.search).get("view");
     return initial === "week" || initial === "month" ? initial : "day";
@@ -956,10 +957,10 @@ export function AppointmentsPage() {
   function confirmDeleteAppointment() {
     if (!pendingDeleteAppointment) return;
     deleteAppointment.mutate({ id: pendingDeleteAppointment.id }, {
-      onSuccess: () => {
+      onSuccess: (result) => {
         setPendingDeleteAppointment(null);
         setDeleteAppointmentError("");
-        notifySuccess("Appointment deleted.");
+        notifySuccess(text(record(result).message, "Appointment and linked records deleted."));
         void queryClient.invalidateQueries();
       },
       onError: (mutationError) => setDeleteAppointmentError(errorMessage(mutationError, "Appointment could not be deleted.")),
@@ -1140,7 +1141,7 @@ export function AppointmentsPage() {
                     data-testid={`button-create-prescription-from-appointment-${text(appointment._id)}`}
                   ><img src={prescriptionsNavIcon} className="h-5 w-5 object-contain" alt="" aria-hidden="true" />Create prescription</Link>
                 </div>
-                : <div className="appointment-row-actions"><Button type="button" onClick={() => reschedule(appointment)} disabled={["Completed", "Cancelled"].includes(text(appointment.status))}>Reschedule</Button><button type="button" className="icon-button" aria-label={`Delete appointment for ${patientDisplayName(patient, "patient")}`} title="Delete appointment" disabled={deleteAppointment.isPending} onClick={() => requestAppointmentDelete(appointment)}><img src={`${import.meta.env.BASE_URL}icons/patient-delete.png`} className="h-5 w-5 object-contain" alt="" /></button></div>}
+                : <div className="appointment-row-actions"><Button type="button" onClick={() => reschedule(appointment)} disabled={["Completed", "Cancelled"].includes(text(appointment.status))}>Reschedule</Button>{isAdmin && <button type="button" className="icon-button" aria-label={`Delete appointment for ${patientDisplayName(patient, "patient")}`} title="Delete appointment and linked records" disabled={deleteAppointment.isPending} onClick={() => requestAppointmentDelete(appointment)}><img src={`${import.meta.env.BASE_URL}icons/patient-delete.png`} className="h-5 w-5 object-contain" alt="" /></button>}</div>}
               </td>
             </tr>;
           })}
@@ -1210,8 +1211,8 @@ export function AppointmentsPage() {
       </ConfirmationDialog>}
       {pendingDeleteAppointment && <ConfirmationDialog
         title={`Delete appointment for ${pendingDeleteAppointment.patientName}?`}
-        description={`This permanently deletes the appointment${pendingDeleteAppointment.date ? ` on ${displayDate(pendingDeleteAppointment.date)}` : ""}${pendingDeleteAppointment.time ? ` at ${pendingDeleteAppointment.time}` : ""}. Patient and prescription records remain unchanged. An appointment linked to a prescription cannot be deleted.`}
-        confirmLabel={deleteAppointment.isPending ? "Deleting…" : "Delete appointment"}
+        description={`This permanently deletes the appointment${pendingDeleteAppointment.date ? ` on ${displayDate(pendingDeleteAppointment.date)}` : ""}${pendingDeleteAppointment.time ? ` at ${pendingDeleteAppointment.time}` : ""}. Any linked treatment course is deleted with all sessions. Linked prescriptions, invoices, payments, and return records are also deleted. The patient profile remains. Stock movement history is retained without invoice links, and current stock quantities are not changed.`}
+        confirmLabel={deleteAppointment.isPending ? "Deleting…" : "Delete appointment and records"}
         cancelLabel="Keep appointment"
         onCancel={() => { setPendingDeleteAppointment(null); setDeleteAppointmentError(""); }}
         onConfirm={confirmDeleteAppointment}

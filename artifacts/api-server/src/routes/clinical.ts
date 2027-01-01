@@ -12,6 +12,7 @@ import { StockMovementModel } from "../modules/pharmacy/models";
 import { ClinicSettingsModel } from "../modules/settings/models";
 import { StaffAccountModel } from "../modules/accounts/models";
 import { createBillInSession } from "../lib/bill-creation";
+import { extendAppointmentDeletionGraph, extendInvoiceDeletionGraph } from "../lib/appointment-deletion.mjs";
 import { planAppointmentInvoices } from "../lib/appointment-payment.mjs";
 import {
   appointmentInput,
@@ -537,48 +538,179 @@ router.put("/appointments/:id", async (req, res): Promise<void> => {
   res.json(serialize(existing.toObject()));
 });
 
-router.delete("/appointments/:id", async (req, res): Promise<void> => {
-  if (!validId(req.params.id)) {
+router.delete("/appointments/:id", requireAdmin, async (req, res): Promise<void> => {
+  const appointmentId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
+  if (!validId(appointmentId)) {
     res.status(404).json({ error: "Appointment not found." });
     return;
   }
 
   const session = await mongoose.startSession();
   try {
-    let outcome: "deleted" | "missing" | "has-prescription" | "has-invoice" = "missing";
+    let outcome: "deleted" | "missing" = "missing";
+    let deletedCounts = { appointments: 0, prescriptions: 0, bills: 0 };
     await session.withTransaction(async () => {
       outcome = "missing";
-      const appointment = await AppointmentModel.findById(req.params.id).select("_id treatmentPrescriptionId").session(session).lean();
+      deletedCounts = { appointments: 0, prescriptions: 0, bills: 0 };
+      const appointment = await AppointmentModel.findById(appointmentId)
+        .select("_id treatmentPrescriptionId treatmentPlanId")
+        .session(session)
+        .lean();
       if (!appointment) return;
-      if (await BillModel.exists({ appointmentId: appointment._id }).session(session)) {
-        outcome = "has-invoice";
-        return;
+
+      const appointmentIds = new Set<string>([String(appointment._id)]);
+      const prescriptionIds = new Set<string>();
+      const treatmentPlanIds = new Set<string>();
+      if (appointment.treatmentPrescriptionId) prescriptionIds.add(String(appointment.treatmentPrescriptionId));
+      if (appointment.treatmentPlanId) treatmentPlanIds.add(String(appointment.treatmentPlanId));
+
+      // A treatment prescription can own many appointment sessions. Resolve the
+      // complete course and prescription-version chain before deleting anything.
+      let treatmentLinksResolved = false;
+      for (let pass = 0; pass < 100; pass += 1) {
+        const knownAppointmentIds = [...appointmentIds];
+        const knownPrescriptionIds = [...prescriptionIds];
+        const knownPlanIds = [...treatmentPlanIds];
+
+        const prescriptionConditions: Record<string, unknown>[] = [
+          { appointmentId: { $in: knownAppointmentIds } },
+        ];
+        if (knownPrescriptionIds.length) {
+          prescriptionConditions.push(
+            { _id: { $in: knownPrescriptionIds } },
+            { previousId: { $in: knownPrescriptionIds } },
+          );
+        }
+        const prescriptions = await PrescriptionModel.find({ $or: prescriptionConditions })
+          .select("_id appointmentId previousId treatmentSchedule")
+          .session(session)
+          .lean();
+
+        const appointmentConditions: Record<string, unknown>[] = [];
+        if (knownPrescriptionIds.length || prescriptions.length) {
+          appointmentConditions.push({ treatmentPrescriptionId: { $in: [...prescriptionIds] } });
+        }
+        if (knownPlanIds.length || prescriptions.some((prescription) => prescription.treatmentSchedule?.planId)) {
+          appointmentConditions.push({ treatmentPlanId: { $in: [...treatmentPlanIds] } });
+        }
+        let courseAppointments: Array<Record<string, unknown>> = [];
+        if (appointmentConditions.length) {
+          courseAppointments = await AppointmentModel.find({ $or: appointmentConditions })
+            .select("_id treatmentPrescriptionId treatmentPlanId")
+            .session(session)
+            .lean();
+        }
+
+        const changed = extendAppointmentDeletionGraph(
+          { appointmentIds, prescriptionIds, treatmentPlanIds },
+          { appointments: courseAppointments, prescriptions },
+        );
+        if (appointmentIds.size > 1000 || prescriptionIds.size > 1000) {
+          throw Object.assign(new Error("This appointment has too many linked records for a safe deletion. No records were changed."), { statusCode: 409 });
+        }
+        if (!changed) {
+          treatmentLinksResolved = true;
+          break;
+        }
+      }
+      if (!treatmentLinksResolved) {
+        throw Object.assign(new Error("The linked treatment records could not be fully verified. No records were changed."), { statusCode: 409 });
       }
 
-      const linkedPrescription = appointment.treatmentPrescriptionId
-        || await PrescriptionModel.exists({ appointmentId: appointment._id }).session(session);
-      if (linkedPrescription) {
-        outcome = "has-prescription";
-        return;
+      const appointmentObjectIds = [...appointmentIds].map((id) => new mongoose.Types.ObjectId(id));
+      const prescriptionObjectIds = [...prescriptionIds].map((id) => new mongoose.Types.ObjectId(id));
+      const linkedBills = await BillModel.find({
+        $or: [
+          { appointmentId: { $in: appointmentObjectIds } },
+          { prescriptionId: { $in: prescriptionObjectIds } },
+        ],
+      })
+        .select("_id invoiceNo splitFromInvoiceNo replacedByInvoiceNos")
+        .session(session)
+        .lean();
+      const billIds = new Set<string>(linkedBills.map((bill) => String(bill._id)));
+      const invoiceNumbers = new Set<string>();
+      extendInvoiceDeletionGraph({ billIds, invoiceNumbers }, linkedBills);
+
+      // Include split, replacement, and replaced invoices even when those rows
+      // no longer carry the original appointment or prescription foreign key.
+      let invoiceLinksResolved = invoiceNumbers.size === 0;
+      for (let pass = 0; invoiceNumbers.size && pass < 100; pass += 1) {
+        const relatedBills = await BillModel.find({
+          $or: [
+            { invoiceNo: { $in: [...invoiceNumbers] } },
+            { splitFromInvoiceNo: { $in: [...invoiceNumbers] } },
+            { replacedByInvoiceNos: { $in: [...invoiceNumbers] } },
+          ],
+        })
+          .select("_id invoiceNo splitFromInvoiceNo replacedByInvoiceNos")
+          .session(session)
+          .lean();
+        const changed = extendInvoiceDeletionGraph({ billIds, invoiceNumbers }, relatedBills);
+        if (billIds.size > 1000 || invoiceNumbers.size > 1000) {
+          throw Object.assign(new Error("This appointment has too many linked invoices for a safe deletion. No records were changed."), { statusCode: 409 });
+        }
+        if (!changed) {
+          invoiceLinksResolved = true;
+          break;
+        }
+      }
+      if (!invoiceLinksResolved) {
+        throw Object.assign(new Error("The linked invoice records could not be fully verified. No records were changed."), { statusCode: 409 });
       }
 
-      const deletion = await AppointmentModel.deleteOne({ _id: appointment._id }, { session });
-      outcome = deletion.deletedCount ? "deleted" : "missing";
+      const billObjectIds = [...billIds].map((id) => new mongoose.Types.ObjectId(id));
+      if (billObjectIds.length) {
+        await ReturnModel.deleteMany(
+          { type: "sale", referenceId: { $in: billObjectIds } },
+          { session },
+        );
+        // Keep the inventory ledger and current batch quantities intact, but
+        // remove its links and invoice-specific text before deleting invoices.
+        await StockMovementModel.updateMany(
+          { referenceId: { $in: billObjectIds }, type: { $in: ["sale", "sale_return", "adjustment"] } },
+          {
+            $set: {
+              referenceId: null,
+              reason: "Historical movement retained for stock reconciliation after appointment deletion.",
+            },
+          },
+          { session },
+        );
+      }
+
+      const appointmentDeletion = await AppointmentModel.deleteMany(
+        { _id: { $in: appointmentObjectIds } },
+        { session },
+      );
+      const prescriptionDeletion = prescriptionObjectIds.length
+        ? await PrescriptionModel.deleteMany({ _id: { $in: prescriptionObjectIds } }, { session })
+        : { deletedCount: 0 };
+      const billDeletion = billObjectIds.length
+        ? await BillModel.deleteMany({ _id: { $in: billObjectIds } }, { session })
+        : { deletedCount: 0 };
+      deletedCounts = {
+        appointments: appointmentDeletion.deletedCount,
+        prescriptions: prescriptionDeletion.deletedCount,
+        bills: billDeletion.deletedCount,
+      };
+      outcome = appointmentDeletion.deletedCount ? "deleted" : "missing";
     });
 
     if (outcome === "missing") {
       res.status(404).json({ error: "Appointment not found." });
       return;
     }
-    if (outcome === "has-prescription") {
-      res.status(409).json({ error: "This appointment has a linked prescription and cannot be deleted. Cancel it to preserve the clinical record." });
-      return;
-    }
-    if (outcome === "has-invoice") {
-      res.status(409).json({ error: "This appointment has an issued invoice and cannot be deleted." });
-      return;
-    }
-    res.json({ success: true, message: "Appointment record permanently deleted." });
+    const countLabel = (count: number, singular: string) => `${count} ${singular}${count === 1 ? "" : "s"}`;
+    const deletedSummary = [
+      countLabel(deletedCounts.appointments, "appointment"),
+      ...(deletedCounts.prescriptions ? [countLabel(deletedCounts.prescriptions, "prescription")] : []),
+      countLabel(deletedCounts.bills, "invoice"),
+    ].join(", ");
+    res.json({
+      success: true,
+      message: `Permanently deleted ${deletedSummary}, including related payment and return records.`,
+    });
   } finally {
     await session.endSession();
   }

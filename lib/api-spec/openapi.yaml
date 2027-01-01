@@ -668,17 +668,19 @@ paths:
     delete:
       operationId: deleteAppointment
       tags: [appointments]
-      summary: Permanently delete an appointment record
+      summary: Permanently delete an appointment and its linked records
       responses:
         "200":
-          description: Appointment record deleted
+          description: Appointment, treatment sessions, prescriptions, invoices, and payment history deleted
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SuccessMessage" }
         "404":
           description: Appointment not found
+        "403":
+          description: Admin access required
         "409":
-          description: Appointment has a linked prescription
+          description: Linked records could not be safely resolved
   /appointments/{id}/status:
     parameters:
       - in: path

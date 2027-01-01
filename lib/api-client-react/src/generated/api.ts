@@ -3007,7 +3007,7 @@ export const getDeleteAppointmentUrl = (id: string,) => {
 }
 
 /**
- * @summary Permanently delete an appointment record
+ * @summary Permanently delete an appointment and its linked records
  */
 export const deleteAppointment = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<SuccessMessage> => {
 
@@ -3058,7 +3058,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteAppointmentMutationError = ErrorType<void>
     export type DeleteAppointmentMutationVariables = {id: string}
 
-    /** @summary Permanently delete an appointment record */
+    /** @summary Permanently delete an appointment and its linked records */
 export const useDeleteAppointment = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAppointment>>, TError,DeleteAppointmentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
