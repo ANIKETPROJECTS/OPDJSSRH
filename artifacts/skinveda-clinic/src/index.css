@@ -1066,6 +1066,51 @@ select.input-control {
 .billing-preview-actionbar button { min-height: 40px; }
 .billing-preview-canvas { min-width: 0; min-height: 0; flex: 1 1 auto; overflow: auto; padding: 24px; overscroll-behavior: contain; }
 .billing-preview-paper { width: min(210mm, 100%); margin: 0 auto; background: white; padding: clamp(20px, 5vw, 48px); box-shadow: 0 2px 12px rgb(0 0 0 / .12); }
+.receipt-document { color: #171717; font: 13px/1.4 Arial, sans-serif; border: 1px solid #333; padding: 18px; background: #fff; overflow-wrap: anywhere; }
+.receipt-letterhead { display: grid; grid-template-columns: 145px 1fr; align-items: center; gap: 18px; margin-bottom: 12px; }
+.receipt-letterhead img { width: 145px; max-height: 85px; object-fit: contain; }
+.receipt-letterhead div { text-align: center; }
+.receipt-letterhead h1 { margin: 0 0 5px; color: #754e37; font-size: 16px; font-weight: 700; text-transform: uppercase; }
+.receipt-letterhead p { margin: 2px 0; font-size: 11px; }
+.receipt-title { margin: 16px 0 12px; text-align: center; font-size: 16px; font-weight: 700; }
+.receipt-bill-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; padding: 8px 10px; background: #f1f1f1; border-bottom: 1px solid #aaa; }
+.receipt-patient-grid { display: grid; grid-template-columns: 1.1fr 1fr .8fr; gap: 5px 14px; padding: 12px 0; }
+.receipt-address { grid-column: span 2; }
+.receipt-table-wrap { max-width: 100%; overflow-x: auto; }
+.receipt-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.receipt-table th, .receipt-table td { border: 1px solid #aaa; padding: 5px; text-align: left; vertical-align: top; }
+.receipt-table th { background: #f1f1f1; font-weight: 700; }
+.receipt-table th:last-child, .receipt-table td:last-child { text-align: right; white-space: nowrap; }
+.receipt-pharmacy .receipt-table { min-width: 650px; font-size: 11px; }
+.receipt-bottom { display: grid; grid-template-columns: 1fr minmax(190px, 38%); gap: 16px; margin-top: 12px; }
+.receipt-totals p { display: flex; justify-content: space-between; gap: 14px; margin: 0; padding: 3px 0; }
+.receipt-totals p:last-child { border-top: 1px solid #aaa; }
+.receipt-totals span { white-space: nowrap; }
+.receipt-status { margin-top: 10px; font-weight: 700; }
+@media (max-width: 700px) {
+  .receipt-letterhead { grid-template-columns: 90px 1fr; gap: 10px; }
+  .receipt-letterhead img { width: 90px; }
+  .receipt-letterhead h1 { font-size: 13px; }
+  .receipt-patient-grid { grid-template-columns: 1fr 1fr; }
+  .receipt-bottom { grid-template-columns: 1fr; }
+}
+@media print {
+  .print-only.receipt-document { display: block !important; border: .6pt solid #333 !important; padding: 5mm !important; font: 9pt/1.35 Arial, sans-serif !important; }
+  .print-only.receipt-document .receipt-letterhead { display: grid !important; grid-template-columns: 35mm 1fr !important; align-items: center !important; gap: 4mm !important; margin: 0 0 3mm !important; padding: 0 !important; border: 0 !important; }
+  .receipt-letterhead img { width: 35mm !important; max-height: 20mm !important; }
+  .receipt-letterhead h1 { font-size: 12pt !important; }
+  .receipt-letterhead p { font-size: 8pt !important; }
+  .receipt-title { margin: 3mm 0 !important; font-size: 11pt !important; }
+  .receipt-bill-bar { padding: 2mm !important; background: #eee !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .receipt-patient-grid { grid-template-columns: 1.1fr 1fr .8fr !important; gap: 1.5mm 3mm !important; padding: 3mm 0 !important; }
+  .receipt-table-wrap { overflow: visible !important; }
+  .receipt-table, .receipt-pharmacy .receipt-table { width: 100% !important; min-width: 0 !important; table-layout: auto !important; font-size: 7.5pt !important; }
+  .receipt-table th, .receipt-table td { padding: 1.2mm !important; border: .5pt solid #999 !important; }
+  .receipt-table thead { display: table-header-group; }
+  .receipt-table tr { break-inside: avoid; }
+  .receipt-bottom { display: grid !important; grid-template-columns: 1fr 40% !important; gap: 4mm !important; margin-top: 3mm !important; break-inside: avoid; }
+  .receipt-totals p { margin: 0 !important; padding: .7mm 0 !important; }
+}
 .billing-preview-letterhead { display: flex; align-items: center; gap: 22px; border-bottom: 1px solid #35685c; padding-bottom: 20px; }
 .billing-preview-letterhead img { width: 125px; height: auto; flex: 0 0 auto; object-fit: contain; }
 .billing-preview-letterhead > div { min-width: 0; }

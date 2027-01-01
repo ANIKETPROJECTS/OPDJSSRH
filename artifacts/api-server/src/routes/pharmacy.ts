@@ -47,6 +47,16 @@ function validId(id: string): boolean {
   return mongoose.isValidObjectId(id);
 }
 
+async function receiptBatchDetails<T extends { lines?: Array<{ batchId?: unknown }> }>(bills: T[]) {
+  const ids = [...new Set(bills.flatMap((bill) => (bill.lines ?? []).map((line) => String(line.batchId ?? "")).filter(validId)))];
+  const batches = ids.length ? await BatchModel.find({ _id: { $in: ids } }).select("batchNo expiry").lean() : [];
+  const byId = new Map(batches.map((batch) => [String(batch._id), { batchNo: batch.batchNo, expiry: batch.expiry }]));
+  return bills.map((bill) => ({
+    ...bill,
+    lines: (bill.lines ?? []).map((line) => ({ ...line, batchDetails: byId.get(String(line.batchId ?? "")) ?? null })),
+  }));
+}
+
 async function transaction<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
   const session = await mongoose.startSession();
   try {
@@ -823,7 +833,7 @@ router.get("/bills", async (req, res): Promise<void> => {
   }
   if (typeof req.query.patientId === "string" && validId(req.query.patientId)) filter.patientId = req.query.patientId;
   const bills = await BillModel.find(filter)
-    .populate("patientId", "patientId title name phone")
+    .populate("patientId", "patientId title name phone age gender address")
     .sort({ date: -1, createdAt: -1 })
     .limit(1000)
     .lean();
@@ -839,12 +849,12 @@ router.get("/bills", async (req, res): Promise<void> => {
     const returnedPaise = returned.get(String(bill._id)) ?? 0;
     return { ...bill, returnedPaise, returnCount: returnCounts.get(String(bill._id)) ?? 0, refundDuePaise: bill.status === "Cancelled" ? bill.paidPaise : Math.max(0, bill.paidPaise - Math.max(0, bill.totalPaise - returnedPaise)) };
   });
-  res.json({ items: serialize(items), total: items.length });
+  res.json({ items: serialize(await receiptBatchDetails(items)), total: items.length });
 });
 
 router.get("/pharmacy/resale-patients", async (_req, res): Promise<void> => {
   const patients = await PatientModel.find({ archived: { $ne: true } })
-    .select("_id patientId title name phone")
+    .select("_id patientId title name phone age gender address")
     .sort({ name: 1 })
     .limit(5000)
     .lean();
@@ -881,7 +891,7 @@ router.get("/pharmacy/resale-stock", async (_req, res): Promise<void> => {
 
 router.get("/pharmacy/resale-bills", async (_req, res): Promise<void> => {
   const bills = await BillModel.find({ pharmacyResale: true })
-    .populate("patientId", "patientId title name phone")
+    .populate("patientId", "patientId title name phone age gender address")
     .sort({ date: -1, createdAt: -1 })
     .limit(1000)
     .lean();
@@ -906,7 +916,7 @@ router.get("/pharmacy/resale-bills", async (_req, res): Promise<void> => {
         : Math.max(0, bill.paidPaise - Math.max(0, bill.totalPaise - returnedPaise)),
     };
   });
-  res.json({ items: serialize(items), total: items.length });
+  res.json({ items: serialize(await receiptBatchDetails(items)), total: items.length });
 });
 
 router.post("/pharmacy/resale-bills", async (req, res): Promise<void> => {
@@ -1282,13 +1292,13 @@ router.get(["/bills/:id", "/pharmacy/resale-bills/:id"], async (req, res): Promi
     return;
   }
   const bill = await BillModel.findById(billId)
-    .populate("patientId", "patientId title name phone")
+    .populate("patientId", "patientId title name phone age gender address")
     .lean();
   if (!bill || (req.path.startsWith("/pharmacy/resale-bills/") && !bill.pharmacyResale)) {
     res.status(404).json({ error: "Bill not found." });
     return;
   }
-  res.json(serialize(bill));
+  res.json(serialize((await receiptBatchDetails([bill]))[0]));
 });
 
 router.post(["/bills/:id/payments", "/pharmacy/resale-bills/:id/payments"], async (req, res): Promise<void> => {

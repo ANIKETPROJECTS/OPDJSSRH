@@ -23,7 +23,7 @@ import {
   type GetReportParams,
 } from "@workspace/api-client-react";
 import { CreditCard, Download, Plus, Printer, ReceiptText, RotateCcw } from "lucide-react";
-import skinVedaLogo from "@assets/image_1796997899164.png";
+import { InvoiceReceipt } from "../components/invoice-receipt";
 import { ConfirmationDialog } from "../components/confirmation-dialog";
 import { Pagination, paginate } from "../components/pagination";
 import { BackButton } from "../components/back-button";
@@ -435,7 +435,12 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
       onSuccess: (result) => {
         const saved = record(result);
         const patient = patientRows.find((entry) => text(entry._id) === patientId);
-        setSelectedBill({ ...saved, patientId: patient ?? saved.patientId });
+        const receiptLines = Array.isArray(saved.lines) ? saved.lines.map((entry) => {
+          const line = record(entry);
+          const batch = flatBatches.find((candidate) => text(candidate._id) === text(line.batchId));
+          return { ...line, batchDetails: batch ? { batchNo: batch.batchNo, expiry: batch.expiry } : null };
+        }) : [];
+        setSelectedBill({ ...saved, patientId: patient ?? saved.patientId, lines: receiptLines });
         notifySuccess(pharmacyResaleMode
           ? `Pharmacy resale bill ${text(record(result).invoiceNo)} created. The server calculated GST and updated stock.`
           : `Invoice ${text(record(result).invoiceNo)} created. The server calculated GST and updated stock.`);
@@ -513,7 +518,6 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
   const actionEnteredPaise = Math.round(Number(actionAmount) * 100);
   const actionRemainingPaise = Math.max(0, actionDuePaise - (Number.isFinite(actionEnteredPaise) ? actionEnteredPaise : 0));
   const printClinic = record(settings.clinic);
-  const printDoctor = record(settings.doctor);
 
   function registerPaymentStatus(bills: ApiRow[]): string {
     const activeBills = bills.filter((bill) => bill.status !== "Cancelled" && bill.status !== "Returned");
@@ -712,12 +716,7 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
           {canRecordPreviewPayment && <Button type="button" data-testid={`pay-invoice-${text(selectedBill._id)}`} onClick={() => addBillPayment(selectedBill)}><CreditCard size={15} />Record payment</Button>}
           {selectedBill.status !== "Cancelled" && selectedBill.status !== "Returned" && returnableMedicineLines.map((line, index) => <Button key={index} type="button" data-testid={`return-medicine-${text(selectedBill._id)}-${index}`} onClick={() => recordReturn(selectedBill, line)}><RotateCcw size={15} />Return {text(line.name, "medicine")}</Button>)}
         </div>}
-        <div className="billing-preview-canvas"><article className="billing-preview-paper">
-        <header className="billing-preview-letterhead"><img src={skinVedaLogo} alt="SkinVeda clinic logo" /><div><strong>{text(printClinic.name, "SkinVeda Skin, Hair and Laser Clinic")}</strong><p>{text(printClinic.address)}</p><p>{text(printClinic.phone)}</p>{text(printClinic.gstin) && <p>GSTIN: {text(printClinic.gstin)}</p>}</div></header>
-        <div className="billing-preview-heading"><div><h2>{pharmacyResaleMode ? "Pharmacy resale bill" : `${invoiceCategoryLabel(selectedBill, allServiceRows)} invoice`}</h2><p>{patientDisplayName(record(selectedBill.patientId), text(selectedBill.walkInName, "Walk-in"))}</p><p className="billing-preview-patient-meta">{[text(record(selectedBill.patientId).patientId), text(record(selectedBill.patientId).phone)].filter(Boolean).join(" · ")}</p></div><div><strong>{text(selectedBill.invoiceNo)}</strong><p>{displayDate(selectedBill.date)}</p></div></div>
-        <div className="table-scroll"><table className="data-table"><thead><tr><th>Item</th><th>Quantity</th><th>Rate</th><th>GST</th><th>Amount</th></tr></thead><tbody>{(Array.isArray(selectedBill.lines) ? selectedBill.lines as ApiRow[] : []).map((line, index) => <tr key={index}><td>{text(line.name)}{Boolean(line.priceIncludesGst) && <span className="block text-xs text-muted-foreground">MRP (tax included)</span>}</td><td>{number(line.quantity)}</td><td>{money(number(line.unitPricePaise))}{Boolean(line.priceIncludesGst) && <span className="block text-xs text-muted-foreground">MRP</span>}</td><td>{money(number(line.gstPaise))}{Boolean(line.priceIncludesGst) && <span className="block text-xs text-muted-foreground">included</span>}</td><td>{money(number(line.totalPaise))}</td></tr>)}</tbody></table></div>
-        <div className="billing-preview-totals"><p><span>Discount</span><strong>{money(number(selectedBill.discountPaise))}</strong></p><p><span>GST</span><strong>{money(number(selectedBill.gstPaise))}</strong></p><p className="billing-preview-grand-total"><span>Total</span><strong>{money(number(selectedBill.totalPaise))}</strong></p><p><span>Paid</span><strong>{money(number(selectedBill.paidPaise))}</strong></p><p><span>Due</span><strong>{money(number(selectedBill.duePaise))}</strong></p><p><span>Status</span><strong>{text(selectedBill.status)}</strong></p></div>
-        </article></div></section></div>}
+        <div className="billing-preview-canvas"><div className="billing-preview-paper"><InvoiceReceipt bill={selectedBill} clinic={printClinic} category={pharmacyResaleMode ? "Medicines" : invoiceCategoryLabel(selectedBill, allServiceRows)} /></div></div></section></div>}
       {(screen === "list" || screen === "view") && <Panel
         title={pharmacyResaleMode ? (invoiceTab === "register" ? "Pharmacy resale bills" : "Resale bill payments") : (invoiceTab === "register" ? "Invoice register" : "Payment history")}
         detail={invoiceTab === "payments" ? "Payments are grouped by the date they were recorded, not the invoice date." : pharmacyResaleMode ? "Standalone patient-linked medicine bills, separate from prescription invoices." : undefined}
@@ -739,51 +738,7 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
               : displayedBills.length === 0 ? <EmptyState title={pharmacyResaleMode ? "No matching resale bills" : "No matching invoices"} detail={pharmacyResaleMode ? "Change the filters or create a pharmacy resale bill." : "Change the filters or create an invoice."} />
                 : renderRegister(displayedBills)}
       </Panel>}
-      {selectedBill && <PrintPortal paperSize={text(record(settings.printPreferences).prescriptionPaper, "A4")}><div className="print-only invoice-paper rx-prescription rx-branded-invoice">
-        <header className="rx-letterhead">
-          <div className="rx-brand">
-            <img src={skinVedaLogo} alt="SkinVeda clinic logo" className="rx-clinic-logo" />
-            <div className="rx-clinic-details">
-              <h1>{text(printClinic.name, "SkinVeda Skin, Hair and Laser Clinic")}</h1>
-              {text(printClinic.address) && <p>{text(printClinic.address)}</p>}
-              {text(printClinic.phone) && <p>Phone: {text(printClinic.phone)}</p>}
-              {text(printClinic.gstin) && <p>GSTIN: {text(printClinic.gstin)}</p>}
-            </div>
-          </div>
-          <div className="rx-doctor-details invoice-document-type">
-            <span className="rx-overline">Billing document</span>
-            <strong>Tax Invoice</strong>
-            <span>{invoiceCategoryLabel(selectedBill, allServiceRows)}</span>
-          </div>
-        </header>
-        <div className="rx-title-row">
-          <div><span className="rx-overline">Invoice summary</span><h2>{invoiceCategoryLabel(selectedBill, allServiceRows)}</h2></div>
-          <div className="rx-date-block"><span>Invoice number</span><strong>{text(selectedBill.invoiceNo)}</strong><span className="invoice-date-label">Invoice date</span><strong>{displayDate(selectedBill.date)}</strong></div>
-        </div>
-        <section className="rx-section">
-          <h3>Patient information</h3>
-          <div className="rx-patient-grid">
-            <div className="rx-patient-name"><span>Patient name</span><strong>{patientDisplayName(record(selectedBill.patientId), text(selectedBill.walkInName, "Walk-in"))}</strong></div>
-            <div><span>Patient ID</span><strong>{text(record(selectedBill.patientId).patientId) || "—"}</strong></div>
-            <div><span>Phone</span><strong>{text(record(selectedBill.patientId).phone) || "—"}</strong></div>
-            <div><span>Payment status</span><strong>{text(selectedBill.status)}</strong></div>
-          </div>
-        </section>
-        <section className="rx-section">
-          <h3>Invoice items</h3>
-           <table className="rx-invoice-table"><thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>GST</th><th>Amount</th></tr></thead><tbody>{(Array.isArray(selectedBill.lines) ? selectedBill.lines as ApiRow[] : []).map((line, index) => <tr key={index}><td>{text(line.name)}{Boolean(line.priceIncludesGst) && <span className="block text-xs">MRP (tax included)</span>}</td><td>{number(line.quantity)}</td><td>{money(number(line.unitPricePaise))}</td><td>{money(number(line.gstPaise))}</td><td>{money(number(line.totalPaise))}</td></tr>)}</tbody></table>
-        </section>
-        <section className="invoice-payment-summary">
-          <div><span className="rx-overline">Tax and discounts</span><p><span>Discount</span><strong>{money(number(selectedBill.discountPaise))}</strong></p><p><span>GST</span><strong>{money(number(selectedBill.gstPaise))}</strong></p></div>
-          <div className="invoice-payment-totals">
-            <p className="invoice-grand-total"><span>Total</span><strong>{money(number(selectedBill.totalPaise))}</strong></p>
-            <p><span>Paid</span><strong>{money(number(selectedBill.paidPaise))}</strong></p>
-            <p><span>Due</span><strong>{money(number(selectedBill.duePaise))}</strong></p>
-          </div>
-        </section>
-        <div className="rx-signature invoice-signature"><div className="rx-signature-line" /><strong>{text(printDoctor.name, "Authorized signatory")}</strong><span>Clinic authorized signature</span></div>
-        <footer className="invoice-document-footer">{text(printClinic.name, "SkinVeda Skin, Hair and Laser Clinic")} · Patient copy</footer>
-      </div></PrintPortal>}
+      {selectedBill && <PrintPortal paperSize={text(record(settings.printPreferences).prescriptionPaper, "A4")}><InvoiceReceipt bill={selectedBill} clinic={printClinic} category={pharmacyResaleMode ? "Medicines" : invoiceCategoryLabel(selectedBill, allServiceRows)} print /></PrintPortal>}
     </div>,
   );
 }
