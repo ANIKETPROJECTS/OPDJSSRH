@@ -42,7 +42,7 @@ const forwardedCredentials = [
   "JWT_SECRET",
   "RECEPTIONIST_USERNAME",
   "RECEPTIONIST_PASSWORD",
-  "OPENAI_API_KEY",
+  "GOOGLE_CLOUD_VISION_API_KEY",
   "LOG_LEVEL",
 ].reduce((variables, key) => {
   if (process.env[key] !== undefined) variables[key] = process.env[key];

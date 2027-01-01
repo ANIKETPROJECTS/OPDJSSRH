@@ -6,7 +6,7 @@ import { BackButton } from "./back-button";
 
 export type InvoiceItem = {
   hsn_code: string | null; product_name: string | null; quantity: number | null;
-  free_quantity: number | null; pack_size: string | null; expiry_date: string | null;
+  free_quantity: number | null; pack_size: string | null; batch_number: string | null; expiry_date: string | null;
   discount_percentage: number | null; discount_amount: number | null;
   cgst_percentage: number | null; sgst_percentage: number | null;
   mrp: number | null; ptr: number | null; rate: number | null;
@@ -17,6 +17,7 @@ export type InvoiceData = {
   items: InvoiceItem[];
   tax_summary: {cgst_amount: number | null; sgst_amount: number | null; igst_amount: number | null; other_tax: number | null; total_discount: number | null};
   invoice_totals: {discount: number | null; round_off: number | null; grand_total: number | null};
+  ocr_text?: string;
 };
 
 export type InvoiceImportHandle = { openFilePicker: () => void };
@@ -79,7 +80,7 @@ export const InvoiceImport = forwardRef<InvoiceImportHandle, InvoiceImportProps>
     {visible && <Panel title="Upload supplier invoice" detail="The invoice will fill the purchase form for review before stock is updated." action={<BackButton fallback="/pharmacy" label="Back to purchases" onClick={onClose} disabled={busy} />}>
       {error && <Notice type="error">{error}</Notice>}
       <p role="note" className="mb-4 border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
-        The invoice file is sent to OpenAI to extract supplier and purchase details. Upload supplier invoices only, not patient records.
+        The invoice is sent to Google Cloud Vision to read its text. Review all populated fields against the original before saving. Upload supplier invoices only, not patient records.
       </p>
       <Button type="button" onClick={() => {
         if (!fileInputRef.current || busy) return;

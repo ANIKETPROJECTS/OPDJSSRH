@@ -221,6 +221,8 @@ export function PharmacyPage() {
   const [extractedSupplier, setExtractedSupplier] = useState<SupplierInput | null>(null);
   const [extractionId, setExtractionId] = useState("");
   const [extractionWarnings, setExtractionWarnings] = useState<string[]>([]);
+  const [invoiceOcrText, setInvoiceOcrText] = useState("");
+  const [invoiceReviewed, setInvoiceReviewed] = useState(false);
   const [invoiceNo, setInvoiceNo] = useState("");
   const [grnNo, setGrnNo] = useState("");
   const [purchaseDate, setPurchaseDate] = useState(todayString());
@@ -570,7 +572,7 @@ export function PharmacyPage() {
       }
       return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
     };
-    const warnings: string[] = [];
+    const warnings: string[] = ["Google Vision reads text but can miss or misread fields. Verify every value against the original invoice before saving."];
     const supplierData = data.supplier_details;
     const gst = normalize(supplierData.gstin);
     const gstMatches = gst ? supplierRows.filter((supplier) => normalize(supplier.gstin) === gst) : [];
@@ -599,7 +601,7 @@ export function PharmacyPage() {
       if (item.cgst_percentage == null || item.sgst_percentage == null) warnings.push(`Check the CGST and SGST amounts on item ${index + 1}.`);
       return {...emptyLine(), medicineId:match ? text(match._id) : matches.length > 1 ? "" : "__new__", medicineName:name,
         category:match ? text(match.category) : "", hsn:item.hsn_code ?? "", packSize:item.pack_size ?? "", unitsPerPack:number(match?.packSize, 1), expiry:expiry(item.expiry_date),
-        quantity:item.quantity ?? 1, freeQuantity:item.free_quantity ?? 0, purchaseRatePaise:toPaise(item.rate), mrpPaise:toPaise(item.mrp),
+        quantity:item.quantity ?? 0, freeQuantity:item.free_quantity ?? 0, purchaseRatePaise:toPaise(item.rate), mrpPaise:toPaise(item.mrp),
         ptrPaise:toPaise(item.ptr), discountPaise:discount, discountPercent:item.discount_percentage ?? (gross ? discount / gross * 100 : 0),
         discountMode:item.discount_percentage != null ? "percent" as const : "amount" as const,
         cgstPercent:item.cgst_percentage ?? (taxable ? cgst / taxable * 100 : 0), sgstPercent:item.sgst_percentage ?? (taxable ? sgst / taxable * 100 : 0),
@@ -616,11 +618,12 @@ export function PharmacyPage() {
     setPurchaseLines(lines.length ? lines : [emptyLine()]);
     setPurchaseBillDiscountPaise(extractedDiscount);
     setPurchaseOtherTaxPaise(toPaise(data.tax_summary.other_tax)); setPurchaseRoundOffPaise(toPaise(data.invoice_totals.round_off));
-    setExtractionWarnings(warnings); setFormError(""); setScreen("purchase");
+    setInvoiceReviewed(false); setInvoiceOcrText(data.ocr_text ?? ""); setExtractionWarnings(warnings); setFormError(""); setScreen("purchase");
   }
   function savePurchase(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError("");
+    if (extractionId && !invoiceReviewed) return setFormError("Confirm that you checked all invoice details before saving.");
     if (!purchaseSupplierId || (purchaseSupplierId === "__new__" && !extractedSupplier?.name.trim())) return setFormError("Choose a supplier or enter the supplier name.");
     if (!invoiceNo.trim()) return setFormError("Enter the supplier invoice number.");
     const missingMedicine = purchaseLines.findIndex((item) => !item.medicineId || (item.medicineId === "__new__" && !item.medicineName.trim()));
@@ -1184,7 +1187,8 @@ export function PharmacyPage() {
         <div className="space-y-5">
           {screen === "purchase" && <div className="space-y-4 py-2">
             <form onSubmit={savePurchase} className="space-y-4">
-              {extractionId && <div className="rounded-lg border border-primary/30 bg-primary/5 p-4 text-sm"><strong>Invoice details are ready to review.</strong> Matching suppliers and medicines were selected automatically. New entries are created when you save the purchase. Check all amounts against the invoice. <button type="button" className="font-semibold text-primary underline" onClick={() => void openInvoiceFile(extractionId)}>View uploaded invoice</button>{extractionWarnings.length > 0 && <ul className="mt-2 list-disc pl-5">{extractionWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}</div>}
+              {extractionId && <div className="rounded-lg border border-primary/30 bg-primary/5 p-4 text-sm"><strong>Invoice details are ready to review.</strong> Check every field against the invoice; missing details must be entered manually. New entries are created only when you save the purchase. <button type="button" className="font-semibold text-primary underline" onClick={() => void openInvoiceFile(extractionId)}>View uploaded invoice</button>{extractionWarnings.length > 0 && <ul className="mt-2 list-disc pl-5">{extractionWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}{invoiceOcrText && <details className="mt-3"><summary className="cursor-pointer font-semibold">View text read from invoice</summary><pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap font-sans">{invoiceOcrText}</pre></details>}</div>}
+              {extractionId && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={invoiceReviewed} onChange={(event) => setInvoiceReviewed(event.target.checked)} /> I checked the purchase details against the original invoice.</label>}
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <Field label="Supplier"><Select value={purchaseSupplierId} onChange={(value) => {setPurchaseSupplierId(value); setFormError("");}}><option value="">Choose supplier</option>{extractedSupplier && purchaseSupplierId === "__new__" && <option value="__new__">{extractedSupplier.name || "Enter supplier name"} (new)</option>}{supplierRows.map((supplier) => <option key={text(supplier._id)} value={text(supplier._id)}>{text(supplier.name)}</option>)}</Select></Field>
                 <Field label="GRN No (optional)"><input className="input-control" maxLength={40} value={grnNo} onChange={(event) => setGrnNo(event.target.value)} /></Field>

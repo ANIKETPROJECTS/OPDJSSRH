@@ -1,5 +1,6 @@
-import OpenAI from "openai";
+import { PDFDocument } from "pdf-lib";
 import { z } from "zod";
+import { parseVisionInvoice } from "./vision-invoice-parser.mjs";
 
 const nullableText = z.string().max(2000).nullable();
 const nullableNumber = z.number().finite().nullable();
@@ -38,38 +39,44 @@ export const invoiceDataSchema = z.object({
     total_gst: nullableNumber, round_off: nullableNumber, grand_total: nullableNumber,
     amount_in_words: nullableText,
   }),
+  ocr_text: z.string().max(50000).optional(),
 });
 export type InvoiceData = z.infer<typeof invoiceDataSchema>;
 
-const template = {
-  supplier_details: {supplier_name:null,supplier_address:null,gstin:null,phone:null,email:null,drug_license_number:null,fssai_license_number:null},
-  invoice_details: {invoice_type:null,invoice_number:null,invoice_date:null,due_date:null,sale_type:null,invoice_copy_type:null},
-  items: [{hsn_code:null,product_name:null,quantity:null,free_quantity:null,unit:null,pack_size:null,batch_number:null,manufacturing_date:null,expiry_date:null,discount_percentage:null,discount_amount:null,gst_percentage:null,cgst_percentage:null,sgst_percentage:null,igst_percentage:null,mrp:null,ptr:null,pts:null,rate:null,amount:null}],
-  tax_summary: {taxable_value:null,cgst_amount:null,sgst_amount:null,igst_amount:null,total_gst:null,other_tax:null,total_discount:null,tax_slabs:[{gst_percentage:null,taxable_value:null,cgst_amount:null,sgst_amount:null,igst_amount:null,total_tax:null}]},
-  invoice_totals: {subtotal:null,discount:null,taxable_amount:null,total_gst:null,round_off:null,grand_total:null,amount_in_words:null},
-};
-
 export async function extractInvoice(buffer: Buffer, mimeType: string): Promise<InvoiceData> {
-  if (!process.env.OPENAI_API_KEY) throw Object.assign(new Error("OpenAI is not configured."), {statusCode: 503});
-  const openai = new OpenAI({apiKey: process.env.OPENAI_API_KEY, timeout: 120000, maxRetries: 1});
-  const fileData = `data:${mimeType};base64,${buffer.toString("base64")}`;
-  const content: OpenAI.Responses.ResponseInputContent[] = [{
-    type: "input_text",
-    text: `Extract this Indian pharmaceutical GST invoice. Return only JSON with exactly this shape: ${JSON.stringify(template)}. Include every line item and each printed tax slab. Each item and slab must have all keys shown. Never infer or invent missing or unreadable values: use null. Quantities, percentages and monetary amounts must be JSON numbers, not formatted strings. HSN codes, batch numbers, dates, phone numbers and all identifiers must be JSON strings, preserving leading zeros. Use YYYY-MM-DD for complete dates; for expiry printed MM/YY use YYYY-MM and never assume a day. Keep paid and free quantity separate, and distinguish MRP, PTR, PTS and rate. Include all pages. If no items or slabs are present return empty arrays.`,
-  }, mimeType === "application/pdf"
-    ? {type: "input_file", filename: "invoice.pdf", file_data: fileData}
-    : {type: "input_image", image_url: fileData, detail: "high"}];
-  const response = await openai.responses.create({
-    model: "gpt-5.4",
-    input: [{role: "user", content}],
-    text: {format: {type: "json_object"}},
-    max_output_tokens: 8192,
-  });
-  let raw: unknown;
-  try { raw = JSON.parse(response.output_text); } catch {
-    throw Object.assign(new Error("The invoice could not be read. Try a clearer file."), {statusCode: 422});
-  }
-  const parsed = invoiceDataSchema.safeParse(raw);
+  const key = process.env.GOOGLE_CLOUD_VISION_API_KEY;
+  if (!key) throw Object.assign(new Error("Google Cloud Vision is not configured."), {statusCode: 503});
+  const annotations: Array<{text?: string; pages?: unknown[]}> = [];
+  const processFile = async (content: string, pdf: boolean) => {
+    const body = pdf
+      ? {requests:[{inputConfig:{content,mimeType:"application/pdf"},features:[{type:"DOCUMENT_TEXT_DETECTION"}]}]}
+      : {requests:[{image:{content},features:[{type:"DOCUMENT_TEXT_DETECTION"}]}]};
+    const response = await fetch(`https://vision.googleapis.com/v1/${pdf ? "files" : "images"}:annotate`, {
+      method:"POST", headers:{"Content-Type":"application/json","X-Goog-Api-Key":key},
+      body:JSON.stringify(body), signal:AbortSignal.timeout(120000),
+    });
+    if (!response.ok) throw Object.assign(new Error("Google Vision could not process the invoice."), {statusCode:503, providerStatus:response.status});
+    const result = await response.json() as {responses?: Array<{error?: unknown;fullTextAnnotation?: {text?: string;pages?: unknown[]};responses?: Array<{error?: unknown;fullTextAnnotation?: {text?: string;pages?: unknown[]}}>}>};
+    for (const entry of result.responses ?? []) {
+      if (entry.error) throw Object.assign(new Error("Google Vision rejected the invoice."), {statusCode:422});
+      for (const page of entry.responses ?? [entry]) {
+        if (page.error) throw Object.assign(new Error("Google Vision could not read an invoice page."), {statusCode:422});
+        if (page.fullTextAnnotation) annotations.push(page.fullTextAnnotation);
+      }
+    }
+  };
+  if (mimeType === "application/pdf") {
+    const pdf = await PDFDocument.load(buffer);
+    if (pdf.getPageCount() > 30) throw Object.assign(new Error("Invoices may contain at most 30 pages."), {statusCode:400});
+    for (let start=0; start<pdf.getPageCount(); start+=5) {
+      const part=await PDFDocument.create();
+      const pages=await part.copyPages(pdf, Array.from({length:Math.min(5,pdf.getPageCount()-start)},(_,i)=>start+i));
+      pages.forEach(page=>part.addPage(page));
+      await processFile(Buffer.from(await part.save()).toString("base64"),true);
+    }
+  } else await processFile(buffer.toString("base64"),false);
+  if (!annotations.some(a=>a.text?.trim())) throw Object.assign(new Error("No text was found in the invoice."), {statusCode:422});
+  const parsed = invoiceDataSchema.safeParse(parseVisionInvoice(annotations));
   if (!parsed.success) throw Object.assign(new Error("The extracted invoice was incomplete or invalid. Please retry."), {statusCode: 422, fieldPath: parsed.error.issues[0]?.path.join(".")});
   return parsed.data;
 }

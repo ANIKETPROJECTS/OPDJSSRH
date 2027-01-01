@@ -25,6 +25,13 @@ import {
 const router: IRouter = Router();
 const upload = multer({storage: multer.memoryStorage(), limits: {fileSize: 15 * 1024 * 1024, files: 1}});
 const bad = (message: string, statusCode = 400) => Object.assign(new Error(message), {statusCode});
+function extractionFailure(error: unknown): {message: string; statusCode: number; providerStatus?: number} {
+  const detail = error && typeof error === "object" ? error as {statusCode?: number; providerStatus?: number} : {};
+  if (detail.providerStatus === 401 || detail.providerStatus === 403) return {message:"Google Vision denied access. Check the API key and Cloud Vision permissions.",statusCode:503,providerStatus:detail.providerStatus};
+  if (detail.providerStatus === 429) return {message:"Google Vision is temporarily rate limited or has reached its quota.",statusCode:503,providerStatus:429};
+  if (detail.statusCode === 503 && !detail.providerStatus) return {message:"Google Vision is not configured or is temporarily unavailable.",statusCode:503};
+  return {message:"The invoice could not be read. Check the file and try again.",statusCode:422,providerStatus:detail.providerStatus};
+}
 const id = (value: string) => {
   if (!mongoose.isValidObjectId(value)) throw bad("Invalid invoice reference.");
   return new mongoose.Types.ObjectId(value);
@@ -82,8 +89,9 @@ router.post("/pharmacy/invoice-extraction", receiveInvoiceFile, async (req, res)
   try {
     res.json(await analyse(doc));
   } catch (error) {
-    req.log.warn({errorName: error instanceof Error ? error.name : "UnknownError"}, "Invoice extraction failed");
-    res.status(422).json({id: String(doc._id), error: "Invoice extraction failed. Check the file and retry."});
+    const failure = extractionFailure(error);
+    req.log.warn({errorName: error instanceof Error ? error.name : "UnknownError", providerStatus:failure.providerStatus}, "Invoice extraction failed");
+    res.status(failure.statusCode).json({id: String(doc._id), error: failure.message});
   }
 });
 
@@ -176,12 +184,13 @@ phoneInvoiceUploadPublicRouter.post("/pharmacy/invoice-phone-upload", receiveInv
       await session.save();
       res.json(UploadInvoiceFromPhoneResponse.parse({received: true}));
     } catch (error) {
-      req.log.warn({errorName: error instanceof Error ? error.name : "UnknownError"}, "Phone invoice extraction failed");
+      const failure = extractionFailure(error);
+      req.log.warn({errorName: error instanceof Error ? error.name : "UnknownError", providerStatus:failure.providerStatus}, "Phone invoice extraction failed");
       session.status = "failed";
       session.extractionId = extraction._id;
-      session.error = "The photo arrived, but the invoice could not be read. Ask staff to upload it again.";
+      session.error = failure.message;
       await session.save();
-      res.status(422).json({error: session.error});
+      res.status(failure.statusCode).json({error: session.error});
     }
   } catch (error) {
     req.log.warn({errorName: error instanceof Error ? error.name : "UnknownError"}, "Phone invoice upload failed");

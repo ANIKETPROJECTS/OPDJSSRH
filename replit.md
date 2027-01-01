@@ -11,7 +11,7 @@ A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic, built in phas
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- Required Replit Secrets: `MONGODB_URI` and `JWT_SECRET`. `ADMIN_EMAIL` and `ADMIN_PASSWORD` are needed only when the database has no administrator. Invoice extraction also needs `OPENAI_API_KEY`. `RECEPTIONIST_USERNAME` and `RECEPTIONIST_PASSWORD` bootstrap the legacy Reception login only before its one-time migration into Managed staff.
+- Required Replit Secrets: `MONGODB_URI` and `JWT_SECRET`. `ADMIN_EMAIL` and `ADMIN_PASSWORD` are needed only when the database has no administrator. Invoice OCR also needs `GOOGLE_CLOUD_VISION_API_KEY`. `RECEPTIONIST_USERNAME` and `RECEPTIONIST_PASSWORD` bootstrap the legacy Reception login only before its one-time migration into Managed staff.
 - Product data is stored in MongoDB Atlas through Mongoose. The template's PostgreSQL library is not used by this app.
 
 ## Stack
@@ -48,7 +48,7 @@ A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic, built in phas
 - MongoDB uses collections rather than filesystem subfolders. Keep the existing collection names while organizing model code by domain, and configure different `MONGODB_URI` secret values for development and production. Production VPS startup requires `PLOTCRM` on replica set `rs0`; Replit development validates that its configured database is a writable replica-set primary without requiring the production database or replica-set name.
 - Synthetic sample records are not automatically inserted at startup.
 - Inventory, purchase, bill, return, and cancellation stock updates use MongoDB transactions and never create negative stock.
-- Supplier invoice originals are currently held privately in MongoDB GridFS; extraction uses OpenAI and requires user review before stock changes.
+- Supplier invoice originals are currently held privately in MongoDB GridFS; extraction uses Google Cloud Vision OCR and requires user review before stock changes.
 
 ## Product
 
