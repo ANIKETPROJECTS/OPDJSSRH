@@ -35,7 +35,7 @@ import type {
   PrescriptionInput,
   HandwritingStroke,
 } from "@workspace/api-client-react";
-import { CalendarDays, ClipboardPlus, Eye, History, LoaderCircle, Plus, Printer, Search, ShieldAlert, Trash2, UserPlus, X } from "lucide-react";
+import { CalendarDays, ClipboardPlus, Eye, History, LoaderCircle, Pencil, Plus, Printer, Search, ShieldAlert, Trash2, UserPlus, X } from "lucide-react";
 import repeatPrescriptionIcon from "@assets/repeat_1797387024025.png";
 import previousPrescriptionIcon from "@assets/back-arrow_1797387068471.png";
 import prescriptionsNavIcon from "@assets/prescription_1796999977906.png";
@@ -1145,7 +1145,7 @@ export function AppointmentsPage() {
                     data-testid={`button-create-prescription-from-appointment-${text(appointment._id)}`}
                   ><img src={prescriptionsNavIcon} className="h-5 w-5 object-contain" alt="" aria-hidden="true" />Create prescription</Link>
                 </div>
-                : <div className="appointment-row-actions"><Button type="button" data-testid={`button-edit-appointment-${text(appointment._id)}`} onClick={() => reschedule(appointment)} disabled={["Completed", "Cancelled"].includes(text(appointment.status))}>Edit</Button>{canDeleteAppointments && <button type="button" className="icon-button" aria-label={`Delete appointment for ${patientDisplayName(patient, "patient")}`} title="Delete appointment and linked records" data-testid={`button-delete-appointment-${text(appointment._id)}`} disabled={deleteAppointment.isPending} onClick={() => requestAppointmentDelete(appointment)}><img src={`${import.meta.env.BASE_URL}icons/patient-delete.png`} className="h-5 w-5 object-contain" alt="" /></button>}</div>}
+                : <div className="appointment-row-actions"><button type="button" className="icon-button" data-testid={`button-edit-appointment-${text(appointment._id)}`} aria-label={`Edit appointment for ${patientDisplayName(patient, "patient")}`} title="Edit appointment" disabled={["Completed", "Cancelled"].includes(text(appointment.status))} onClick={() => reschedule(appointment)}><Pencil size={18} aria-hidden="true" /></button>{canDeleteAppointments && <button type="button" className="icon-button" aria-label={`Delete appointment for ${patientDisplayName(patient, "patient")}`} title="Delete appointment and linked records" data-testid={`button-delete-appointment-${text(appointment._id)}`} disabled={deleteAppointment.isPending} onClick={() => requestAppointmentDelete(appointment)}><img src={`${import.meta.env.BASE_URL}icons/patient-delete.png`} className="h-5 w-5 object-contain" alt="" /></button>}</div>}
               </td>
             </tr>;
           })}
