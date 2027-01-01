@@ -5,6 +5,7 @@ import type { DateRange } from "react-day-picker";
 import {
   useDeleteAppointment,
   useDeletePatient,
+  useDeletePrescription,
   getPrescription,
   useGetAdminSession,
   useCreateAppointment,
@@ -34,7 +35,7 @@ import type {
   PrescriptionInput,
   HandwritingStroke,
 } from "@workspace/api-client-react";
-import { CalendarDays, ClipboardPlus, Eye, History, LoaderCircle, Plus, Printer, Search, ShieldAlert, UserPlus, X } from "lucide-react";
+import { CalendarDays, ClipboardPlus, Eye, History, LoaderCircle, Plus, Printer, Search, ShieldAlert, Trash2, UserPlus, X } from "lucide-react";
 import repeatPrescriptionIcon from "@assets/repeat_1797387024025.png";
 import previousPrescriptionIcon from "@assets/back-arrow_1797387068471.png";
 import prescriptionsNavIcon from "@assets/prescription_1796999977906.png";
@@ -1245,6 +1246,7 @@ export function PrescriptionsPage() {
   const [, setLocation] = useLocation();
   const sessionQuery = useGetAdminSession();
   const doctorOnly = sessionQuery.data?.profile === "doctor";
+  const isAdmin = sessionQuery.data?.role === "admin";
   const [patientId, setPatientId] = useState(() => new URLSearchParams(window.location.search).get("patientId") ?? "");
   const [appointmentId, setAppointmentId] = useState(() => new URLSearchParams(window.location.search).get("appointmentId") ?? "");
   const [filterPatientId, setFilterPatientId] = useState(() => new URLSearchParams(window.location.search).get("patientId") ?? "");
@@ -1261,11 +1263,11 @@ export function PrescriptionsPage() {
   const showPrescriptionForm = doctorOnly || formOpen;
   const prescriptionFilterKey = useRef(`${dateFrom}|${dateTo}|${filterPatientId}|${prescriptionListType}|${searchPrescription}`);
   const [viewedPrescription, setViewedPrescription] = useState<ApiRow | null>(null);
-  const previewCanvasRef = useRef<HTMLDivElement>(null);
-  const [previewScale, setPreviewScale] = useState(1);
   const [previousPrescriptionsOpen, setPreviousPrescriptionsOpen] = useState(false);
   const [editingId, setEditingId] = useState("");
   const [selectedPrescription, setSelectedPrescription] = useState<ApiRow | null>(null);
+  const [pendingDeletePrescription, setPendingDeletePrescription] = useState<{id: string; patientName: string; prescriptionNo: string} | null>(null);
+  const [deletePrescriptionError, setDeletePrescriptionError] = useState("");
   const [items, setItems] = useState<RxItemDraft[]>([emptyRxItem()]);
   const [serviceIds, setServiceIds] = useState<string[]>(() => {
     const values = new URLSearchParams(window.location.search).get("serviceIds") ?? "";
@@ -1293,6 +1295,7 @@ export function PrescriptionsPage() {
   const settingsQuery = useGetClinicSettings();
   const createPrescription = useCreatePrescription();
   const updatePrescription = useUpdatePrescription();
+  const deletePrescription = useDeletePrescription();
   const prescriptions = rows(prescriptionsQuery.data).filter((prescription) => {
     const patient = record(prescription.patientId);
     const query = searchPrescription.trim().toLowerCase();
@@ -1534,32 +1537,31 @@ export function PrescriptionsPage() {
       setLoadingPrescriptionId("");
     }
   }
+  function requestPrescriptionDelete(prescription: ApiRow, patient: ApiRow) {
+    if (!isAdmin || Boolean(prescription.isBilled) || number(prescription.billingRevision) > 0) return;
+    setDeletePrescriptionError("");
+    setPendingDeletePrescription({
+      id: text(prescription._id),
+      patientName: patientDisplayName(patient, "patient"),
+      prescriptionNo: text(prescription.prescriptionNo),
+    });
+  }
+  function confirmDeletePrescription() {
+    if (!pendingDeletePrescription) return;
+    const id = pendingDeletePrescription.id;
+    deletePrescription.mutate({id}, {
+      onSuccess: () => {
+        setPendingDeletePrescription(null);
+        setViewedPrescription((current) => text(current?._id) === id ? null : current);
+        setSelectedPrescription((current) => text(current?._id) === id ? null : current);
+        notifySuccess("Prescription deleted.");
+        void queryClient.invalidateQueries();
+      },
+      onError: (mutationError) => setDeletePrescriptionError(errorMessage(mutationError, "Prescription could not be deleted.")),
+    });
+  }
   const printSettings = record(settingsQuery.data);
   const prescriptionPaperSize = text(record(printSettings.printPreferences).prescriptionPaper, "A4") === "A5" ? "A5" : "A4";
-  useEffect(() => {
-    const canvas = previewCanvasRef.current;
-    if (!viewedPrescription || !canvas) return;
-    const updateScale = () => {
-      const styles = window.getComputedStyle(canvas);
-      const availableWidth = canvas.clientWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight);
-      const availableHeight = canvas.clientHeight - parseFloat(styles.paddingTop) - parseFloat(styles.paddingBottom);
-      if (availableWidth <= 0 || availableHeight <= 0) return;
-      const pageWidthMm = prescriptionPaperSize === "A5" ? 148 : 210;
-      const pageHeightMm = prescriptionPaperSize === "A5" ? 210 : 297;
-      const pageWidthPx = Math.min(pageWidthMm * 96 / 25.4, availableWidth);
-      const pageHeightPx = pageWidthPx * pageHeightMm / pageWidthMm;
-      const nextScale = Math.max(0.25, Math.min(1, availableHeight / pageHeightPx));
-      setPreviewScale((current) => Math.abs(current - nextScale) > 0.005 ? nextScale : current);
-    };
-    const observer = new ResizeObserver(updateScale);
-    observer.observe(canvas);
-    window.addEventListener("resize", updateScale);
-    updateScale();
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", updateScale);
-    };
-  }, [viewedPrescription, prescriptionPaperSize]);
   const resolvePatient = (prescription: ApiRow | null) => {
     const patientRef = prescription?.patientId;
     const patientId = text(record(patientRef)._id, text(patientRef));
@@ -1849,6 +1851,17 @@ export function PrescriptionsPage() {
                    <button type="button" className="icon-button prescription-action-icon" aria-label={`Print prescription for ${patientDisplayName(patient, "patient")}`} title="Print" disabled={Boolean(loadingPrescriptionId)} data-testid={`button-print-prescription-${text(prescription._id)}`} onClick={() => void openPrescription(prescription, "print")}>
                      <Printer size={18} aria-hidden="true" />
                    </button>
+                   {isAdmin && <button
+                     type="button"
+                     className="icon-button prescription-action-icon prescription-action-delete"
+                     aria-label={`Delete prescription for ${patientDisplayName(patient, "patient")}`}
+                     title={billed ? "Prescriptions with invoice history cannot be deleted" : "Delete prescription"}
+                     disabled={Boolean(loadingPrescriptionId) || deletePrescription.isPending || billed}
+                     data-testid={`button-delete-prescription-${text(prescription._id)}`}
+                     onClick={() => requestPrescriptionDelete(prescription, patient)}
+                   >
+                     <Trash2 size={18} aria-hidden="true" />
+                   </button>}
                  </div></td>
                </tr>;
            })}</tbody></table></div>
@@ -1893,8 +1906,8 @@ export function PrescriptionsPage() {
             </div>
           </div>
           {Boolean(viewedPrescription.isBilled) && <div className="rx-preview-warning"><Notice type="warning">This prescription has been billed and is read-only.</Notice></div>}
-          <div ref={previewCanvasRef} className={`rx-document-canvas${prescriptionPaperSize === "A5" ? " is-a5" : ""}`}>
-            <div className={`rx-document-scale-frame${prescriptionPaperSize === "A5" ? " is-a5" : ""}`} style={{ zoom: previewScale }}>
+          <div className={`rx-document-canvas${prescriptionPaperSize === "A5" ? " is-a5" : ""}`}>
+            <div className={`rx-document-scale-frame${prescriptionPaperSize === "A5" ? " is-a5" : ""}`}>
               <PrescriptionDocument
                 prescription={viewedPrescription}
                 patient={viewedPatient}
@@ -1909,6 +1922,18 @@ export function PrescriptionsPage() {
           </div>
         </section>
       </div>}
+      {pendingDeletePrescription && <ConfirmationDialog
+        title={`Delete prescription for ${pendingDeletePrescription.patientName}?`}
+        description={`This permanently deletes the unbilled prescription${pendingDeletePrescription.prescriptionNo ? ` ${pendingDeletePrescription.prescriptionNo}` : ""}. Prescriptions with invoice history cannot be deleted.`}
+        confirmLabel={deletePrescription.isPending ? "Deleting…" : "Delete prescription"}
+        cancelLabel="Keep prescription"
+        onCancel={() => { setPendingDeletePrescription(null); setDeletePrescriptionError(""); }}
+        onConfirm={confirmDeletePrescription}
+        testId="delete-prescription"
+        confirmDisabled={deletePrescription.isPending}
+      >
+        {deletePrescriptionError && <ErrorNotice error={deletePrescriptionError} fallback="Prescription could not be deleted." />}
+      </ConfirmationDialog>}
       {selectedPrescription && <PrintPortal paperSize={prescriptionPaperSize}>
         <PrescriptionDocument
           prescription={selectedPrescription}

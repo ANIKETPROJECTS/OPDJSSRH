@@ -1371,15 +1371,17 @@ select.input-control {
 .rx-document-preview .rx-letterhead-fact-copy address { font-style: normal; overflow-wrap: anywhere; }
 .rx-document-preview .rx-letterhead-fact-copy a { color: #485c53; text-decoration: none; white-space: nowrap; }
 .rx-document-preview .rx-overline { display: block; color: #527166; font-size: 9px; font-weight: 700; letter-spacing: .12em; line-height: 1.25; text-transform: uppercase; }
-.rx-document-preview .rx-title-row { display: flex; align-items: center; justify-content: flex-end; gap: 8mm; margin: 0 0 4mm; }
+.rx-document-preview .rx-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8mm; margin: 0 0 4mm; }
+.rx-document-preview .rx-document-heading { min-width: 0; }
 .rx-document-preview .rx-title-row h2 { margin: 1mm 0 0; color: #203a32; font-size: 22px; line-height: 1.1; }
+.rx-document-preview .rx-prescription-number { display: block; margin-top: 1.5mm; color: #62746b; font-size: 10px; font-weight: 600; }
 .rx-document-preview .rx-date-block { min-width: 33mm; border-left: 1px solid #c6d2cb; padding-left: 4mm; text-align: right; }
 .rx-document-preview .rx-date-block span,
 .rx-document-preview .rx-patient-grid span { display: block; margin-bottom: 1mm; color: #62746b; font-size: 9px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .rx-document-preview .rx-date-block strong { color: #203a32; font-size: 13px; }
 .rx-document-preview .rx-section { margin: 0 0 4mm; }
 .rx-document-preview .rx-section h3 { margin: 0 0 2mm; border-bottom: 1px solid #d1dad4; padding: 0 0 1.2mm; color: #294a3f; font-size: 13px; font-weight: 700; }
-.rx-document-preview .rx-patient-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.3fr) minmax(0, .7fr) minmax(0, 1fr); gap: 2mm 5mm; }
+.rx-document-preview .rx-patient-grid { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.4fr) minmax(0, .65fr) minmax(0, .75fr) minmax(0, 1fr); gap: 2mm 4mm; }
 .rx-document-preview .rx-patient-grid strong { display: block; color: #202b26; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
 .rx-document-preview .rx-allergy-note { margin: 2mm 0 0; border-left: 2px solid #9a4b3e; background: #fff8f6; padding: 1.5mm 2mm; color: #552c26; font-size: 11px; }
 .rx-document-preview .rx-clinical-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5mm 6mm; }
@@ -1452,6 +1454,7 @@ select.input-control {
   .rx-document-preview .rx-letterhead-fact { font-size: 7px; }
   .rx-document-preview .rx-letterhead-fact-copy strong { font-size: 7px; }
   .rx-document-preview .rx-clinical-grid { grid-template-columns: 1fr; }
+  .rx-document-preview .rx-patient-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2mm 4mm; }
   .rx-document-preview .rx-medicine-table { font-size: 8px; }
   .rx-document-preview .rx-medicine-table th { font-size: 7px; }
   .rx-document-preview .rx-medicine-table td strong { font-size: 9px; }
@@ -1504,14 +1507,16 @@ select.input-control {
   .rx-prescription .rx-letterhead-fact-copy address { font-style: normal; overflow-wrap: anywhere; }
   .rx-prescription .rx-letterhead-fact-copy a { color: #485c53 !important; text-decoration: none !important; white-space: nowrap; }
   .rx-overline { display: block; color: #527166 !important; font-size: 7pt !important; font-weight: 700 !important; letter-spacing: .12em !important; line-height: 1.25 !important; text-transform: uppercase !important; }
-  .rx-title-row { display: flex !important; align-items: center !important; justify-content: flex-end !important; gap: 8mm !important; margin: 0 0 4mm !important; }
+  .rx-title-row { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 8mm !important; margin: 0 0 4mm !important; }
+  .rx-document-heading { min-width: 0; }
   .rx-title-row h2 { margin: .8mm 0 0 !important; color: #203a32 !important; font-size: 18pt !important; line-height: 1.1 !important; }
+  .rx-prescription-number { display: block; margin-top: 1.5mm; color: #62746b !important; font-size: 7pt !important; font-weight: 600 !important; }
   .rx-date-block { min-width: 33mm; padding-left: 4mm; border-left: 1pt solid #c6d2cb; text-align: right; }
   .rx-date-block span, .rx-patient-grid span { display: block; margin-bottom: .7mm; color: #62746b !important; font-size: 7pt !important; font-weight: 700 !important; letter-spacing: .06em !important; text-transform: uppercase !important; }
   .rx-date-block strong { color: #203a32 !important; font-size: 10pt !important; }
   .rx-section { margin: 0 0 4mm !important; break-inside: avoid; page-break-inside: avoid; }
   .rx-section h3 { margin: 0 0 2mm !important; padding: 0 0 1.2mm !important; border-bottom: .5pt solid #d1dad4 !important; color: #294a3f !important; font-size: 9pt !important; font-weight: 700 !important; letter-spacing: .025em !important; }
-  .rx-patient-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.3fr) minmax(0, .7fr) minmax(0, 1fr); gap: 2mm 5mm; }
+  .rx-patient-grid { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.4fr) minmax(0, .65fr) minmax(0, .75fr) minmax(0, 1fr); gap: 2mm 4mm; }
   .rx-patient-grid strong { display: block; color: #202b26 !important; font-size: 9pt !important; font-weight: 600 !important; overflow-wrap: anywhere; }
   .rx-allergy-note { margin: 2mm 0 0 !important; padding: 1.5mm 2mm !important; border-left: 2pt solid #9a4b3e !important; color: #552c26 !important; font-size: 8pt !important; }
   .rx-clinical-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5mm 6mm; }
@@ -2077,6 +2082,8 @@ select.input-control {
 .prescription-table-actions { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; }
 .prescription-table-actions .prescription-action-icon { width: 40px; height: 40px; flex: 0 0 40px; border: 0; background: transparent; color: #374151; }
 .prescription-table-actions .prescription-action-icon:hover:not(:disabled) { background: #f1f5f3; color: hsl(var(--primary)); }
+.prescription-table-actions .prescription-action-delete { color: #97352e; }
+.prescription-table-actions .prescription-action-delete:hover:not(:disabled) { background: #fff3f1; color: #8c2922; }
 .prescription-table-actions .prescription-action-icon:disabled { cursor: not-allowed; opacity: .5; }
 .prescription-table-actions .prescription-action-icon img { width: 20px; height: 20px; object-fit: contain; }
 .prescription-type-tag { display: inline-flex; min-height: 28px; align-items: center; border: 1px solid #b8d2c1; background: #edf5ef; padding: 3px 8px; color: #254f43; font-size: 12px; font-weight: 600; white-space: nowrap; }

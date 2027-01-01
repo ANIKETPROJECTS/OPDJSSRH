@@ -62,7 +62,15 @@ export function PrescriptionDocument({
     </header>
 
     <div className="rx-title-row">
-      <div className="rx-date-block" aria-label={`Prescription date ${displayDate(prescription.createdLocalDate)}`}><strong>{displayDate(prescription.createdLocalDate)}</strong></div>
+      <div className="rx-document-heading">
+        <span className="rx-overline">SkinVeda Clinic</span>
+        <h2>Medical prescription</h2>
+        {text(prescription.prescriptionNo) && <span className="rx-prescription-number">Prescription No. {text(prescription.prescriptionNo)}</span>}
+      </div>
+      <div className="rx-date-block" aria-label={`Prescription date ${displayDate(prescription.createdLocalDate)}`}>
+        <span>Date</span>
+        <strong>{displayDate(prescription.createdLocalDate)}</strong>
+      </div>
     </div>
 
     <section className="rx-section rx-patient-section">
@@ -70,6 +78,7 @@ export function PrescriptionDocument({
       <div className="rx-patient-grid">
         <div><span>Patient ID</span><strong>{text(patient.patientId, "—")}</strong></div>
         <div><span>Patient name</span><strong>{patientDisplayName(patient)}</strong></div>
+        <div><span>Age</span><strong>{text(patient.age) ? `${text(patient.age)} years` : "—"}</strong></div>
         <div><span>Gender</span><strong>{text(patient.gender, "—")}</strong></div>
         <div><span>Phone number</span><strong>{text(patient.phone, "—")}</strong></div>
       </div>
@@ -82,7 +91,7 @@ export function PrescriptionDocument({
         {Boolean(prescription.diagnosis) && <div className="rx-detail"><span>Diagnosis</span><p>{text(prescription.diagnosis)}</p></div>}
         {Boolean(prescription.complaints) && <div className="rx-detail"><span>Chief complaints</span><p>{text(prescription.complaints)}</p></div>}
         {Boolean(prescription.findings) && <div className="rx-detail"><span>Examination findings</span><p>{text(prescription.findings)}</p></div>}
-        {services.length > 0 && <div className="rx-detail"><span>Consultation and PROCEDURES</span><p>{services.map((service) => text(service.name).toUpperCase()).join(" · ")}</p></div>}
+        {services.length > 0 && <div className="rx-detail"><span>Visit services</span><p>{services.map((service) => text(service.name)).join(" · ")}</p></div>}
       </div>
     </section>}
 
