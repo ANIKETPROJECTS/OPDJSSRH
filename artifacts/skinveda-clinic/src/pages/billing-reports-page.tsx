@@ -59,7 +59,7 @@ type LineDraft = {
   medicineId: string;
   serviceId: string;
   batchId: string;
-  quantity: number;
+  quantity: number | "";
   unitPricePaise: number | null;
   discountPaise: number;
 };
@@ -382,6 +382,11 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
       return line.unitPricePaise === null || line.unitPricePaise < 0 || !batch || line.unitPricePaise > number(batch.mrpPaise);
     })) return setError("Enter a unit price at or below the selected batch MRP.");
     if (!prescriptionId && lines.some((line) => line.type === "medicine" ? !line.medicineId : !line.serviceId)) return setError("Choose a medicine or clinic service for each line.");
+    if (lines.some((line) => !Number.isInteger(Number(line.quantity)) || Number(line.quantity) < 1)) return setError("Enter a whole quantity of at least 1 for each line.");
+    if (pharmacyResaleMode && lines.some((line) => {
+      const batch = flatBatches.find((entry) => text(entry._id) === line.batchId);
+      return !batch || Number(line.quantity) > number(batch.quantity);
+    })) return setError("Quantity exceeds the selected batch's available stock.");
     if (prescriptionId) {
       const prescription = prescriptionRows.find((item) => text(item._id) === prescriptionId);
       if (!prescription) return setError("The saved prescription could not be found. Refresh and try again.");
@@ -418,7 +423,7 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
         medicineId: line.type === "medicine" ? line.medicineId : null,
         serviceId: line.type === "service" ? line.serviceId : null,
         batchId: line.batchId || null,
-        quantity: line.quantity,
+        quantity: Number(line.quantity),
         discountPaise: pharmacyResaleMode ? 0 : line.discountPaise,
         ...(pharmacyResaleMode ? { unitPricePaise: line.unitPricePaise ?? 0 } : {}),
       })),
@@ -483,12 +488,13 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
     const bases = lines.map((line) => {
       const medicine = medicineRows.find((item) => text(item._id) === line.medicineId);
       const service = serviceRows.find((item) => text(item.id) === line.serviceId);
-      const batch = line.batchId ? flatBatches.find((item) => text(item._id) === line.batchId) : flatBatches.filter((item) => text(item.medicineId) === line.medicineId && text(item.expiry) >= todayString() && number(item.quantity) >= line.quantity).sort((a, b) => text(a.expiry).localeCompare(text(b.expiry)) || text(a.createdAt).localeCompare(text(b.createdAt)))[0];
+      const quantity = Number(line.quantity) || 0;
+      const batch = line.batchId ? flatBatches.find((item) => text(item._id) === line.batchId) : flatBatches.filter((item) => text(item.medicineId) === line.medicineId && text(item.expiry) >= todayString() && number(item.quantity) >= quantity).sort((a, b) => text(a.expiry).localeCompare(text(b.expiry)) || text(a.createdAt).localeCompare(text(b.createdAt)))[0];
       const priceIncludesGst = line.type === "medicine";
       const unitPricePaise = priceIncludesGst
         ? pharmacyResaleMode ? line.unitPricePaise ?? number(batch?.mrpPaise) : number(batch?.mrpPaise)
         : number(service?.feePaise);
-      const gross = unitPricePaise * line.quantity;
+      const gross = unitPricePaise * quantity;
       return { base: Math.max(0, gross - Math.min(gross, line.discountPaise)), gst: priceIncludesGst ? number(medicine?.gstPercent) : number(service?.gstPercent), priceIncludesGst };
     });
     const baseTotal = bases.reduce((sum, line) => sum + line.base, 0);
@@ -662,10 +668,10 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
                       {pharmacyResaleMode && <div className="resale-stock-summary" aria-live="polite"><span>Available</span><strong>{line.medicineId ? `${number(selectedBatch?.quantity, number(selectedStock?.stockQuantity))} units` : "—"}</strong></div>}
                       <Field label={pharmacyResaleMode ? "Batch" : "Batch (optional; FEFO if blank)"}><Select value={line.batchId} onChange={(value) => pharmacyResaleMode ? chooseBatch(index, value) : updateLine(index, { batchId: value })}><option value="">{pharmacyResaleMode ? "Select batch" : "Earliest expiry available"}</option>{flatBatches.filter((batch) => text(batch.medicineId) === line.medicineId).map((batch) => <option key={text(batch._id)} value={text(batch._id)} disabled={number(batch.quantity) <= 0 || text(batch.expiry) < todayString()}>{text(batch.batchNo)} · exp {displayDate(batch.expiry)} · {number(batch.quantity)} units · MRP {money(number(batch.mrpPaise))}</option>)}</Select></Field>
                    </> : !pharmacyResaleMode && <Field label="Clinic service"><Select value={line.serviceId} onChange={(value) => chooseService(index, value)}><option value="">Choose service</option>{serviceRows.map((service) => <option key={text(service.id)} value={text(service.id)}>{text(service.name)} · {money(number(service.feePaise))}</option>)}</Select></Field>}
-                   <Field label={line.type === "medicine" ? pharmacyResaleMode ? "Quantity" : "Quantity (units)" : "Quantity"}><input className="input-control" type="number" min="1" max={pharmacyResaleMode && selectedBatch ? number(selectedBatch.quantity) : undefined} step="1" value={line.quantity} onChange={(event) => updateLine(index, { quantity: Math.max(1, Number(event.target.value)) })} /></Field>
+                    <Field label={line.type === "medicine" ? pharmacyResaleMode ? "Quantity" : "Quantity (units)" : "Quantity"}><input className="input-control" type="number" min="1" max={pharmacyResaleMode && selectedBatch ? number(selectedBatch.quantity) : undefined} step="1" value={line.quantity} onChange={(event) => updateLine(index, { quantity: event.target.value === "" ? "" : Number(event.target.value) })} /></Field>
                    {pharmacyResaleMode ? <>
                      <Field label="Unit price (₹)"><input className="input-control" type="number" min="0" max={selectedBatch ? number(selectedBatch.mrpPaise) / 100 : undefined} step="0.01" value={line.unitPricePaise === null ? "" : (line.unitPricePaise / 100).toFixed(2)} onChange={(event) => updateLine(index, { unitPricePaise: event.target.value === "" ? null : Math.round(Number(event.target.value) * 100) })} /></Field>
-                     <div className="resale-line-amount" aria-live="polite"><span>Amount</span><strong>{money(unitPricePaise * line.quantity)}</strong></div>
+                      <div className="resale-line-amount" aria-live="polite"><span>Amount</span><strong>{money(unitPricePaise * (Number(line.quantity) || 0))}</strong></div>
                    </> : <Field label="Line discount (₹)"><input className="input-control" type="number" min="0" step="0.01" value={line.discountPaise / 100} onChange={(event) => updateLine(index, { discountPaise: Math.round(Number(event.target.value) * 100) })} /></Field>}
                 </div>
                 {lines.length > 1 && <button className="mt-2 text-[11px] font-semibold text-destructive" type="button" onClick={() => setLines((current) => current.filter((_, lineIndex) => lineIndex !== index))}>Remove line</button>}
