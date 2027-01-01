@@ -23,7 +23,7 @@ import {
   stockAdjustmentInput,
   supplierInput,
 } from "../lib/clinical-validation";
-import { AdjustPrescriptionMedicinePurchasesBody, CreatePrescriptionInvoicesBody, ListBillsQueryParams, RecordPrescriptionPaymentsBody, UpdateBillMedicineProvidedBody } from "@workspace/api-zod";
+import { AdjustPrescriptionMedicinePurchasesBody, CreatePrescriptionInvoicesBody, EditBillBody, EditBillParams, ListBillsQueryParams, RecordPrescriptionPaymentsBody, UpdateBillMedicineProvidedBody } from "@workspace/api-zod";
 import { requireAdmin } from "../lib/auth";
 import {
   calculateTaxable,
@@ -33,6 +33,7 @@ import {
   serialize,
 } from "../lib/clinic-utils";
 import { createBillInSession, type InvoiceCategory } from "../lib/bill-creation";
+import { editBillInSession } from "../lib/bill-edit";
 import { splitUnpaidBillInSession } from "../lib/split-bill";
 
 import { batchPricing } from "../lib/pack-units";
@@ -751,7 +752,7 @@ router.get("/stock/:medicineId/ledger", async (req, res): Promise<void> => {
     .filter((movement) => ["purchase", "purchase_return"].includes(movement.type) && movement.referenceId)
     .map((movement) => movement.referenceId);
   const billIds = movements
-    .filter((movement) => ["sale", "sale_return"].includes(movement.type) && movement.referenceId)
+    .filter((movement) => ["sale", "sale_return", "adjustment"].includes(movement.type) && movement.referenceId)
     .map((movement) => movement.referenceId);
   const [purchases, bills, expiredBatches] = await Promise.all([
     PurchaseModel.find({ _id: { $in: purchaseIds } })
@@ -843,17 +844,35 @@ router.get("/bills", async (req, res): Promise<void> => {
     .sort({ date: -1, createdAt: -1 })
     .limit(1000)
     .lean();
-  const returns = await ReturnModel.find({ type: "sale", referenceId: { $in: bills.map((bill) => bill._id) } }).select("referenceId amountPaise").lean();
+  const returns = await ReturnModel.find({ type: "sale", referenceId: { $in: bills.map((bill) => bill._id) } }).select("referenceId amountPaise items").lean();
   const returned = new Map<string, number>();
   const returnCounts = new Map<string, number>();
+  const returnedItemsByBill = new Map<string, Map<string, { batchId: string; quantity: number; amountPaise: number }>>();
   for (const entry of returns) {
     const referenceId = String(entry.referenceId);
     returned.set(referenceId, (returned.get(referenceId) ?? 0) + entry.amountPaise);
     returnCounts.set(referenceId, (returnCounts.get(referenceId) ?? 0) + 1);
+    const itemsByBatch = returnedItemsByBill.get(referenceId) ?? new Map<string, { batchId: string; quantity: number; amountPaise: number }>();
+    for (const item of entry.items ?? []) {
+      const batchId = String(item.batchId);
+      const previous = itemsByBatch.get(batchId);
+      itemsByBatch.set(batchId, {
+        batchId,
+        quantity: (previous?.quantity ?? 0) + item.quantity,
+        amountPaise: (previous?.amountPaise ?? 0) + item.amountPaise,
+      });
+    }
+    returnedItemsByBill.set(referenceId, itemsByBatch);
   }
   const items = bills.map((bill) => {
     const returnedPaise = returned.get(String(bill._id)) ?? 0;
-    return { ...bill, returnedPaise, returnCount: returnCounts.get(String(bill._id)) ?? 0, refundDuePaise: bill.status === "Cancelled" ? bill.paidPaise : Math.max(0, bill.paidPaise - Math.max(0, bill.totalPaise - returnedPaise)) };
+    return {
+      ...bill,
+      returnedPaise,
+      returnCount: returnCounts.get(String(bill._id)) ?? 0,
+      returnedItemsByBatch: [...(returnedItemsByBill.get(String(bill._id))?.values() ?? [])],
+      refundDuePaise: bill.status === "Cancelled" ? bill.paidPaise : Math.max(0, bill.paidPaise - Math.max(0, bill.totalPaise - returnedPaise)),
+    };
   });
   res.json({ items: serialize(await receiptBatchDetails(items)), total: items.length });
 });
@@ -902,14 +921,26 @@ router.get("/pharmacy/resale-bills", async (_req, res): Promise<void> => {
     .limit(1000)
     .lean();
   const returns = await ReturnModel.find({ type: "sale", referenceId: { $in: bills.map((bill) => bill._id) } })
-    .select("referenceId amountPaise")
+    .select("referenceId amountPaise items")
     .lean();
   const returned = new Map<string, number>();
   const returnCounts = new Map<string, number>();
+  const returnedItemsByBill = new Map<string, Map<string, { batchId: string; quantity: number; amountPaise: number }>>();
   for (const entry of returns) {
     const referenceId = String(entry.referenceId);
     returned.set(referenceId, (returned.get(referenceId) ?? 0) + entry.amountPaise);
     returnCounts.set(referenceId, (returnCounts.get(referenceId) ?? 0) + 1);
+    const itemsByBatch = returnedItemsByBill.get(referenceId) ?? new Map<string, { batchId: string; quantity: number; amountPaise: number }>();
+    for (const item of entry.items ?? []) {
+      const batchId = String(item.batchId);
+      const previous = itemsByBatch.get(batchId);
+      itemsByBatch.set(batchId, {
+        batchId,
+        quantity: (previous?.quantity ?? 0) + item.quantity,
+        amountPaise: (previous?.amountPaise ?? 0) + item.amountPaise,
+      });
+    }
+    returnedItemsByBill.set(referenceId, itemsByBatch);
   }
   const items = bills.map((bill) => {
     const returnedPaise = returned.get(String(bill._id)) ?? 0;
@@ -917,6 +948,7 @@ router.get("/pharmacy/resale-bills", async (_req, res): Promise<void> => {
       ...bill,
       returnedPaise,
       returnCount: returnCounts.get(String(bill._id)) ?? 0,
+      returnedItemsByBatch: [...(returnedItemsByBill.get(String(bill._id))?.values() ?? [])],
       refundDuePaise: bill.status === "Cancelled"
         ? bill.paidPaise
         : Math.max(0, bill.paidPaise - Math.max(0, bill.totalPaise - returnedPaise)),
@@ -1305,6 +1337,19 @@ router.get(["/bills/:id", "/pharmacy/resale-bills/:id"], async (req, res): Promi
     return;
   }
   res.json(serialize((await receiptBatchDetails([bill]))[0]));
+});
+
+router.put("/bills/:id", async (req, res): Promise<void> => {
+  const params = EditBillParams.safeParse(req.params);
+  const parsed = EditBillBody.safeParse(req.body);
+  if (!params.success || !parsed.success || !validId(params.success ? params.data.id : "")) {
+    invalid(res, parsed.success ? "Choose a valid invoice." : parsed.error.issues[0]?.message ?? "Review the bill changes.");
+    return;
+  }
+  const result = await transaction((session) =>
+    editBillInSession(params.data.id, parsed.data, req.admin?.id ?? "", session),
+  );
+  res.json(result);
 });
 
 router.post(["/bills/:id/payments", "/pharmacy/resale-bills/:id/payments"], async (req, res): Promise<void> => {

@@ -7,6 +7,7 @@ import {
   useCreateBill,
   useCreatePharmacyResaleBill,
   useCreatePrescriptionInvoices,
+  useEditBill,
   useExportClinicData,
   useGetClinicSettings,
   useGetReport,
@@ -21,9 +22,10 @@ import {
   useReturnBill,
   useReturnPharmacyResaleBill,
   type BillInput,
+  type BillEditInput,
   type GetReportParams,
 } from "@workspace/api-client-react";
-import { CreditCard, Download, Plus, Printer, ReceiptText, RotateCcw } from "lucide-react";
+import { CreditCard, Download, PackageCheck, Pencil, Plus, Printer, ReceiptText, RotateCcw, Send } from "lucide-react";
 import { InvoiceReceipt } from "../components/invoice-receipt";
 import { ConfirmationDialog } from "../components/confirmation-dialog";
 import { Pagination, paginate } from "../components/pagination";
@@ -67,8 +69,10 @@ type LineDraft = {
   discountPaise: number;
 };
 type PaymentDraft = { mode: "Cash" | "UPI" | "Card"; amount: string };
+type EditPaymentDraft = { mode: "Cash" | "UPI" | "Card" | "Credit" | "Debit" | "Bank transfer"; amount: string; paidAt: string };
 const emptyLine = (): LineDraft => ({ type: "medicine", medicineId: "", serviceId: "", batchId: "", quantity: 1, unitPricePaise: null, discountPaise: 0 });
 const blankPayment = (): PaymentDraft => ({ mode: "Cash", amount: "" });
+const blankEditPayment = (): EditPaymentDraft => ({ mode: "Cash", amount: "", paidAt: todayString() });
 const reportTypes = [
   ["collections", "Collections"],
   ["sales-purchases-gst", "Sales, purchases & GST"],
@@ -132,6 +136,68 @@ function sortInvoiceRows(source: ApiRow[]) {
   });
 }
 
+type ReturnTableLine = {
+  batchId: string;
+  medicineId: string;
+  name: string;
+  batchNo: string;
+  expiry: string;
+  soldQuantity: number;
+  previouslyReturned: number;
+  previousAmountPaise: number;
+  totalPaise: number;
+  remainingQuantity: number;
+};
+
+function billReturnLines(bill: ApiRow): ReturnTableLine[] {
+  const groups = new Map<string, ReturnTableLine>();
+  const returnedRows = Array.isArray(bill.returnedItemsByBatch) ? bill.returnedItemsByBatch.map(record) : [];
+  const returnedByBatch = new Map(returnedRows.map((item) => [
+    text(item.batchId),
+    { quantity: number(item.quantity), amountPaise: number(item.amountPaise) },
+  ]));
+  const lines = Array.isArray(bill.lines) ? bill.lines.map(record) : [];
+  for (const line of lines) {
+    const batchId = text(line.batchId);
+    if (line.type !== "medicine" || !batchId) continue;
+    const batch = record(line.batchDetails);
+    const current = groups.get(batchId);
+    if (current) {
+      current.soldQuantity += number(line.quantity);
+      current.totalPaise += number(line.totalPaise);
+    } else {
+      const previously = returnedByBatch.get(batchId);
+      groups.set(batchId, {
+        batchId,
+        medicineId: text(line.medicineId),
+        name: text(line.name, "Medicine"),
+        batchNo: text(batch.batchNo, "—"),
+        expiry: text(batch.expiry),
+        soldQuantity: number(line.quantity),
+        previouslyReturned: previously?.quantity ?? 0,
+        previousAmountPaise: previously?.amountPaise ?? 0,
+        totalPaise: number(line.totalPaise),
+        remainingQuantity: 0,
+      });
+    }
+  }
+  return [...groups.values()].map((line) => ({
+    ...line,
+    remainingQuantity: Math.max(0, line.soldQuantity - line.previouslyReturned),
+  }));
+}
+
+function estimateReturnCredit(line: ReturnTableLine, quantity: number): number {
+  if (quantity <= 0 || line.soldQuantity <= 0) return 0;
+  const cumulativeCredit = Math.round(line.totalPaise * (line.previouslyReturned + quantity) / line.soldQuantity);
+  return Math.max(0, Math.min(line.totalPaise - line.previousAmountPaise, cumulativeCredit - line.previousAmountPaise));
+}
+
+function patientIdForBill(bill: ApiRow): string {
+  const patient = record(bill.patientId);
+  return text(patient._id) || text(bill.patientId);
+}
+
 function isDateOnly(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00.000Z`);
@@ -189,10 +255,17 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
   const [payments, setPayments] = useState<PaymentDraft[]>([blankPayment()]);
   const [billDiscount, setBillDiscount] = useState("");
   const [selectedBill, setSelectedBill] = useState<ApiRow | null>(null);
-  const [screen, setScreen] = useState<"list" | "create" | "view" | "action">("list");
-  const [action, setAction] = useState<{ type: "payment" | "return"; bill: ApiRow; line?: ApiRow } | null>(null);
+  const [screen, setScreen] = useState<"list" | "create" | "view" | "action" | "edit">("list");
+  const [action, setAction] = useState<{ type: "payment"; bill: ApiRow } | { type: "return"; bill: ApiRow } | null>(null);
   const [actionAmount, setActionAmount] = useState("");
   const [actionReason, setActionReason] = useState("");
+  const [returnPatientId, setReturnPatientId] = useState("");
+  const [returnSelections, setReturnSelections] = useState<Record<string, boolean>>({});
+  const [returnQuantities, setReturnQuantities] = useState<Record<string, string>>({});
+  const [editLines, setEditLines] = useState<LineDraft[]>([]);
+  const [editPayments, setEditPayments] = useState<EditPaymentDraft[]>([]);
+  const [editDiscount, setEditDiscount] = useState("");
+  const [editReason, setEditReason] = useState("");
   const [actionMode, setActionMode] = useState<"Cash" | "UPI" | "Card">("Cash");
   const [actionPaymentDate, setActionPaymentDate] = useState(todayString());
   const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("search") ?? "");
@@ -231,6 +304,7 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
   const createBill = useCreateBill();
   const createResaleBill = useCreatePharmacyResaleBill();
   const createPrescriptionInvoices = useCreatePrescriptionInvoices();
+  const editBillMutation = useEditBill();
   const addPayment = useAddBillPayment();
   const addResaleBillPayment = useAddPharmacyResaleBillPayment();
   const returnBill = useReturnBill();
@@ -257,6 +331,21 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
     return (!query || searchable.some((value) => text(value).toLowerCase().includes(query))) && (statusFilter === "all" || text(bill.status) === statusFilter);
   });
   const activeBillRows = pharmacyResaleMode ? rows(resaleBillsQuery.data) : rows(billsQuery.data);
+  const returnableBillRows = activeBillRows.filter((bill) =>
+    !["Cancelled", "Returned", "Adjusted"].includes(text(bill.status))
+    && billReturnLines(bill).some((line) => line.remainingQuantity > 0),
+  );
+  const returnablePatientOptions = [...new Map(returnableBillRows
+    .filter((bill) => patientIdForBill(bill))
+    .map((bill) => {
+      const patient = record(bill.patientId);
+      const value = patientIdForBill(bill);
+      return [value, {
+        value,
+        label: `${text(patient.patientId)} · ${patientDisplayName(patient)}${text(patient.phone) ? ` · ${text(patient.phone)}` : ""}`,
+        searchText: `${text(patient.patientId)} ${patientDisplayName(patient)} ${text(patient.phone)}`,
+      }] as const;
+    }))].map(([, option]) => option);
   const filteredBills = sortInvoiceRows(filterBills(activeBillRows));
   const displayedBills = filteredBills;
   const displayedBillsLoading = pharmacyResaleMode ? resaleBillsQuery.isLoading : billsQuery.isLoading;
@@ -460,36 +549,197 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
   function addBillPayment(bill: ApiRow) {
     setAction({ type: "payment", bill }); setActionAmount((number(bill.duePaise) / 100).toFixed(2)); setActionReason(""); setActionMode("Cash"); setActionPaymentDate(todayString()); setError("");
   }
-  function recordReturn(bill: ApiRow, targetLine?: ApiRow) {
-    const saleLines = Array.isArray(bill.lines) ? (bill.lines as ApiRow[]).filter((line) => line.type === "medicine" && line.batchId) : [];
-    const line = targetLine ?? saleLines[0];
-    if (!line) return setError("This bill has no medicine batch that can be returned.");
-    setAction({ type: "return", bill, line }); setActionAmount(""); setActionReason(""); setError(""); setScreen("action");
+  function startEditingBill(bill: ApiRow) {
+    const billLines = Array.isArray(bill.lines) ? bill.lines.map(record) : [];
+    const billPayments = Array.isArray(bill.payments) ? bill.payments.map(record) : [];
+    setSelectedBill(bill);
+    setEditLines(billLines.map((line) => ({
+      type: line.type === "medicine" ? "medicine" : "service",
+      medicineId: text(line.medicineId),
+      serviceId: text(line.serviceId),
+      batchId: text(line.batchId),
+      quantity: number(line.quantity),
+      unitPricePaise: number(line.unitPricePaise),
+      discountPaise: 0,
+    })));
+    setEditPayments(billPayments.map((payment) => ({
+      mode: text(payment.mode, "Cash") as EditPaymentDraft["mode"],
+      amount: (number(payment.amountPaise) / 100).toFixed(2),
+      paidAt: paymentDateKey(payment.paidAt) || todayString(),
+    })));
+    setEditDiscount((number(bill.discountPaise) / 100).toFixed(2));
+    setEditReason("");
+    setError("");
+    setScreen("edit");
+  }
+  function updateEditLine(index: number, patch: Partial<LineDraft>) {
+    setEditLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, ...patch } : line));
+  }
+  function chooseEditMedicine(index: number, medicineId: string) {
+    const batch = flatBatches.find((entry) => text(entry.medicineId) === medicineId);
+    updateEditLine(index, {
+      medicineId,
+      serviceId: "",
+      batchId: text(batch?._id),
+      unitPricePaise: batch ? number(batch.mrpPaise) : null,
+    });
+  }
+  function chooseEditBatch(index: number, batchId: string) {
+    const batch = flatBatches.find((entry) => text(entry._id) === batchId);
+    updateEditLine(index, { batchId, unitPricePaise: batch ? number(batch.mrpPaise) : null });
+  }
+  function chooseEditService(index: number, serviceId: string) {
+    const service = serviceRows.find((entry) => text(entry.id) === serviceId);
+    updateEditLine(index, {
+      serviceId,
+      medicineId: "",
+      batchId: "",
+      unitPricePaise: service ? number(service.feePaise) : null,
+    });
+  }
+  function addEditLine() {
+    const category = selectedBill ? invoiceCategoryLabel(selectedBill, allServiceRows) : "";
+    setEditLines((current) => [...current, { ...emptyLine(), type: category === "Medicines" ? "medicine" : "service" }]);
+  }
+  function saveBillEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedBill) return;
+    if (!editReason.trim()) return setError("Enter an edit reason before saving.");
+    if (editLines.some((line) => !line.quantity || !Number.isInteger(Number(line.quantity)) || line.unitPricePaise === null || line.unitPricePaise < 0)) {
+      return setError("Enter valid quantities and prices for every bill line.");
+    }
+    if (editLines.some((line) => line.type === "medicine" ? !line.medicineId || !line.batchId : !line.serviceId)) {
+      return setError("Choose the medicine and batch or clinic service for every bill line.");
+    }
+    const paymentRows = editPayments.filter((payment) => payment.amount.trim() !== "");
+    if (paymentRows.some((payment) => {
+      const amount = Number(payment.amount);
+      return !Number.isFinite(amount) || amount <= 0 || Math.abs(amount * 100 - Math.round(amount * 100)) > 0.0001 || !/^\d{4}-\d{2}-\d{2}$/.test(payment.paidAt);
+    })) {
+      return setError("Enter a valid payment amount and date for every payment.");
+    }
+    const payments = paymentRows.map((payment) => ({
+      mode: payment.mode,
+      amountPaise: Math.round(Number(payment.amount) * 100),
+      paidAt: payment.paidAt,
+    }));
+    const data: BillEditInput = {
+      reason: editReason.trim(),
+      discountPaise: Math.round(Number(editDiscount || 0) * 100),
+      lines: editLines.map((line) => ({
+        type: line.type,
+        medicineId: line.type === "medicine" ? line.medicineId : null,
+        serviceId: line.type === "service" ? line.serviceId : null,
+        batchId: line.type === "medicine" ? line.batchId : null,
+        quantity: Number(line.quantity),
+        unitPricePaise: line.unitPricePaise ?? 0,
+        discountPaise: line.discountPaise,
+      })),
+      payments,
+    };
+    editBillMutation.mutate({ id: text(selectedBill._id), data }, {
+      onSuccess: (result) => {
+        notifySuccess(`Invoice ${text(record(result).invoiceNo)} updated. The prior values and edit reason were retained.`);
+        setSelectedBill(null);
+        setScreen("list");
+        setError("");
+        void queryClient.invalidateQueries();
+      },
+      onError: (failure) => setError(errorMessage(failure, "Bill changes could not be saved.")),
+    });
+  }
+  function sendBill(bill: ApiRow) {
+    const patient = record(bill.patientId);
+    const phoneDigits = text(patient.phone).replace(/\D/g, "");
+    if (!phoneDigits) {
+      setError("Add a patient phone number before sending this bill.");
+      return;
+    }
+    const localPhone = phoneDigits.replace(/^0+/, "");
+    const whatsappNumber = localPhone.length === 10 ? `91${localPhone}` : localPhone;
+    const message = [
+      `SkinVeda invoice ${text(bill.invoiceNo)}`,
+      `Date: ${displayDate(bill.date)}`,
+      `Category: ${pharmacyResaleMode ? "Medicines" : invoiceCategoryLabel(bill, allServiceRows)}`,
+      `Total: ${money(number(bill.totalPaise))}`,
+      `Paid: ${money(number(bill.paidPaise))}`,
+      `Due: ${money(number(bill.duePaise))}`,
+    ].join("\n");
+    const link = document.createElement("a");
+    link.href = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.click();
+    notifySuccess("WhatsApp opened with the invoice summary. Review it before sending.");
+  }
+  function recordReturn(bill: ApiRow) {
+    if (!billReturnLines(bill).some((line) => line.remainingQuantity > 0)) {
+      setError("This bill has no medicine quantity available to return.");
+      return;
+    }
+    setAction({ type: "return", bill });
+    setReturnPatientId(patientIdForBill(bill));
+    setReturnSelections({});
+    setReturnQuantities({});
+    setActionAmount("");
+    setActionReason("");
+    setError("");
+    setScreen("action");
+  }
+  function chooseReturnPatient(patientId: string) {
+    const bill = returnableBillRows.find((entry) => patientIdForBill(entry) === patientId);
+    if (!bill) {
+      setError("This patient has no medicine bill with a remaining return quantity in the current invoice list.");
+      return;
+    }
+    setReturnPatientId(patientId);
+    setAction({ type: "return", bill });
+    setReturnSelections({});
+    setReturnQuantities({});
+    setError("");
+  }
+  function chooseReturnBill(billId: string) {
+    const bill = returnableBillRows.find((entry) => text(entry._id) === billId);
+    if (!bill) return;
+    setAction({ type: "return", bill });
+    setReturnSelections({});
+    setReturnQuantities({});
+    setError("");
   }
   function submitAction(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!action) return;
     setError("");
-    const amount = Number(actionAmount);
-    if (!Number.isFinite(amount) || amount <= 0 || (action.type === "return" && !Number.isInteger(amount))) return setError("Enter a valid positive amount.");
-    if (action.type === "payment" && Math.abs(amount * 100 - Math.round(amount * 100)) > 0.0001) return setError("Enter a payment amount with up to two decimal places.");
-    if (action.type === "return" && !actionReason.trim()) return setError("Enter a reason.");
-    if (action.type === "payment" && !/^\d{4}-\d{2}-\d{2}$/.test(actionPaymentDate)) return setError("Choose a valid payment date.");
     const done = (message: string) => { notifySuccess(message); setScreen("list"); setAction(null); setSelectedBill(null); void queryClient.invalidateQueries(); };
     const fail = (failure: unknown) => setError(errorMessage(failure, "Billing action could not be completed."));
     if (action.type === "payment") {
+      const amount = Number(actionAmount);
+      if (!Number.isFinite(amount) || amount <= 0) return setError("Enter a valid positive amount.");
+      if (Math.abs(amount * 100 - Math.round(amount * 100)) > 0.0001) return setError("Enter a payment amount with up to two decimal places.");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(actionPaymentDate)) return setError("Choose a valid payment date.");
       const amountPaise = Math.round(amount * 100);
       if (amountPaise > number(action.bill.duePaise)) return setError("Payment exceeds the outstanding balance.");
       const payload = { id: text(action.bill._id), data: { payments: [{ mode: actionMode, amountPaise, paidAt: actionPaymentDate }] } };
       const options = { onSuccess: () => done(amountPaise === number(action.bill.duePaise) ? "Invoice fully paid and payment recorded." : "Partial payment recorded for this invoice."), onError: fail };
       if (pharmacyResaleMode) addResaleBillPayment.mutate(payload, options);
       else addPayment.mutate(payload, options);
-    } else {
-      const payload = { id: text(action.bill._id), data: { items: [{ batchId: text(action.line?.batchId), quantity: amount }], reason: actionReason.trim() } };
-      const options = { onSuccess: () => done("Return recorded and stock restored. Any refund due is shown in the register."), onError: fail };
-      if (pharmacyResaleMode) returnResaleBill.mutate(payload, options);
-      else returnBill.mutate(payload, options);
+      return;
     }
+    if (!actionReason.trim()) return setError("Enter a reason.");
+    const items = billReturnLines(action.bill)
+      .filter((line) => returnSelections[line.batchId])
+      .map((line) => ({ batchId: line.batchId, quantity: Number(returnQuantities[line.batchId]) }));
+    if (items.length === 0) return setError("Select at least one medicine and enter a return quantity.");
+    if (items.some((item) => !Number.isInteger(item.quantity) || item.quantity < 1)) return setError("Enter a whole return quantity for every selected medicine.");
+    const overLimit = items.some((item) => {
+      const line = billReturnLines(action.bill).find((candidate) => candidate.batchId === item.batchId);
+      return !line || item.quantity > line.remainingQuantity;
+    });
+    if (overLimit) return setError("A return quantity exceeds the remaining billed quantity.");
+    const payload = { id: text(action.bill._id), data: { items, reason: actionReason.trim() } };
+    const options = { onSuccess: () => done("Return recorded and stock restored. Any refund due is shown in the register."), onError: fail };
+    if (pharmacyResaleMode) returnResaleBill.mutate(payload, options);
+    else returnBill.mutate(payload, options);
   }
 
   const calculateEstimate = () => {
@@ -520,6 +770,17 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
   const actionEnteredPaise = Math.round(Number(actionAmount) * 100);
   const actionRemainingPaise = Math.max(0, actionDuePaise - (Number.isFinite(actionEnteredPaise) ? actionEnteredPaise : 0));
   const printClinic = record(settings.clinic);
+  const actionReturnLines = action?.type === "return" ? billReturnLines(action.bill) : [];
+  const actionReturnBills = action?.type === "return"
+    ? [action.bill, ...returnableBillRows.filter((bill) => text(bill._id) !== text(action.bill._id))]
+      .filter((bill) => returnPatientId
+        ? patientIdForBill(bill) === returnPatientId
+        : text(bill._id) === text(action.bill._id))
+    : [];
+  const actionReturnTotalPaise = actionReturnLines.reduce((sum, line) => {
+    const quantity = returnSelections[line.batchId] ? Number(returnQuantities[line.batchId]) || 0 : 0;
+    return sum + estimateReturnCredit(line, quantity);
+  }, 0);
 
   function registerPaymentStatus(bills: ApiRow[]): string {
     const activeBills = bills.filter((bill) => bill.status !== "Cancelled" && bill.status !== "Returned");
@@ -600,12 +861,60 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
   return pageFrame(
     <div className="billing-page">
       {error && <div className="mb-4"><ErrorNotice error={error} fallback="Billing action could not be completed." /></div>}
-      {screen === "action" && action?.type === "return" && <Panel title="Return medicine" detail={`Invoice ${text(action.bill.invoiceNo)}`} action={<BackButton fallback={invoiceListPath} label="Back to invoices" onClick={() => { setScreen("list"); setAction(null); setError(""); }} />}>
-        {action.type === "return" && <div className="mb-4"><Notice type="warning">Returning {text(action.line?.name)} restores stock. Any refund is handled separately.</Notice></div>}
-        <form onSubmit={submitAction} className="max-w-xl space-y-4">
-          {action.type === "return" && <Field label={`Return quantity, billed ${number(action.line?.quantity)}`}><input className="input-control" type="number" required min="1" step="1" value={actionAmount} onChange={(event) => setActionAmount(event.target.value)} /></Field>}
-          <Field label="Reason"><textarea className="input-control min-h-[80px] py-3" required value={actionReason} onChange={(event) => setActionReason(event.target.value)} /></Field>
-          <Button type="submit" variant="primary" disabled={returnPending}>Confirm return</Button>
+      {screen === "action" && action?.type === "return" && <Panel className="billing-return-panel" title="Sales return" detail="Select the returned medicines and enter the units to restore to stock." action={<BackButton fallback={invoiceListPath} label="Back to invoices" onClick={() => { setScreen("view"); setAction(null); setError(""); }} />}>
+        <div className="billing-return-selectors">
+          <Field label="Search patient">
+            {returnPatientId ? <ClinicDropdown
+              options={returnablePatientOptions}
+              value={returnPatientId}
+              onChange={chooseReturnPatient}
+              placeholder="Select patient"
+              searchable
+              searchPlaceholder="Search by patient, ID or phone"
+              emptyMessage="No medicine bills can be returned for this patient."
+              ariaLabel="Search patient for sales return"
+              testId="sales-return-patient"
+            /> : <input className="input-control" value={patientDisplayName(record(action.bill.patientId), text(action.bill.walkInName, "Walk-in"))} disabled aria-label="Walk-in patient" />}
+          </Field>
+          <Field label="Bill / invoice">
+            <Select value={text(action.bill._id)} data-testid="sales-return-invoice" onChange={chooseReturnBill}>
+              {actionReturnBills.map((bill) => <option key={text(bill._id)} value={text(bill._id)}>{text(bill.invoiceNo)} · {displayDate(bill.date)}</option>)}
+            </Select>
+          </Field>
+        </div>
+        <Notice type="warning">Returned quantities are added back in single units. Any refund is calculated separately and remains visible in the invoice register.</Notice>
+        <form onSubmit={submitAction} className="mt-5 space-y-4">
+          <div className="table-scroll billing-return-scroll">
+            <table className="data-table billing-return-table">
+              <thead><tr><th>Select</th><th>Product</th><th>Batch / expiry</th><th>Billed qty</th><th>Previously returned</th><th>Qty to return</th><th>Credit estimate</th></tr></thead>
+              <tbody>{actionReturnLines.map((line) => {
+                const selected = returnSelections[line.batchId] === true;
+                const quantity = selected ? Number(returnQuantities[line.batchId]) || 0 : 0;
+                return <tr key={line.batchId}>
+                  <td><input aria-label={`Select ${line.name} for return`} data-testid={`select-return-${line.batchId}`} type="checkbox" disabled={line.remainingQuantity <= 0} checked={selected} onChange={(event) => {
+                    const checked = event.target.checked;
+                    setReturnSelections((current) => ({ ...current, [line.batchId]: checked }));
+                    setReturnQuantities((current) => ({ ...current, [line.batchId]: checked ? String(Math.min(1, line.remainingQuantity)) : "" }));
+                  }} /></td>
+                  <td><strong>{line.name}</strong></td>
+                  <td>{line.batchNo}{line.expiry ? <small className="block text-muted-foreground">Exp {displayDate(line.expiry)}</small> : null}</td>
+                  <td>{line.soldQuantity}</td>
+                  <td>{line.previouslyReturned}</td>
+                  <td><input aria-label={`Return quantity for ${line.name}`} data-testid={`return-quantity-${line.batchId}`} className="input-control billing-return-quantity" type="number" min="1" max={line.remainingQuantity} step="1" value={returnQuantities[line.batchId] ?? ""} disabled={!selected || line.remainingQuantity <= 0} onChange={(event) => setReturnQuantities((current) => ({ ...current, [line.batchId]: event.target.value }))} /></td>
+                  <td>{money(estimateReturnCredit(line, quantity))}</td>
+                </tr>;
+              })}</tbody>
+            </table>
+            {actionReturnLines.length === 0 && <EmptyState title="No medicine lines to return" detail="This invoice does not contain batch-tracked medicines." />}
+          </div>
+          <div className="billing-return-footer">
+            <Field label="Return reason"><textarea className="input-control min-h-[82px] py-3" required maxLength={500} value={actionReason} onChange={(event) => setActionReason(event.target.value)} /></Field>
+            <div className="billing-return-total"><span>Estimated return value</span><strong>{money(actionReturnTotalPaise)}</strong></div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" onClick={() => { setScreen("view"); setAction(null); setError(""); }}>Keep bill</Button>
+            <Button type="submit" variant="primary" disabled={returnPending}><PackageCheck size={15} />{returnPending ? "Saving return…" : "Submit sales return"}</Button>
+          </div>
         </form>
       </Panel>}
       {action?.type === "payment" && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !paymentPending) { setAction(null); setError(""); } }}>
@@ -622,6 +931,71 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
           </form>
         </section>
       </div>}
+      {screen === "edit" && selectedBill && <Panel
+        className="billing-edit-panel"
+        title="Edit bill"
+        detail={`Invoice ${text(selectedBill.invoiceNo)} · ${displayDate(selectedBill.date)}`}
+        action={<div className="billing-edit-top-actions">
+          <Button type="submit" form="edit-bill-form" variant="primary" disabled={editBillMutation.isPending}><ReceiptText size={14} />{editBillMutation.isPending ? "Saving…" : "Save bill"}</Button>
+          <Button type="button" onClick={() => { setScreen("view"); setError(""); }} disabled={editBillMutation.isPending}>Discard changes</Button>
+        </div>}
+      >
+        <div className="billing-edit-meta">
+          <div><span>Patient</span><strong>{patientDisplayName(record(selectedBill.patientId), text(selectedBill.walkInName, "Walk-in"))}</strong><small>{text(record(selectedBill.patientId).phone, "No phone on file")}</small></div>
+          <div><span>Patient ID</span><strong>{text(record(selectedBill.patientId).patientId, "—")}</strong></div>
+          <div><span>Bill category</span><strong>{pharmacyResaleMode ? "Medicines" : invoiceCategoryLabel(selectedBill, allServiceRows)}</strong></div>
+          <div><span>Bill date</span><strong>{displayDate(selectedBill.date)}</strong></div>
+        </div>
+        <form id="edit-bill-form" onSubmit={saveBillEdit} className="billing-edit-form">
+          <div className="billing-edit-section-heading"><h3>Bill items</h3><Button type="button" data-testid="add-edit-bill-line" onClick={addEditLine}><Plus size={14} />Add item</Button></div>
+          <div className="table-scroll billing-edit-table-scroll">
+            <table className="data-table billing-edit-table">
+              <thead><tr><th>Type / service or medicine</th><th>Batch</th><th>Qty</th><th>Unit price (₹)</th><th>Line discount (₹)</th><th>Action</th></tr></thead>
+              <tbody>{editLines.map((line, index) => {
+                const originals = Array.isArray(selectedBill.lines) ? selectedBill.lines.map(record) : [];
+                const original = originals.find((entry) => line.type === "medicine"
+                  ? text(entry.batchId) === line.batchId && text(entry.medicineId) === line.medicineId
+                  : text(entry.serviceId) === line.serviceId);
+                const category = invoiceCategoryLabel(selectedBill, allServiceRows);
+                const allowedServices = serviceRows.filter((service) => category === "Mixed"
+                  || category === "Consultation" && text(service.category) === "consultation"
+                  || category === "Procedure" && text(service.category) !== "consultation");
+                const medicine = medicineRows.find((entry) => text(entry._id) === line.medicineId);
+                const batchOptions = flatBatches.filter((entry) => text(entry.medicineId) === line.medicineId);
+                const currentBatchIsListed = batchOptions.some((entry) => text(entry._id) === line.batchId);
+                return <tr key={`${line.type}-${index}`}>
+                  <td>
+                    {category === "Mixed" && <Select aria-label={`Line ${index + 1} type`} data-testid={`edit-line-type-${index}`} value={line.type} onChange={(value) => updateEditLine(index, { type: value as LineDraft["type"], medicineId: "", serviceId: "", batchId: "", unitPricePaise: null })}><option value="service">Clinic service</option><option value="medicine">Medicine</option></Select>}
+                    {line.type === "medicine" ? <Select aria-label={`Medicine line ${index + 1}`} data-testid={`edit-medicine-${index}`} value={line.medicineId} onChange={(value) => chooseEditMedicine(index, value)}><option value="">Choose medicine</option>{!medicine && line.medicineId && <option value={line.medicineId}>{text(original?.name, "Current medicine")}</option>}{medicineRows.map((entry) => <option key={text(entry._id)} value={text(entry._id)}>{text(entry.name)}</option>)}</Select>
+                      : <Select aria-label={`Service line ${index + 1}`} data-testid={`edit-service-${index}`} value={line.serviceId} onChange={(value) => chooseEditService(index, value)}><option value="">Choose service</option>{!allowedServices.some((entry) => text(entry.id) === line.serviceId) && line.serviceId && <option value={line.serviceId}>{text(original?.name, "Current service")}</option>}{allowedServices.map((entry) => <option key={text(entry.id)} value={text(entry.id)}>{text(entry.name)} · {money(number(entry.feePaise))}</option>)}</Select>}
+                  </td>
+                  <td>{line.type === "medicine" ? <Select aria-label={`Batch for line ${index + 1}`} data-testid={`edit-batch-${index}`} value={line.batchId} onChange={(value) => chooseEditBatch(index, value)}><option value="">Choose batch</option>{line.batchId && !currentBatchIsListed && <option value={line.batchId}>{text(record(original?.batchDetails).batchNo, "Current batch")}</option>}{batchOptions.map((entry) => <option key={text(entry._id)} value={text(entry._id)}>{text(entry.batchNo)} · exp {displayDate(entry.expiry)} · {number(entry.quantity)} units</option>)}</Select> : <span className="text-muted-foreground">—</span>}</td>
+                  <td><input aria-label={`Quantity for line ${index + 1}`} data-testid={`edit-line-quantity-${index}`} className="input-control billing-edit-number" type="number" min="1" step="1" value={line.quantity} onChange={(event) => updateEditLine(index, { quantity: event.target.value === "" ? "" : Number(event.target.value) })} /></td>
+                  <td><input aria-label={`Unit price for line ${index + 1}`} data-testid={`edit-line-price-${index}`} className="input-control billing-edit-number" type="number" min="0" step="0.01" value={line.unitPricePaise === null ? "" : (line.unitPricePaise / 100).toFixed(2)} onChange={(event) => updateEditLine(index, { unitPricePaise: event.target.value === "" ? null : Math.round(Number(event.target.value) * 100) })} /></td>
+                  <td><input aria-label={`Line discount for line ${index + 1}`} data-testid={`edit-line-discount-${index}`} className="input-control billing-edit-number" type="number" min="0" step="0.01" value={(line.discountPaise / 100).toFixed(2)} onChange={(event) => updateEditLine(index, { discountPaise: Math.max(0, Math.round(Number(event.target.value || 0) * 100)) })} /></td>
+                  <td><button type="button" className="billing-edit-remove" data-testid={`remove-edit-line-${index}`} aria-label={`Remove line ${index + 1}`} disabled={editLines.length <= 1} onClick={() => setEditLines((current) => current.filter((_, lineIndex) => lineIndex !== index))}>Remove</button></td>
+                </tr>;
+              })}</tbody>
+            </table>
+          </div>
+          <div className="billing-edit-financials">
+            <Field label="Invoice discount (₹)"><input aria-label="Invoice discount" data-testid="edit-invoice-discount" className="input-control" type="number" min="0" step="0.01" value={editDiscount} onChange={(event) => setEditDiscount(event.target.value)} /></Field>
+            <div className="billing-edit-total"><span>Current total</span><strong>{money(number(selectedBill.totalPaise))}</strong></div>
+          </div>
+          <div className="billing-edit-section-heading"><h3>Payment details</h3><Button type="button" data-testid="add-edit-payment" onClick={() => setEditPayments((current) => [...current, blankEditPayment()])}><Plus size={14} />Add payment</Button></div>
+          <div className="billing-edit-payments">
+            {editPayments.map((payment, index) => <div key={index} className="billing-edit-payment-row">
+              <Field label={`Payment method ${index + 1}`}><Select data-testid={`edit-payment-mode-${index}`} value={payment.mode} onChange={(value) => setEditPayments((current) => current.map((entry, rowIndex) => rowIndex === index ? { ...entry, mode: value as EditPaymentDraft["mode"] } : entry))}><option>Cash</option><option>UPI</option><option>Card</option><option>Credit</option><option>Debit</option><option>Bank transfer</option></Select></Field>
+              <Field label="Amount (₹)"><input aria-label={`Payment amount ${index + 1}`} data-testid={`edit-payment-amount-${index}`} className="input-control" type="number" min="0.01" step="0.01" value={payment.amount} onChange={(event) => setEditPayments((current) => current.map((entry, rowIndex) => rowIndex === index ? { ...entry, amount: event.target.value } : entry))} /></Field>
+              <Field label="Payment date"><input aria-label={`Payment date ${index + 1}`} data-testid={`edit-payment-date-${index}`} className="input-control" type="date" value={payment.paidAt} onChange={(event) => setEditPayments((current) => current.map((entry, rowIndex) => rowIndex === index ? { ...entry, paidAt: event.target.value } : entry))} /></Field>
+              <button type="button" className="billing-edit-remove" aria-label={`Remove payment ${index + 1}`} data-testid={`remove-edit-payment-${index}`} disabled={editPayments.length <= 1} onClick={() => setEditPayments((current) => current.filter((_, rowIndex) => rowIndex !== index))}>Remove</button>
+            </div>)}
+            {editPayments.length === 0 && <p className="text-sm text-muted-foreground">No payments recorded. Add a payment if needed.</p>}
+          </div>
+          <Field label="Edit reason"><textarea aria-label="Edit reason" data-testid="edit-bill-reason" className="input-control min-h-[82px] py-3" required maxLength={500} value={editReason} onChange={(event) => setEditReason(event.target.value)} /></Field>
+          <Notice type="info">Saving records the reason and previous invoice values in the audit history. Invoice number and patient record stay unchanged.</Notice>
+        </form>
+      </Panel>}
       {screen === "create" && <Panel title={pharmacyResaleMode ? "Create pharmacy resale bill" : "Create invoice"} detail={pharmacyResaleMode ? undefined : "Prescription invoices are split by category. Medicine lines use the selected pharmacy batch MRP, including tax."} action={<BackButton fallback={invoiceListPath} label="Back to invoices" onClick={() => { setScreen("list"); setError(""); }} />}>
           <form onSubmit={submit} className="space-y-4">
              <div className={pharmacyResaleMode ? "resale-patient-grid" : "grid gap-3 sm:grid-cols-2"}>
@@ -708,14 +1082,22 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
           <section role="dialog" aria-modal="true" aria-labelledby="invoice-preview-title" className="billing-preview-dialog">
             <div className="rx-preview-toolbar">
               <div><h2 id="invoice-preview-title">Invoice preview</h2><p>{text(selectedBill.invoiceNo)} · {displayDate(selectedBill.date)}</p></div>
-              <div className="rx-preview-actions"><Button type="button" onClick={() => window.print()}><Printer size={15} />Print</Button><Button type="button" onClick={() => setScreen("list")}>Close</Button></div>
+              <div className="rx-preview-actions">
+                <Button type="button" variant="primary" data-testid={`send-bill-${text(selectedBill._id)}`} disabled={!text(record(selectedBill.patientId).phone)} title={!text(record(selectedBill.patientId).phone) ? "Add a patient phone number before sending." : "Open a WhatsApp draft with the invoice summary."} onClick={() => sendBill(selectedBill)}><Send size={15} />Send bill</Button>
+                <Button type="button" onClick={() => window.print()}><Printer size={15} />Print bill</Button>
+                <Button type="button" onClick={() => { setScreen("list"); setSelectedBill(null); }}>Close</Button>
+              </div>
             </div>
-            {(canRecordPreviewPayment || (selectedBill.status !== "Cancelled" && selectedBill.status !== "Returned" && returnableMedicineLines.length > 0)) && <div className="billing-preview-actionbar">
-              {canRecordPreviewPayment && <Button type="button" data-testid={`pay-invoice-${text(selectedBill._id)}`} onClick={() => addBillPayment(selectedBill)}><CreditCard size={15} />Record payment</Button>}
-              {selectedBill.status !== "Cancelled" && selectedBill.status !== "Returned" && returnableMedicineLines.map((line, index) => <Button key={index} type="button" data-testid={`return-medicine-${text(selectedBill._id)}-${index}`} onClick={() => recordReturn(selectedBill, line)}><RotateCcw size={15} />Return {text(line.name, "medicine")}</Button>)}
-            </div>}
-            <div className="billing-preview-canvas">
-              <div className="billing-preview-paper"><InvoiceReceipt bill={selectedBill} clinic={printClinic} category={pharmacyResaleMode ? "Medicines" : invoiceCategoryLabel(selectedBill, allServiceRows)} /></div>
+            <div className="billing-preview-main">
+              <div className="billing-preview-canvas">
+                <div className="billing-preview-paper"><InvoiceReceipt bill={selectedBill} clinic={printClinic} category={pharmacyResaleMode ? "Medicines" : invoiceCategoryLabel(selectedBill, allServiceRows)} /></div>
+              </div>
+              <aside className="billing-preview-side-actions" aria-label="Invoice actions">
+                <p>More actions</p>
+                <button className="billing-preview-side-button is-edit" type="button" data-testid={`edit-bill-${text(selectedBill._id)}`} disabled={["Cancelled", "Returned", "Adjusted"].includes(text(selectedBill.status)) || number(selectedBill.returnCount) > 0} title={number(selectedBill.returnCount) > 0 ? "A bill with sales returns cannot be edited." : undefined} onClick={() => startEditingBill(selectedBill)}><Pencil size={15} />Edit bill</button>
+                {canRecordPreviewPayment && <button className="billing-preview-side-button is-neutral" type="button" data-testid={`pay-invoice-${text(selectedBill._id)}`} onClick={() => addBillPayment(selectedBill)}><CreditCard size={15} />Record payment</button>}
+                {selectedBill.status !== "Cancelled" && selectedBill.status !== "Returned" && returnableMedicineLines.length > 0 && <button className="billing-preview-side-button is-neutral" type="button" data-testid={`sales-return-${text(selectedBill._id)}`} onClick={() => recordReturn(selectedBill)}><RotateCcw size={15} />Sales return</button>}
+              </aside>
             </div>
           </section>
         </div>,
@@ -742,7 +1124,7 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
               : displayedBills.length === 0 ? <EmptyState title={pharmacyResaleMode ? "No matching resale bills" : "No matching invoices"} detail={pharmacyResaleMode ? "Change the filters or create a pharmacy resale bill." : "Change the filters or create an invoice."} />
                 : renderRegister(displayedBills)}
       </Panel>}
-      {selectedBill && <PrintPortal paperSize={text(record(settings.printPreferences).prescriptionPaper, "A4")}><InvoiceReceipt bill={selectedBill} clinic={printClinic} category={pharmacyResaleMode ? "Medicines" : invoiceCategoryLabel(selectedBill, allServiceRows)} print /></PrintPortal>}
+      {selectedBill && screen === "view" && <PrintPortal paperSize={text(record(settings.printPreferences).prescriptionPaper, "A4")}><InvoiceReceipt bill={selectedBill} clinic={printClinic} category={pharmacyResaleMode ? "Medicines" : invoiceCategoryLabel(selectedBill, allServiceRows)} print /></PrintPortal>}
     </div>,
   );
 }

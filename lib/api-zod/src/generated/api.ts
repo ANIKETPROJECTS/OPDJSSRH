@@ -1883,6 +1883,56 @@ export const GetBillResponse = zod.record(zod.string(), zod.unknown())
 
 
 /**
+ * @summary Edit an issued bill with an audit reason
+ */
+export const EditBillParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const editBillBodyLinesItemQuantityMin = 1;
+
+export const editBillBodyLinesItemUnitPricePaiseMin = 0;
+
+export const editBillBodyLinesItemDiscountPaiseMin = 0;
+
+export const editBillBodyLinesMin = 1;
+export const editBillBodyLinesMax = 200;
+
+export const editBillBodyDiscountPaiseMin = 0;
+export const editBillBodyDiscountPaiseMax = 100000000;
+
+export const editBillBodyPaymentsItemAmountPaiseMin = 1;
+
+export const editBillBodyPaymentsMax = 20;
+
+export const editBillBodyReasonMin = 1;
+export const editBillBodyReasonMax = 500;
+
+
+
+export const EditBillBody = zod.object({
+  "lines": zod.array(zod.object({
+  "type": zod.enum(['medicine', 'service']),
+  "medicineId": zod.string().nullish(),
+  "serviceId": zod.string().nullish(),
+  "batchId": zod.string().nullish(),
+  "quantity": zod.int().min(editBillBodyLinesItemQuantityMin),
+  "unitPricePaise": zod.int().min(editBillBodyLinesItemUnitPricePaiseMin).optional(),
+  "discountPaise": zod.int().min(editBillBodyLinesItemDiscountPaiseMin).optional()
+})).min(editBillBodyLinesMin).max(editBillBodyLinesMax),
+  "discountPaise": zod.int().min(editBillBodyDiscountPaiseMin).max(editBillBodyDiscountPaiseMax).optional(),
+  "payments": zod.array(zod.object({
+  "mode": zod.enum(['Cash', 'UPI', 'Card', 'Credit', 'Debit', 'Bank transfer']),
+  "amountPaise": zod.int().min(editBillBodyPaymentsItemAmountPaiseMin),
+  "paidAt": zod.coerce.date().optional()
+})).max(editBillBodyPaymentsMax),
+  "reason": zod.string().min(editBillBodyReasonMin).max(editBillBodyReasonMax)
+})
+
+export const EditBillResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
  * @summary Replace an unpaid mixed bill with category invoices
  */
 export const SplitUnpaidBillParams = zod.object({

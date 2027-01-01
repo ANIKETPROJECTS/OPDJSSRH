@@ -33,6 +33,16 @@ const prescriptionPurchaseAdjustmentSchema = new Schema(
   { _id: false },
 );
 
+const billEditHistorySchema = new Schema(
+  {
+    reason: { type: String, required: true },
+    editedAt: { type: Date, required: true },
+    editedBy: { type: String, default: "" },
+    previousValues: { type: Schema.Types.Mixed, required: true },
+  },
+  { _id: false },
+);
+
 const billSchema = new Schema(
   {
     invoiceNo: { type: String, required: true, unique: true },
@@ -62,6 +72,7 @@ const billSchema = new Schema(
     originalIssuedLines: { type: [billLineSchema], default: [] },
     originalIssuedTotalPaise: { type: Number, default: null },
     prescriptionPurchaseAdjustments: { type: [prescriptionPurchaseAdjustmentSchema], default: [] },
+    editHistory: { type: [billEditHistorySchema], default: [] },
     cancelledAt: { type: Date, default: null },
     cancelReason: { type: String, default: "" },
     isDemo: { type: Boolean, default: false },

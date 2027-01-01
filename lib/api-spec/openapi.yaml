@@ -1369,6 +1369,27 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RecordResponse" }
+    put:
+      operationId: editBill
+      tags: [pharmacy]
+      summary: Edit an issued bill with an audit reason
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BillEditInput" }
+      responses:
+        "200":
+          description: Bill updated with its previous values retained in edit history
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordResponse" }
+        "400":
+          description: Invalid bill changes
+        "404":
+          description: Bill not found
+        "409":
+          description: Bill has returns or stock cannot be reconciled
   /bills/{id}/split:
     parameters:
       - in: path
@@ -1912,6 +1933,21 @@ components:
           type: array
           items: { $ref: "#/components/schemas/PaymentLine" }
       required: [lines]
+    BillEditInput:
+      type: object
+      properties:
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items: { $ref: "#/components/schemas/BillLineInput" }
+        discountPaise: { type: integer, minimum: 0, maximum: 100000000 }
+        payments:
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/PaymentLine" }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+      required: [lines, payments, reason]
     PrescriptionInvoicesInput:
       type: object
       properties:

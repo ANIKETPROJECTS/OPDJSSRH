@@ -17,6 +17,7 @@ export * from './appointmentPaymentInput';
 export * from './appointmentPaymentInputMode';
 export * from './appointmentStatusInput';
 export * from './appointmentStatusInputStatus';
+export * from './billEditInput';
 export * from './billInput';
 export * from './billLineInput';
 export * from './billLineInputType';

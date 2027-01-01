@@ -30,6 +30,7 @@ import type {
   AppointmentInput,
   AppointmentOptions,
   AppointmentStatusInput,
+  BillEditInput,
   BillInput,
   BillMedicineProvidedInput,
   ClinicPrintAssetUpload,
@@ -6425,6 +6426,79 @@ export function useGetBill<TData = Awaited<ReturnType<typeof getBill>>, TError =
 
 
 
+
+export const getEditBillUrl = (id: string,) => {
+
+
+
+
+  return `/api/bills/${id}`
+}
+
+/**
+ * @summary Edit an issued bill with an audit reason
+ */
+export const editBill = async (id: string,
+    billEditInput: BillEditInput, options?: Parameters<typeof customFetch>[1]): Promise<RecordResponse> => {
+
+  return customFetch<RecordResponse>(getEditBillUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(billEditInput)
+  }
+);}
+
+
+
+
+
+export const getEditBillMutationKey = () => ['editBill'] as const;
+
+export const getEditBillMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editBill>>, TError,EditBillMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof editBill>>, TError,EditBillMutationVariables, TContext> => {
+
+const mutationKey = getEditBillMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof editBill>>, EditBillMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  editBill(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EditBillMutationResult = NonNullable<Awaited<ReturnType<typeof editBill>>>
+    export type EditBillMutationBody = BodyType<BillEditInput>
+    export type EditBillMutationError = ErrorType<void>
+    export type EditBillMutationVariables = {id: string;data: BodyType<BillEditInput>}
+
+    /** @summary Edit an issued bill with an audit reason */
+export const useEditBill = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editBill>>, TError,EditBillMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof editBill>>,
+        TError,
+        EditBillMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEditBillMutationOptions(options), queryClient);
+    }
 
 export const getSplitUnpaidBillUrl = (id: string,) => {
 

@@ -612,6 +612,26 @@ export interface BillInput {
   payments?: PaymentLine[];
 }
 
+export interface BillEditInput {
+  /**
+     * @minItems 1
+     * @maxItems 200
+     */
+  lines: BillLineInput[];
+  /**
+     * @minimum 0
+     * @maximum 100000000
+     */
+  discountPaise?: number;
+  /** @maxItems 20 */
+  payments: PaymentLine[];
+  /**
+     * @minLength 1
+     * @maxLength 500
+     */
+  reason: string;
+}
+
 export interface PrescriptionServicePriceOverrideInput {
   /**
      * @minLength 1
