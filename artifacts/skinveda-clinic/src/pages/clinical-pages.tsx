@@ -1045,7 +1045,9 @@ export function AppointmentsPage() {
               <td>{displayDate(appointment.date)}</td>
               <td>{text(appointment.slot) || text(appointment.scheduledSlot) || (appointment.isWalkIn ? text(appointment.token, "Walk-in") : "—")}</td>
               <td><Link href={routeWithSource(`/patients/${text(patient._id)}`, appointmentSourceRoute)} className="font-semibold hover:text-primary">{text(patient.name, "Unknown patient")}</Link> <DemoTag value={patient.isDemo || appointment.isDemo} />{Array.isArray(patient.allergies) && patient.allergies.length > 0 && <div className="mt-1 text-sm font-semibold text-destructive">Allergies: {(patient.allergies as string[]).join(", ")}</div>}</td>
-              <td>{text(appointment.type)}{appointmentServices.length > 0 && <span className="mt-1 block text-xs text-muted-foreground" data-testid={`text-appointment-services-${text(appointment._id)}`}>{appointmentServices.map((service) => `${displayServiceName(service.name)} · ${money(number(service.feePaise))}`).join(", ")}</span>}{number(appointment.sessionNumber) > 0 && <span className="mt-1 block text-xs font-semibold text-primary" data-testid={`text-treatment-session-${text(appointment._id)}`}>Session {number(appointment.sessionNumber)} of {number(appointment.sessionCount)}</span>}</td>
+              <td>{appointmentServices.length > 0
+                ? <span data-testid={`text-appointment-services-${text(appointment._id)}`}>{appointmentServices.map((service) => displayServiceName(service.name)).join(", ")}</span>
+                : "—"}{number(appointment.sessionNumber) > 0 && <span className="mt-1 block text-xs font-semibold text-primary" data-testid={`text-treatment-session-${text(appointment._id)}`}>Session {number(appointment.sessionNumber)} of {number(appointment.sessionCount)}</span>}</td>
               <td>{text(appointment.note) || "—"}</td>
               <td>{doctorOnly
                 ? <span className="font-medium">{text(appointment.status)}</span>
