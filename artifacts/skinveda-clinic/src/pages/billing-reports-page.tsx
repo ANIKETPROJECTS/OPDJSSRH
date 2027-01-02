@@ -29,6 +29,7 @@ import { ConfirmationDialog } from "../components/confirmation-dialog";
 import { Pagination, paginate } from "../components/pagination";
 import { BackButton } from "../components/back-button";
 import { ClinicDropdown } from "../components/clinic-dropdown";
+import { useHistoryBackLayer } from "../hooks/use-history-back-layer";
 import { hasSafeReturnRoute, replaceCurrentQueryState } from "../lib/navigation";
 import { PrintPortal } from "../components/print-portal";
 import {
@@ -296,6 +297,11 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
   const [billDiscount, setBillDiscount] = useState("");
   const [selectedBill, setSelectedBill] = useState<ApiRow | null>(null);
   const [screen, setScreen] = useState<"list" | "create" | "view" | "action" | "edit">(() => initialPrefill ? "create" : "list");
+  function closeInvoicePreview() {
+    setScreen("list");
+    setSelectedBill(null);
+  }
+  const backFromInvoicePreview = useHistoryBackLayer(screen === "view" && Boolean(selectedBill), closeInvoicePreview);
   const [action, setAction] = useState<{ type: "payment"; bill: ApiRow } | { type: "return"; bill: ApiRow } | null>(null);
   const [actionAmount, setActionAmount] = useState("");
   const [actionReason, setActionReason] = useState("");
@@ -455,6 +461,10 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
     setPayments([blankPayment()]);
     setBillDiscount("");
     setError("");
+  }
+  function openInvoicePreview(bill: ApiRow) {
+    setSelectedBill(bill);
+    setScreen("view");
   }
   function clearResalePrefill() {
     try {
@@ -832,7 +842,7 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
           <td>{text(patient.patientId, "—")}</td>
           <td>{patientDisplayName(patient, text(bill.walkInName, "Walk-in"))} <DemoTag value={bill.isDemo || patient.isDemo} /></td>
           <td>{registerCategoryLabel(bill, allServiceRows)}</td>
-          <td><button type="button" className="billing-invoice-link" aria-label={`Open invoice ${text(bill.invoiceNo)}`} title="Open invoice" data-testid={`open-invoice-${text(bill._id)}`} onClick={() => { setSelectedBill(bill); setScreen("view"); }}>{text(bill.invoiceNo)}</button></td>
+          <td><button type="button" className="billing-invoice-link" aria-label={`Open invoice ${text(bill.invoiceNo)}`} title="Open invoice" data-testid={`open-invoice-${text(bill._id)}`} onClick={() => openInvoicePreview(bill)}>{text(bill.invoiceNo)}</button></td>
           <td>{money(number(bill.totalPaise))}</td>
           <td><StatusPill value={registerPaymentStatus([bill])} /></td>
         </tr>;
@@ -857,7 +867,7 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
           const patient = record(bill.patientId);
           return <tr key={`${text(bill._id)}-${index}`}>
             <td>{paymentDateTimeLabel(payment.paidAt)}</td>
-            <td><button type="button" className="billing-invoice-link" aria-label={`Open invoice ${text(bill.invoiceNo)}`} title="Open invoice" data-testid={`view-payment-invoice-${text(bill._id)}`} onClick={() => { setSelectedBill(bill); setScreen("view"); }}>{text(bill.invoiceNo)}</button></td>
+            <td><button type="button" className="billing-invoice-link" aria-label={`Open invoice ${text(bill.invoiceNo)}`} title="Open invoice" data-testid={`view-payment-invoice-${text(bill._id)}`} onClick={() => openInvoicePreview(bill)}>{text(bill.invoiceNo)}</button></td>
             <td>{patientDisplayName(patient, text(bill.walkInName, "Walk-in"))}</td>
             <td>{registerCategoryLabel(bill, allServiceRows)}</td>
             <td><strong>{money(number(payment.amountPaise))}</strong></td>
@@ -1081,14 +1091,14 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
           </form>
         </Panel>}
       {screen === "view" && selectedBill && createPortal(
-        <div className="billing-preview-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setScreen("list"); }}>
+        <div className="billing-preview-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) backFromInvoicePreview(); }}>
           <section role="dialog" aria-modal="true" aria-labelledby="invoice-preview-title" className="billing-preview-dialog">
             <div className="rx-preview-toolbar">
               <div><h2 id="invoice-preview-title">Invoice preview</h2><p>{text(selectedBill.invoiceNo)} · {displayDate(selectedBill.date)}</p></div>
               <div className="rx-preview-actions">
                 <Button type="button" variant="primary" data-testid={`send-bill-${text(selectedBill._id)}`} disabled={!text(record(selectedBill.patientId).phone)} title={!text(record(selectedBill.patientId).phone) ? "Add a patient phone number before sending." : "Open a WhatsApp draft with the invoice summary."} onClick={() => sendBill(selectedBill)}><Send size={15} />Send bill</Button>
                 <Button type="button" onClick={() => window.print()}><Printer size={15} />Print bill</Button>
-                <Button type="button" onClick={() => { setScreen("list"); setSelectedBill(null); }}>Close</Button>
+                <Button type="button" data-testid="close-invoice-preview" onClick={backFromInvoicePreview}>Close</Button>
               </div>
             </div>
             <div className="billing-preview-main">

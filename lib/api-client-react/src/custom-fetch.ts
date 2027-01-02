@@ -11,11 +11,17 @@ export type AuthTokenGetter = () => Promise<string | null> | string | null;
 const NO_BODY_STATUS = new Set([204, 205, 304]);
 const DEFAULT_JSON_ACCEPT = "application/json, application/problem+json";
 export const ACTIVE_SESSION_ROLE_KEY = "skinveda.activeSessionRole";
+export const ACTIVE_SESSION_ACCOUNT_KEY = "skinveda.activeSessionAccountId";
 const SESSION_ROLE_HEADER = "x-skinveda-session-role";
+const SESSION_ACCOUNT_HEADER = "x-skinveda-session-account";
 export type ActiveSessionRole = "admin" | "receptionist" | "staff";
 
 function isSessionRole(value: unknown): value is ActiveSessionRole {
   return value === "admin" || value === "receptionist" || value === "staff";
+}
+
+function isSessionAccountId(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{24}$/i.test(value);
 }
 
 export function getStoredSessionRole(): ActiveSessionRole | null {
@@ -27,6 +33,12 @@ export function getStoredSessionRole(): ActiveSessionRole | null {
     const rememberedRole = window.localStorage.getItem(ACTIVE_SESSION_ROLE_KEY);
     if (!isSessionRole(rememberedRole)) return null;
     window.sessionStorage.setItem(ACTIVE_SESSION_ROLE_KEY, rememberedRole);
+    if (rememberedRole === "staff") {
+      const rememberedAccountId = window.localStorage.getItem(ACTIVE_SESSION_ACCOUNT_KEY);
+      if (isSessionAccountId(rememberedAccountId)) {
+        window.sessionStorage.setItem(ACTIVE_SESSION_ACCOUNT_KEY, rememberedAccountId);
+      }
+    }
     return rememberedRole;
   } catch {
     return null;
@@ -42,7 +54,14 @@ export function getActiveSessionRoleHeaders(): Record<string, string> {
     if (path === "/login") {
       return { [SESSION_ROLE_HEADER]: isSessionRole(stored) ? stored : "admin" };
     }
-    if (isSessionRole(stored)) return { [SESSION_ROLE_HEADER]: stored };
+    if (isSessionRole(stored)) {
+      const headers: Record<string, string> = { [SESSION_ROLE_HEADER]: stored };
+      if (stored === "staff") {
+        const accountId = window.sessionStorage.getItem(ACTIVE_SESSION_ACCOUNT_KEY);
+        if (isSessionAccountId(accountId)) headers[SESSION_ACCOUNT_HEADER] = accountId;
+      }
+      return headers;
+    }
     return window.sessionStorage.getItem(ACTIVE_SESSION_ROLE_KEY) === null
       ? {}
       : { [SESSION_ROLE_HEADER]: "none" };
@@ -51,17 +70,34 @@ export function getActiveSessionRoleHeaders(): Record<string, string> {
   }
 }
 
-export function setActiveSessionRole(role: ActiveSessionRole | null): void {
+export function setActiveSessionRole(role: ActiveSessionRole | null, accountId?: string | null): void {
   if (typeof window === "undefined") return;
   try {
     const previousTabRole = window.sessionStorage.getItem(ACTIVE_SESSION_ROLE_KEY);
+    const previousTabAccountId = window.sessionStorage.getItem(ACTIVE_SESSION_ACCOUNT_KEY);
+    const rememberedRole = window.localStorage.getItem(ACTIVE_SESSION_ROLE_KEY);
+    const rememberedAccountId = window.localStorage.getItem(ACTIVE_SESSION_ACCOUNT_KEY);
     if (role) {
       window.sessionStorage.setItem(ACTIVE_SESSION_ROLE_KEY, role);
       window.localStorage.setItem(ACTIVE_SESSION_ROLE_KEY, role);
+      if (role === "staff" && isSessionAccountId(accountId)) {
+        window.sessionStorage.setItem(ACTIVE_SESSION_ACCOUNT_KEY, accountId);
+        window.localStorage.setItem(ACTIVE_SESSION_ACCOUNT_KEY, accountId);
+      } else if (role !== "staff") {
+        window.sessionStorage.removeItem(ACTIVE_SESSION_ACCOUNT_KEY);
+      }
     } else {
       window.sessionStorage.setItem(ACTIVE_SESSION_ROLE_KEY, "none");
-      if (isSessionRole(previousTabRole) && window.localStorage.getItem(ACTIVE_SESSION_ROLE_KEY) === previousTabRole) {
+      window.sessionStorage.removeItem(ACTIVE_SESSION_ACCOUNT_KEY);
+      const sameRememberedStaffAccount = previousTabRole === "staff" &&
+        isSessionAccountId(previousTabAccountId) &&
+        previousTabAccountId === rememberedAccountId;
+      const shouldClearRememberedRole = isSessionRole(previousTabRole) &&
+        rememberedRole === previousTabRole &&
+        (previousTabRole !== "staff" || sameRememberedStaffAccount);
+      if (shouldClearRememberedRole) {
         window.localStorage.removeItem(ACTIVE_SESSION_ROLE_KEY);
+        window.localStorage.removeItem(ACTIVE_SESSION_ACCOUNT_KEY);
       }
     }
   } catch {
@@ -394,9 +430,8 @@ export async function customFetch<T = unknown>(
   }
 
   const headers = mergeHeaders(isRequest(input) ? input.headers : undefined, headersInit);
-  const roleHeader = getActiveSessionRoleHeaders()[SESSION_ROLE_HEADER];
-  if (roleHeader && !headers.has(SESSION_ROLE_HEADER)) {
-    headers.set(SESSION_ROLE_HEADER, roleHeader);
+  for (const [name, value] of Object.entries(getActiveSessionRoleHeaders())) {
+    if (!headers.has(name)) headers.set(name, value);
   }
 
   if (
@@ -451,7 +486,8 @@ export async function customFetch<T = unknown>(
     const path = new URL(requestInfo.url, window.location.href).pathname;
     if (path === "/api/auth/login" || path === "/api/auth/me") {
       const role = result && typeof result === "object" ? (result as { role?: unknown }).role : undefined;
-      if (isSessionRole(role)) setActiveSessionRole(role);
+      const accountId = response.headers.get(SESSION_ACCOUNT_HEADER);
+      if (isSessionRole(role)) setActiveSessionRole(role, accountId);
     } else if (path === "/api/auth/logout") {
       setActiveSessionRole(null);
     }

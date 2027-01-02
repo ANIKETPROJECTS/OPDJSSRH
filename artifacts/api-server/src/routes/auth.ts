@@ -21,8 +21,11 @@ import {
   LEGACY_SESSION_COOKIE,
   requireAdmin,
   requireSession,
+  SESSION_ACCOUNT_HEADER,
   SESSION_COOKIE_BY_ROLE,
+  sessionCookieNameForRole,
   sessionCookieOptions,
+  staffSessionCookieName,
 } from "../lib/auth";
 import { AdminModel, ReceptionistAccountModel, StaffAccountModel } from "../modules/accounts/models";
 import { allClinicModules, type ClinicModule } from "../lib/auth";
@@ -151,7 +154,9 @@ router.post("/login", async (req, res): Promise<void> => {
     role,
     account.sessionVersion,
   );
-  res.cookie(SESSION_COOKIE_BY_ROLE[role], token, sessionCookieOptions());
+  const sessionCookieName = sessionCookieNameForRole(role, role === "staff" ? account.id : null);
+  if (sessionCookieName) res.cookie(sessionCookieName, token, sessionCookieOptions());
+  if (role === "staff") res.setHeader(SESSION_ACCOUNT_HEADER, account.id);
   res.json(LoginAdminResponse.parse({
     identifier: loginIdentifier,
     displayName,
@@ -181,7 +186,20 @@ router.post("/logout", async (req, res): Promise<void> => {
     );
   }
   const role = req.admin?.role ?? "admin";
-  res.clearCookie(SESSION_COOKIE_BY_ROLE[role], clearSessionCookieOptions());
+  if (role === "staff") {
+    const accountCookieName = staffSessionCookieName(req.admin?.id);
+    if (accountCookieName) {
+      const usedAccountCookie = Boolean(req.cookies?.[accountCookieName]);
+      res.clearCookie(accountCookieName, clearSessionCookieOptions());
+      if (!usedAccountCookie) {
+        res.clearCookie(SESSION_COOKIE_BY_ROLE.staff, clearSessionCookieOptions());
+      }
+    } else {
+      res.clearCookie(SESSION_COOKIE_BY_ROLE.staff, clearSessionCookieOptions());
+    }
+  } else {
+    res.clearCookie(SESSION_COOKIE_BY_ROLE[role], clearSessionCookieOptions());
+  }
   if (role === "admin") {
     res.clearCookie(LEGACY_SESSION_COOKIE, clearSessionCookieOptions());
   }

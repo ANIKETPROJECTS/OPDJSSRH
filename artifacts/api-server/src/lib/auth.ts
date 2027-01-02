@@ -8,7 +8,9 @@ import {
   SESSION_COOKIE_BY_ROLE,
   SESSION_DURATION_SECONDS,
   SESSION_REFRESH_THRESHOLD_SECONDS,
+  sessionCookieNameForRole,
   sessionCookieOptions,
+  staffSessionCookieName,
 } from "./session-cookie-config.mjs";
 import { tokenRoleMatchesSelectedRole } from "./session-role.mjs";
 
@@ -18,9 +20,12 @@ export {
   SESSION_COOKIE_BY_ROLE,
   SESSION_DURATION_SECONDS,
   SESSION_REFRESH_THRESHOLD_SECONDS,
+  sessionCookieNameForRole,
   sessionCookieOptions,
+  staffSessionCookieName,
 };
 export const SESSION_ROLE_HEADER = "x-skinveda-session-role";
+export const SESSION_ACCOUNT_HEADER = "x-skinveda-session-account";
 export type SessionRole = "admin" | "receptionist" | "staff";
 export type ClinicModule =
   | "dashboard"
@@ -69,7 +74,7 @@ function refreshSessionIfNeeded(res: Response, role: SessionRole, payload: JwtPa
   const secondsRemaining = payload.exp - Math.floor(Date.now() / 1000);
   if (secondsRemaining > SESSION_REFRESH_THRESHOLD_SECONDS) return;
   res.cookie(
-    SESSION_COOKIE_BY_ROLE[role],
+    sessionCookieNameForRole(role, role === "staff" ? user.id : null) ?? SESSION_COOKIE_BY_ROLE[role],
     createSessionToken(user.id, user.identifier, user.displayName, role, payload.version),
     sessionCookieOptions(),
   );
@@ -90,6 +95,7 @@ function rejectSession(res: Response): void {
 
 export const requireSession: RequestHandler = async (req, res, next) => {
   const requestedRole = req.get(SESSION_ROLE_HEADER);
+  const requestedAccountId = req.get(SESSION_ACCOUNT_HEADER);
   const legacyToken = req.cookies?.[LEGACY_SESSION_COOKIE];
   const role: SessionRole | null =
     requestedRole === "admin" || requestedRole === "receptionist" || requestedRole === "staff"
@@ -97,11 +103,19 @@ export const requireSession: RequestHandler = async (req, res, next) => {
       : !requestedRole && legacyToken
         ? "admin"
         : null;
+  const staffCookieName = role === "staff" && requestedAccountId
+    ? staffSessionCookieName(requestedAccountId)
+    : null;
   const token = role === null
     ? undefined
-    : req.cookies?.[SESSION_COOKIE_BY_ROLE[role]] ??
-      (role === "admin" ? legacyToken : undefined);
+    : role === "staff"
+      ? (staffCookieName ? req.cookies?.[staffCookieName] : undefined) ?? req.cookies?.[SESSION_COOKIE_BY_ROLE.staff]
+      : req.cookies?.[SESSION_COOKIE_BY_ROLE[role]] ?? (role === "admin" ? legacyToken : undefined);
   if (role === null || typeof token !== "string") {
+    rejectSession(res);
+    return;
+  }
+  if (role === "staff" && requestedAccountId && !staffCookieName) {
     rejectSession(res);
     return;
   }
@@ -119,6 +133,10 @@ export const requireSession: RequestHandler = async (req, res, next) => {
     return;
   }
   if (typeof payload.sub !== "string" || !tokenRoleMatchesSelectedRole(role, payload.role)) {
+    rejectSession(res);
+    return;
+  }
+  if (role === "staff" && requestedAccountId && payload.sub !== requestedAccountId) {
     rejectSession(res);
     return;
   }
@@ -174,6 +192,15 @@ export const requireSession: RequestHandler = async (req, res, next) => {
       profile: account.profile as StaffProfile,
       modules: account.modules as ClinicModule[],
     };
+  }
+  if (role === "staff") {
+    const accountCookieName = staffSessionCookieName(req.admin!.id);
+    if (accountCookieName) {
+      res.setHeader(SESSION_ACCOUNT_HEADER, req.admin!.id);
+      if (!req.cookies?.[accountCookieName]) {
+        res.cookie(accountCookieName, token, sessionCookieOptions());
+      }
+    }
   }
   refreshSessionIfNeeded(res, role, payload, req.admin!);
   next();

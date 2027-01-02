@@ -19,7 +19,6 @@ import {
 import type { AdminSession, ClinicModule, ClinicSettings, ClinicService, StaffUser } from '@workspace/api-client-react';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { RouteLink as Link } from '@/components/route-link';
-import { getCurrentAppRoute, routeWithSource } from '@/lib/navigation';
 import { BackButton } from '@/components/back-button';
 import { hasSafeReturnRoute } from '@/lib/navigation';
 import { notifySuccess, Select } from '@/components/clinic-ui';
@@ -350,7 +349,6 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
   const [location] = useLocation();
   const [appointmentFormOpen, setAppointmentFormOpen] = useState(false);
   const [prescriptionFormOpen, setPrescriptionFormOpen] = useState(false);
-  const currentRoute = getCurrentAppRoute();
   const allLinks = [
     { href: '/', label: 'Desk', icon: deskNavIcon },
     { href: '/patients', label: 'Patients', icon: patientsNavIcon },
@@ -387,16 +385,16 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
   const activeLink = links.find((item) => item.href === location || (item.href !== '/' && location.startsWith(item.href + '/')));
   const isPatientSubroute = location.startsWith('/patients/');
   const showHeaderBack = Boolean(activeLink && (
-    location === '/'
+    (location === '/' && hasSafeReturnRoute())
     || isPatientSubroute
     || (location === '/prescription-review' && hasSafeReturnRoute())
     || location.startsWith('/prescription-review/')
-    || location === '/settings'
+    || (location === '/settings' && hasSafeReturnRoute())
     || (location === '/patients' && hasSafeReturnRoute())
     || (location === '/appointments' && hasSafeReturnRoute())
     || (location === '/prescriptions' && hasSafeReturnRoute())
     || (location === '/pharmacy' && hasSafeReturnRoute())
-    || location === '/billing'
+    || (location === '/billing' && hasSafeReturnRoute())
   ));
   useEffect(() => {
     if (location !== '/appointments') setAppointmentFormOpen(false);
@@ -431,7 +429,8 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
             const isActive = location === item.href || (item.href !== '/' && location.startsWith(item.href + '/'));
             return <Link
               key={item.href}
-              href={routeWithSource(item.href, currentRoute)}
+              href={item.href}
+              captureSource={false}
               onPointerEnter={() => preloadRoute(item.href)}
               onPointerDown={() => preloadRoute(item.href)}
               onFocus={() => preloadRoute(item.href)}
@@ -467,7 +466,8 @@ function AppShell({ session, children }: { session: AdminSession; children: Reac
           const isActive = location === item.href || (item.href !== '/' && location.startsWith(item.href + '/'));
           return <Link
             key={item.href}
-            href={routeWithSource(item.href, currentRoute)}
+            href={item.href}
+            captureSource={false}
             onPointerEnter={() => preloadRoute(item.href)}
             onPointerDown={() => preloadRoute(item.href)}
             onFocus={() => preloadRoute(item.href)}
