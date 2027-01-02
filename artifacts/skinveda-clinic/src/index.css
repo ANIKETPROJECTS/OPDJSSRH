@@ -986,6 +986,25 @@ select.input-control {
 .billing-page .notice-warning { border-left: 3px solid #b18a34; }
 .billing-page .billing-tabs,
 .billing-page .billing-category-tabs { margin-bottom: 18px; }
+.billing-page .billing-category-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-bottom: 1px solid #dce5df;
+}
+.billing-page .billing-category-tab {
+  border-bottom: 2px solid transparent;
+  padding: 10px 14px;
+  background: transparent;
+  color: #68766f;
+  font-size: 13px;
+  font-weight: 600;
+}
+.billing-page .billing-category-tab:hover { color: #236c59; }
+.billing-page .billing-category-tab.is-active {
+  border-bottom-color: #236c59;
+  color: #236c59;
+}
 .billing-page .billing-category-tabs [role="tab"] { min-height: 46px; font-size: 15px !important; }
 .billing-page .panel > form { max-width: 100%; }
 .billing-page .resale-patient-grid { display: grid; gap: 14px; }
@@ -1214,6 +1233,14 @@ select.input-control {
 .billing-page .billing-register-table th:nth-child(8) { width: 10%; }
 .billing-page .table-scroll .billing-register-table td:last-child { min-width: 100px; }
 .billing-page .billing-register-table td.billing-category-cell { min-width: 0; }
+.billing-page .billing-register-table.is-category-view { min-width: 860px; }
+.billing-page .billing-register-table.is-category-view th:nth-child(1) { width: 12%; }
+.billing-page .billing-register-table.is-category-view th:nth-child(2) { width: 13%; }
+.billing-page .billing-register-table.is-category-view th:nth-child(3) { width: 22%; }
+.billing-page .billing-register-table.is-category-view th:nth-child(4) { width: 24%; }
+.billing-page .billing-register-table.is-category-view th:nth-child(5),
+.billing-page .billing-register-table.is-category-view td:nth-child(5) { width: 13%; text-align: right; }
+.billing-page .billing-register-table.is-category-view th:nth-child(6) { width: 16%; }
 .billing-category-entry { display: flex; min-width: 0; align-items: center; justify-content: flex-start; }
 .billing-category-entry + .billing-category-entry { margin-top: 8px; }
 .billing-category-entry > div { display: flex; min-width: 0; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }

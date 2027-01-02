@@ -138,6 +138,19 @@ function invoiceCategoryLabel(bill: ApiRow, services: ApiRow[]) {
   return categories.size === 1 ? labels[[...categories][0] ?? ""] ?? "Other" : "Mixed";
 }
 
+type RegisterCategory = "all" | "consultation" | "procedure" | "pharmacy";
+
+function registerCategoryLabel(bill: ApiRow, services: ApiRow[]): string {
+  const label = invoiceCategoryLabel(bill, services);
+  if (label === "Medicines") return "Pharmacy";
+  if (label === "Mixed") return "Procedure";
+  return label;
+}
+
+function isRegisterCategory(value: string): value is RegisterCategory {
+  return value === "all" || value === "consultation" || value === "procedure" || value === "pharmacy";
+}
+
 function sortInvoiceRows(source: ApiRow[]) {
   const rank = (bill: ApiRow) => {
     const category = text(bill.invoiceCategory);
@@ -305,6 +318,10 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
     if (value === "patients") return "register";
     return paymentDateFromUrl() ? "payments" : "register";
   });
+  const [registerCategory, setRegisterCategory] = useState<RegisterCategory>(() => {
+    const value = new URLSearchParams(window.location.search).get("category") ?? "all";
+    return isRegisterCategory(value) ? value : "all";
+  });
   const [invoicePage, setInvoicePage] = useState(() => Math.max(1, Number(new URLSearchParams(window.location.search).get("page")) || 1));
   const [error, setError] = useState(() => pharmacyResaleMode && new URLSearchParams(window.location.search).get("fromPrescription") === "1" && !initialPrefill
     ? "The prescription prefill expired or could not be read. Return to Prescription Review and open Resale Bills again."
@@ -372,7 +389,14 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
         searchText: `${text(patient.patientId)} ${patientDisplayName(patient)} ${text(patient.phone)}`,
       }] as const;
     }))].map(([, option]) => option);
-  const filteredBills = sortInvoiceRows(filterBills(activeBillRows));
+  const filteredBills = sortInvoiceRows(filterBills(activeBillRows).filter((bill) =>
+    pharmacyResaleMode || registerCategory === "all" || registerCategoryLabel(bill, allServiceRows) === ({
+      consultation: "Consultation",
+      procedure: "Procedure",
+      pharmacy: "Pharmacy",
+      all: "",
+    }[registerCategory]),
+  ));
   const displayedBills = filteredBills;
   const displayedBillsLoading = pharmacyResaleMode ? resaleBillsQuery.isLoading : billsQuery.isLoading;
   const displayedBillsError = pharmacyResaleMode ? resaleBillsQuery.isError : billsQuery.isError;
@@ -390,14 +414,15 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
   const paymentPending = pharmacyResaleMode ? addResaleBillPayment.isPending : addPayment.isPending;
   const returnPending = pharmacyResaleMode ? returnResaleBill.isPending : returnBill.isPending;
   useEffect(() => {
-    const key = `${billRange.from}|${billRange.to}|${invoiceTab}|${paymentDate}|${search}|${statusFilter}`;
+    const key = `${billRange.from}|${billRange.to}|${invoiceTab}|${paymentDate}|${search}|${statusFilter}|${registerCategory}`;
     if (invoiceFilterKey.current === key) return;
     invoiceFilterKey.current = key;
     setInvoicePage(1);
-  }, [billRange.from, billRange.to, invoiceTab, paymentDate, search, statusFilter]);
+  }, [billRange.from, billRange.to, invoiceTab, paymentDate, registerCategory, search, statusFilter]);
   useEffect(() => {
     replaceCurrentQueryState({
       tab: invoiceTab,
+      category: registerCategory === "all" ? null : registerCategory,
       search,
       status: statusFilter,
       paymentDate: invoiceTab === "payments" ? paymentDate : null,
@@ -408,7 +433,7 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
       patientInvoicePage: null,
       scope: null,
     });
-  }, [billRange.from, billRange.to, invoicePage, invoiceTab, paymentDate, search, statusFilter]);
+  }, [billRange.from, billRange.to, invoicePage, invoiceTab, paymentDate, registerCategory, search, statusFilter]);
   useEffect(() => {
     if (!initialPrefill) return;
     try {
@@ -454,6 +479,10 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
       url.searchParams.delete("paymentDate");
     }
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  }
+
+  function selectRegisterCategory(category: RegisterCategory) {
+    setRegisterCategory(category);
   }
 
   function selectPaymentDate(value: string) {
@@ -797,8 +826,18 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
   function renderRegister(invoiceRows: ApiRow[]) {
     const grouped = groupInvoiceVisits(invoiceRows);
     const page = paginate(grouped, invoicePage);
-    const categories = pharmacyResaleMode ? ["Medicines"] : ["Consultation", "Procedure", "Medicines"];
-    return <><div className="table-scroll billing-register-scroll"><table className="data-table billing-register-table"><thead><tr><th>Date</th><th>Patient ID</th><th>Patient</th>{categories.map((category) => <th key={category}>{category}</th>)}<th>Total</th><th>Payment status</th></tr></thead><tbody>
+    const singleCategoryView = pharmacyResaleMode || registerCategory !== "all";
+    const categories = pharmacyResaleMode
+      ? ["Pharmacy"]
+      : registerCategory === "all"
+        ? ["Consultation", "Procedure", "Pharmacy"]
+        : [{
+          consultation: "Consultation",
+          procedure: "Procedure",
+          pharmacy: "Pharmacy",
+          all: "",
+        }[registerCategory]];
+    return <><div className="table-scroll billing-register-scroll"><table className={`data-table billing-register-table${singleCategoryView ? " is-category-view" : ""}`}><thead><tr><th>Date</th><th>Patient ID</th><th>Patient</th>{categories.map((category) => <th key={category}>{category}</th>)}<th>Total</th><th>Payment status</th></tr></thead><tbody>
       {page.items.map(([key, bills]) => {
         const first = bills[0]!;
         const patient = record(first.patientId);
@@ -808,8 +847,7 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
           <td>{patientDisplayName(patient, text(first.walkInName, "Walk-in"))} <DemoTag value={first.isDemo || patient.isDemo} /></td>
           {categories.map((category) => {
             const categoryBills = bills.filter((bill) => {
-              const label = invoiceCategoryLabel(bill, allServiceRows);
-              return label === category || (category === "Procedure" && label === "Mixed");
+              return registerCategoryLabel(bill, allServiceRows) === category;
             });
             return <td key={category} className="billing-category-cell">{categoryBills.length === 0 ? <span className="text-muted-foreground">—</span> : categoryBills.map((bill) => {
               const label = invoiceCategoryLabel(bill, allServiceRows);
@@ -844,7 +882,7 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
             <td>{paymentDateTimeLabel(payment.paidAt)}</td>
             <td><button type="button" className="billing-invoice-link" aria-label={`Open invoice ${text(bill.invoiceNo)}`} title="Open invoice" data-testid={`view-payment-invoice-${text(bill._id)}`} onClick={() => { setSelectedBill(bill); setScreen("view"); }}>{text(bill.invoiceNo)}</button></td>
             <td>{patientDisplayName(patient, text(bill.walkInName, "Walk-in"))}</td>
-            <td>{invoiceCategoryLabel(bill, allServiceRows)}</td>
+            <td>{registerCategoryLabel(bill, allServiceRows)}</td>
             <td><strong>{money(number(payment.amountPaise))}</strong></td>
             <td>{text(payment.mode, "—")}</td>
           </tr>;
@@ -1100,6 +1138,22 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
           <button type="button" role="tab" aria-selected={invoiceTab === "register"} data-testid="tab-all-invoices" onClick={() => selectInvoiceTab("register")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "register" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Invoices</button>
           <button type="button" role="tab" aria-selected={invoiceTab === "payments"} data-testid="tab-payment-history" onClick={() => selectInvoiceTab("payments")} className={`border-b-2 px-3 py-2 text-sm font-semibold ${invoiceTab === "payments" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Payment history</button>
         </div>
+        {!pharmacyResaleMode && <div className="billing-category-tabs mb-4" role="tablist" aria-label="Invoice categories">
+          {([
+            ["all", "All"],
+            ["consultation", "Consultation"],
+            ["procedure", "Procedure"],
+            ["pharmacy", "Pharmacy"],
+          ] as const).map(([category, label]) => <button
+            key={category}
+            type="button"
+            role="tab"
+            aria-selected={registerCategory === category}
+            data-testid={`invoice-category-${category}`}
+            onClick={() => selectRegisterCategory(category)}
+            className={`billing-category-tab${registerCategory === category ? " is-active" : ""}`}
+          >{label}</button>)}
+        </div>}
         <div className={`mb-4 grid gap-3 ${invoiceTab === "register" ? "md:grid-cols-2 lg:grid-cols-4" : "md:grid-cols-2 lg:grid-cols-3"}`}>
           <Field label="Search"><input className="input-control" placeholder="Invoice, patient or phone" value={search} onChange={(event) => setSearch(event.target.value)} /></Field>
           <Field label="Status"><Select value={statusFilter} onChange={setStatusFilter}><option value="all">All statuses</option><option>Paid</option><option>Partial</option><option>Due</option>{invoiceTab === "register" && <option>Cancelled</option>}<option>Returned</option></Select></Field>
