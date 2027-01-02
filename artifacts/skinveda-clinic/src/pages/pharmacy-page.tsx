@@ -1145,6 +1145,11 @@ export function PharmacyPage() {
                 </div>
                 <div className="pharmacy-detail-actions">
                   <Button type="button" className="pharmacy-icon-action" aria-label="Edit supplier" title="Edit supplier" onClick={() => editSupplier(selectedSupplier)}><Pencil size={18} aria-hidden="true" /></Button>
+                  <BackButton
+                    fallback="/pharmacy"
+                    label="Back to suppliers"
+                    onClick={() => { setScreen("list"); setFormError(""); }}
+                  />
                 </div>
               </header>
               <dl className="pharmacy-detail-fields">
