@@ -31,14 +31,13 @@ export function getStoredSessionRole(): ActiveSessionRole | null {
     if (isSessionRole(tabRole)) return tabRole;
     if (tabRole !== null) return null;
     const rememberedRole = window.localStorage.getItem(ACTIVE_SESSION_ROLE_KEY);
+    if (rememberedRole === "staff") {
+      window.localStorage.removeItem(ACTIVE_SESSION_ROLE_KEY);
+      window.localStorage.removeItem(ACTIVE_SESSION_ACCOUNT_KEY);
+      return null;
+    }
     if (!isSessionRole(rememberedRole)) return null;
     window.sessionStorage.setItem(ACTIVE_SESSION_ROLE_KEY, rememberedRole);
-    if (rememberedRole === "staff") {
-      const rememberedAccountId = window.localStorage.getItem(ACTIVE_SESSION_ACCOUNT_KEY);
-      if (isSessionAccountId(rememberedAccountId)) {
-        window.sessionStorage.setItem(ACTIVE_SESSION_ACCOUNT_KEY, rememberedAccountId);
-      }
-    }
     return rememberedRole;
   } catch {
     return null;
@@ -52,7 +51,13 @@ export function getActiveSessionRoleHeaders(): Record<string, string> {
     if (path === "/receptionist") return { [SESSION_ROLE_HEADER]: "receptionist" };
     const stored = getStoredSessionRole();
     if (path === "/login") {
-      return { [SESSION_ROLE_HEADER]: isSessionRole(stored) ? stored : "admin" };
+      const role = isSessionRole(stored) ? stored : "admin";
+      const headers: Record<string, string> = { [SESSION_ROLE_HEADER]: role };
+      if (role === "staff") {
+        const accountId = window.sessionStorage.getItem(ACTIVE_SESSION_ACCOUNT_KEY);
+        if (isSessionAccountId(accountId)) headers[SESSION_ACCOUNT_HEADER] = accountId;
+      }
+      return headers;
     }
     if (isSessionRole(stored)) {
       const headers: Record<string, string> = { [SESSION_ROLE_HEADER]: stored };
@@ -79,12 +84,16 @@ export function setActiveSessionRole(role: ActiveSessionRole | null, accountId?:
     const rememberedAccountId = window.localStorage.getItem(ACTIVE_SESSION_ACCOUNT_KEY);
     if (role) {
       window.sessionStorage.setItem(ACTIVE_SESSION_ROLE_KEY, role);
-      window.localStorage.setItem(ACTIVE_SESSION_ROLE_KEY, role);
       if (role === "staff" && isSessionAccountId(accountId)) {
         window.sessionStorage.setItem(ACTIVE_SESSION_ACCOUNT_KEY, accountId);
-        window.localStorage.setItem(ACTIVE_SESSION_ACCOUNT_KEY, accountId);
       } else if (role !== "staff") {
         window.sessionStorage.removeItem(ACTIVE_SESSION_ACCOUNT_KEY);
+      }
+      if (role === "staff") {
+        window.localStorage.removeItem(ACTIVE_SESSION_ROLE_KEY);
+        window.localStorage.removeItem(ACTIVE_SESSION_ACCOUNT_KEY);
+      } else {
+        window.localStorage.setItem(ACTIVE_SESSION_ROLE_KEY, role);
       }
     } else {
       window.sessionStorage.setItem(ACTIVE_SESSION_ROLE_KEY, "none");

@@ -1279,11 +1279,6 @@ export function PharmacyPage() {
         <Panel className="pharmacy-list-panel">
           {stockQuery.isLoading ? <LoadingBlock /> : stockQuery.isError ? <ErrorNotice error={stockQuery.error} fallback="Expired batches could not be loaded." /> : expiredBatchRows.length === 0 ? <EmptyState title="No expired batches" detail="Expired batches will appear here when their expiry date passes." /> : <>
             <div className="table-scroll"><table className="data-table"><thead><tr><th>Medicine</th><th>Category</th><th>Batch</th><th>Expiry date</th><th className="text-center">Qty expired</th><th>Actions</th></tr></thead><tbody>{expiredBatchPageData.items.map(({ medicine, batch, batches, medicineId }) => {
-              const purchase = purchaseRows.find((candidate) =>
-                rows({ items: candidate.items }).some((line) =>
-                  text(line.medicineId) === medicineId && text(line.batchNo) === text(batch.batchNo),
-                ),
-              );
               const batchLabel = displayInventoryBatchNumber(batch, medicine, batches);
               return <tr key={text(batch._id)} data-testid={`row-expired-batch-${text(batch._id)}`}>
                 <td className="font-medium">{text(medicine.name)}</td>
@@ -1294,12 +1289,11 @@ export function PharmacyPage() {
                 <td>
                   <Button
                     type="button"
-                    className="pharmacy-icon-action pharmacy-expired-purchase-action"
-                    data-testid={`button-view-expired-purchase-${text(batch._id)}`}
-                    aria-label={purchase ? `View purchase details for ${text(medicine.name)}, batch ${batchLabel}` : `No purchase details found for ${text(medicine.name)}, batch ${batchLabel}`}
-                    title={purchase ? "View purchase details" : "No purchase record found"}
-                    disabled={!purchase}
-                    onClick={() => purchase && openPurchaseDetails(purchase)}
+                    className="pharmacy-icon-action pharmacy-expired-batch-action"
+                    data-testid={`button-view-expired-batch-${text(batch._id)}`}
+                    aria-label={`View expired batch details for ${text(medicine.name)}, batch ${batchLabel}`}
+                    title="View expired batch details"
+                    onClick={() => openInventoryMedicine(medicineId, "expired")}
                   >
                     <Eye size={18} aria-hidden="true" />
                   </Button>

@@ -15,5 +15,6 @@
 - [Square-corner interface](square-corner-interface.md) — Use sharp square corners throughout SkinVeda; avoid rounded cards and controls.
 - [Clinic dropdowns](clinic-dropdowns.md) — Use app-styled dropdown menus throughout SkinVeda instead of browser-native select menus.
 - [Success notification placement](success-notification-placement.md) — Show success feedback as temporary bottom-right toasts across SkinVeda; keep errors inline.
-- [Staff module access](staff-module-access.md) — Keep Admin unrestricted; Reception may receive authoring and review grants separately, while deletion remains Admin-only.
+- [Staff module access](staff-module-access.md) — Keep Admin unrestricted and staff accounts isolated per tab; Reception authoring/review access stays separate, deletion remains Admin-only.
 - [Pharmacy stock units](pharmacy-stock-units.md) — stock and billing in single units, pack prices kept alongside; preview and live share one database.
+- [Expired batch inspection](expired-batch-inspection.md) — Let staff open expired batch details even when no matching supplier-purchase record is available.

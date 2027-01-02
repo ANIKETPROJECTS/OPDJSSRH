@@ -20,7 +20,7 @@ A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic, built in phas
 - Web app: React, Vite, Tailwind CSS, Wouter, TanStack Query, React Hook Form
 - API: Express 5, REST routes, Helmet, cookie sessions
 - Database: MongoDB Atlas with Mongoose
-- Authentication: a master administrator and administrator-managed Reception/Doctor accounts; bcrypt password hashes, persistent httpOnly JWT cookies with a 30-day sliding lifetime, account-specific staff cookies, per-tab account selection, and server-enforced module grants. Active sessions renew when fewer than seven days remain; non-secret remembered role and account identifiers restore the correct cookie after browser restart. Session-version checks still revoke access after sign-out, password changes, or account changes.
+- Authentication: a master administrator and administrator-managed Reception/Doctor accounts; bcrypt password hashes, persistent httpOnly JWT cookies with a 30-day sliding lifetime, account-specific staff cookies, per-tab staff selection, and server-enforced module grants. Active sessions renew when fewer than seven days remain. New tabs sign into their own staff identity instead of inheriting another staff member's selection. Session-version checks still revoke access after sign-out, password changes, or account changes.
 - Validation and API codegen: Zod schemas and Orval from `lib/api-spec/openapi.yaml`
 - Build: Vite frontend and esbuild API bundle
 
@@ -38,7 +38,7 @@ A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic, built in phas
 - Only the first admin record is initialized from Secrets; later restarts do not reset its password.
 - Staff accounts are optional during bootstrap; the clinic can start with only the administrator and clinic settings.
 - The one-time login consolidation moves the approved legacy Reception login into Managed staff, removes other unapproved login accounts, and records completion so startup never recreates the legacy login. Clinic and patient records are not part of this cleanup.
-- Administrator sessions and per-account staff sessions use separate cookies and per-tab account selection, so signing into or out of Reception does not replace Doctor's session in another tab. The one-time migration revokes the old Reception session.
+- Administrator sessions and per-account staff sessions use separate cookies and per-tab account selection; new tabs do not inherit another staff member's identity, so signing into or out of Reception does not replace Doctor's session in another tab. The one-time migration revokes the old Reception session.
 - The administrator can change the display name and login username in Settings after confirming the current password. During the approved login consolidation, both stored Admin identifiers are set to the retained Admin login and existing sessions are revoked.
 - Staff module grants and account status are loaded from MongoDB on every request; editing access, resetting a password, or disabling an account revokes existing sessions. The administrator remains the master account and cannot be restricted by module grants.
 - Keep primary module navigation independent of return-source parameters; capture a source only for contextual drilldowns. In-place subviews should consume browser Back before it leaves their parent module.

@@ -109,7 +109,8 @@ export const requireSession: RequestHandler = async (req, res, next) => {
   const token = role === null
     ? undefined
     : role === "staff"
-      ? (staffCookieName ? req.cookies?.[staffCookieName] : undefined) ?? req.cookies?.[SESSION_COOKIE_BY_ROLE.staff]
+      ? (staffCookieName ? req.cookies?.[staffCookieName] : undefined) ??
+        (!requestedAccountId ? req.cookies?.[SESSION_COOKIE_BY_ROLE.staff] : undefined)
       : req.cookies?.[SESSION_COOKIE_BY_ROLE[role]] ?? (role === "admin" ? legacyToken : undefined);
   if (role === null || typeof token !== "string") {
     rejectSession(res);
