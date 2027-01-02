@@ -35,7 +35,12 @@ function toError(value: unknown): Error {
   }
 }
 
+function isModuleLoadError(error: Error): boolean {
+  return /failed to fetch dynamically imported module|error loading dynamically imported module|importing a module script failed|failed to load module script|loading chunk .+ failed|chunkloaderror/i.test(error.message);
+}
+
 function DefaultFallback({ error, resetError }: ErrorFallbackProps) {
+  const reloadPage = isModuleLoadError(error);
   return (
     <div className="min-h-screen w-full flex items-center justify-center bg-gray-50 p-6">
       <div className="max-w-lg w-full text-center">
@@ -46,6 +51,11 @@ function DefaultFallback({ error, resetError }: ErrorFallbackProps) {
           This part of the app hit an error. The rest of the app is still
           running.
         </p>
+        {reloadPage && (
+          <p className="mt-2 text-sm text-gray-600">
+            The page did not finish loading. Reload it to try again.
+          </p>
+        )}
         {/* Dev only: messages can carry API responses and other internals. */}
         {import.meta.env.DEV ? (
           <pre className="mt-4 overflow-x-auto rounded bg-gray-100 p-3 text-left text-xs text-gray-800">
@@ -54,10 +64,10 @@ function DefaultFallback({ error, resetError }: ErrorFallbackProps) {
         ) : null}
         <button
           type="button"
-          onClick={resetError}
+          onClick={reloadPage ? () => window.location.reload() : resetError}
           className="mt-4 rounded bg-gray-900 px-4 py-2 text-sm text-white hover:bg-gray-700"
         >
-          Try again
+          {reloadPage ? "Reload page" : "Try again"}
         </button>
       </div>
     </div>
