@@ -1023,9 +1023,7 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
                 </Field>
                {!pharmacyResaleMode && !patientId && <Field label="Walk-in customer name"><input className="input-control" value={walkInName} onChange={(event) => setWalkInName(event.target.value)} /></Field>}
             </div>
-            {pharmacyResaleMode
-              ? <Notice type="info">This bill is separate from the prescription. Only selected medicines are billed; the patient may buy none or some.</Notice>
-              : <Notice type="info">This form is for clinic services only. Appointment service payments are taken at booking; use Resale Bills for medicine purchases.</Notice>}
+            {!pharmacyResaleMode && <Notice type="info">This form is for clinic services only. Appointment service payments are taken at booking; use Resale Bills for medicine purchases.</Notice>}
             <div className={pharmacyResaleMode ? "resale-lines" : "space-y-3"}>
               {lines.map((line, index) => {
                 const selectedMedicine = medicineRows.find((medicine) => text(medicine._id) === line.medicineId);
