@@ -7,7 +7,7 @@
  */
 import type { HandwritingPage } from './handwritingPage';
 import type { HandwritingStroke } from './handwritingStroke';
-import type { JsonRecord } from './jsonRecord';
+import type { PrescriptionMedicineInput } from './prescriptionMedicineInput';
 import type { TreatmentScheduleInput } from './treatmentScheduleInput';
 
 export interface PrescriptionInput {
@@ -27,6 +27,7 @@ export interface PrescriptionInput {
   handwriting?: HandwritingStroke[];
   /** @maxItems 10 */
   handwritingPages?: HandwritingPage[];
-  items: JsonRecord[];
+  /** @maxItems 100 */
+  items: PrescriptionMedicineInput[];
   [key: string]: unknown;
  }

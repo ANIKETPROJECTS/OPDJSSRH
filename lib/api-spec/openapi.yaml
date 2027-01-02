@@ -1308,24 +1308,16 @@ paths:
     post:
       operationId: createPrescriptionInvoices
       tags: [pharmacy]
-      summary: Create separate category invoices from a saved prescription
+      deprecated: true
+      summary: Disabled legacy prescription invoicing
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: "#/components/schemas/PrescriptionInvoicesInput" }
       responses:
-        "201":
-          description: Category invoices created atomically
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/CollectionResponse" }
-        "400":
-          description: Prescription cannot be invoiced
-        "404":
-          description: Prescription or patient was not found
         "409":
-          description: Active invoices already exist or stock changed
+          description: Prescription invoices are disabled; use booking payments and Pharmacy Resale Bills
   /prescriptions/{id}/medicine-purchase-adjustments:
     parameters:
       - in: path
@@ -1335,24 +1327,16 @@ paths:
     post:
       operationId: adjustPrescriptionMedicinePurchases
       tags: [pharmacy]
-      summary: Adjust an unpaid prescription medicine invoice when a patient opts out
+      deprecated: true
+      summary: Disabled legacy prescription medicine adjustments
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: "#/components/schemas/PrescriptionMedicinePurchaseChangeInput" }
       responses:
-        "200":
-          description: Updated unpaid medicine invoice and stock adjustment audit
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/RecordResponse" }
-        "400":
-          description: Invalid medicine selection
-        "404":
-          description: Prescription or medicine invoice not found
         "409":
-          description: Invoice is paid, handed out, or otherwise ineligible for adjustment
+          description: Prescription medicine adjustments are disabled; create optional sales in Pharmacy Resale Bills
   /bills/{id}:
     parameters:
       - in: path
@@ -1761,8 +1745,21 @@ components:
           items: { $ref: "#/components/schemas/HandwritingPage" }
         items:
           type: array
-          items: { $ref: "#/components/schemas/JsonRecord" }
+          maxItems: 100
+          items: { $ref: "#/components/schemas/PrescriptionMedicineInput" }
       required: [patientId, items]
+    PrescriptionMedicineInput:
+      type: object
+      additionalProperties: false
+      properties:
+        medicineId: { type: [string, "null"] }
+        medicineName: { type: string, minLength: 1, maxLength: 200 }
+        dose: { type: string, maxLength: 120 }
+        frequency: { type: string, maxLength: 120 }
+        timing: { type: string, maxLength: 120 }
+        duration: { type: string, maxLength: 120 }
+        instructions: { type: string, maxLength: 500 }
+      required: [medicineName]
     TemplateInput:
       type: object
       properties:
@@ -1771,7 +1768,8 @@ components:
         advice: { type: string }
         items:
           type: array
-          items: { $ref: "#/components/schemas/JsonRecord" }
+          maxItems: 100
+          items: { $ref: "#/components/schemas/PrescriptionMedicineInput" }
       required: [name, items]
     MedicineInput:
       type: object

@@ -904,6 +904,21 @@ export const createPrescriptionBodyHandwritingPagesItemMax = 600;
 
 export const createPrescriptionBodyHandwritingPagesMax = 10;
 
+export const createPrescriptionBodyItemsItemMedicineNameMin = 1;
+export const createPrescriptionBodyItemsItemMedicineNameMax = 200;
+
+export const createPrescriptionBodyItemsItemDoseMax = 120;
+
+export const createPrescriptionBodyItemsItemFrequencyMax = 120;
+
+export const createPrescriptionBodyItemsItemTimingMax = 120;
+
+export const createPrescriptionBodyItemsItemDurationMax = 120;
+
+export const createPrescriptionBodyItemsItemInstructionsMax = 500;
+
+export const createPrescriptionBodyItemsMax = 100;
+
 
 
 export const CreatePrescriptionBody = zod.looseObject({
@@ -940,7 +955,15 @@ export const CreatePrescriptionBody = zod.looseObject({
   "pressure": zod.int().min(createPrescriptionBodyHandwritingPagesItemItemPointsItemPressureMin).max(createPrescriptionBodyHandwritingPagesItemItemPointsItemPressureMax)
 })).min(createPrescriptionBodyHandwritingPagesItemItemPointsMin).max(createPrescriptionBodyHandwritingPagesItemItemPointsMax)
 })).max(createPrescriptionBodyHandwritingPagesItemMax)).max(createPrescriptionBodyHandwritingPagesMax).optional(),
-  "items": zod.array(zod.record(zod.string(), zod.unknown()))
+  "items": zod.array(zod.object({
+  "medicineId": zod.string().nullish(),
+  "medicineName": zod.string().min(createPrescriptionBodyItemsItemMedicineNameMin).max(createPrescriptionBodyItemsItemMedicineNameMax),
+  "dose": zod.string().max(createPrescriptionBodyItemsItemDoseMax).optional(),
+  "frequency": zod.string().max(createPrescriptionBodyItemsItemFrequencyMax).optional(),
+  "timing": zod.string().max(createPrescriptionBodyItemsItemTimingMax).optional(),
+  "duration": zod.string().max(createPrescriptionBodyItemsItemDurationMax).optional(),
+  "instructions": zod.string().max(createPrescriptionBodyItemsItemInstructionsMax).optional()
+})).max(createPrescriptionBodyItemsMax)
 })
 
 export const CreatePrescriptionResponse = zod.record(zod.string(), zod.unknown())
@@ -1010,6 +1033,21 @@ export const updatePrescriptionBodyHandwritingPagesItemMax = 600;
 
 export const updatePrescriptionBodyHandwritingPagesMax = 10;
 
+export const updatePrescriptionBodyItemsItemMedicineNameMin = 1;
+export const updatePrescriptionBodyItemsItemMedicineNameMax = 200;
+
+export const updatePrescriptionBodyItemsItemDoseMax = 120;
+
+export const updatePrescriptionBodyItemsItemFrequencyMax = 120;
+
+export const updatePrescriptionBodyItemsItemTimingMax = 120;
+
+export const updatePrescriptionBodyItemsItemDurationMax = 120;
+
+export const updatePrescriptionBodyItemsItemInstructionsMax = 500;
+
+export const updatePrescriptionBodyItemsMax = 100;
+
 
 
 export const UpdatePrescriptionBody = zod.looseObject({
@@ -1046,7 +1084,15 @@ export const UpdatePrescriptionBody = zod.looseObject({
   "pressure": zod.int().min(updatePrescriptionBodyHandwritingPagesItemItemPointsItemPressureMin).max(updatePrescriptionBodyHandwritingPagesItemItemPointsItemPressureMax)
 })).min(updatePrescriptionBodyHandwritingPagesItemItemPointsMin).max(updatePrescriptionBodyHandwritingPagesItemItemPointsMax)
 })).max(updatePrescriptionBodyHandwritingPagesItemMax)).max(updatePrescriptionBodyHandwritingPagesMax).optional(),
-  "items": zod.array(zod.record(zod.string(), zod.unknown()))
+  "items": zod.array(zod.object({
+  "medicineId": zod.string().nullish(),
+  "medicineName": zod.string().min(updatePrescriptionBodyItemsItemMedicineNameMin).max(updatePrescriptionBodyItemsItemMedicineNameMax),
+  "dose": zod.string().max(updatePrescriptionBodyItemsItemDoseMax).optional(),
+  "frequency": zod.string().max(updatePrescriptionBodyItemsItemFrequencyMax).optional(),
+  "timing": zod.string().max(updatePrescriptionBodyItemsItemTimingMax).optional(),
+  "duration": zod.string().max(updatePrescriptionBodyItemsItemDurationMax).optional(),
+  "instructions": zod.string().max(updatePrescriptionBodyItemsItemInstructionsMax).optional()
+})).max(updatePrescriptionBodyItemsMax)
 })
 
 export const UpdatePrescriptionResponse = zod.record(zod.string(), zod.unknown())
@@ -1182,13 +1228,36 @@ export const ListTemplatesResponse = zod.object({
  */
 export const createTemplateBodyNameMin = 1;
 
+export const createTemplateBodyItemsItemMedicineNameMin = 1;
+export const createTemplateBodyItemsItemMedicineNameMax = 200;
+
+export const createTemplateBodyItemsItemDoseMax = 120;
+
+export const createTemplateBodyItemsItemFrequencyMax = 120;
+
+export const createTemplateBodyItemsItemTimingMax = 120;
+
+export const createTemplateBodyItemsItemDurationMax = 120;
+
+export const createTemplateBodyItemsItemInstructionsMax = 500;
+
+export const createTemplateBodyItemsMax = 100;
+
 
 
 export const CreateTemplateBody = zod.object({
   "name": zod.string().min(createTemplateBodyNameMin),
   "diagnosis": zod.string().optional(),
   "advice": zod.string().optional(),
-  "items": zod.array(zod.record(zod.string(), zod.unknown()))
+  "items": zod.array(zod.object({
+  "medicineId": zod.string().nullish(),
+  "medicineName": zod.string().min(createTemplateBodyItemsItemMedicineNameMin).max(createTemplateBodyItemsItemMedicineNameMax),
+  "dose": zod.string().max(createTemplateBodyItemsItemDoseMax).optional(),
+  "frequency": zod.string().max(createTemplateBodyItemsItemFrequencyMax).optional(),
+  "timing": zod.string().max(createTemplateBodyItemsItemTimingMax).optional(),
+  "duration": zod.string().max(createTemplateBodyItemsItemDurationMax).optional(),
+  "instructions": zod.string().max(createTemplateBodyItemsItemInstructionsMax).optional()
+})).max(createTemplateBodyItemsMax)
 })
 
 export const CreateTemplateResponse = zod.record(zod.string(), zod.unknown())
@@ -1203,13 +1272,36 @@ export const UpdateTemplateParams = zod.object({
 
 export const updateTemplateBodyNameMin = 1;
 
+export const updateTemplateBodyItemsItemMedicineNameMin = 1;
+export const updateTemplateBodyItemsItemMedicineNameMax = 200;
+
+export const updateTemplateBodyItemsItemDoseMax = 120;
+
+export const updateTemplateBodyItemsItemFrequencyMax = 120;
+
+export const updateTemplateBodyItemsItemTimingMax = 120;
+
+export const updateTemplateBodyItemsItemDurationMax = 120;
+
+export const updateTemplateBodyItemsItemInstructionsMax = 500;
+
+export const updateTemplateBodyItemsMax = 100;
+
 
 
 export const UpdateTemplateBody = zod.object({
   "name": zod.string().min(updateTemplateBodyNameMin),
   "diagnosis": zod.string().optional(),
   "advice": zod.string().optional(),
-  "items": zod.array(zod.record(zod.string(), zod.unknown()))
+  "items": zod.array(zod.object({
+  "medicineId": zod.string().nullish(),
+  "medicineName": zod.string().min(updateTemplateBodyItemsItemMedicineNameMin).max(updateTemplateBodyItemsItemMedicineNameMax),
+  "dose": zod.string().max(updateTemplateBodyItemsItemDoseMax).optional(),
+  "frequency": zod.string().max(updateTemplateBodyItemsItemFrequencyMax).optional(),
+  "timing": zod.string().max(updateTemplateBodyItemsItemTimingMax).optional(),
+  "duration": zod.string().max(updateTemplateBodyItemsItemDurationMax).optional(),
+  "instructions": zod.string().max(updateTemplateBodyItemsItemInstructionsMax).optional()
+})).max(updateTemplateBodyItemsMax)
 })
 
 export const UpdateTemplateResponse = zod.record(zod.string(), zod.unknown())
@@ -1803,7 +1895,8 @@ export const CreateBillResponse = zod.record(zod.string(), zod.unknown())
 
 
 /**
- * @summary Create separate category invoices from a saved prescription
+ * @deprecated
+ * @summary Disabled legacy prescription invoicing
  */
 export const CreatePrescriptionInvoicesParams = zod.object({
   "id": zod.coerce.string()
@@ -1845,14 +1938,12 @@ export const CreatePrescriptionInvoicesBody = zod.object({
 })).max(createPrescriptionInvoicesBodyMedicinePriceOverridesMax).optional()
 })
 
-export const CreatePrescriptionInvoicesResponse = zod.object({
-  "items": zod.array(zod.record(zod.string(), zod.unknown())),
-  "total": zod.int()
-})
+export const CreatePrescriptionInvoicesResponse = zod.void()
 
 
 /**
- * @summary Adjust an unpaid prescription medicine invoice when a patient opts out
+ * @deprecated
+ * @summary Disabled legacy prescription medicine adjustments
  */
 export const AdjustPrescriptionMedicinePurchasesParams = zod.object({
   "id": zod.coerce.string()
@@ -1869,7 +1960,7 @@ export const AdjustPrescriptionMedicinePurchasesBody = zod.object({
   "clinicMedicineItemIndexes": zod.array(zod.int().min(adjustPrescriptionMedicinePurchasesBodyClinicMedicineItemIndexesItemMin).max(adjustPrescriptionMedicinePurchasesBodyClinicMedicineItemIndexesItemMax)).max(adjustPrescriptionMedicinePurchasesBodyClinicMedicineItemIndexesMax)
 })
 
-export const AdjustPrescriptionMedicinePurchasesResponse = zod.record(zod.string(), zod.unknown())
+export const AdjustPrescriptionMedicinePurchasesResponse = zod.void()
 
 
 /**

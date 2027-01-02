@@ -3,11 +3,11 @@ name: Clinic billing categories
 description: The clinic's three types of patient charges.
 ---
 
-The clinic's invoice categories are Consultation, Procedure, and Medicines. Each category remains a separate invoice with its own balance and payment history. Configured services tagged "Other" are included under Procedure rather than creating a fourth invoice category. Reception may record the full outstanding balance for every invoice in one bulk action; the server records one separate payment per invoice in a single MongoDB transaction with a shared payment mode and date. Individual invoice payments, including partial payments, remain available.
+Legacy invoice categories are Consultation, Procedure, and Medicines; keep those existing records and their separate balances intact. For new appointments, Reception collects consultation and procedure payments at booking, so prescription review must not create service invoices again. Medicine purchases are optional and are created separately in Pharmacy > Resale Bills, where Reception enters quantities, batches, and prices. Configured services tagged "Other" remain under Procedure for historical records. Existing invoice payment history and returns must remain available.
 
-**Why:** The user explicitly confirmed these three invoice categories and rejected adding a separate Other Services category. They also asked reception to record all outstanding prescription invoices in one action while retaining individual payment controls.
+**Why:** The clinic decided that consultation and procedure payments happen at booking and pharmacy billing stays separate from prescription review.
 
-**How to apply:** Keep prescription invoices split by category and preserve a separate balance per invoice. Bulk recording applies only each invoice's full current due amount and must remain atomic. Map any configured Other service to Procedure.
+**How to apply:** Preserve historical category invoices, but do not generate new category invoices from prescriptions. Route optional medicine purchases through Resale Bills and keep appointment service payments out of later prescription billing.
 
 In the invoice register, show separate invoices from the same appointment together in one visit row, including invoices from its linked prescription. Do not combine different appointments merely because they share a patient or date.
 

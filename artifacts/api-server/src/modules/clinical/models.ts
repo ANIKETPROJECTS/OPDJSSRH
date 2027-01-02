@@ -83,9 +83,9 @@ const prescriptionItemSchema = new Schema(
     frequency: { type: String, default: "" },
     timing: { type: String, default: "" },
     duration: { type: String, default: "" },
-    quantity: { type: Number, required: true, min: 1 },
+    quantity: { type: Number, min: 1, default: undefined },
     instructions: { type: String, default: "" },
-    purchaseSource: { type: String, enum: ["clinic", "outside"], default: "clinic" },
+    purchaseSource: { type: String, enum: ["clinic", "outside"], default: undefined },
   },
   { _id: false },
 );

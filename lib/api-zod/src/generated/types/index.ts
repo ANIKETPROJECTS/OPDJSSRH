@@ -72,6 +72,7 @@ export * from './prescriptionBulkPaymentInput';
 export * from './prescriptionBulkPaymentInputMode';
 export * from './prescriptionInput';
 export * from './prescriptionInvoicesInput';
+export * from './prescriptionMedicineInput';
 export * from './prescriptionMedicinePriceOverrideInput';
 export * from './prescriptionMedicinePurchaseChangeInput';
 export * from './prescriptionServicePriceOverrideInput';

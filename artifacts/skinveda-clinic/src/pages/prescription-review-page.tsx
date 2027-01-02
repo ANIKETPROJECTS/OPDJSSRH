@@ -26,7 +26,7 @@ import {
   Printer,
   Search,
 } from "lucide-react";
-import { PrescriptionBilling } from "../components/prescription-billing";
+import { PrescriptionResaleLauncher } from "../components/prescription-resale-launcher";
 import { HandwritingPreview } from "../components/prescription-handwriting";
 import { ReceptionPrescriptionForm } from "../components/reception-prescription-form";
 import { PrintPortal } from "../components/print-portal";
@@ -52,19 +52,6 @@ function readId(value: unknown): string {
   return typeof value === "string" ? value : text(record(value)._id);
 }
 
-function expectedInvoiceCategories(prescription: ApiRow, services: ApiRow[]): string[] {
-  const expected = new Set<string>();
-  const selectedServiceIds = new Set(
-    Array.isArray(prescription.serviceIds) ? prescription.serviceIds.map(String) : [],
-  );
-  for (const service of services) {
-    if (!selectedServiceIds.has(text(service.id))) continue;
-    expected.add(text(service.category) === "consultation" ? "consultation" : "procedure");
-  }
-  if (Array.isArray(prescription.items) && prescription.items.some((item) => text(record(item).purchaseSource) !== "outside")) expected.add("medicine");
-  return [...expected];
-}
-
 function dateTime(value: unknown): string {
   const raw = typeof value === "number" ? new Date(value).toISOString() : text(value);
   if (!raw) return "Not recorded";
@@ -79,15 +66,13 @@ function dateTime(value: unknown): string {
 
 function PrescriptionRow({
   prescription,
-  bills,
-  requiredCategories,
-  billingUnavailable,
+  servicePaymentState,
+  hasMedicines,
   onSelect,
 }: {
   prescription: ApiRow;
-  bills: ApiRow[];
-  requiredCategories: string[];
-  billingUnavailable: boolean;
+  servicePaymentState: string;
+  hasMedicines: boolean;
   onSelect: () => void;
 }) {
   const patient = record(prescription.patientId);
@@ -95,16 +80,6 @@ function PrescriptionRow({
   const id = text(prescription._id);
   const patientCode = text(patient.patientId);
   const created = text(prescription.createdLocalDate) || text(prescription.createdAt);
-  const activeBills = bills.filter((bill) => bill.cancelledAt == null && text(bill.status) !== "Cancelled");
-  const noClinicBillingRequired = !billingUnavailable && requiredCategories.length === 0 && activeBills.length === 0;
-  const billingComplete =
-    noClinicBillingRequired ||
-    !billingUnavailable &&
-    requiredCategories.length > 0 &&
-    requiredCategories.every((category) => activeBills.some((bill) =>
-      text(bill.invoiceCategory) === category || text(bill.invoiceCategory) === "mixed",
-    )) &&
-    activeBills.every((bill) => ["Paid", "Returned", "Adjusted"].includes(text(bill.status)));
   return (
     <tr
       data-testid={`row-prescription-${id}`}
@@ -122,8 +97,9 @@ function PrescriptionRow({
       <td data-testid={`text-prescription-patient-id-${id}`}>{patientCode || "—"}</td>
       <td data-testid={`text-prescription-number-${id}`}>{text(prescription.prescriptionNo, "Pending")}</td>
       <td data-testid={`text-prescription-patient-${id}`} className="font-semibold">{patientName}</td>
-      <td data-testid={`status-invoice-${id}`} className="font-semibold">
-        {billingUnavailable ? "Unavailable" : billingComplete ? "Completed" : "Incomplete"}
+      <td data-testid={`status-invoice-${id}`} className="prescription-service-payment-status">
+        <strong>{servicePaymentState}</strong>
+        {hasMedicines && <small>Medicine purchase optional</small>}
       </td>
     </tr>
   );
@@ -313,13 +289,10 @@ export function PrescriptionReviewPage() {
   }
   const items = Array.isArray(prescription.items) ? prescription.items.map(record) : [];
   const serviceIds = Array.isArray(prescription.serviceIds) ? prescription.serviceIds.map(String) : [];
-  const billingItems = items.map((item) => ({
+  const resaleItems = items.map((item) => ({
     medicineId: text(item.medicineId) || null,
     medicineName: text(item.medicineName),
-    quantity: typeof item.quantity === "number" ? item.quantity : Number(item.quantity) || 1,
-    purchaseSource: text(item.purchaseSource) === "outside" ? "outside" as const : "clinic" as const,
   }));
-  const billingServiceIds = serviceIds;
   const selectedPrescriptionBills = billForPrescription.get(selectedId) ?? [];
   const prescriptionHasInvoices = Boolean(prescription.isBilled) ||
     Number(prescription.billingRevision) > 0 ||
@@ -381,29 +354,30 @@ export function PrescriptionReviewPage() {
             ) : (
               <div className="table-scroll appointment-table-scroll" data-testid="list-prescriptions-items">
                 <table className="data-table appointment-table prescription-review-table">
-                  <thead><tr><th>Date</th><th>Patient ID</th><th>Prescription ID</th><th>Patient name</th><th>Billing</th></tr></thead>
+                   <thead><tr><th>Date</th><th>Patient ID</th><th>Prescription ID</th><th>Patient name</th><th>Service payment</th></tr></thead>
                   <tbody>
                   {visiblePrescriptionPage.items.map((row) => {
                     const id = text(row._id);
                     const appointmentId = readId(row.appointmentId);
-                    const appointmentBills = rows(billsQuery.data).filter((bill) => appointmentId && text(bill.appointmentId) === appointmentId && text(bill.status) === "Paid");
-                    const billedServiceIds = new Set(appointmentBills.flatMap((bill) => Array.isArray(bill.lines) ? bill.lines.map((line: unknown) => text(record(line).serviceId)) : []).filter(Boolean));
-                    const rowServiceIds = Array.isArray(row.serviceIds) ? row.serviceIds.map(String) : [];
-                    const fullyPaidAppointmentBills = appointmentBills.filter((bill) => {
-                      const category = text(bill.invoiceCategory);
-                      const categoryIds = rowServiceIds.filter((serviceId) => {
-                        const service = services.find((item) => text(item.id) === serviceId);
-                        return service && (text(service.category) === "consultation" ? "consultation" : "procedure") === category;
-                      });
-                      return categoryIds.length > 0 && categoryIds.every((serviceId) => billedServiceIds.has(serviceId));
-                    });
-                    const bills = [...(billForPrescription.get(id) ?? []), ...fullyPaidAppointmentBills];
+                     const appointmentBills = rows(billsQuery.data).filter((bill) => appointmentId && text(bill.appointmentId) === appointmentId);
+                     const linkedBills = billForPrescription.get(id) ?? [];
+                     const paidServiceIds = new Set([...appointmentBills, ...linkedBills]
+                       .filter((bill) => text(bill.status) === "Paid" && !bill.pharmacyResale)
+                       .flatMap((bill) => Array.isArray(bill.lines) ? bill.lines.map((line: unknown) => text(record(line).serviceId)) : [])
+                       .filter(Boolean));
+                     const requiredServiceIds = Array.isArray(row.serviceIds) ? row.serviceIds.map(String) : [];
+                     const servicePaymentState = billsQuery.isError
+                       ? "Unavailable"
+                       : requiredServiceIds.length === 0
+                         ? "No service charge"
+                         : requiredServiceIds.every((serviceId) => paidServiceIds.has(serviceId))
+                           ? "Services paid at booking"
+                           : "Check appointment payment";
                     return <PrescriptionRow
                       key={id}
                       prescription={row}
-                      bills={bills}
-                      requiredCategories={expectedInvoiceCategories(row, services)}
-                      billingUnavailable={billsQuery.isError}
+                       servicePaymentState={servicePaymentState}
+                       hasMedicines={Array.isArray(row.items) && row.items.some((item: unknown) => Boolean(text(record(item).medicineName).trim()))}
                       onSelect={() => selectPrescription(id)}
                     />;
                   })}
@@ -503,28 +477,13 @@ export function PrescriptionReviewPage() {
                 </section>
               )}
 
-              {settingsQuery.isError ? (
-                <section className="rounded-xl border border-[#e2e7df] bg-white p-5">
-                  <ErrorNotice error={settingsQuery.error} fallback="Clinic services could not be loaded for billing." />
-                  <Button type="button" data-testid="button-retry-clinic-settings" className="mt-4" onClick={() => void settingsQuery.refetch()}>Retry services</Button>
-                </section>
-              ) : settingsQuery.isLoading ? (
-                <section className="rounded-xl border border-[#e2e7df] bg-white p-5"><LoadingBlock label="Loading clinic services for billing" /></section>
-              ) : (
-                <section className="prescription-review-billing" data-testid="section-reception-billing">
-                  <PrescriptionBilling
-                    key={text(prescription._id)}
-                    patientId={readId(prescription.patientId)}
-                    prescriptionId={text(prescription._id)}
-                    appointmentId={readId(prescription.appointmentId)}
-                    items={billingItems}
-                    settings={settings}
-                    serviceIds={billingServiceIds}
-                    billingRevision={Number(prescription.billingRevision) || 0}
-                    mode="receptionist"
-                  />
-                </section>
-              )}
+              {!editingPrescription && <section className="prescription-review-billing" data-testid="section-reception-billing">
+                <PrescriptionResaleLauncher
+                  key={text(prescription._id)}
+                  patientId={readId(prescription.patientId)}
+                  items={resaleItems}
+                />
+              </section>}
             </div>
           )}
         </main>

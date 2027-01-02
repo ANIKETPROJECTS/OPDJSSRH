@@ -79,27 +79,6 @@ async function markAppointmentComplete(appointmentId?: string | null): Promise<v
   );
 }
 
-function calculatedQuantity(item: { frequency: string; duration: string; quantity: number }): number {
-  // The validated quantity may have been manually adjusted by the prescriber.
-  if (Number.isInteger(item.quantity) && item.quantity >= 1 && item.quantity <= 10000) return item.quantity;
-  const weeks = item.duration.match(/(\d+)\s*weeks?/i);
-  const months = item.duration.match(/(\d+)\s*months?/i);
-  const rawDays = item.duration.match(/(\d+)/)?.[1];
-  const days = weeks ? Number(weeks[1]) * 7 : months ? Number(months[1]) * 30 : Number(rawDays ?? 0);
-  const schedule = item.frequency.match(/(\d+)\s*-\s*(\d+)\s*-\s*(\d+)/);
-  const times = schedule
-    ? Number(schedule[1]) + Number(schedule[2]) + Number(schedule[3])
-    : /three|3 times/i.test(item.frequency)
-      ? 3
-      : /twice|2 times/i.test(item.frequency)
-        ? 2
-        : /once|daily|1 time/i.test(item.frequency)
-          ? 1
-          : 0;
-  if (days <= 0 || times <= 0) return item.quantity;
-  return Math.max(1, Math.min(10000, days * times));
-}
-
 async function getSlots(date: string) {
   const settings = await ClinicSettingsModel.findOne({ key: "primary" }).lean();
   if (!settings || settings.weeklyOff.includes(new Date(`${date}T12:00:00Z`).getUTCDay()) || settings.holidays.includes(date)) {
@@ -913,7 +892,7 @@ router.post("/prescriptions", requirePrescriptionAuthoringAccess, async (req, re
       : parsed.data.handwriting ?? [],
     handwritingPages: parsed.data.handwritingPages
       ?? (parsed.data.handwriting?.length ? [parsed.data.handwriting] : []),
-    items: parsed.data.items.map((item) => ({ ...item, quantity: calculatedQuantity(item) })),
+    items: parsed.data.items,
   };
   const createdAt = new Date();
   const createdLocalDate = clinicDate(createdAt);
@@ -1051,7 +1030,7 @@ router.put("/prescriptions/:id", async (req, res): Promise<void> => {
       ?? existing.handwritingPages
       ?? (existing.handwriting.length ? [existing.handwriting] : []),
     serviceIds: parsed.data.serviceIds ?? existing.serviceIds ?? [],
-    items: parsed.data.items.map((item) => ({ ...item, quantity: calculatedQuantity(item) })),
+    items: parsed.data.items,
   };
   const sameDay = existing.createdLocalDate === clinicDate();
   if (sameDay || req.admin?.profile === "receptionist" || req.admin?.role === "receptionist") {

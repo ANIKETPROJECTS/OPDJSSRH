@@ -62,7 +62,6 @@ export function ReceptionPrescriptionDetail({ prescription, patient, services }:
                 <span title={text(item.medicineName, "—")}>{text(item.medicineName, "—")}</span>
               </dd>
             </div>
-            <Value label="Qty" value={item.quantity == null ? "" : String(item.quantity)} testId={`text-review-medicine-quantity-${index}`} />
             {(["dose", "frequency", "timing", "duration", "instructions"] as const).map((key) => <Value key={key} label={key === "instructions" ? "Instructions" : key[0].toUpperCase() + key.slice(1)} value={item[key]} />)}
           </dl>
           </div>

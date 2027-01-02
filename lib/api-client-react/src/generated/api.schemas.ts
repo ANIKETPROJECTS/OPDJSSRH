@@ -339,6 +339,26 @@ export interface HandwritingUpdate {
   serviceIds?: string[];
 }
 
+export interface PrescriptionMedicineInput {
+  /** @nullable */
+  medicineId?: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  medicineName: string;
+  /** @maxLength 120 */
+  dose?: string;
+  /** @maxLength 120 */
+  frequency?: string;
+  /** @maxLength 120 */
+  timing?: string;
+  /** @maxLength 120 */
+  duration?: string;
+  /** @maxLength 500 */
+  instructions?: string;
+}
+
 export interface PrescriptionInput {
   patientId: string;
   /** @nullable */
@@ -356,7 +376,8 @@ export interface PrescriptionInput {
   handwriting?: HandwritingStroke[];
   /** @maxItems 10 */
   handwritingPages?: HandwritingPage[];
-  items: JsonRecord[];
+  /** @maxItems 100 */
+  items: PrescriptionMedicineInput[];
   [key: string]: unknown;
  }
 
@@ -365,7 +386,8 @@ export interface TemplateInput {
   name: string;
   diagnosis?: string;
   advice?: string;
-  items: JsonRecord[];
+  /** @maxItems 100 */
+  items: PrescriptionMedicineInput[];
 }
 
 export type MedicineInputSchedule = typeof MedicineInputSchedule[keyof typeof MedicineInputSchedule];

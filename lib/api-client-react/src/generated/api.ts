@@ -6189,12 +6189,13 @@ export const getCreatePrescriptionInvoicesUrl = (id: string,) => {
 }
 
 /**
- * @summary Create separate category invoices from a saved prescription
+ * @deprecated
+ * @summary Disabled legacy prescription invoicing
  */
 export const createPrescriptionInvoices = async (id: string,
-    prescriptionInvoicesInput: PrescriptionInvoicesInput, options?: Parameters<typeof customFetch>[1]): Promise<CollectionResponse> => {
+    prescriptionInvoicesInput: PrescriptionInvoicesInput, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<CollectionResponse>(getCreatePrescriptionInvoicesUrl(id),
+  return customFetch<unknown>(getCreatePrescriptionInvoicesUrl(id),
   {
     ...options,
     method: 'POST',
@@ -6241,7 +6242,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreatePrescriptionInvoicesMutationError = ErrorType<void>
     export type CreatePrescriptionInvoicesMutationVariables = {id: string;data: BodyType<PrescriptionInvoicesInput>}
 
-    /** @summary Create separate category invoices from a saved prescription */
+    /**
+ * @deprecated
+ * @summary Disabled legacy prescription invoicing
+ */
 export const useCreatePrescriptionInvoices = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPrescriptionInvoices>>, TError,CreatePrescriptionInvoicesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -6262,12 +6266,13 @@ export const getAdjustPrescriptionMedicinePurchasesUrl = (id: string,) => {
 }
 
 /**
- * @summary Adjust an unpaid prescription medicine invoice when a patient opts out
+ * @deprecated
+ * @summary Disabled legacy prescription medicine adjustments
  */
 export const adjustPrescriptionMedicinePurchases = async (id: string,
-    prescriptionMedicinePurchaseChangeInput: PrescriptionMedicinePurchaseChangeInput, options?: Parameters<typeof customFetch>[1]): Promise<RecordResponse> => {
+    prescriptionMedicinePurchaseChangeInput: PrescriptionMedicinePurchaseChangeInput, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<RecordResponse>(getAdjustPrescriptionMedicinePurchasesUrl(id),
+  return customFetch<unknown>(getAdjustPrescriptionMedicinePurchasesUrl(id),
   {
     ...options,
     method: 'POST',
@@ -6314,7 +6319,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type AdjustPrescriptionMedicinePurchasesMutationError = ErrorType<void>
     export type AdjustPrescriptionMedicinePurchasesMutationVariables = {id: string;data: BodyType<PrescriptionMedicinePurchaseChangeInput>}
 
-    /** @summary Adjust an unpaid prescription medicine invoice when a patient opts out */
+    /**
+ * @deprecated
+ * @summary Disabled legacy prescription medicine adjustments
+ */
 export const useAdjustPrescriptionMedicinePurchases = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adjustPrescriptionMedicinePurchases>>, TError,AdjustPrescriptionMedicinePurchasesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<

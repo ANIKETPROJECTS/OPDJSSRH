@@ -55,9 +55,7 @@ export const prescriptionItemInput = z.object({
   frequency: z.string().trim().max(120).optional().default(""),
   timing: z.string().trim().max(120).optional().default(""),
   duration: z.string().trim().max(120).optional().default(""),
-  quantity: z.number().int().min(1).max(10000),
   instructions: z.string().trim().max(500).optional().default(""),
-  purchaseSource: z.enum(["clinic", "outside"]).optional().default("clinic"),
 });
 
 const handwritingStrokeInput = z.object({

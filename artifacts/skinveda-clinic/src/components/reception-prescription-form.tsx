@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useListMedicines, useUpdatePrescription, type PrescriptionInput } from "@workspace/api-client-react";
 import { ClinicServiceSelector } from "./clinic-service-selector";
-import { Button, ErrorNotice, LoadingBlock, Notice, errorMessage, number, record, rows, text, type ApiRow } from "./clinic-ui";
+import { Button, ErrorNotice, LoadingBlock, Notice, errorMessage, record, rows, text, type ApiRow } from "./clinic-ui";
 import { emptyRxItem, PrescriptionMedicineEditor, type RxItemDraft } from "./prescription-medicine-editor";
 
 function prescriptionItems(prescription: ApiRow): RxItemDraft[] {
@@ -15,9 +15,7 @@ function prescriptionItems(prescription: ApiRow): RxItemDraft[] {
     frequency: text(item.frequency, "1-0-0"),
     timing: text(item.timing),
     duration: text(item.duration, "7 days"),
-    quantity: number(item.quantity, 1),
     instructions: text(item.instructions),
-    purchaseSource: text(item.purchaseSource) === "outside" ? "outside" : "clinic",
   }));
 }
 
@@ -68,20 +66,16 @@ export function ReceptionPrescriptionForm({
     const incomplete = completedItems.find((item) =>
       !item.dose.trim() ||
       !item.frequency.trim() ||
-      !item.duration.trim() ||
-      !Number.isInteger(item.quantity) ||
-      item.quantity < 1 ||
-      item.quantity > 10000,
+      !item.duration.trim(),
     );
     if (incomplete) {
-      setFormError("Complete the dose, frequency, duration, and quantity for each medicine.");
+      setFormError("Complete the dose, frequency, and duration for each medicine.");
       return;
     }
     if (items.some((item) => !item.medicineName.trim() && (
       item.dose.trim() ||
       item.timing.trim() ||
       item.instructions.trim() ||
-      item.quantity !== 7 ||
       item.frequency !== "1-0-0" ||
       item.duration !== "7 days"
     ))) {
@@ -109,9 +103,7 @@ export function ReceptionPrescriptionForm({
         frequency: item.frequency.trim(),
         timing: item.timing.trim(),
         duration: item.duration.trim(),
-        quantity: item.quantity,
         instructions: item.instructions.trim(),
-        purchaseSource: item.purchaseSource ?? "clinic",
       })),
     };
     updatePrescription.mutate({ id: prescriptionId, data }, {

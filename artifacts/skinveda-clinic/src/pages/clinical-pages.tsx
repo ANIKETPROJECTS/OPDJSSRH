@@ -43,7 +43,7 @@ import { ConfirmationDialog } from "../components/confirmation-dialog";
 import { Pagination, paginate } from "../components/pagination";
 import { BackButton } from "../components/back-button";
 import { RouteLink as Link } from "../components/route-link";
-import { emptyRxItem, PrescriptionMedicineEditor, quantityFrom, type RxItemDraft } from "../components/prescription-medicine-editor";
+import { emptyRxItem, PrescriptionMedicineEditor, type RxItemDraft } from "../components/prescription-medicine-editor";
 import { PrescriptionAreaTabs } from "../components/prescription-area-tabs";
 import { DIGITAL_WORKSPACE_ENABLED } from "@/lib/feature-flags";
 import { PatientHistory } from "../components/patient-history";
@@ -1431,12 +1431,10 @@ export function PrescriptionsPage() {
       medicineId: text(item.medicineId) || null,
       medicineName: text(item.medicineName),
       dose: text(item.dose),
-      frequency: text(item.frequency),
+      frequency: text(item.frequency, "1-0-0"),
       timing: text(item.timing),
-      duration: text(item.duration),
-      quantity: number(item.quantity, 1),
+      duration: text(item.duration, "7 days"),
       instructions: text(item.instructions),
-      purchaseSource: text(item.purchaseSource) === "outside" ? "outside" : "clinic",
     })) : [emptyRxItem()]);
     setViewedPrescription(null);
     setFormOpen(true);
@@ -1470,9 +1468,7 @@ export function PrescriptionsPage() {
       frequency: item.frequency.trim(),
       timing: item.timing.trim(),
       duration: item.duration.trim(),
-      quantity: quantityFrom(item.frequency, item.duration),
       instructions: item.instructions.trim(),
-      purchaseSource: item.purchaseSource ?? "clinic",
     }));
     if (!patientId) return setError("Choose a patient.");
     if (treatmentScheduleEnabled && !editingId && !selectedClinicServices.some((service) => text(service.category) !== "consultation")) return setError("Choose a procedure for the treatment schedule.");

@@ -998,6 +998,12 @@ router.post("/bills/:id/split", requireAdmin, async (req, res): Promise<void> =>
 });
 
 router.post("/prescriptions/:id/invoices", async (req, res): Promise<void> => {
+  if (req.method === "POST") {
+    res.status(409).json({
+      error: "Prescription invoicing is disabled. Clinic service payments are collected at appointment booking; medicine sales are created in Pharmacy > Resale Bills.",
+    });
+    return;
+  }
   const prescriptionId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
   const parsed = CreatePrescriptionInvoicesBody.safeParse(req.body);
   if (!validId(prescriptionId) || !parsed.success) {
@@ -1118,6 +1124,12 @@ router.post("/prescriptions/:id/invoices", async (req, res): Promise<void> => {
 });
 
 router.post("/prescriptions/:id/medicine-purchase-adjustments", async (req, res): Promise<void> => {
+  if (req.method === "POST") {
+    res.status(409).json({
+      error: "Prescription medicine adjustments are disabled. Create any optional medicine sale in Pharmacy > Resale Bills.",
+    });
+    return;
+  }
   const prescriptionId = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id;
   const parsed = AdjustPrescriptionMedicinePurchasesBody.safeParse(req.body);
   if (!validId(prescriptionId) || !parsed.success) {
@@ -1306,7 +1318,11 @@ router.post("/bills", async (req, res): Promise<void> => {
     return;
   }
   if (parsed.data.prescriptionId) {
-    invalid(res, "Prescription billing must use the separate category invoice workflow.");
+    invalid(res, "Prescription billing is disabled. Clinic service payments are collected at appointment booking; medicine sales are created in Pharmacy > Resale Bills.");
+    return;
+  }
+  if (parsed.data.lines.some((line) => line.type === "medicine")) {
+    invalid(res, "Medicine sales must be created in Pharmacy > Resale Bills.");
     return;
   }
   if (parsed.data.lines.some((line) => line.unitPricePaise !== undefined)) {

@@ -5,12 +5,13 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { JsonRecord } from './jsonRecord';
+import type { PrescriptionMedicineInput } from './prescriptionMedicineInput';
 
 export interface TemplateInput {
   /** @minLength 1 */
   name: string;
   diagnosis?: string;
   advice?: string;
-  items: JsonRecord[];
+  /** @maxItems 100 */
+  items: PrescriptionMedicineInput[];
 }

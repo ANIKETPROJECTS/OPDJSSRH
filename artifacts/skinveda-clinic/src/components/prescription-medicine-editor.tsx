@@ -12,9 +12,7 @@ export type RxItemDraft = {
   frequency: string;
   timing: string;
   duration: string;
-  quantity: number;
   instructions: string;
-  purchaseSource?: "clinic" | "outside";
 };
 
 export const emptyRxItem = (): RxItemDraft => ({
@@ -24,9 +22,7 @@ export const emptyRxItem = (): RxItemDraft => ({
   frequency: "1-0-0",
   timing: "",
   duration: "7 days",
-  quantity: 7,
   instructions: "",
-  purchaseSource: "clinic",
 });
 
 const FAVORITES_KEY = "skinveda:prescription:favorite-medicines:v1";
@@ -58,16 +54,6 @@ function readIds(key: string): string[] {
   } catch {
     return [];
   }
-}
-
-export function quantityFrom(frequency: string, duration: string): number {
-  const weeks = duration.match(/(\d+)\s*weeks?/i);
-  const months = duration.match(/(\d+)\s*months?/i);
-  const days = weeks ? Number(weeks[1]) * 7 : months ? Number(months[1]) * 30 : Number(duration.match(/\d+/)?.[0] ?? 1);
-  const schedule = frequency.match(/\d+\s*-\s*\d+\s*-\s*\d+/)?.[0];
-  const doses = schedule ? schedule.split("-").reduce((sum, part) => sum + Number(part.trim()), 0)
-    : /three|3 times/i.test(frequency) ? 3 : /twice|2 times/i.test(frequency) ? 2 : 1;
-  return Math.max(1, Math.min(10000, days * doses));
 }
 
 function rowLabel(medicine: ApiRow): string {
@@ -119,9 +105,6 @@ export function PrescriptionMedicineEditor({
     onChange(items.map((item, itemIndex) => {
       if (itemIndex !== index) return item;
       const next = { ...item, [key]: value } as RxItemDraft;
-      if (key === "frequency" || key === "duration") {
-        next.quantity = quantityFrom(next.frequency, next.duration);
-      }
       return next;
     }));
   }
