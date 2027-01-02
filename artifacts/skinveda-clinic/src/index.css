@@ -3148,69 +3148,9 @@ select.input-control {
   padding-top: 0;
 }
 .receptionist-review-page .prescription-resale-launcher {
-  display: grid;
-  gap: 14px;
-  border: 1px solid #dce5df;
-  padding: 16px;
-  background: #fff;
-}
-.receptionist-review-page .prescription-resale-heading,
-.receptionist-review-page .prescription-resale-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.receptionist-review-page .prescription-resale-heading h2 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  color: #142c2b;
-  font-size: 16px;
-  font-weight: 700;
-}
-.receptionist-review-page .prescription-resale-heading p,
-.receptionist-review-page .prescription-resale-actions > span {
-  margin: 5px 0 0;
-  color: #68766f;
-  font-size: 13px;
-}
-.receptionist-review-page .prescription-resale-heading > span {
-  color: #68766f;
-  font-size: 12px;
-  white-space: nowrap;
-}
-.receptionist-review-page .prescription-resale-items {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-top: 1px solid #e4e9e5;
-}
-.receptionist-review-page .prescription-resale-item {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 9px;
-  min-height: 48px;
-  border-bottom: 1px solid #e4e9e5;
-  padding: 8px;
-  color: #17211e;
-  font-size: 13px;
-  cursor: pointer;
-}
-.receptionist-review-page .prescription-resale-item input {
-  width: 18px;
-  height: 18px;
-  accent-color: #236c59;
-}
-.receptionist-review-page .prescription-resale-item small {
-  color: #68766f;
-  font-size: 11px;
-}
-.receptionist-review-page .prescription-resale-empty {
-  margin: 0;
-  color: #68766f;
-  font-size: 13px;
+  justify-content: flex-end;
 }
 .receptionist-review-page .prescription-service-payment-status strong,
 .receptionist-review-page .prescription-service-payment-status small {
@@ -3222,9 +3162,6 @@ select.input-control {
   font-size: 11px;
   font-weight: 400;
 }
-.receptionist-review-page .prescription-resale-actions {
-  align-items: flex-end;
-}
 .receptionist-review-page .prescription-bulk-payment-bar {
   display: flex;
   align-items: center;
@@ -3232,18 +3169,6 @@ select.input-control {
   gap: 14px;
   border-bottom: 1px solid #dce5df;
   padding: 10px 0;
-}
-@media (max-width: 680px) {
-  .receptionist-review-page .prescription-resale-items {
-    grid-template-columns: 1fr;
-  }
-  .receptionist-review-page .prescription-resale-actions {
-    align-items: stretch;
-    flex-direction: column;
-  }
-  .receptionist-review-page .prescription-resale-actions .button-primary {
-    width: 100%;
-  }
 }
 .receptionist-review-page .prescription-bulk-payment-bar > div {
   display: flex;
