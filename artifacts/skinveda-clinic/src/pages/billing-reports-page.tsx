@@ -31,7 +31,6 @@ import { BackButton } from "../components/back-button";
 import { ClinicDropdown } from "../components/clinic-dropdown";
 import { hasSafeReturnRoute, replaceCurrentQueryState } from "../lib/navigation";
 import { PrintPortal } from "../components/print-portal";
-import { groupInvoiceVisits } from "../lib/invoice-grouping.mjs";
 import {
   type ApiRow,
   Button,
@@ -824,43 +823,21 @@ export function BillingPage({ pharmacyResaleMode = false }: { pharmacyResaleMode
   }
 
   function renderRegister(invoiceRows: ApiRow[]) {
-    const grouped = groupInvoiceVisits(invoiceRows);
-    const page = paginate(grouped, invoicePage);
-    const singleCategoryView = pharmacyResaleMode || registerCategory !== "all";
-    const categories = pharmacyResaleMode
-      ? ["Pharmacy"]
-      : registerCategory === "all"
-        ? ["Consultation", "Procedure", "Pharmacy"]
-        : [{
-          consultation: "Consultation",
-          procedure: "Procedure",
-          pharmacy: "Pharmacy",
-          all: "",
-        }[registerCategory]];
-    return <><div className="table-scroll billing-register-scroll"><table className={`data-table billing-register-table${singleCategoryView ? " is-category-view" : ""}`}><thead><tr><th>Date</th><th>Patient ID</th><th>Patient</th>{categories.map((category) => <th key={category}>{category}</th>)}<th>Total</th><th>Payment status</th></tr></thead><tbody>
-      {page.items.map(([key, bills]) => {
-        const first = bills[0]!;
-        const patient = record(first.patientId);
-        return <tr key={key}>
-          <td>{displayDate(first.date)}</td>
+    const page = paginate(invoiceRows, invoicePage);
+    return <><div className="table-scroll billing-register-scroll"><table className="data-table billing-register-table"><thead><tr><th>Date</th><th>Patient ID</th><th>Patient</th><th>Category</th><th>Invoice</th><th>Total</th><th>Payment status</th></tr></thead><tbody>
+      {page.items.map((bill) => {
+        const patient = record(bill.patientId);
+        return <tr key={text(bill._id)}>
+          <td>{displayDate(bill.date)}</td>
           <td>{text(patient.patientId, "—")}</td>
-          <td>{patientDisplayName(patient, text(first.walkInName, "Walk-in"))} <DemoTag value={first.isDemo || patient.isDemo} /></td>
-          {categories.map((category) => {
-            const categoryBills = bills.filter((bill) => {
-              return registerCategoryLabel(bill, allServiceRows) === category;
-            });
-            return <td key={category} className="billing-category-cell">{categoryBills.length === 0 ? <span className="text-muted-foreground">—</span> : categoryBills.map((bill) => {
-              const label = invoiceCategoryLabel(bill, allServiceRows);
-              return <div key={text(bill._id)} className="billing-category-entry">
-              <div>{label === "Mixed" && <span className="billing-category-status">Mixed invoice</span>}<button type="button" className="billing-invoice-link" aria-label={`Open invoice ${text(bill.invoiceNo)}`} title="Open invoice" data-testid={`open-invoice-${text(bill._id)}`} onClick={() => { setSelectedBill(bill); setScreen("view"); }}>{text(bill.invoiceNo)}</button></div>
-            </div>;
-            })}</td>;
-          })}
-          <td>{money(bills.reduce((sum, bill) => sum + number(bill.totalPaise), 0))}</td>
-          <td><StatusPill value={registerPaymentStatus(bills)} /></td>
+          <td>{patientDisplayName(patient, text(bill.walkInName, "Walk-in"))} <DemoTag value={bill.isDemo || patient.isDemo} /></td>
+          <td>{registerCategoryLabel(bill, allServiceRows)}</td>
+          <td><button type="button" className="billing-invoice-link" aria-label={`Open invoice ${text(bill.invoiceNo)}`} title="Open invoice" data-testid={`open-invoice-${text(bill._id)}`} onClick={() => { setSelectedBill(bill); setScreen("view"); }}>{text(bill.invoiceNo)}</button></td>
+          <td>{money(number(bill.totalPaise))}</td>
+          <td><StatusPill value={registerPaymentStatus([bill])} /></td>
         </tr>;
       })}
-    </tbody></table></div><Pagination total={grouped.length} page={page.page} onPageChange={setInvoicePage} id="billing-register" label="Visits" alwaysShow /></>;
+    </tbody></table></div><Pagination total={invoiceRows.length} page={page.page} onPageChange={setInvoicePage} id="billing-register" label="Invoices" alwaysShow /></>;
   }
 
   function renderPaymentHistory() {
