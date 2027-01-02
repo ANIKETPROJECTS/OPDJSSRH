@@ -20,7 +20,7 @@ A single-admin workspace for SkinVeda Skin, Hair and Laser Clinic, built in phas
 - Web app: React, Vite, Tailwind CSS, Wouter, TanStack Query, React Hook Form
 - API: Express 5, REST routes, Helmet, cookie sessions
 - Database: MongoDB Atlas with Mongoose
-- Authentication: a master administrator and administrator-managed Reception/Doctor accounts; bcrypt password hashes, 12-hour httpOnly JWT cookies, and server-enforced module grants
+- Authentication: a master administrator and administrator-managed Reception/Doctor accounts; bcrypt password hashes, persistent httpOnly JWT cookies with a 30-day sliding lifetime, role-specific per-tab selection, and server-enforced module grants. Active sessions renew when fewer than seven days remain; a non-secret remembered role restores the correct cookie after browser restart. Session-version checks still revoke access after sign-out, password changes, or account changes.
 - Validation and API codegen: Zod schemas and Orval from `lib/api-spec/openapi.yaml`
 - Build: Vite frontend and esbuild API bundle
 

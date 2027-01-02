@@ -56,7 +56,9 @@ export const InvoiceImport = forwardRef<InvoiceImportHandle, InvoiceImportProps>
       const form = new FormData(); form.append("file", file);
       const response = await fetch("/api/pharmacy/invoice-extraction", {method:"POST", credentials:"include", headers: getActiveSessionRoleHeaders(), body:form});
       const result = await response.json().catch(() => ({}));
-      if (response.status === 401) window.dispatchEvent(new Event("skinveda:session-expired"));
+      if (response.status === 401 && response.headers.get("x-skinveda-session-invalid") === "true") {
+        window.dispatchEvent(new Event("skinveda:session-expired"));
+      }
       if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : response.status === 413 ? "This invoice image is too large. Choose a smaller file or upload it from a phone using the QR option." : "Invoice could not be read.");
       onExtracted(result.id, result.data as InvoiceData);
     } catch (error) { setError(error instanceof Error ? error.message : "Invoice could not be read."); }

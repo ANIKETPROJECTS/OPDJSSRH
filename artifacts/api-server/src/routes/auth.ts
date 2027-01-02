@@ -220,6 +220,7 @@ router.put("/profile", requireAdmin, async (req, res): Promise<void> => {
 
   const admin = await AdminModel.findById(req.admin?.id);
   if (!admin) {
+    res.setHeader("x-skinveda-session-invalid", "true");
     res.status(401).json({ error: "Sign in to continue." });
     return;
   }
@@ -281,6 +282,7 @@ router.put("/password", requireAdmin, async (req, res): Promise<void> => {
 
   const admin = await AdminModel.findById(req.admin?.id);
   if (!admin) {
+    res.setHeader("x-skinveda-session-invalid", "true");
     res.status(401).json({ error: "Sign in to continue." });
     return;
   }

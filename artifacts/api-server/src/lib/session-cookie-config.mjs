@@ -4,7 +4,8 @@ export const SESSION_COOKIE_BY_ROLE = Object.freeze({
   staff: "skinveda_staff_session",
 });
 
-export const SESSION_DURATION_SECONDS = 12 * 60 * 60;
+export const SESSION_DURATION_SECONDS = 30 * 24 * 60 * 60;
+export const SESSION_REFRESH_THRESHOLD_SECONDS = 7 * 24 * 60 * 60;
 
 export function sessionCookieOptions() {
   return {

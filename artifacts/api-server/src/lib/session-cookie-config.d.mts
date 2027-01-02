@@ -4,6 +4,7 @@ export const SESSION_COOKIE_BY_ROLE: Readonly<{
   staff: "skinveda_staff_session";
 }>;
 export const SESSION_DURATION_SECONDS: number;
+export const SESSION_REFRESH_THRESHOLD_SECONDS: number;
 export function sessionCookieOptions(): {
   httpOnly: boolean;
   secure: boolean;

@@ -18,17 +18,34 @@ function isSessionRole(value: unknown): value is ActiveSessionRole {
   return value === "admin" || value === "receptionist" || value === "staff";
 }
 
+export function getStoredSessionRole(): ActiveSessionRole | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const tabRole = window.sessionStorage.getItem(ACTIVE_SESSION_ROLE_KEY);
+    if (isSessionRole(tabRole)) return tabRole;
+    if (tabRole !== null) return null;
+    const rememberedRole = window.localStorage.getItem(ACTIVE_SESSION_ROLE_KEY);
+    if (!isSessionRole(rememberedRole)) return null;
+    window.sessionStorage.setItem(ACTIVE_SESSION_ROLE_KEY, rememberedRole);
+    return rememberedRole;
+  } catch {
+    return null;
+  }
+}
+
 export function getActiveSessionRoleHeaders(): Record<string, string> {
   if (typeof window === "undefined") return {};
   try {
     const path = window.location.pathname.replace(/\/+$/, "") || "/";
     if (path === "/receptionist") return { [SESSION_ROLE_HEADER]: "receptionist" };
-    const stored = window.sessionStorage.getItem(ACTIVE_SESSION_ROLE_KEY);
+    const stored = getStoredSessionRole();
     if (path === "/login") {
       return { [SESSION_ROLE_HEADER]: isSessionRole(stored) ? stored : "admin" };
     }
     if (isSessionRole(stored)) return { [SESSION_ROLE_HEADER]: stored };
-    return stored === null ? {} : { [SESSION_ROLE_HEADER]: "none" };
+    return window.sessionStorage.getItem(ACTIVE_SESSION_ROLE_KEY) === null
+      ? {}
+      : { [SESSION_ROLE_HEADER]: "none" };
   } catch {
     return {};
   }
@@ -37,10 +54,18 @@ export function getActiveSessionRoleHeaders(): Record<string, string> {
 export function setActiveSessionRole(role: ActiveSessionRole | null): void {
   if (typeof window === "undefined") return;
   try {
-    if (role) window.sessionStorage.setItem(ACTIVE_SESSION_ROLE_KEY, role);
-    else window.sessionStorage.setItem(ACTIVE_SESSION_ROLE_KEY, "none");
+    const previousTabRole = window.sessionStorage.getItem(ACTIVE_SESSION_ROLE_KEY);
+    if (role) {
+      window.sessionStorage.setItem(ACTIVE_SESSION_ROLE_KEY, role);
+      window.localStorage.setItem(ACTIVE_SESSION_ROLE_KEY, role);
+    } else {
+      window.sessionStorage.setItem(ACTIVE_SESSION_ROLE_KEY, "none");
+      if (isSessionRole(previousTabRole) && window.localStorage.getItem(ACTIVE_SESSION_ROLE_KEY) === previousTabRole) {
+        window.localStorage.removeItem(ACTIVE_SESSION_ROLE_KEY);
+      }
+    }
   } catch {
-    // The server still enforces roles if browser storage is unavailable.
+    // The HttpOnly cookies remain protected when browser storage is unavailable.
   }
 }
 
@@ -405,7 +430,11 @@ export async function customFetch<T = unknown>(
     cache: init.cache ?? "no-store",
   });
 
-  if (response.status === 401 && typeof window !== "undefined") {
+  if (
+    response.status === 401 &&
+    response.headers.get("x-skinveda-session-invalid") === "true" &&
+    typeof window !== "undefined"
+  ) {
     const path = new URL(requestInfo.url, window.location.href).pathname;
     if (path !== "/api/auth/login") {
       window.dispatchEvent(new Event("skinveda:session-expired"));

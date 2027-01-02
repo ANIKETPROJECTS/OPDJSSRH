@@ -8,9 +8,9 @@ import {
 } from 'lucide-react';
 import { Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import {
-  ACTIVE_SESSION_ROLE_KEY,
   getGetAdminSessionQueryKey, getGetClinicSettingsQueryKey,
   getListPatientsQueryKey, getListStaffUsersQueryKey,
+  getStoredSessionRole,
   setActiveSessionRole,
   useChangeAdminPassword, useGetAdminSession, useGetClinicSettings,
   useLoginAdmin, useLogoutAdmin, useUpdateClinicSettings,
@@ -109,6 +109,14 @@ function loginRetryAfterSeconds(error: unknown): number | null {
     : null;
 }
 
+function isUnauthorizedSessionError(error: unknown): boolean {
+  return Boolean(error && typeof error === 'object' && 'status' in error && error.status === 401);
+}
+
+function sessionQueryRetry(failureCount: number, error: unknown): boolean {
+  return !isUnauthorizedSessionError(error) && failureCount < 2;
+}
+
 function formatCountdown(seconds: number): string {
   const minutes = Math.floor(seconds / 60).toString().padStart(2, '0');
   const remainder = (seconds % 60).toString().padStart(2, '0');
@@ -175,16 +183,10 @@ function RoutedErrorBoundary({ children, resetKey }: { children: ReactNode; rese
 function LoginPage() {
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
-  let hasStoredSessionRole = false;
-  try {
-    const storedRole = typeof window === 'undefined' ? null : window.sessionStorage.getItem(ACTIVE_SESSION_ROLE_KEY);
-    hasStoredSessionRole = storedRole === 'admin' || storedRole === 'receptionist' || storedRole === 'staff';
-  } catch {
-    hasStoredSessionRole = false;
-  }
+  const hasStoredSessionRole = getStoredSessionRole() !== null;
   const session = useGetAdminSession({
     query: {
-      retry: false,
+      retry: sessionQueryRetry,
       enabled: hasStoredSessionRole,
       queryKey: getGetAdminSessionQueryKey(),
     },
@@ -259,31 +261,33 @@ function LoginPage() {
 }
 
 function DeskRoute() {
-  const session = useGetAdminSession({ query: { retry: false } });
+  const session = useGetAdminSession({ query: { retry: sessionQueryRetry } });
   const [, setLocation] = useLocation();
   useEffect(() => {
-    if (!session.isLoading && !session.data) setLocation('/login');
+    if (!session.isLoading && !session.data && isUnauthorizedSessionError(session.error)) setLocation('/login');
     else if (session.data && !hasModule(session.data, 'dashboard')) setLocation(firstAllowedRoute(session.data));
-  }, [session.isLoading, session.data, setLocation]);
+  }, [session.isLoading, session.data, session.error, setLocation]);
   if (session.isLoading) return <LoadingPage label="Opening your desk" />;
+  if (session.error && !isUnauthorizedSessionError(session.error)) return <SessionCheckPage onRetry={() => void session.refetch()} />;
   if (!session.data) return <LoadingPage label="Taking you to sign in" />;
   if (!hasModule(session.data, 'dashboard')) return <LoadingPage label="Opening your assigned workspace" />;
   return <AppShell session={session.data}><DashboardPage isReceptionist={session.data.profile === 'receptionist'} /></AppShell>;
 }
 
 function SettingsRoute() {
-  const session = useGetAdminSession({ query: { retry: false } });
+  const session = useGetAdminSession({ query: { retry: sessionQueryRetry } });
   const [, setLocation] = useLocation();
   useEffect(() => {
-    if (!session.isLoading && !session.data) setLocation('/login');
-  }, [session.isLoading, session.data, setLocation]);
+    if (!session.isLoading && !session.data && isUnauthorizedSessionError(session.error)) setLocation('/login');
+  }, [session.isLoading, session.data, session.error, setLocation]);
   if (session.isLoading) return <LoadingPage label="Loading clinic workspace" />;
+  if (session.error && !isUnauthorizedSessionError(session.error)) return <SessionCheckPage onRetry={() => void session.refetch()} />;
   if (!session.data) return <LoadingPage label="Taking you to sign in" />;
   return <AppShell session={session.data}>{session.data.role === 'admin' ? <SettingsPage session={session.data} /> : <AccountSettingsPage session={session.data} />}</AppShell>;
 }
 
 function ProtectedRoute({ children, requiredModule, profile, denyProfile }: { children: ReactNode; requiredModule?: ClinicModule; profile?: 'receptionist' | 'doctor'; denyProfile?: 'receptionist' | 'doctor' }) {
-  const session = useGetAdminSession({ query: { retry: false } });
+  const session = useGetAdminSession({ query: { retry: sessionQueryRetry } });
   const [, setLocation] = useLocation();
   useEffect(() => {
     if (session.data && requiredModule && !hasModule(session.data, requiredModule)) {
@@ -295,9 +299,10 @@ function ProtectedRoute({ children, requiredModule, profile, denyProfile }: { ch
     }
   }, [requiredModule, profile, denyProfile, session.data, setLocation]);
   useEffect(() => {
-    if (!session.isLoading && !session.data) setLocation('/login');
-  }, [session.isLoading, session.data, setLocation]);
+    if (!session.isLoading && !session.data && isUnauthorizedSessionError(session.error)) setLocation('/login');
+  }, [session.isLoading, session.data, session.error, setLocation]);
   if (session.isLoading) return <LoadingPage label="Loading clinic workspace" />;
+  if (session.error && !isUnauthorizedSessionError(session.error)) return <SessionCheckPage onRetry={() => void session.refetch()} />;
   if (!session.data) return <LoadingPage label="Taking you to sign in" />;
   if ((requiredModule && !hasModule(session.data, requiredModule)) || (profile && !matchesProfile(session.data, profile)) || (denyProfile && session.data.profile === denyProfile)) return <LoadingPage label="Opening your assigned workspace" />;
   return <AppShell session={session.data}>{children}</AppShell>;
@@ -863,6 +868,18 @@ function PanelHeading({ title, description }: { title: string; description: stri
 
 function LoadingPage({ label }: { label: string }) {
   return <div className="app-frame flex items-center justify-center p-8"><div className="w-full max-w-sm rounded-2xl border border-border bg-white p-6 shadow-sm"><div className="mb-5 flex items-center gap-3"><span className="skeleton h-10 w-10 rounded-xl" /><span className="skeleton h-4 w-32 rounded" /></div><div className="skeleton h-6 w-3/4 rounded" /><div className="skeleton mt-3 h-3 w-full rounded" /><p className="mt-5 text-xs text-muted-foreground">{label}…</p></div></div>;
+}
+
+function SessionCheckPage({ onRetry }: { onRetry: () => void }) {
+  return <div className="app-frame flex items-center justify-center p-6">
+    <section className="panel w-full max-w-md p-6">
+      <ErrorState
+        title="Couldn’t verify your session"
+        message="The clinic server could not confirm your login right now. Your saved session has not been cleared. Check the connection and try again."
+        onRetry={onRetry}
+      />
+    </section>
+  </div>;
 }
 
 function RouteLoadingFallback() {

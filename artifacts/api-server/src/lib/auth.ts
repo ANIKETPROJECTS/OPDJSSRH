@@ -1,4 +1,4 @@
-import type { RequestHandler } from "express";
+import type { RequestHandler, Response } from "express";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 import { AdminModel, ReceptionistAccountModel, StaffAccountModel } from "../modules/accounts/models";
 import { canAccessPrescriptionAuthoring, canDeleteAppointmentCascade, isAdministratorRole } from "./auth-role.mjs";
@@ -7,6 +7,7 @@ import {
   clearSessionCookieOptions,
   SESSION_COOKIE_BY_ROLE,
   SESSION_DURATION_SECONDS,
+  SESSION_REFRESH_THRESHOLD_SECONDS,
   sessionCookieOptions,
 } from "./session-cookie-config.mjs";
 import { tokenRoleMatchesSelectedRole } from "./session-role.mjs";
@@ -16,6 +17,7 @@ export {
   clearSessionCookieOptions,
   SESSION_COOKIE_BY_ROLE,
   SESSION_DURATION_SECONDS,
+  SESSION_REFRESH_THRESHOLD_SECONDS,
   sessionCookieOptions,
 };
 export const SESSION_ROLE_HEADER = "x-skinveda-session-role";
@@ -62,6 +64,17 @@ export function createSessionToken(
   });
 }
 
+function refreshSessionIfNeeded(res: Response, role: SessionRole, payload: JwtPayload, user: SessionUser): void {
+  if (typeof payload.exp !== "number" || typeof payload.version !== "number") return;
+  const secondsRemaining = payload.exp - Math.floor(Date.now() / 1000);
+  if (secondsRemaining > SESSION_REFRESH_THRESHOLD_SECONDS) return;
+  res.cookie(
+    SESSION_COOKIE_BY_ROLE[role],
+    createSessionToken(user.id, user.identifier, user.displayName, role, payload.version),
+    sessionCookieOptions(),
+  );
+}
+
 export const requireSameOriginMutation: RequestHandler = (req, res, next) => {
   if (!sameOriginMutationAllowed(req.method, req.get("origin"), req.get("host"))) {
     res.status(403).json({ error: "The request origin could not be verified." });
@@ -69,6 +82,11 @@ export const requireSameOriginMutation: RequestHandler = (req, res, next) => {
   }
   next();
 };
+
+function rejectSession(res: Response): void {
+  res.setHeader("x-skinveda-session-invalid", "true");
+  res.status(401).json({ error: "Sign in to continue." });
+}
 
 export const requireSession: RequestHandler = async (req, res, next) => {
   const requestedRole = req.get(SESSION_ROLE_HEADER);
@@ -84,77 +102,81 @@ export const requireSession: RequestHandler = async (req, res, next) => {
     : req.cookies?.[SESSION_COOKIE_BY_ROLE[role]] ??
       (role === "admin" ? legacyToken : undefined);
   if (role === null || typeof token !== "string") {
-    res.status(401).json({ error: "Sign in to continue." });
+    rejectSession(res);
     return;
   }
 
+  const secret = getJwtSecret();
+  let payload: JwtPayload;
   try {
-    const payload = jwt.verify(token, getJwtSecret()) as JwtPayload;
-    if (typeof payload.sub !== "string") {
-      res.status(401).json({ error: "Sign in to continue." });
-      return;
-    }
-
-    if (!tokenRoleMatchesSelectedRole(role, payload.role)) {
-      res.status(401).json({ error: "Sign in to continue." });
-      return;
-    }
-    if (role === "admin") {
-      const account = await AdminModel.findById(payload.sub)
-        .select("_id email username displayName sessionVersion");
-      if (!account || payload.version !== account.sessionVersion) {
-        res.status(401).json({ error: "Sign in to continue." });
-        return;
-      }
-      req.admin = {
-        id: account.id,
-        identifier: account.username || account.email,
-        displayName: account.displayName || "Administrator",
-        role,
-        profile: undefined,
-        modules: allClinicModules(),
-      };
-      if (legacyToken) {
-        if (!req.cookies?.[SESSION_COOKIE_BY_ROLE.admin]) {
-          res.cookie(SESSION_COOKIE_BY_ROLE.admin, token, sessionCookieOptions());
-        }
-        res.clearCookie(LEGACY_SESSION_COOKIE, clearSessionCookieOptions());
-      }
-    } else if (role === "receptionist") {
-      const account = await ReceptionistAccountModel.findById(payload.sub)
-        .select("_id username displayIdentifier displayName modules sessionVersion");
-      if (!account || payload.version !== account.sessionVersion) {
-        res.status(401).json({ error: "Sign in to continue." });
-        return;
-      }
-      req.admin = {
-        id: account.id,
-        identifier: account.displayIdentifier || account.username,
-        displayName: account.displayName,
-        role,
-        profile: "receptionist",
-        modules: account.modules as ClinicModule[],
-      };
-    } else {
-      const account = await StaffAccountModel.findById(payload.sub)
-        .select("_id username displayName profile modules active sessionVersion");
-      if (!account || !account.active || payload.version !== account.sessionVersion) {
-        res.status(401).json({ error: "Sign in to continue." });
-        return;
-      }
-      req.admin = {
-        id: account.id,
-        identifier: account.username,
-        displayName: account.displayName,
-        role,
-        profile: account.profile as StaffProfile,
-        modules: account.modules as ClinicModule[],
-      };
-    }
-    next();
-  } catch {
-    res.status(401).json({ error: "Sign in to continue." });
+    payload = jwt.verify(token, secret) as JwtPayload;
+  } catch (error) {
+    if (
+      !(error instanceof Error) ||
+      !["JsonWebTokenError", "TokenExpiredError", "NotBeforeError"].includes(error.name)
+    ) throw error;
+    rejectSession(res);
+    return;
   }
+  if (typeof payload.sub !== "string" || !tokenRoleMatchesSelectedRole(role, payload.role)) {
+    rejectSession(res);
+    return;
+  }
+
+  if (role === "admin") {
+    const account = await AdminModel.findById(payload.sub)
+      .select("_id email username displayName sessionVersion");
+    if (!account || payload.version !== account.sessionVersion) {
+      rejectSession(res);
+      return;
+    }
+    req.admin = {
+      id: account.id,
+      identifier: account.username || account.email,
+      displayName: account.displayName || "Administrator",
+      role,
+      profile: undefined,
+      modules: allClinicModules(),
+    };
+    if (legacyToken) {
+      if (!req.cookies?.[SESSION_COOKIE_BY_ROLE.admin]) {
+        res.cookie(SESSION_COOKIE_BY_ROLE.admin, token, sessionCookieOptions());
+      }
+      res.clearCookie(LEGACY_SESSION_COOKIE, clearSessionCookieOptions());
+    }
+  } else if (role === "receptionist") {
+    const account = await ReceptionistAccountModel.findById(payload.sub)
+      .select("_id username displayIdentifier displayName modules sessionVersion");
+    if (!account || payload.version !== account.sessionVersion) {
+      rejectSession(res);
+      return;
+    }
+    req.admin = {
+      id: account.id,
+      identifier: account.displayIdentifier || account.username,
+      displayName: account.displayName,
+      role,
+      profile: "receptionist",
+      modules: account.modules as ClinicModule[],
+    };
+  } else {
+    const account = await StaffAccountModel.findById(payload.sub)
+      .select("_id username displayName profile modules active sessionVersion");
+    if (!account || !account.active || payload.version !== account.sessionVersion) {
+      rejectSession(res);
+      return;
+    }
+    req.admin = {
+      id: account.id,
+      identifier: account.username,
+      displayName: account.displayName,
+      role,
+      profile: account.profile as StaffProfile,
+      modules: account.modules as ClinicModule[],
+    };
+  }
+  refreshSessionIfNeeded(res, role, payload, req.admin!);
+  next();
 };
 
 export const requireAdmin: RequestHandler = (req, res, next) => {

@@ -4,6 +4,7 @@ export {
   setBaseUrl,
   setAuthTokenGetter,
   setActiveSessionRole,
+  getStoredSessionRole,
   getActiveSessionRoleHeaders,
   ACTIVE_SESSION_ROLE_KEY,
 } from "./custom-fetch";
