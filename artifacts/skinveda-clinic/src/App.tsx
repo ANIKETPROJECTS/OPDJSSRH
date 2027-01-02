@@ -13,7 +13,7 @@ import {
   getStoredSessionRole,
   setActiveSessionRole,
   useChangeAdminPassword, useGetAdminSession, useGetClinicSettings,
-  useLoginAdmin, useLogoutAdmin, useUpdateClinicSettings,
+  useLoginAdmin, useLogoutAdmin, useUpdateClinicSettings, useUpdateClinicServiceCatalog,
   useCreateStaffUser, useListStaffUsers, useUpdateStaffUser, useUpdateAdminProfile,
 } from '@workspace/api-client-react';
 import type { AdminSession, ClinicModule, ClinicSettings, ClinicService, StaffUser } from '@workspace/api-client-react';
@@ -718,7 +718,97 @@ function AccountSettingsPage({ session }: { session: AdminSession }) {
   return <div className="reception-account-page settings-page mx-auto w-full max-w-[920px] px-4 pb-14 pt-5 sm:px-6 sm:pt-8 md:px-9">
     <div className="mb-7"><p className="mb-2 text-sm font-bold uppercase tracking-[.16em] text-primary">Signed-in account</p><h1 className="font-display text-3xl font-bold tracking-[-.04em] md:text-[38px]">Settings</h1><p className="mt-2 text-base text-muted-foreground">View your account and sign out securely.</p></div>
     <AccountPanel session={session} />
+    {session.profile === 'receptionist' && session.modules.includes('settings') && <ClinicServiceFeesEditor />}
   </div>;
+}
+
+function ClinicServiceFeesEditor() {
+  const settingsQuery = useGetClinicSettings();
+  const updateServices = useUpdateClinicServiceCatalog();
+  const queryClient = useQueryClient();
+  const [services, setServices] = useState<ClinicService[] | null>(null);
+  const [isDirty, setIsDirty] = useState(false);
+  const [serviceDraft, setServiceDraft] = useState<{ name: string; fee: string; category: 'consultation' | 'procedure' }>({ name: '', fee: '', category: 'consultation' });
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (settingsQuery.data && !isDirty) setServices(structuredClone(settingsQuery.data.services));
+  }, [settingsQuery.data, isDirty]);
+
+  function changeServices(update: (current: ClinicService[]) => ClinicService[]) {
+    setIsDirty(true);
+    setServices((current) => update(current ?? settingsQuery.data?.services ?? []));
+  }
+
+  function addService() {
+    setError('');
+    const name = serviceDraft.name.trim();
+    const feeRupees = Number(serviceDraft.fee);
+    if (!name) return setError('Enter a service name.');
+    if (!serviceDraft.fee.trim() || !Number.isFinite(feeRupees) || feeRupees < 0) return setError('Enter a valid non-negative fee.');
+    const next: ClinicService = {
+      id: crypto.randomUUID(),
+      name,
+      category: serviceDraft.category,
+      feePaise: Math.round(feeRupees * 100),
+      active: true,
+    };
+    changeServices((current) => [...current, next]);
+    setServiceDraft({ name: '', fee: '', category: 'consultation' });
+  }
+
+  function saveServices(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!services) return;
+    setError('');
+    if (services.some((service) => !service.name.trim() || !Number.isFinite(service.feePaise) || service.feePaise < 0)) {
+      setError('Each service needs a name and a non-negative fee.');
+      return;
+    }
+    updateServices.mutate({ data: { services } }, {
+      onSuccess: (result) => {
+        setServices(structuredClone(result.services));
+        setIsDirty(false);
+        queryClient.setQueryData<ClinicSettings>(getGetClinicSettingsQueryKey(), (current) =>
+          current ? { ...current, services: result.services } : current,
+        );
+        notifySuccess('Consultation and procedure fees saved.');
+      },
+      onError: (reason) => setError(errorText(reason, 'Services could not be saved. Please try again.')),
+    });
+  }
+
+  if (settingsQuery.isLoading || (!services && !settingsQuery.isError)) {
+    return <section className="panel mt-5 p-5 md:p-7"><p className="text-sm text-muted-foreground">Loading consultation and procedure fees…</p></section>;
+  }
+  if (settingsQuery.isError || !services) {
+    return <section className="panel mt-5 p-5 md:p-7"><ErrorState title="Service fees couldn’t be loaded" message="Saved consultation and procedure prices are unavailable." onRetry={() => settingsQuery.refetch()} /></section>;
+  }
+
+  const visibleServices = services.filter((service) => service.active !== false);
+  return <form onSubmit={saveServices} className="panel mt-5 space-y-4 p-5 md:p-7">
+    <PanelHeading title="Consultation & procedure fees" description="Add services and update their prices. These changes affect the clinic service list used for appointments and billing." />
+    <div className="overflow-hidden border border-border">
+      <div className="hidden grid-cols-[minmax(0,1fr)_140px_110px_40px] gap-2 bg-[#f8f7f3] px-4 py-2.5 text-[10px] font-bold uppercase tracking-[.1em] text-muted-foreground md:grid"><span>Service</span><span>Type</span><span>Fee (₹)</span><span /></div>
+      {visibleServices.length ? visibleServices.map((service) => <ServiceRow
+        key={service.id}
+        service={service}
+        onChange={(next) => changeServices((current) => current.map((item) => item.id === service.id ? next : item))}
+        onRemove={() => changeServices((current) => current.filter((item) => item.id !== service.id))}
+      />) : <div className="px-4 py-6 text-center"><p className="text-xs font-semibold">No services added</p><p className="mt-1 text-[11px] text-muted-foreground">Add the consultation and procedure services your clinic offers.</p></div>}
+    </div>
+    <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_140px_110px_auto]">
+      <input aria-label="New service name" data-testid="input-reception-service-name" className="input-control" value={serviceDraft.name} onChange={(event) => setServiceDraft({ ...serviceDraft, name: event.target.value })} placeholder="New service name" />
+      <Select aria-label="New service type" className="service-category-select" value={serviceDraft.category} onChange={(value) => setServiceDraft({ ...serviceDraft, category: value as 'consultation' | 'procedure' })}><option value="consultation">Consultation</option><option value="procedure">Procedure</option></Select>
+      <input aria-label="New service fee in rupees" data-testid="input-reception-service-fee" className="input-control" type="number" min="0" step="0.01" value={serviceDraft.fee} onChange={(event) => setServiceDraft({ ...serviceDraft, fee: event.target.value })} placeholder="Fee in ₹" />
+      <button type="button" data-testid="button-reception-add-service" onClick={addService} className="button-secondary justify-center"><Plus size={15} /><span className="md:hidden">Add service</span></button>
+    </div>
+    {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+      <p className="text-xs text-muted-foreground">Fees are entered in rupees. Save changes to apply them.</p>
+      <button type="submit" data-testid="button-reception-save-services" disabled={updateServices.isPending} className="button-primary min-w-[158px]">{updateServices.isPending ? <><span className="mini-loader" /> Saving…</> : <><Check size={16} /> Save fees</>}</button>
+    </div>
+  </form>;
 }
 
 function AccountPanel({ session }: { session: AdminSession }) {

@@ -417,6 +417,28 @@ paths:
           description: No valid session
         "403":
           description: Administrator access required
+  /settings/services:
+    put:
+      operationId: updateClinicServiceCatalog
+      tags: [settings]
+      summary: Update consultation and procedure services
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClinicServiceCatalogUpdate"
+      responses:
+        "200":
+          description: Updated consultation and procedure services
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClinicServiceCatalog"
+        "401":
+          description: No valid session
+        "403":
+          description: Administrator or Reception with Settings access required
   /settings/assets/{kind}:
     post:
       operationId: uploadClinicPrintAsset
@@ -2145,6 +2167,22 @@ components:
         active:
           type: boolean
       required: [id, name, feePaise, active]
+    ClinicServiceCatalog:
+      type: object
+      properties:
+        services:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClinicService"
+      required: [services]
+    ClinicServiceCatalogUpdate:
+      type: object
+      properties:
+        services:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClinicService"
+      required: [services]
     PrintPreferences:
       type: object
       properties:

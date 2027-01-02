@@ -503,6 +503,38 @@ export const UpdateClinicSettingsResponse = zod.object({
 
 
 /**
+ * @summary Update consultation and procedure services
+ */
+export const updateClinicServiceCatalogBodyServicesItemFeePaiseMin = 0;
+
+
+
+export const UpdateClinicServiceCatalogBody = zod.object({
+  "services": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "category": zod.enum(['consultation', 'procedure', 'other']).optional(),
+  "feePaise": zod.int().min(updateClinicServiceCatalogBodyServicesItemFeePaiseMin),
+  "active": zod.boolean()
+}))
+})
+
+export const updateClinicServiceCatalogResponseServicesItemFeePaiseMin = 0;
+
+
+
+export const UpdateClinicServiceCatalogResponse = zod.object({
+  "services": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "category": zod.enum(['consultation', 'procedure', 'other']).optional(),
+  "feePaise": zod.int().min(updateClinicServiceCatalogResponseServicesItemFeePaiseMin),
+  "active": zod.boolean()
+}))
+})
+
+
+/**
  * @summary Upload a clinic signature or stamp image
  */
 export const UploadClinicPrintAssetParams = zod.object({

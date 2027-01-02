@@ -28,6 +28,8 @@ export * from './clinicModule';
 export * from './clinicPrintAssetUpload';
 export * from './clinicPrintAssetUploadInput';
 export * from './clinicService';
+export * from './clinicServiceCatalog';
+export * from './clinicServiceCatalogUpdate';
 export * from './clinicServiceCategory';
 export * from './clinicSettings';
 export * from './clinicSettingsUpdate';

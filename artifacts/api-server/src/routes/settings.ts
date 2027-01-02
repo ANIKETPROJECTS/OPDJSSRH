@@ -3,11 +3,13 @@ import mongoose from "mongoose";
 import multer from "multer";
 import {
   GetClinicSettingsResponse,
+  UpdateClinicServiceCatalogBody,
+  UpdateClinicServiceCatalogResponse,
   UpdateClinicSettingsBody,
   UpdateClinicSettingsResponse,
 } from "@workspace/api-zod";
 import { ClinicSettingsModel } from "../modules/settings/models";
-import { requireAdmin } from "../lib/auth";
+import { requireAdmin, requireAdminOrReceptionist, requireModuleAccess } from "../lib/auth";
 
 const router: IRouter = Router();
 const MAX_PRINT_ASSET_BYTES = 250 * 1024;
@@ -121,6 +123,26 @@ router.put("/settings", requireAdmin, async (req, res): Promise<void> => {
   }
 
   res.json(UpdateClinicSettingsResponse.parse(await settingsResponseData(settings as unknown as Record<string, unknown>, req)));
+});
+
+router.put("/settings/services", requireAdminOrReceptionist, requireModuleAccess("settings"), async (req, res): Promise<void> => {
+  const parsed = UpdateClinicServiceCatalogBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Review the consultation and procedure services and try again." });
+    return;
+  }
+
+  const settings = await ClinicSettingsModel.findOneAndUpdate(
+    { key: "primary" },
+    { $set: { services: parsed.data.services } },
+    { returnDocument: "after", runValidators: true },
+  ).select("services").lean();
+  if (!settings) {
+    res.status(503).json({ error: "Clinic services could not be saved." });
+    return;
+  }
+
+  res.json(UpdateClinicServiceCatalogResponse.parse({ services: settings.services }));
 });
 
 router.post("/settings/assets/:kind", requireAdmin, (req, res, next) => {

@@ -12,6 +12,7 @@ import {
 
 test("maps route groups to the module permissions that own them", () => {
   assert.equal(moduleForApiRequest("GET", "/dashboard"), "dashboard");
+  assert.equal(moduleForApiRequest("PUT", "/settings/services"), "settings");
   assert.equal(moduleForApiRequest("POST", "/patients"), "patients");
   assert.equal(moduleForApiRequest("GET", "/appointments/slots"), "appointments");
   assert.equal(moduleForApiRequest("PUT", "/prescriptions/abc", "doctor"), "prescriptions");

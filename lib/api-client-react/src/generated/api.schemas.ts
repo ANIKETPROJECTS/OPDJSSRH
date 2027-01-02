@@ -911,6 +911,14 @@ export interface ClinicService {
   active: boolean;
 }
 
+export interface ClinicServiceCatalog {
+  services: ClinicService[];
+}
+
+export interface ClinicServiceCatalogUpdate {
+  services: ClinicService[];
+}
+
 export type PrintPreferencesPrescriptionPaper = typeof PrintPreferencesPrescriptionPaper[keyof typeof PrintPreferencesPrescriptionPaper];
 
 

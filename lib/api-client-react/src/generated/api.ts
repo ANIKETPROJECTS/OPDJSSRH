@@ -35,6 +35,8 @@ import type {
   BillMedicineProvidedInput,
   ClinicPrintAssetUpload,
   ClinicPrintAssetUploadInput,
+  ClinicServiceCatalog,
+  ClinicServiceCatalogUpdate,
   ClinicSettings,
   ClinicSettingsUpdate,
   CollectionResponse,
@@ -1789,6 +1791,78 @@ export const useUpdateClinicSettings = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getUpdateClinicSettingsMutationOptions(options), queryClient);
+    }
+
+export const getUpdateClinicServiceCatalogUrl = () => {
+
+
+
+
+  return `/api/settings/services`
+}
+
+/**
+ * @summary Update consultation and procedure services
+ */
+export const updateClinicServiceCatalog = async (clinicServiceCatalogUpdate: ClinicServiceCatalogUpdate, options?: Parameters<typeof customFetch>[1]): Promise<ClinicServiceCatalog> => {
+
+  return customFetch<ClinicServiceCatalog>(getUpdateClinicServiceCatalogUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(clinicServiceCatalogUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateClinicServiceCatalogMutationKey = () => ['updateClinicServiceCatalog'] as const;
+
+export const getUpdateClinicServiceCatalogMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateClinicServiceCatalog>>, TError,UpdateClinicServiceCatalogMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateClinicServiceCatalog>>, TError,UpdateClinicServiceCatalogMutationVariables, TContext> => {
+
+const mutationKey = getUpdateClinicServiceCatalogMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateClinicServiceCatalog>>, UpdateClinicServiceCatalogMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateClinicServiceCatalog(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateClinicServiceCatalogMutationResult = NonNullable<Awaited<ReturnType<typeof updateClinicServiceCatalog>>>
+    export type UpdateClinicServiceCatalogMutationBody = BodyType<ClinicServiceCatalogUpdate>
+    export type UpdateClinicServiceCatalogMutationError = ErrorType<void>
+    export type UpdateClinicServiceCatalogMutationVariables = {data: BodyType<ClinicServiceCatalogUpdate>}
+
+    /** @summary Update consultation and procedure services */
+export const useUpdateClinicServiceCatalog = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateClinicServiceCatalog>>, TError,UpdateClinicServiceCatalogMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateClinicServiceCatalog>>,
+        TError,
+        UpdateClinicServiceCatalogMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateClinicServiceCatalogMutationOptions(options), queryClient);
     }
 
 export const getUploadClinicPrintAssetUrl = (kind: 'signature' | 'stamp',) => {
