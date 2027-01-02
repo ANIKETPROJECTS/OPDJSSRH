@@ -12,6 +12,7 @@
 - [Final prescription fields](prescription-fields.md) — Use the agreed field set throughout; omit vitals, investigations and free-text procedure notes.
 - [Patient age and address](patient-age-policy.md) — Capture and retain patient age and address on patient records.
 - [Patient phone country code](patient-phone-country-code.md) — Patient phone entry defaults to India’s +91 country code.
+- [Shared family phone numbers](patient-shared-family-phone.md) — Allow multiple distinct patient records to share a family contact number; never use phone alone as identity.
 - [Square-corner interface](square-corner-interface.md) — Use sharp square corners throughout SkinVeda; avoid rounded cards and controls.
 - [Clinic dropdowns](clinic-dropdowns.md) — Use app-styled dropdown menus throughout SkinVeda instead of browser-native select menus.
 - [Success notification placement](success-notification-placement.md) — Show success feedback as temporary bottom-right toasts across SkinVeda; keep errors inline.

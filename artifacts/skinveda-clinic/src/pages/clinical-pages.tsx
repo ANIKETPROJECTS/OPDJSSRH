@@ -6,6 +6,7 @@ import {
   useDeleteAppointment,
   useDeletePatient,
   useDeletePrescription,
+  getListPatientsQueryKey,
   getPrescription,
   useGetAdminSession,
   useCreateAppointment,
@@ -457,14 +458,14 @@ export function PatientFormPage({ id }: { id?: string }) {
   const patientQuery = useGetPatient(id ?? "", { query: { enabled: Boolean(id), staleTime: 0, refetchOnWindowFocus: true } });
   const phoneLookupQuery = useListPatients(
     { q: draft.phone },
-    { query: { enabled: !id && /^\d{10}$/.test(draft.phone) } },
+    { query: { enabled: !id && /^\d{10}$/.test(draft.phone), queryKey: getListPatientsQueryKey({ q: draft.phone }) } },
   );
   const createPatient = useCreatePatient();
   const updatePatient = useUpdatePatient();
-  const matchedPatient = useMemo(() => {
-    if (id || !/^\d{10}$/.test(draft.phone)) return null;
+  const matchingPatients = useMemo(() => {
+    if (id || !/^\d{10}$/.test(draft.phone)) return [];
     const digits = (value: unknown) => text(value).replace(/\D/g, "");
-    return rows(phoneLookupQuery.data).find((patient) => digits(patient.phone).slice(-10) === draft.phone) ?? null;
+    return rows(phoneLookupQuery.data).filter((patient) => digits(patient.phone).slice(-10) === draft.phone);
   }, [draft.phone, id, phoneLookupQuery.data]);
 
   if (id && patientQuery.data && loadedId !== id) {
@@ -475,33 +476,16 @@ export function PatientFormPage({ id }: { id?: string }) {
   function setField<K extends keyof PatientDraft>(key: K, value: PatientDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
   }
-  useEffect(() => {
-    if (!matchedPatient) return;
-    setDraft((current) => ({
-      ...current,
-      name: text(matchedPatient.name),
-      phone: current.phone,
-      title: text(matchedPatient.title) as PatientDraft["title"],
-      gender: (text(matchedPatient.gender) || null) as PatientInput["gender"],
-      age: typeof matchedPatient.age === "number" ? matchedPatient.age : null,
-      address: text(matchedPatient.address),
-      notes: text(matchedPatient.notes),
-    }));
-  }, [matchedPatient]);
   function savePatient(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError("");
     if (!draft.name.trim() || !draft.phone.trim()) return setFormError("Enter the patient name and phone number.");
-    if (!id && !matchedPatient && !draft.title) return setFormError("Choose a patient title before registering.");
+    if (!id && !draft.title) return setFormError("Choose a patient title before registering.");
     const storedPhone = text(record(patientQuery.data).phone).trim();
     const localPhone = localIndianPhone(draft.phone);
     const phoneUnchanged = Boolean(id && (draft.phone.trim() === storedPhone || localPhone === localIndianPhone(storedPhone)));
     if (!/^\d{10}$/.test(localPhone) && !phoneUnchanged) {
       return setFormError("Enter a valid 10-digit phone number.");
-    }
-    if (!id && matchedPatient) {
-      setLocation(routeWithSource(`/patients/${text(matchedPatient._id)}`, getReturnRoute(window.location.search, "/patients")));
-      return;
     }
     const mutation = id ? updatePatient : createPatient;
     const { title, ...patientDetails } = draft;
@@ -537,7 +521,7 @@ export function PatientFormPage({ id }: { id?: string }) {
       {id && patientQuery.isLoading ? <LoadingBlock /> : (
         <form onSubmit={savePatient} className="patient-editor-form space-y-5">
           <div className="patient-editor-fields grid gap-5 md:grid-cols-2">
-            <Field label="Title"><Select aria-label="Patient title" data-testid="select-patient-title" required={!id && !matchedPatient} value={draft.title} onChange={(value) => setField("title", value as PatientDraft["title"])}><option value="">Choose title</option><option value="Mr">Mr</option><option value="Mrs">Mrs</option><option value="Miss">Miss</option><option value="Baby">Baby</option></Select></Field>
+            <Field label="Title"><Select aria-label="Patient title" data-testid="select-patient-title" required={!id} value={draft.title} onChange={(value) => setField("title", value as PatientDraft["title"])}><option value="">Choose title</option><option value="Mr">Mr</option><option value="Mrs">Mrs</option><option value="Miss">Miss</option><option value="Baby">Baby</option></Select></Field>
             <Field label="Full name"><input className="input-control !rounded-none" autoComplete="name" value={draft.name} onChange={(event) => setField("name", event.target.value)} required /></Field>
             <Field label="Phone number">
               <div className="patient-phone-input">
@@ -551,11 +535,11 @@ export function PatientFormPage({ id }: { id?: string }) {
             <Field label="Notes"><textarea className="input-control patient-notes-textarea !rounded-none" value={draft.notes} onChange={(event) => setField("notes", event.target.value)} rows={3} /></Field>
           </div>
           {!id && phoneLookupQuery.isFetching && <p role="status" className="text-sm text-muted-foreground">Checking for an existing patient…</p>}
-          {!id && phoneLookupQuery.isError && <div className="space-y-2"><ErrorNotice error={phoneLookupQuery.error} fallback="Could not check for an existing patient. Try again before registering." /><Button type="button" onClick={() => void phoneLookupQuery.refetch()}>Retry phone check</Button></div>}
-          {!id && matchedPatient && <Notice type="warning">Existing patient found. Their saved details were filled in. Open their record to make changes.</Notice>}
+          {!id && phoneLookupQuery.isError && <p role="status" data-testid="status-patient-phone-lookup" className="text-sm text-muted-foreground">The phone number could not be checked. You can still register this patient.</p>}
+          {!id && matchingPatients.length > 0 && <p role="status" data-testid="status-shared-family-phone" className="text-sm text-muted-foreground">This number is already used by {matchingPatients.length} patient{matchingPatients.length === 1 ? "" : "s"}. You can still register a separate family member.</p>}
           {formError && <ErrorNotice error={formError} fallback="Review the patient details." />}
           <div className="patient-editor-actions flex flex-wrap gap-3 pt-2">
-            <Button type="submit" variant="primary" disabled={createPatient.isPending || updatePatient.isPending || (!id && phoneLookupQuery.isError)}><UserPlus size={18} />{id ? "Save patient" : matchedPatient ? "Open existing patient" : "Register patient"}</Button>
+            <Button type="submit" variant="primary" disabled={createPatient.isPending || updatePatient.isPending}><UserPlus size={18} />{id ? "Save patient" : "Register patient"}</Button>
           </div>
         </form>
       )}
@@ -634,6 +618,7 @@ export function AppointmentsPage() {
   const [section, setSection] = useState<"schedule" | "followups">(() => new URLSearchParams(window.location.search).get("section") === "followups" ? "followups" : "schedule");
   const [formOpen, setFormOpen] = useState(false);
   const [patientPhone, setPatientPhone] = useState("");
+  const [forceNewFamilyMember, setForceNewFamilyMember] = useState(false);
   const [patientName, setPatientName] = useState("");
   const [patientTitle, setPatientTitle] = useState<PatientDraft["title"]>("");
   const [patientGender, setPatientGender] = useState<PatientInput["gender"]>(null);
@@ -712,11 +697,32 @@ export function AppointmentsPage() {
   const servicesForAppointment = (appointment: ApiRow) => serviceIdsForAppointment(appointment)
       .map((id) => clinicServicesById.get(id))
       .filter((service): service is ApiRow => Boolean(service));
-  const matchedAppointmentPatient = useMemo(() => {
-    if (!/^\d{10}$/.test(patientPhone)) return null;
+  const matchedAppointmentPatients = useMemo(() => {
+    if (!/^\d{10}$/.test(patientPhone)) return [];
     const digits = (value: unknown) => text(value).replace(/\D/g, "");
-    return activePatients.find((patient) => digits(patient.phone).slice(-10) === patientPhone) ?? null;
+    return activePatients.filter((patient) => digits(patient.phone).slice(-10) === patientPhone);
   }, [patientsQuery.data, patientPhone]);
+  const matchedAppointmentPatient = matchedAppointmentPatients.length === 1 ? matchedAppointmentPatients[0] : null;
+  function chooseAppointmentPatient(patient: ApiRow) {
+    setForceNewFamilyMember(false);
+    setPatientName(text(patient.name));
+    setPatientTitle(text(patient.title) as PatientDraft["title"]);
+    setPatientGender((text(patient.gender) || null) as PatientInput["gender"]);
+    setPatientAge(typeof patient.age === "number" ? patient.age : null);
+    setPatientAddress(text(patient.address));
+    setForm((current) => ({ ...current, patientId: text(patient._id) }));
+    setError("");
+  }
+  function startNewFamilyMember() {
+    setForceNewFamilyMember(true);
+    setPatientName("");
+    setPatientTitle("");
+    setPatientGender(null);
+    setPatientAge(null);
+    setPatientAddress("");
+    setForm((current) => ({ ...current, patientId: "" }));
+    setError("");
+  }
   const appointmentRows = rows(appointmentsQuery.data);
   const appointmentFilteredRows = appointmentRows.filter((appointment) => {
     const patient = record(appointment.patientId);
@@ -776,18 +782,18 @@ export function AppointmentsPage() {
   }, [followupPage, followupPageData.page, followupsQuery.data]);
 
   useEffect(() => {
-    if (!matchedAppointmentPatient) return;
+    if (!matchedAppointmentPatient || forceNewFamilyMember) return;
     setPatientName(text(matchedAppointmentPatient.name));
     setPatientTitle(text(matchedAppointmentPatient.title) as PatientDraft["title"]);
     setPatientGender((text(matchedAppointmentPatient.gender) || null) as PatientInput["gender"]);
     setPatientAge(typeof matchedAppointmentPatient.age === "number" ? matchedAppointmentPatient.age : null);
     setPatientAddress(text(matchedAppointmentPatient.address));
     setForm((current) => ({ ...current, patientId: text(matchedAppointmentPatient._id) }));
-  }, [matchedAppointmentPatient]);
+  }, [forceNewFamilyMember, matchedAppointmentPatient]);
 
   useEffect(() => {
     const open = () => {
-      setEditingId(""); setError(""); setPatientPhone(""); setPatientName(""); setPatientTitle(""); setPatientGender(null); setPatientAge(null); setPatientAddress("");
+      setEditingId(""); setError(""); setPatientPhone(""); setForceNewFamilyMember(false); setPatientName(""); setPatientTitle(""); setPatientGender(null); setPatientAge(null); setPatientAddress("");
       setNewReferral(false); setPaymentMode("Cash"); setDiscount(""); bookingKey.current = crypto.randomUUID();
       setForm({ ...blankAppointment(), date, isWalkIn: false }); setFormOpen(true);
     };
@@ -818,12 +824,13 @@ export function AppointmentsPage() {
     let patientUpdated = false;
     try {
       if (!editingId) {
-        const refreshedPatients = await patientsQuery.refetch();
-        if (refreshedPatients.isError) throw refreshedPatients.error;
-        const digits = (value: unknown) => text(value).replace(/\D/g, "");
-        const matched = rows(refreshedPatients.data).find((patient) => patient.archived !== true && digits(patient.phone).slice(-10) === submittedPhone);
-        if (matched) {
-          patientId = text(matched._id);
+        if (patientId) {
+          const refreshedPatients = await patientsQuery.refetch();
+          if (refreshedPatients.isError) throw refreshedPatients.error;
+          const matched = rows(refreshedPatients.data).find((patient) =>
+            patient.archived !== true && text(patient._id) === patientId,
+          );
+          if (!matched) throw new Error("The selected patient is no longer available. Choose a patient again.");
           const existingDraft = patientDraftFrom(matched);
           const updatedDraft: PatientInput = {
             ...existingDraft,
@@ -987,6 +994,7 @@ export function AppointmentsPage() {
                     <input className="input-control patient-phone-input-control" required type="tel" inputMode="numeric" maxLength={10} pattern="[0-9]{10}" placeholder="98765 43210" aria-label="10-digit phone number" value={patientPhone} disabled={Boolean(editingId)} onChange={(event) => {
                       const value = event.target.value.replace(/\D/g, "").slice(0, 10);
                       setPatientPhone(value);
+                      setForceNewFamilyMember(false);
                       setPatientName("");
                       setPatientTitle("");
                       setPatientGender(null);
@@ -1004,7 +1012,38 @@ export function AppointmentsPage() {
                 <Field label="Address"><textarea className="input-control address-textarea !rounded-none" autoComplete="street-address" maxLength={1000} rows={3} value={patientAddress} disabled={Boolean(editingId)} onChange={(event) => setPatientAddress(event.target.value)} /></Field>
               </div>
               {patientsQuery.isError && <div className="space-y-2"><ErrorNotice error={patientsQuery.error} fallback="Patients could not be loaded." /><Button type="button" onClick={() => void patientsQuery.refetch()}>Retry patient lookup</Button></div>}
-              {!editingId && patientPhone.length === 10 && !matchedAppointmentPatient && <p className="text-sm text-muted-foreground">New phone number. A patient record will be added when you save this appointment.</p>}
+              {!editingId && patientPhone.length === 10 && patientsQuery.isLoading && <p role="status" data-testid="status-appointment-patient-check" className="text-sm text-muted-foreground">Checking patient records…</p>}
+              {!editingId && patientPhone.length === 10 && !patientsQuery.isError && matchedAppointmentPatients.length === 0 && <p className="text-sm text-muted-foreground">A new patient record will be added when you save this appointment.</p>}
+              {!editingId && patientPhone.length === 10 && matchedAppointmentPatients.length === 1 && (
+                <div role="status" data-testid="status-appointment-family-phone" className="space-y-2 text-sm text-muted-foreground">
+                  <p>{form.patientId === text(matchedAppointmentPatients[0]._id)
+                    ? `${patientDisplayName(matchedAppointmentPatients[0])} is selected for this appointment.`
+                    : "This number is already used by a patient. Register another family member or select the existing patient."}</p>
+                  <button
+                    type="button"
+                    data-testid="button-toggle-family-patient"
+                    aria-pressed={form.patientId !== text(matchedAppointmentPatients[0]._id)}
+                    className="button-secondary"
+                    onClick={() => form.patientId === text(matchedAppointmentPatients[0]._id)
+                      ? startNewFamilyMember()
+                      : chooseAppointmentPatient(matchedAppointmentPatients[0])}
+                  >
+                    {form.patientId === text(matchedAppointmentPatients[0]._id) ? "Register another family member" : "Use existing patient"}
+                  </button>
+                </div>
+              )}
+              {!editingId && patientPhone.length === 10 && matchedAppointmentPatients.length > 1 && (
+                <div className="space-y-3 border border-border p-3" data-testid="appointment-family-patient-choices">
+                  <p className="text-sm text-muted-foreground">Several patients share this number. Choose the patient for this appointment, or register a new family member.</p>
+                  <div className="flex flex-wrap gap-2">
+                    {matchedAppointmentPatients.map((patient) => {
+                      const patientId = text(patient._id);
+                      return <button key={patientId} type="button" data-testid={`button-select-family-patient-${patientId}`} aria-pressed={form.patientId === patientId} className={form.patientId === patientId ? "button-primary" : "button-secondary"} onClick={() => chooseAppointmentPatient(patient)}>{patientDisplayName(patient)} · {text(patient.patientId)}</button>;
+                    })}
+                    <button type="button" data-testid="button-new-family-member" aria-pressed={!form.patientId} className={!form.patientId ? "button-primary" : "button-secondary"} onClick={startNewFamilyMember}>Register new family member</button>
+                  </div>
+                </div>
+              )}
             </section>
             <section className="space-y-4">
               <h2 className="appointment-form-section-title">Appointment details</h2>
